@@ -11,7 +11,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
-import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/businesses")
@@ -30,7 +29,7 @@ public class BusinessController {
 
         List<BusinessDTO> response = businesses.stream()
                 .map(BusinessDTOMapper::map)
-                .collect(Collectors.toList());
+                .toList();
 
         return ResponseEntity.ok(response);
     }
