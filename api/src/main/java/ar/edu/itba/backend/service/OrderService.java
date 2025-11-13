@@ -9,37 +9,33 @@ import ar.edu.itba.backend.persistence.BusinessJpaDao;
 import ar.edu.itba.backend.persistence.OrderJpaDao;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
+import javax.transaction.Transactional;
 import java.time.LocalDateTime;
 import java.util.List;
 
+@Transactional
 @Service
 public class OrderService {
 
-    private final OrderJpaDao orderJpaDao;
+    private final OrderJpaDao orderDao;
     private final BusinessJpaDao businessJpaDao;
 
     @Autowired
-    public OrderService(OrderJpaDao orderJpaDao, BusinessJpaDao businessJpaDao) {
-        this.orderJpaDao = orderJpaDao;
+    public OrderService(OrderJpaDao orderDao, BusinessJpaDao businessJpaDao) {
+        this.orderDao = orderDao;
         this.businessJpaDao = businessJpaDao;
     }
 
     public List<Order> getOrders(OrderStatus status, Long businessId, Long riderId){
-        if (status != null || businessId != null || riderId != null) {
-            return orderJpaDao.findByFilters(status, businessId, riderId);
-        }
-        return orderJpaDao.findAll();
+        return orderDao.findAll(status, businessId, riderId, 0, 100);
     }
 
     @Transactional
     public Order createOrder(OrderCreateDTO orderDTO){
-        // Load business
         Business business = businessJpaDao.findById(orderDTO.businessId())
-            .orElseThrow(() -> new NotFoundException("Business not found with id: " + orderDTO.businessId()));
+            .orElseThrow(NotFoundException::new);
 
-        // Create new order
         Order order = new Order();
         order.setDescription(orderDTO.description());
         order.setDestinationAddress(orderDTO.destinationAddress());
@@ -52,30 +48,30 @@ public class OrderService {
         order.setDeliveredDate(null);
         order.setNotes(orderDTO.notes() != null ? orderDTO.notes() : "");
 
-        // Save and return
-        return orderJpaDao.save(order);
+
+        return orderDao.create(order);
     }
 
     public List<Order> getPendingOrders(){
-        return orderJpaDao.findByStatus(OrderStatus.PENDING);
+        return orderDao.findByStatus(OrderStatus.PENDING);
     }
 
     public Order getOrder(long id){
-        return orderJpaDao.findById(id)
-            .orElseThrow(() -> new NotFoundException("Order not found with id: " + id));
+        return orderDao.findById(id)
+            .orElseThrow(NotFoundException::new);
     }
 
     @Transactional
     public Order setStatus(long id, OrderStatus status){
         Order order = getOrder(id);
         order.setStatus(status);
-        
+
         if (status == OrderStatus.ASSIGNED && order.getAssignedDate() == null) {
             order.setAssignedDate(LocalDateTime.now());
         } else if (status == OrderStatus.DELIVERED && order.getDeliveredDate() == null) {
             order.setDeliveredDate(LocalDateTime.now());
         }
-        
-        return orderJpaDao.save(order);
+
+        return order;
     }
 }

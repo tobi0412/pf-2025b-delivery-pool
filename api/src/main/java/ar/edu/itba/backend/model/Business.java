@@ -19,12 +19,16 @@ public class Business{
     public Business() {
     }
 
-    public Business(Long id, String name, String email, String phone, String address) {
-        this.id = id;
+    public Business(String name, String email, String phone, String address) {
         this.name = name;
         this.email = email;
         this.phone = phone;
         this.address = address;
+    }
+
+    public Business(Long id, String name, String email, String phone, String address) {
+        this(name, email, phone, address);
+        this.id = id;
     }
 
     public Long getId() {

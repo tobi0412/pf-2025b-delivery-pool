@@ -1,14 +1,13 @@
 package ar.edu.itba.backend.controller;
 
+import ar.edu.itba.backend.dto.BusinessCreateDTO;
 import ar.edu.itba.backend.dto.BusinessDTO;
 import ar.edu.itba.backend.model.Business;
 import ar.edu.itba.backend.model.mapper.BusinessDTOMapper;
 import ar.edu.itba.backend.service.BusinessService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
@@ -34,5 +33,30 @@ public class BusinessController {
         return ResponseEntity.ok(response);
     }
 
+    @GetMapping("/{id}")
+    public ResponseEntity<BusinessDTO> getById(
+        @PathVariable long id
+    ) {
+        var business = businessService.getById(id);
+
+        return ResponseEntity.ok(
+            BusinessDTOMapper.map(business)
+        );
+    }
+
+    @PostMapping
+    public void create(
+        @RequestBody BusinessCreateDTO business
+    ){
+        businessService.create(business);
+    }
+
+    @PutMapping("/{id}")
+    public void update(
+        @PathVariable long id,
+        @RequestBody BusinessCreateDTO business
+    ){
+        businessService.update(id, business);
+    }
 
 }
