@@ -6,6 +6,8 @@ import { AlertCircle, Send, Truck, MapPin, Store } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import { GeoapifyGeocoderAutocomplete, GeoapifyContext } from "@geoapify/react-geocoder-autocomplete"
+import "@geoapify/geocoder-autocomplete/styles/minimal.css"
 
 // Type definitions - consistent with backend
 interface Business {
@@ -46,6 +48,9 @@ const API_CONFIG = {
       ? (window as any).__DELIVERY_WS_URL || "ws://localhost:8080/ws"
       : "ws://localhost:8080/ws",
 }
+
+// Geoapify API Key - puede configurarse mediante variable de entorno
+const GEOAPIFY_API_KEY = process.env.NEXT_PUBLIC_GEOAPIFY_API_KEY || ""
 
 export default function DeliveryPoolPanel() {
   const [businesses, setBusinesses] = useState<Business[]>([])
@@ -213,6 +218,16 @@ export default function DeliveryPoolPanel() {
     setSelectedBusinessId(businessId)
   }
 
+  const handlePlaceSelect = (value: any) => {
+    if (value) {
+      const formattedAddress = value.properties.formatted
+      setFormData((prev) => ({
+        ...prev,
+        destinationAddress: formattedAddress,
+      }))
+    }
+  }
+
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
 
@@ -296,8 +311,9 @@ export default function DeliveryPoolPanel() {
   }
 
   return (
-    <main className="min-h-screen bg-gradient-to-br from-background via-muted to-background p-4 md:p-8">
-      <div className="max-w-7xl mx-auto">
+    <GeoapifyContext apiKey={GEOAPIFY_API_KEY}>
+      <main className="min-h-screen bg-gradient-to-br from-background via-muted to-background p-4 md:p-8">
+        <div className="max-w-7xl mx-auto">
         {/* Header */}
         <div className="mb-8">
           <div className="flex items-center justify-between gap-4 mb-2">
@@ -386,16 +402,35 @@ export default function DeliveryPoolPanel() {
                   <label htmlFor="destinationAddress" className="block text-sm font-bold text-foreground mb-2">
                     Dirección de Destino *
                   </label>
-                  <Input
-                    id="destinationAddress"
-                    name="destinationAddress"
-                    type="text"
-                    value={formData.destinationAddress}
-                    onChange={handleInputChange}
-                    required
-                    placeholder="Calle 123, Piso 4..."
-                    className="border-2 border-primary/30 focus:ring-2 focus:ring-primary focus:border-transparent"
-                  />
+                  {GEOAPIFY_API_KEY ? (
+                    <div className="geoapify-autocomplete-wrapper">
+                      <GeoapifyGeocoderAutocomplete
+                        placeholder="Buscar dirección..."
+                        value={formData.destinationAddress}
+                        placeSelect={handlePlaceSelect}
+                        skipIcons={false}
+                        lang="es"
+                        countryCodes={["ar"]}
+                        limit={5}
+                      />
+                    </div>
+                  ) : (
+                    <Input
+                      id="destinationAddress"
+                      name="destinationAddress"
+                      type="text"
+                      value={formData.destinationAddress}
+                      onChange={handleInputChange}
+                      required
+                      placeholder="Calle 123, Piso 4..."
+                      className="w-full px-4 py-3 border-2 border-primary/30 rounded-lg bg-card text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
+                      />
+                  )}
+                  {!GEOAPIFY_API_KEY && (
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Configura NEXT_PUBLIC_GEOAPIFY_API_KEY para habilitar autocompletado
+                    </p>
+                  )}
                 </div>
 
                 {/* Amount */}
@@ -519,5 +554,6 @@ export default function DeliveryPoolPanel() {
         </div>
       </div>
     </main>
+    </GeoapifyContext>
   )
 }
