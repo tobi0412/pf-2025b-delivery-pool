@@ -2,12 +2,11 @@
 
 import type React from "react"
 import { useState, useEffect, useRef } from "react"
-import { AlertCircle, Send, Truck, MapPin, Store } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { AlertCircle, Truck, MapPin, Store } from "lucide-react"
 import { Card } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
-import { GeoapifyGeocoderAutocomplete, GeoapifyContext } from "@geoapify/react-geocoder-autocomplete"
+import { GeoapifyContext } from "@geoapify/react-geocoder-autocomplete"
 import "@geoapify/geocoder-autocomplete/styles/minimal.css"
+import { CreateOrderForm } from "@/components/CreateOrderForm"
 
 // Type definitions - consistent with backend
 interface Business {
@@ -30,13 +29,6 @@ interface Order {
   notes: string | null
 }
 
-interface CreateOrderRequest {
-  description: string
-  destinationAddress: string
-  businessId: number
-  amount: number
-  notes: string | null
-}
 
 const API_CONFIG = {
   baseUrl:
@@ -57,7 +49,6 @@ export default function DeliveryPoolPanel() {
   const [activeOrders, setActiveOrders] = useState<Order[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [submitting, setSubmitting] = useState(false)
   const [selectedBusinessId, setSelectedBusinessId] = useState<number>(0)
   const stompClientRef = useRef<any>(null)
   const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null)
@@ -66,15 +57,6 @@ export default function DeliveryPoolPanel() {
   const activeOrdersFiltered = selectedBusinessId > 0
     ? activeOrders.filter((order) => order.business.id === selectedBusinessId)
     : []
-
-  // Form state
-  const [formData, setFormData] = useState<CreateOrderRequest>({
-    description: "",
-    destinationAddress: "",
-    businessId: 0,
-    amount: 0,
-    notes: null,
-  })
 
   useEffect(() => {
     const fetchInitialData = async () => {
@@ -197,86 +179,11 @@ export default function DeliveryPoolPanel() {
     }
   }, [])
 
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    const { name, value } = e.target
-
-    setFormData((prev) => ({
-      ...prev,
-      [name]:
-        name === "amount"
-          ? Number.parseFloat(value) || 0
-          : name === "notes"
-            ? value || null
-            : value,
-    }))
-  }
-
   const handleBusinessChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const value = e.target.value
     const businessId = value === "" ? 0 : Number.parseInt(value, 10)
     console.log("Selected business:", businessId)
     setSelectedBusinessId(businessId)
-  }
-
-  const handlePlaceSelect = (value: any) => {
-    if (value) {
-      const formattedAddress = value.properties.formatted
-      setFormData((prev) => ({
-        ...prev,
-        destinationAddress: formattedAddress,
-      }))
-    }
-  }
-
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault()
-
-    if (!selectedBusinessId || selectedBusinessId === 0 || !formData.description || !formData.destinationAddress) {
-      setError("Por favor selecciona un comercio y completa todos los campos requeridos")
-      return
-    }
-
-    try {
-      setSubmitting(true)
-      setError(null)
-
-      const response = await fetch(`${API_CONFIG.baseUrl}/api/orders`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          description: formData.description,
-          destinationAddress: formData.destinationAddress,
-          businessId: selectedBusinessId,
-          amount: formData.amount,
-          notes: formData.notes && formData.notes.trim() !== "" ? formData.notes : null,
-        }),
-      })
-
-      console.log("Sending order with businessId:", selectedBusinessId)
-
-      if (!response.ok) {
-        const errorText = await response.text()
-        console.error("Error response:", errorText)
-        throw new Error(`Error creating order: ${response.status} - ${errorText}`)
-      }
-
-      // Reset form (keep selected business)
-      setFormData({
-        description: "",
-        destinationAddress: "",
-        businessId: selectedBusinessId,
-        amount: 0,
-        notes: null,
-      })
-      setError(null)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Error al crear el pedido")
-      console.error("[v0] Submit error:", err)
-    } finally {
-      setSubmitting(false)
-    }
   }
 
   const getStatusBadgeColor = (status: OrderStatus) => {
@@ -373,121 +280,12 @@ export default function DeliveryPoolPanel() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Left Column: Form */}
           <div className="lg:col-span-1">
-            <Card className="p-6 border-2 border-primary/20 shadow-xl bg-card hover:shadow-2xl transition-shadow">
-              <div className="mb-6">
-                <h2 className="text-2xl font-bold text-foreground">Cargar Nuevo</h2>
-                <div className="h-1 w-16 bg-gradient-to-r from-primary to-accent rounded-full mt-2"></div>
-              </div>
-
-              <form onSubmit={handleSubmit} className="space-y-4">
-                {/* Description */}
-                <div>
-                  <label htmlFor="description" className="block text-sm font-bold text-foreground mb-2">
-                    Descripción *
-                  </label>
-                  <textarea
-                    id="description"
-                    name="description"
-                    value={formData.description}
-                    onChange={handleInputChange}
-                    required
-                    rows={3}
-                    placeholder="Describe el pedido..."
-                    className="w-full px-4 py-3 border-2 border-primary/30 rounded-lg bg-card text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
-                  />
-                </div>
-
-                {/* Destination Address */}
-                <div>
-                  <label htmlFor="destinationAddress" className="block text-sm font-bold text-foreground mb-2">
-                    Dirección de Destino *
-                  </label>
-                  {GEOAPIFY_API_KEY ? (
-                    <div className="geoapify-autocomplete-wrapper">
-                      <GeoapifyGeocoderAutocomplete
-                        placeholder="Buscar dirección..."
-                        value={formData.destinationAddress}
-                        placeSelect={handlePlaceSelect}
-                        skipIcons={false}
-                        lang="es"
-                        countryCodes={["ar"]}
-                        limit={5}
-                      />
-                    </div>
-                  ) : (
-                    <Input
-                      id="destinationAddress"
-                      name="destinationAddress"
-                      type="text"
-                      value={formData.destinationAddress}
-                      onChange={handleInputChange}
-                      required
-                      placeholder="Calle 123, Piso 4..."
-                      className="w-full px-4 py-3 border-2 border-primary/30 rounded-lg bg-card text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
-                      />
-                  )}
-                  {!GEOAPIFY_API_KEY && (
-                    <p className="text-xs text-muted-foreground mt-1">
-                      Configura NEXT_PUBLIC_GEOAPIFY_API_KEY para habilitar autocompletado
-                    </p>
-                  )}
-                </div>
-
-                {/* Amount */}
-                <div>
-                  <label htmlFor="amount" className="block text-sm font-bold text-foreground mb-2">
-                    Monto *
-                  </label>
-                  <Input
-                    id="amount"
-                    name="amount"
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    value={formData.amount}
-                    onChange={handleInputChange}
-                    required
-                    placeholder="0.00"
-                    className="border-2 border-primary/30 focus:ring-2 focus:ring-primary focus:border-transparent"
-                  />
-                </div>
-
-                {/* Notes */}
-                <div>
-                  <label htmlFor="notes" className="block text-sm font-bold text-foreground mb-2">
-                    Notas
-                  </label>
-                  <textarea
-                    id="notes"
-                    name="notes"
-                    value={formData.notes || ""}
-                    onChange={handleInputChange}
-                    rows={2}
-                    placeholder="Notas adicionales (opcional)..."
-                    className="w-full px-4 py-3 border-2 border-primary/30 rounded-lg bg-card text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
-                  />
-                </div>
-
-                {/* Submit Button */}
-                <Button
-                  type="submit"
-                  disabled={submitting}
-                  className="w-full mt-6 bg-primary hover:bg-primary/90 text-primary-foreground font-bold py-3 rounded-lg shadow-lg hover:shadow-xl transition-all"
-                >
-                  {submitting ? (
-                    <>
-                      <div className="animate-spin rounded-full h-4 w-4 border-2 border-current border-t-transparent mr-2"></div>
-                      Cargando...
-                    </>
-                  ) : (
-                    <>
-                      <Send className="h-4 w-4 mr-2" />
-                      Cargar Pedido
-                    </>
-                  )}
-                </Button>
-              </form>
-            </Card>
+            <CreateOrderForm
+              selectedBusinessId={selectedBusinessId}
+              onError={setError}
+              apiBaseUrl={API_CONFIG.baseUrl}
+              geoapifyApiKey={GEOAPIFY_API_KEY}
+            />
           </div>
 
           {/* Right Column: Active Orders List */}
