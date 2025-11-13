@@ -1,0 +1,35 @@
+version: '3.8'
+
+services:
+  mobile:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: deliverypool-mobile
+    ports:
+      - "8081:8081"
+      - "19000:19000"
+      - "19001:19001"
+    volumes:
+      # Montar el código fuente para desarrollo (opcional, comentar en producción)
+      - .:/app
+      - /app/node_modules
+    environment:
+      - NODE_ENV=development
+      - EXPO_DEVTOOLS_LISTEN_ADDRESS=0.0.0.0
+      - REACT_NATIVE_PACKAGER_HOSTNAME=0.0.0.0
+      - EXPO_NO_DOTENV=1
+      - EXPO_NO_TELEMETRY=1
+      # Cambiar a "lan" si prefieres usar la red local (más rápido pero requiere misma WiFi)
+      - EXPO_MODE=tunnel
+      # URL del backend API - se obtiene de la variable de entorno del sistema
+      - EXPO_PUBLIC_API_URL=${EXPO_PUBLIC_API_URL:-}
+    stdin_open: true
+    tty: true
+    networks:
+      - deliverypool-network
+
+networks:
+  deliverypool-network:
+    driver: bridge
+

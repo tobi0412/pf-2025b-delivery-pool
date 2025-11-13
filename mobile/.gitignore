@@ -1,0 +1,24 @@
+# Expo
+.expo/
+dist/
+web-build/
+
+# Dependencies
+node_modules/
+
+# Logs
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# OS
+.DS_Store
+*.pem
+
+# Local env files
+.env
+.env*.local
+
+# typescript
+*.tsbuildinfo
+

@@ -84,8 +84,8 @@
 .submit-btn {
   width: 100%;
   padding: 15px;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  color: white;
+  background: #FFC107;
+  color: #111827;
   border: none;
   border-radius: 8px;
   font-size: 16px;
@@ -96,7 +96,7 @@
 
 .submit-btn:hover:not(:disabled) {
   transform: translateY(-2px);
-  box-shadow: 0 6px 20px rgba(102, 126, 234, 0.4);
+  box-shadow: 0 6px 20px rgba(255, 193, 7, 0.4);
 }
 
 .submit-btn:active:not(:disabled) {
