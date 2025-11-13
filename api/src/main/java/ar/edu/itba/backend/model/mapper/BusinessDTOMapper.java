@@ -6,6 +6,6 @@ import ar.edu.itba.backend.model.Business;
 public class BusinessDTOMapper {
 
     public static BusinessDTO map(Business business){
-        return new BusinessDTO(business.id(), business.name(), business.address());
+        return new BusinessDTO(business.getId(), business.getName(), business.getAddress());
     }
 }

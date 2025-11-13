@@ -1,15 +1,14 @@
 package ar.edu.itba.backend.controller;
 
+import ar.edu.itba.backend.dto.OrderCreateDTO;
 import ar.edu.itba.backend.dto.OrderDTO;
 import ar.edu.itba.backend.model.Order;
+import ar.edu.itba.backend.model.OrderStatus;
 import ar.edu.itba.backend.model.mapper.OrderDTOMapper;
 import ar.edu.itba.backend.service.OrderService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
@@ -26,7 +25,7 @@ public class OrderController {
 
     @GetMapping
     public ResponseEntity<List<OrderDTO>> getOrders(
-        @RequestParam(required = false) String status,
+        @RequestParam(required = false) OrderStatus status,
         @RequestParam(required = false) Long businessId,
         @RequestParam(required = false) Long riderId
     ){
@@ -38,33 +37,49 @@ public class OrderController {
         return ResponseEntity.ok(response);
     }
 
-//    @PostMapping
-//    public ResponseEntity<OrderDTO> createOrder(
-//        @RequestBody OrderCreateDTO order
-//    ) {
-//
-//    }
-//
-//    @GetMapping("/pending")
-//    public ResponseEntity<List<OrderDTO>> getPendingOrders() {
-//
-//    }
-//
-//
-//    @GetMapping("/{id}")
-//    public ResponseEntity<OrderDTO> getOrder(
-//        @PathVariable Long id
-//    ) {
-//
-//    }
-//
-//    @PatchMapping("{id}/status")
-//    public ResponseEntity<OrderDTO> setStatus(
-//        @PathVariable Long id,
-//        @RequestBody String status
-//    ){
-//
-//
-//    }
+    @PostMapping
+    public ResponseEntity<OrderDTO> createOrder(
+        @RequestBody OrderCreateDTO order
+    ) {
+        var created = orderService.createOrder(order);
+
+        return ResponseEntity.ok(
+            OrderDTOMapper.map(created)
+        );
+    }
+
+    @GetMapping("/pending")
+    public ResponseEntity<List<OrderDTO>> getPendingOrders() {
+        var pending = orderService.getPendingOrders();
+
+        var response = pending.stream()
+            .map(OrderDTOMapper::map)
+            .toList();
+        return ResponseEntity.ok(response);
+    }
+
+
+    @GetMapping("/{id}")
+    public ResponseEntity<OrderDTO> getOrder(
+        @PathVariable long id
+    ) {
+        var order = orderService.getOrder(id);
+
+        return ResponseEntity.ok(
+            OrderDTOMapper.map(order)
+        );
+    }
+
+    @PatchMapping("{id}/status")
+    public ResponseEntity<OrderDTO> setStatus(
+        @PathVariable Long id,
+        @RequestBody OrderStatus status
+    ){
+        var patched = orderService.setStatus(id, status);
+
+        return ResponseEntity.ok(
+            OrderDTOMapper.map(patched)
+        );
+    }
 
 }

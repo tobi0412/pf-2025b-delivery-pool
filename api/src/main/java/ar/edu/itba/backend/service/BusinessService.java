@@ -9,6 +9,8 @@ import java.util.List;
 public class BusinessService {
 
     public List<Business> getAll(){
-        return List.of(new Business(1L, "business", "a"));
+        return List.of(
+            new Business(1L, "business", "a", "000-000-000", "")
+        );
     }
 }

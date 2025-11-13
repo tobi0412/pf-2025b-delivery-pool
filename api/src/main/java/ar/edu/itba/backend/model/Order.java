@@ -1,4 +1,143 @@
 package ar.edu.itba.backend.model;
 
-public record Order() {
+import javax.persistence.*;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+
+@Entity
+@Table(name = "orders")
+public class Order {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    private String description;
+
+    @Column(name="destination_address")
+    private String destinationAddress;
+
+    @Enumerated(EnumType.STRING)
+    private OrderStatus status;
+
+    @OneToOne
+    @JoinColumn(name = "business_id", referencedColumnName = "id")
+    private Business business;
+
+    @OneToOne
+    @JoinColumn(name = "rider_id", referencedColumnName = "id")
+    private Rider rider;
+
+    private BigDecimal amount;
+    private LocalDateTime creationDate;
+    private LocalDateTime assignedDate;
+    private LocalDateTime deliveredDate;
+
+    private String notes;
+
+
+    public Order(){
+    }
+
+    public Order(Long id, String description, String destinationAddress, OrderStatus status, Business business, Rider rider, BigDecimal amount, LocalDateTime creationDate, LocalDateTime assignedDate, LocalDateTime deliveredDate, String notes) {
+        this.id = id;
+        this.description = description;
+        this.destinationAddress = destinationAddress;
+        this.status = status;
+        this.business = business;
+        this.rider = rider;
+        this.amount = amount;
+        this.creationDate = creationDate;
+        this.assignedDate = assignedDate;
+        this.deliveredDate = deliveredDate;
+        this.notes = notes;
+    }
+
+
+    public Long getId() {
+        return id;
+    }
+
+    public void setId(Long id) {
+        this.id = id;
+    }
+
+    public String getDescription() {
+        return description;
+    }
+
+    public void setDescription(String description) {
+        this.description = description;
+    }
+
+    public String getDestinationAddress() {
+        return destinationAddress;
+    }
+
+    public void setDestinationAddress(String destinationAddress) {
+        this.destinationAddress = destinationAddress;
+    }
+
+    public OrderStatus getStatus() {
+        return status;
+    }
+
+    public void setStatus(OrderStatus status) {
+        this.status = status;
+    }
+
+    public Business getBusiness() {
+        return business;
+    }
+
+    public void setBusiness(Business business) {
+        this.business = business;
+    }
+
+    public Rider getRider() {
+        return rider;
+    }
+
+    public void setRider(Rider rider) {
+        this.rider = rider;
+    }
+
+    public BigDecimal getAmount() {
+        return amount;
+    }
+
+    public void setAmount(BigDecimal amount) {
+        this.amount = amount;
+    }
+
+    public LocalDateTime getCreationDate() {
+        return creationDate;
+    }
+
+    public void setCreationDate(LocalDateTime creationDate) {
+        this.creationDate = creationDate;
+    }
+
+    public LocalDateTime getAssignedDate() {
+        return assignedDate;
+    }
+
+    public void setAssignedDate(LocalDateTime assignedDate) {
+        this.assignedDate = assignedDate;
+    }
+
+    public LocalDateTime getDeliveredDate() {
+        return deliveredDate;
+    }
+
+    public void setDeliveredDate(LocalDateTime deliveredDate) {
+        this.deliveredDate = deliveredDate;
+    }
+
+    public String getNotes() {
+        return notes;
+    }
+
+    public void setNotes(String notes) {
+        this.notes = notes;
+    }
 }
