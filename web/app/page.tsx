@@ -7,32 +7,33 @@ import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 
-// Type definitions
-interface Comercio {
+// Type definitions - consistent with backend
+interface Business {
   id: number
-  nombre: string
-  direccion: string
+  name: string
+  address: string
 }
 
-type PedidoEstado = "PENDIENTE" | "ASIGNADO" | "EN_CAMINO" | "ENTREGADO" | "CANCELADO"
+type OrderStatus = "PENDING" | "ASSIGNED" | "IN_TRAVEL" | "DELIVERED" | "CANCELLED"
 
-interface Pedido {
+interface Order {
   id: number
-  descripcion: string
-  direccionDestino: string
-  estado: PedidoEstado
-  comercio: Comercio
-  repartidor: { id: number; nombre: string } | null
-  monto: number
-  fechaCreacion: string
-  notas: string | null
+  description: string
+  destination_address: string
+  status: OrderStatus
+  business: Business
+  rider: { id: number; name: string } | null
+  amount: number
+  creation_date: string
+  notes: string | null
 }
 
-interface NuevoPedidoRequest {
-  descripcion: string
-  direccionDestino: string
-  monto: number
-  notas: string
+interface CreateOrderRequest {
+  description: string
+  destinationAddress: string
+  businessId: number
+  amount: number
+  notes: string | null
 }
 
 const API_CONFIG = {
@@ -47,26 +48,27 @@ const API_CONFIG = {
 }
 
 export default function DeliveryPoolPanel() {
-  const [comercios, setComercios] = useState<Comercio[]>([])
-  const [pedidosActivos, setPedidosActivos] = useState<Pedido[]>([])
+  const [businesses, setBusinesses] = useState<Business[]>([])
+  const [activeOrders, setActiveOrders] = useState<Order[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
-  const [selectedComercioId, setSelectedComercioId] = useState<number>(0)
+  const [selectedBusinessId, setSelectedBusinessId] = useState<number>(0)
   const stompClientRef = useRef<any>(null)
   const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null)
 
-  // Filtrar pedidos activos por el comercio seleccionado
-  const pedidosActivosFiltrados = selectedComercioId > 0
-    ? pedidosActivos.filter((pedido) => pedido.comercio.id === selectedComercioId)
+  // Filter active orders by selected business
+  const activeOrdersFiltered = selectedBusinessId > 0
+    ? activeOrders.filter((order) => order.business.id === selectedBusinessId)
     : []
 
   // Form state
-  const [formData, setFormData] = useState<NuevoPedidoRequest>({
-    descripcion: "",
-    direccionDestino: "",
-    monto: 0,
-    notas: "",
+  const [formData, setFormData] = useState<CreateOrderRequest>({
+    description: "",
+    destinationAddress: "",
+    businessId: 0,
+    amount: 0,
+    notes: null,
   })
 
   useEffect(() => {
@@ -75,32 +77,45 @@ export default function DeliveryPoolPanel() {
         setLoading(true)
         setError(null)
 
-        // Fetch comercios
-        const comerciosRes = await fetch(`${API_CONFIG.baseUrl}/api/comercios`)
-        if (!comerciosRes.ok) throw new Error("Error fetching comercios")
-        const comerciosData = await comerciosRes.json()
-        setComercios(comerciosData)
+        // Fetch businesses
+        console.log("Fetching from:", `${API_CONFIG.baseUrl}/api/businesses`)
+        const businessesRes = await fetch(`${API_CONFIG.baseUrl}/api/businesses`)
+        if (!businessesRes.ok) {
+          const errorText = await businessesRes.text()
+          console.error("Error response:", errorText)
+          throw new Error(`Error fetching businesses: ${businessesRes.status} - ${errorText}`)
+        }
+        const businessesData = await businessesRes.json()
+        setBusinesses(businessesData)
 
-        // Fetch pedidos
-        const pedidosRes = await fetch(`${API_CONFIG.baseUrl}/api/pedidos`)
-        if (!pedidosRes.ok) throw new Error("Error fetching pedidos")
-        const pedidosData = await pedidosRes.json()
+        // Fetch orders
+        const ordersRes = await fetch(`${API_CONFIG.baseUrl}/api/orders`)
+        if (!ordersRes.ok) throw new Error("Error fetching orders")
+        const ordersData = await ordersRes.json()
+        
+        // Filter only active orders
+        const activeOrdersData = Array.isArray(ordersData) 
+          ? ordersData.filter((o: Order) => 
+              o.status === "PENDING" || o.status === "ASSIGNED" || o.status === "IN_TRAVEL"
+            )
+          : []
+        setActiveOrders(activeOrdersData)
 
-        // Filter only active pedidos
-        const pedidosFiltrados = pedidosData.filter(
-          (p: Pedido) => p.estado === "PENDIENTE" || p.estado === "ASIGNADO" || p.estado === "EN_CAMINO",
-        )
-        setPedidosActivos(pedidosFiltrados)
-
-        // Set default comercio
-        if (comerciosData.length > 0) {
-          const defaultComercioId = comerciosData[0].id
-          console.log("Estableciendo comercio por defecto:", defaultComercioId)
-          setSelectedComercioId(defaultComercioId)
+        // Set default business
+        if (businessesData.length > 0) {
+          const defaultBusinessId = businessesData[0].id
+          console.log("Setting default business:", defaultBusinessId)
+          setSelectedBusinessId(defaultBusinessId)
         }
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Error loading data")
+        const errorMessage = err instanceof Error ? err.message : "Error loading data"
         console.error("[v0] Initial data fetch error:", err)
+        console.error("Error details:", {
+          message: errorMessage,
+          type: err?.constructor?.name,
+          stack: err instanceof Error ? err.stack : undefined
+        })
+        setError(errorMessage)
       } finally {
         setLoading(false)
       }
@@ -130,22 +145,22 @@ export default function DeliveryPoolPanel() {
         client.onConnect = () => {
           console.log("[v0] Connected to WebSocket")
           client.subscribe("/topic/pedidos", (message) => {
-            const pedido: Pedido = JSON.parse(message.body)
+            const orderData: Order = JSON.parse(message.body)
 
-            setPedidosActivos((prev) => {
+            setActiveOrders((prev) => {
               const isActive =
-                pedido.estado === "PENDIENTE" || pedido.estado === "ASIGNADO" || pedido.estado === "EN_CAMINO"
+                orderData.status === "PENDING" || orderData.status === "ASSIGNED" || orderData.status === "IN_TRAVEL"
 
               if (!isActive) {
-                return prev.filter((p) => p.id !== pedido.id)
+                return prev.filter((o) => o.id !== orderData.id)
               }
 
-              const exists = prev.find((p) => p.id === pedido.id)
+              const exists = prev.find((o) => o.id === orderData.id)
               if (exists) {
-                return prev.map((p) => (p.id === pedido.id ? pedido : p))
+                return prev.map((o) => (o.id === orderData.id ? orderData : o))
               }
 
-              return [pedido, ...prev]
+              return [orderData, ...prev]
             })
           })
         }
@@ -183,25 +198,25 @@ export default function DeliveryPoolPanel() {
     setFormData((prev) => ({
       ...prev,
       [name]:
-        name === "monto"
+        name === "amount"
           ? Number.parseFloat(value) || 0
-          : name === "notas"
-            ? value || ""
+          : name === "notes"
+            ? value || null
             : value,
     }))
   }
 
-  const handleComercioChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+  const handleBusinessChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const value = e.target.value
-    const comercioId = value === "" ? 0 : Number.parseInt(value, 10)
-    console.log("Comercio seleccionado:", comercioId)
-    setSelectedComercioId(comercioId)
+    const businessId = value === "" ? 0 : Number.parseInt(value, 10)
+    console.log("Selected business:", businessId)
+    setSelectedBusinessId(businessId)
   }
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
 
-    if (!selectedComercioId || selectedComercioId === 0 || !formData.descripcion || !formData.direccionDestino) {
+    if (!selectedBusinessId || selectedBusinessId === 0 || !formData.description || !formData.destinationAddress) {
       setError("Por favor selecciona un comercio y completa todos los campos requeridos")
       return
     }
@@ -210,34 +225,35 @@ export default function DeliveryPoolPanel() {
       setSubmitting(true)
       setError(null)
 
-      const response = await fetch(`${API_CONFIG.baseUrl}/api/pedidos`, {
+      const response = await fetch(`${API_CONFIG.baseUrl}/api/orders`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          descripcion: formData.descripcion,
-          direccionDestino: formData.direccionDestino,
-          comercioId: selectedComercioId,
-          monto: formData.monto,
-          notas: formData.notas && formData.notas.trim() !== "" ? formData.notas : null,
+          description: formData.description,
+          destinationAddress: formData.destinationAddress,
+          businessId: selectedBusinessId,
+          amount: formData.amount,
+          notes: formData.notes && formData.notes.trim() !== "" ? formData.notes : null,
         }),
       })
 
-      console.log("Enviando pedido con comercioId:", selectedComercioId)
+      console.log("Sending order with businessId:", selectedBusinessId)
 
       if (!response.ok) {
         const errorText = await response.text()
         console.error("Error response:", errorText)
-        throw new Error(`Error creating pedido: ${response.status} - ${errorText}`)
+        throw new Error(`Error creating order: ${response.status} - ${errorText}`)
       }
 
-      // Reset form (mantener el comercio seleccionado)
+      // Reset form (keep selected business)
       setFormData({
-        descripcion: "",
-        direccionDestino: "",
-        monto: 0,
-        notas: "",
+        description: "",
+        destinationAddress: "",
+        businessId: selectedBusinessId,
+        amount: 0,
+        notes: null,
       })
       setError(null)
     } catch (err) {
@@ -248,13 +264,13 @@ export default function DeliveryPoolPanel() {
     }
   }
 
-  const getEstadoBadgeColor = (estado: PedidoEstado) => {
-    switch (estado) {
-      case "PENDIENTE":
+  const getStatusBadgeColor = (status: OrderStatus) => {
+    switch (status) {
+      case "PENDING":
         return "bg-yellow-400/20 text-yellow-700 dark:bg-yellow-500/20 dark:text-yellow-300 border border-yellow-300/50"
-      case "ASIGNADO":
+      case "ASSIGNED":
         return "bg-blue-400/20 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300 border border-blue-300/50"
-      case "EN_CAMINO":
+      case "IN_TRAVEL":
         return "bg-green-400/20 text-green-700 dark:bg-green-500/20 dark:text-green-300 border border-green-300/50"
       default:
         return "bg-gray-400/20 text-gray-700 dark:bg-gray-500/20 dark:text-gray-300 border border-gray-300/50"
@@ -297,26 +313,26 @@ export default function DeliveryPoolPanel() {
               </div>
             </div>
             
-            {/* Selector de Comercio */}
+            {/* Business Selector */}
             <div className="flex items-center gap-2">
-              <label htmlFor="comercio-selector" className="text-sm font-semibold text-foreground whitespace-nowrap">
+              <label htmlFor="business-selector" className="text-sm font-semibold text-foreground whitespace-nowrap">
                 Comercio:
               </label>
               <select
-                id="comercio-selector"
-                value={selectedComercioId || ""}
-                onChange={handleComercioChange}
+                id="business-selector"
+                value={selectedBusinessId || ""}
+                onChange={handleBusinessChange}
                 className="px-4 py-2 border-2 border-primary/30 rounded-lg bg-card text-foreground focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all min-w-[200px]"
-                disabled={comercios.length === 0}
+                disabled={businesses.length === 0}
               >
-                {comercios.length === 0 ? (
+                {businesses.length === 0 ? (
                   <option value="">Cargando...</option>
                 ) : (
                   <>
                     <option value="">Seleccionar comercio...</option>
-                    {comercios.map((comercio) => (
-                      <option key={comercio.id} value={comercio.id}>
-                        {comercio.nombre}
+                    {businesses.map((business) => (
+                      <option key={business.id} value={business.id}>
+                        {business.name}
                       </option>
                     ))}
                   </>
@@ -348,15 +364,15 @@ export default function DeliveryPoolPanel() {
               </div>
 
               <form onSubmit={handleSubmit} className="space-y-4">
-                {/* Descripción */}
+                {/* Description */}
                 <div>
-                  <label htmlFor="descripcion" className="block text-sm font-bold text-foreground mb-2">
+                  <label htmlFor="description" className="block text-sm font-bold text-foreground mb-2">
                     Descripción *
                   </label>
                   <textarea
-                    id="descripcion"
-                    name="descripcion"
-                    value={formData.descripcion}
+                    id="description"
+                    name="description"
+                    value={formData.description}
                     onChange={handleInputChange}
                     required
                     rows={3}
@@ -365,16 +381,16 @@ export default function DeliveryPoolPanel() {
                   />
                 </div>
 
-                {/* Dirección */}
+                {/* Destination Address */}
                 <div>
-                  <label htmlFor="direccionDestino" className="block text-sm font-bold text-foreground mb-2">
+                  <label htmlFor="destinationAddress" className="block text-sm font-bold text-foreground mb-2">
                     Dirección de Destino *
                   </label>
                   <Input
-                    id="direccionDestino"
-                    name="direccionDestino"
+                    id="destinationAddress"
+                    name="destinationAddress"
                     type="text"
-                    value={formData.direccionDestino}
+                    value={formData.destinationAddress}
                     onChange={handleInputChange}
                     required
                     placeholder="Calle 123, Piso 4..."
@@ -382,18 +398,18 @@ export default function DeliveryPoolPanel() {
                   />
                 </div>
 
-                {/* Monto */}
+                {/* Amount */}
                 <div>
-                  <label htmlFor="monto" className="block text-sm font-bold text-foreground mb-2">
+                  <label htmlFor="amount" className="block text-sm font-bold text-foreground mb-2">
                     Monto *
                   </label>
                   <Input
-                    id="monto"
-                    name="monto"
+                    id="amount"
+                    name="amount"
                     type="number"
                     step="0.01"
                     min="0"
-                    value={formData.monto}
+                    value={formData.amount}
                     onChange={handleInputChange}
                     required
                     placeholder="0.00"
@@ -401,15 +417,15 @@ export default function DeliveryPoolPanel() {
                   />
                 </div>
 
-                {/* Notas */}
+                {/* Notes */}
                 <div>
-                  <label htmlFor="notas" className="block text-sm font-bold text-foreground mb-2">
+                  <label htmlFor="notes" className="block text-sm font-bold text-foreground mb-2">
                     Notas
                   </label>
                   <textarea
-                    id="notas"
-                    name="notas"
-                    value={formData.notas}
+                    id="notes"
+                    name="notes"
+                    value={formData.notes || ""}
                     onChange={handleInputChange}
                     rows={2}
                     placeholder="Notas adicionales (opcional)..."
@@ -447,51 +463,51 @@ export default function DeliveryPoolPanel() {
                 <div className="h-1 w-16 bg-gradient-to-r from-secondary to-primary rounded-full mt-2"></div>
               </div>
 
-              {selectedComercioId === 0 ? (
+              {selectedBusinessId === 0 ? (
                 <div className="text-center py-12">
                   <p className="text-muted-foreground text-lg">Selecciona un comercio para ver sus pedidos activos</p>
                 </div>
-              ) : pedidosActivosFiltrados.length === 0 ? (
+              ) : activeOrdersFiltered.length === 0 ? (
                 <div className="text-center py-12">
                   <p className="text-muted-foreground text-lg">No hay pedidos activos para este comercio</p>
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {pedidosActivosFiltrados.map((pedido) => (
+                  {activeOrdersFiltered.map((order) => (
                     <div
-                      key={pedido.id}
+                      key={order.id}
                       className="border-2 border-muted/60 rounded-lg p-4 hover:border-primary/50 hover:bg-muted/30 transition-all shadow-md hover:shadow-lg"
                     >
                       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
                         <div className="flex-1 min-w-0">
-                          <h3 className="font-bold text-foreground text-lg truncate">{pedido.descripcion}</h3>
+                          <h3 className="font-bold text-foreground text-lg truncate">{order.description}</h3>
                           <div className="flex items-center gap-2 text-sm text-muted-foreground mt-2">
                             <MapPin className="h-4 w-4 text-accent" />
-                            <p>{pedido.direccionDestino}</p>
+                            <p>{order.destination_address}</p>
                           </div>
                           <div className="flex items-center gap-2 text-sm text-muted-foreground mt-1">
                             <Store className="h-4 w-4 text-primary" />
-                            <p>{pedido.comercio.nombre}</p>
+                            <p>{order.business.name}</p>
                           </div>
                         </div>
 
                         <div className="flex flex-col sm:items-end gap-3">
                           <span
-                            className={`inline-block px-4 py-2 rounded-full text-xs font-bold shadow-md transition-all ${getEstadoBadgeColor(
-                              pedido.estado,
+                            className={`inline-block px-4 py-2 rounded-full text-xs font-bold shadow-md transition-all ${getStatusBadgeColor(
+                              order.status,
                             )}`}
                           >
-                            {pedido.estado}
+                            {order.status}
                           </span>
                           <p className="font-bold text-lg text-primary">
-                            {formatCurrency(pedido.monto)}
+                            {formatCurrency(order.amount)}
                           </p>
                         </div>
                       </div>
 
-                      {pedido.notas && (
+                      {order.notes && (
                         <p className="text-xs text-muted-foreground mt-3 pt-3 border-t-2 border-muted/40">
-                          <span className="font-bold">Notas:</span> {pedido.notas}
+                          <span className="font-bold">Notas:</span> {order.notes}
                         </p>
                       )}
                     </div>
