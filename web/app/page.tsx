@@ -7,6 +7,8 @@ import { AlertCircle, Send, Truck, MapPin, Store, Calendar, User, Package, Arrow
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import { PedidoMap } from "@/components/pedido-map"
+import { AddressAutocomplete } from "@/components/address-autocomplete"
 
 // Type definitions
 interface Comercio {
@@ -46,6 +48,9 @@ const API_CONFIG = {
       ? (window as any).__DELIVERY_WS_URL || "ws://localhost:8080/ws"
       : "ws://localhost:8080/ws",
 }
+
+// Obtener la API key de Stadia Maps desde variables de entorno (opcional)
+const STADIA_MAPS_API_KEY = process.env.NEXT_PUBLIC_STADIA_MAPS_API_KEY || ""
 
 export default function DeliveryPoolPanel() {
   const router = useRouter()
@@ -480,6 +485,9 @@ export default function DeliveryPoolPanel() {
               </p>
             </Card>
 
+            {/* Mapa con Stadia Maps */}
+            <PedidoMap address={selectedPedido.direccionDestino} apiKey={STADIA_MAPS_API_KEY} />
+
             {/* Repartidor */}
             {selectedPedido.repartidor && (
               <Card className="p-6 border-2 border-secondary/20 shadow-xl">
@@ -641,14 +649,27 @@ export default function DeliveryPoolPanel() {
                   <label htmlFor="direccionDestino" className="block text-sm font-bold text-foreground mb-2">
                     Dirección de Destino *
                   </label>
-                  <Input
-                    id="direccionDestino"
-                    name="direccionDestino"
-                    type="text"
+                  <AddressAutocomplete
                     value={formData.direccionDestino}
-                    onChange={handleInputChange}
+                    onChange={(value) => {
+                      setFormData((prev) => ({
+                        ...prev,
+                        direccionDestino: value,
+                      }))
+                    }}
+                    onSelect={(address) => {
+                      setFormData((prev) => ({
+                        ...prev,
+                        direccionDestino: address,
+                      }))
+                    }}
+                    placeholder="Buscar dirección..."
+                    comercioAddress={
+                      selectedComercioId > 0
+                        ? comercios.find((c) => c.id === selectedComercioId)?.direccion
+                        : undefined
+                    }
                     required
-                    placeholder="Calle 123, Piso 4..."
                     className="border-2 border-primary/30 focus:ring-2 focus:ring-primary focus:border-transparent"
                   />
                 </div>
