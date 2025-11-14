@@ -1,12 +1,12 @@
 package ar.edu.itba.backend.persistence;
 
 import ar.edu.itba.backend.model.Business;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 import org.springframework.stereotype.Repository;
 
-import javax.persistence.EntityManager;
-import javax.persistence.PersistenceContext;
-import javax.persistence.Query;
-import javax.persistence.TypedQuery;
 import java.util.List;
 import java.util.Optional;
 
@@ -34,7 +34,7 @@ public class BusinessJpaDao {
 
     public List<Business> getAll(int offset, int limit){
         Query nativeQuery = em.createNativeQuery("""
-            SELECT b.id FROM businesses
+            SELECT b.id FROM businesses b
         """);
 
         TypedQuery<Business> query = em.createQuery("SELECT b FROM Business b ORDER BY b.id ASC", Business.class);

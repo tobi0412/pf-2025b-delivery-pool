@@ -1,9 +1,33 @@
-version: '3.8'
+version: '3.9'
+
 services:
+  postgres:
+    image: postgres:16
+    container_name: deliverypool_postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: deliverypool
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
   backend:
-    build: .
-    image: backendpf:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: deliverypool_backend
+    depends_on:
+      - postgres
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/deliverypool
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
+      SPRING_JPA_HIBERNATE_DDL_AUTO: create
+      JWT_SECRET: your-super-secret-jwt-key-change-in-production-256-bits-minimum
     ports:
       - "8080:8080"
-    restart: unless-stopped
 
+volumes:
+  postgres_data:

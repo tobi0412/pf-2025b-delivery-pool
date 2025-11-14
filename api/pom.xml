@@ -26,9 +26,6 @@
         <maven-plugin.version>3.8.1</maven-plugin.version>
         <maven-jar-plugin.version>3.4.2</maven-jar-plugin.version>
         <maven-versions-plugin.version>2.17.1</maven-versions-plugin.version>
-        <org.postgresql.version>42.2.5</org.postgresql.version>
-        <org.hibernate.version>5.6.15.Final</org.hibernate.version>
-        <jpa.version>2.2</jpa.version>
     </properties>
 
 
@@ -119,25 +116,15 @@
 
         <!--Persistence-->
         <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-jpa</artifactId>
+        </dependency>
+
+        <dependency>
             <groupId>org.postgresql</groupId>
             <artifactId>postgresql</artifactId>
-            <version>${org.postgresql.version}</version>
         </dependency>
-        <dependency>
-            <groupId>org.hibernate</groupId>
-            <artifactId>hibernate-core</artifactId>
-            <version>${org.hibernate.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>org.hibernate</groupId>
-            <artifactId>hibernate-entitymanager</artifactId>
-            <version>${org.hibernate.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>javax.persistence</groupId>
-            <artifactId>javax.persistence-api</artifactId>
-            <version>${jpa.version}</version>
-        </dependency>
+
     </dependencies>
 
     <build>

@@ -1,8 +1,10 @@
 package ar.edu.itba.backend.persistence;
 
-import javax.persistence.EntityManager;
-import javax.persistence.Query;
-import javax.persistence.TypedQuery;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
+
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -24,7 +26,7 @@ public class DaoUtils {
         }
     }
 
-    static long getRowCount(EntityManager em,String tableName, String countedRow, String conditions, Map<String, Object> params){
+    static long getRowCount(EntityManager em, String tableName, String countedRow, String conditions, Map<String, Object> params){
 
         Query query = em.createQuery(
             "SELECT COUNT(DISTINCT " + countedRow + " ) FROM " + tableName + " " + conditions

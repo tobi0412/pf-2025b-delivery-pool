@@ -1,6 +1,6 @@
 package ar.edu.itba.backend.model;
+import jakarta.persistence.*;
 
-import javax.persistence.*;
 
 @Entity
 @Table(name="businesses")
