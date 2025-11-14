@@ -37,7 +37,7 @@ public class BusinessJpaDao {
             SELECT b.id FROM businesses b
         """);
 
-        TypedQuery<Business> query = em.createQuery("SELECT b FROM Business b ORDER BY b.id ASC", Business.class);
+        TypedQuery<Business> query = em.createQuery("SELECT b FROM Business b WHERE b.id IN :idList ORDER BY b.id ASC", Business.class);
 
         return DaoUtils.paginatedQuery(em, nativeQuery, query, offset, limit);
     }

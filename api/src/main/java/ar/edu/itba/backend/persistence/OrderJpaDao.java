@@ -41,7 +41,7 @@ public class OrderJpaDao {
             nativeQuery.setParameter(entry.getKey(), entry.getValue());
         }
 
-        TypedQuery<Order> query = em.createQuery("SELECT o FROM Order o ORDER BY o.id DESC", Order.class);
+        TypedQuery<Order> query = em.createQuery("SELECT o FROM Order o WHERE o.id IN :idList ORDER BY o.id DESC", Order.class);
 
         return DaoUtils.paginatedQuery(em, nativeQuery, query, offset, limit);
     }
