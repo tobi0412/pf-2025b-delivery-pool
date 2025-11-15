@@ -68,8 +68,15 @@ export function CreateOrderForm({
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
 
-    if (!selectedBusinessId || selectedBusinessId === 0 || !formData.description || !formData.destinationAddress) {
-      onError("Por favor selecciona un comercio y completa todos los campos requeridos")
+    // Validar que selectedBusinessId sea un número válido
+    if (!selectedBusinessId || selectedBusinessId <= 0 || !Number.isInteger(selectedBusinessId)) {
+      console.error("[CreateOrderForm] businessId inválido:", selectedBusinessId)
+      onError("Por favor selecciona un comercio válido")
+      return
+    }
+
+    if (!formData.description || !formData.destinationAddress) {
+      onError("Por favor completa todos los campos requeridos")
       return
     }
 
@@ -77,26 +84,43 @@ export function CreateOrderForm({
       setSubmitting(true)
       onError(null)
 
+      const requestBody = {
+        description: formData.description,
+        destinationAddress: formData.destinationAddress,
+        businessId: selectedBusinessId,
+        amount: formData.amount,
+        notes: formData.notes && formData.notes.trim() !== "" ? formData.notes : null,
+      }
+
+      console.log("[CreateOrderForm] Enviando pedido con businessId:", selectedBusinessId, "Body:", requestBody)
+
       const response = await fetch(`${apiBaseUrl}/api/orders`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          description: formData.description,
-          destinationAddress: formData.destinationAddress,
-          businessId: selectedBusinessId,
-          amount: formData.amount,
-          notes: formData.notes && formData.notes.trim() !== "" ? formData.notes : null,
-        }),
+        body: JSON.stringify(requestBody),
       })
 
-      console.log("Sending order with businessId:", selectedBusinessId)
-
       if (!response.ok) {
-        const errorText = await response.text()
-        console.error("Error response:", errorText)
-        throw new Error(`Error creating order: ${response.status} - ${errorText}`)
+        let errorMessage = `Error al crear el pedido (${response.status})`
+        try {
+          const errorData = await response.json()
+          // Intentar extraer mensaje descriptivo del backend
+          if (errorData.message) {
+            errorMessage = errorData.message
+          } else if (errorData.error) {
+            errorMessage = errorData.error
+          }
+        } catch {
+          // Si no es JSON, intentar leer como texto
+          const errorText = await response.text()
+          if (errorText) {
+            errorMessage = errorText
+          }
+        }
+        console.error("[CreateOrderForm] Error del backend:", response.status, errorMessage)
+        throw new Error(errorMessage)
       }
 
       // Reset form (keep selected business)
@@ -155,7 +179,7 @@ export function CreateOrderForm({
                 placeSelect={handlePlaceSelect}
                 skipIcons={false}
                 lang="es"
-                countryCodes={["ar"]}
+                filterByCountryCode={["ar"]}
                 limit={5}
                 allowNonVerifiedStreet={false}
               />

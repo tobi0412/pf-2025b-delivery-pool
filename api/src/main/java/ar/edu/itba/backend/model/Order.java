@@ -19,7 +19,7 @@ public class Order {
     @Enumerated(EnumType.STRING)
     private OrderStatus status;
 
-    @OneToOne
+    @ManyToOne
     @JoinColumn(name = "business_id", referencedColumnName = "id")
     private Business business;
 

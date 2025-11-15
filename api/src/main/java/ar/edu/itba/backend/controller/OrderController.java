@@ -6,6 +6,7 @@ import ar.edu.itba.backend.model.Order;
 import ar.edu.itba.backend.model.OrderStatus;
 import ar.edu.itba.backend.model.mapper.OrderDTOMapper;
 import ar.edu.itba.backend.service.OrderService;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -39,7 +40,7 @@ public class OrderController {
 
     @PostMapping
     public ResponseEntity<OrderDTO> createOrder(
-        @RequestBody OrderCreateDTO order
+        @Valid @RequestBody OrderCreateDTO order
     ) {
         var created = orderService.createOrder(order);
 

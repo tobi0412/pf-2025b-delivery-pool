@@ -181,9 +181,25 @@ export default function DeliveryPoolPanel() {
 
   const handleBusinessChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const value = e.target.value
-    const businessId = value === "" ? 0 : Number.parseInt(value, 10)
-    console.log("Selected business:", businessId)
-    setSelectedBusinessId(businessId)
+    
+    // Validar y parsear el valor
+    if (value === "" || value === null || value === undefined) {
+      console.log("[handleBusinessChange] Valor vacío/null, estableciendo businessId a 0")
+      setSelectedBusinessId(0)
+      return
+    }
+    
+    const parsedId = Number.parseInt(value, 10)
+    
+    // Validar que el parseo fue exitoso
+    if (Number.isNaN(parsedId) || parsedId < 0) {
+      console.warn("[handleBusinessChange] Valor inválido parseado:", value, "->", parsedId)
+      setSelectedBusinessId(0)
+      return
+    }
+    
+    console.log("[handleBusinessChange] Business seleccionado:", parsedId)
+    setSelectedBusinessId(parsedId)
   }
 
   const getStatusBadgeColor = (status: OrderStatus) => {
@@ -280,12 +296,22 @@ export default function DeliveryPoolPanel() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Left Column: Form */}
           <div className="lg:col-span-1">
-            <CreateOrderForm
-              selectedBusinessId={selectedBusinessId}
-              onError={setError}
-              apiBaseUrl={API_CONFIG.baseUrl}
-              geoapifyApiKey={GEOAPIFY_API_KEY}
-            />
+            {selectedBusinessId > 0 ? (
+              <CreateOrderForm
+                selectedBusinessId={selectedBusinessId}
+                onError={setError}
+                apiBaseUrl={API_CONFIG.baseUrl}
+                geoapifyApiKey={GEOAPIFY_API_KEY}
+              />
+            ) : (
+              <Card className="p-6 border-2 border-primary/20 shadow-xl bg-card">
+                <div className="text-center py-8">
+                  <p className="text-muted-foreground text-lg">
+                    Por favor selecciona un comercio para crear un pedido
+                  </p>
+                </div>
+              </Card>
+            )}
           </div>
 
           {/* Right Column: Active Orders List */}

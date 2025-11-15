@@ -33,8 +33,9 @@ public class OrderService {
 
     @Transactional
     public Order createOrder(OrderCreateDTO orderDTO){
+        // Validación de negocio: verificar que el Business existe
         Business business = businessJpaDao.findById(orderDTO.businessId())
-            .orElseThrow(NotFoundException::new);
+            .orElseThrow(() -> new NotFoundException("No se encontró un negocio con ID: " + orderDTO.businessId()));
 
         Order order = new Order();
         order.setDescription(orderDTO.description());
@@ -47,7 +48,6 @@ public class OrderService {
         order.setAssignedDate(null);
         order.setDeliveredDate(null);
         order.setNotes(orderDTO.notes() != null ? orderDTO.notes() : "");
-
 
         return orderDao.create(order);
     }
