@@ -219,8 +219,10 @@ export function Map({ apiKey, center = [-34.6037, -58.3816], zoom = 13, location
         />
         {locations.map((location) => {
           const icon = location.type ? createCustomIcon(location.type, location.status, location.vehicleType, location.available) : undefined
+          // Usar tipo + id para garantizar keys únicas
+          const uniqueKey = `${location.type || 'unknown'}-${location.id}`
           return (
-            <Marker key={location.id} position={location.position} icon={icon}>
+            <Marker key={uniqueKey} position={location.position} icon={icon}>
               <Popup>
                 <div style={{ minWidth: "200px" }}>
                   <b style={{ fontSize: "14px", display: "block", marginBottom: "4px" }}>{location.name}</b>
