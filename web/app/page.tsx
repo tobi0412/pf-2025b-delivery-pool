@@ -2,11 +2,13 @@
 
 import type React from "react"
 import { useState, useEffect, useRef } from "react"
-import { AlertCircle, Truck, MapPin, Store } from "lucide-react"
+import { AlertCircle, Truck, MapPin, Store, Package, Map as MapIcon } from "lucide-react"
 import { Card } from "@/components/ui/card"
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { GeoapifyContext } from "@geoapify/react-geocoder-autocomplete"
 import "@geoapify/geocoder-autocomplete/styles/minimal.css"
 import { CreateOrderForm } from "@/components/CreateOrderForm"
+import { MapView } from "@/components/MapView"
 
 // Type definitions - consistent with backend
 interface Business {
@@ -314,65 +316,90 @@ export default function DeliveryPoolPanel() {
             )}
           </div>
 
-          {/* Right Column: Active Orders List */}
+          {/* Right Column: Tabs (Pedidos Activos / Mapa) */}
           <div className="lg:col-span-2">
             <Card className="p-6 border-2 border-secondary/20 shadow-xl bg-card">
-              <div className="mb-6">
-                <h2 className="text-2xl font-bold text-foreground">Pedidos Activos</h2>
-                <div className="h-1 w-16 bg-gradient-to-r from-secondary to-primary rounded-full mt-2"></div>
-              </div>
+              <Tabs defaultValue="orders" className="w-full">
+                <TabsList className="mb-6">
+                  <TabsTrigger value="orders" className="flex items-center gap-2">
+                    <Package className="h-4 w-4" />
+                    Pedidos Activos
+                  </TabsTrigger>
+                  <TabsTrigger value="map" className="flex items-center gap-2">
+                    <MapIcon className="h-4 w-4" />
+                    Mapa
+                  </TabsTrigger>
+                </TabsList>
 
-              {selectedBusinessId === 0 ? (
-                <div className="text-center py-12">
-                  <p className="text-muted-foreground text-lg">Selecciona un comercio para ver sus pedidos activos</p>
-                </div>
-              ) : activeOrdersFiltered.length === 0 ? (
-                <div className="text-center py-12">
-                  <p className="text-muted-foreground text-lg">No hay pedidos activos para este comercio</p>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {activeOrdersFiltered.map((order) => (
-                    <div
-                      key={order.id}
-                      className="border-2 border-muted/60 rounded-lg p-4 hover:border-primary/50 hover:bg-muted/30 transition-all shadow-md hover:shadow-lg"
-                    >
-                      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-                        <div className="flex-1 min-w-0">
-                          <h3 className="font-bold text-foreground text-lg truncate">{order.description}</h3>
-                          <div className="flex items-center gap-2 text-sm text-muted-foreground mt-2">
-                            <MapPin className="h-4 w-4 text-accent" />
-                            <p>{order.destination_address}</p>
-                          </div>
-                          <div className="flex items-center gap-2 text-sm text-muted-foreground mt-1">
-                            <Store className="h-4 w-4 text-primary" />
-                            <p>{order.business.name}</p>
-                          </div>
-                        </div>
+                {/* Tab: Pedidos Activos */}
+                <TabsContent value="orders" className="mt-0">
+                  <div className="mb-6">
+                    <h2 className="text-2xl font-bold text-foreground">Pedidos Activos</h2>
+                    <div className="h-1 w-16 bg-gradient-to-r from-secondary to-primary rounded-full mt-2"></div>
+                  </div>
 
-                        <div className="flex flex-col sm:items-end gap-3">
-                          <span
-                            className={`inline-block px-4 py-2 rounded-full text-xs font-bold shadow-md transition-all ${getStatusBadgeColor(
-                              order.status,
-                            )}`}
-                          >
-                            {order.status}
-                          </span>
-                          <p className="font-bold text-lg text-primary">
-                            {formatCurrency(order.amount)}
-                          </p>
-                        </div>
-                      </div>
-
-                      {order.notes && (
-                        <p className="text-xs text-muted-foreground mt-3 pt-3 border-t-2 border-muted/40">
-                          <span className="font-bold">Notas:</span> {order.notes}
-                        </p>
-                      )}
+                  {selectedBusinessId === 0 ? (
+                    <div className="text-center py-12">
+                      <p className="text-muted-foreground text-lg">Selecciona un comercio para ver sus pedidos activos</p>
                     </div>
-                  ))}
-                </div>
-              )}
+                  ) : activeOrdersFiltered.length === 0 ? (
+                    <div className="text-center py-12">
+                      <p className="text-muted-foreground text-lg">No hay pedidos activos para este comercio</p>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {activeOrdersFiltered.map((order) => (
+                        <div
+                          key={order.id}
+                          className="border-2 border-muted/60 rounded-lg p-4 hover:border-primary/50 hover:bg-muted/30 transition-all shadow-md hover:shadow-lg"
+                        >
+                          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+                            <div className="flex-1 min-w-0">
+                              <h3 className="font-bold text-foreground text-lg truncate">{order.description}</h3>
+                              <div className="flex items-center gap-2 text-sm text-muted-foreground mt-2">
+                                <MapPin className="h-4 w-4 text-accent" />
+                                <p>{order.destination_address}</p>
+                              </div>
+                              <div className="flex items-center gap-2 text-sm text-muted-foreground mt-1">
+                                <Store className="h-4 w-4 text-primary" />
+                                <p>{order.business.name}</p>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-col sm:items-end gap-3">
+                              <span
+                                className={`inline-block px-4 py-2 rounded-full text-xs font-bold shadow-md transition-all ${getStatusBadgeColor(
+                                  order.status,
+                                )}`}
+                              >
+                                {order.status}
+                              </span>
+                              <p className="font-bold text-lg text-primary">
+                                {formatCurrency(order.amount)}
+                              </p>
+                            </div>
+                          </div>
+
+                          {order.notes && (
+                            <p className="text-xs text-muted-foreground mt-3 pt-3 border-t-2 border-muted/40">
+                              <span className="font-bold">Notas:</span> {order.notes}
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </TabsContent>
+
+                {/* Tab: Mapa */}
+                <TabsContent value="map" className="mt-0">
+                  <div className="mb-6">
+                    <h2 className="text-2xl font-bold text-foreground">Mapa de Pedidos</h2>
+                    <div className="h-1 w-16 bg-gradient-to-r from-secondary to-primary rounded-full mt-2"></div>
+                  </div>
+                  <MapView apiBaseUrl={API_CONFIG.baseUrl} />
+                </TabsContent>
+              </Tabs>
             </Card>
           </div>
         </div>
