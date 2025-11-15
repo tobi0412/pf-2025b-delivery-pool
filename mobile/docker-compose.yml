@@ -20,6 +20,7 @@ services:
       - REACT_NATIVE_PACKAGER_HOSTNAME=0.0.0.0
       - EXPO_NO_DOTENV=1
       - EXPO_NO_TELEMETRY=1
+      - EXPO_NO_DOCTOR=1
       # Cambiar a "lan" si prefieres usar la red local (más rápido pero requiere misma WiFi)
       - EXPO_MODE=tunnel
       # URL del backend API - se obtiene de la variable de entorno del sistema

@@ -13,6 +13,8 @@ import com.deliverypool.domain.model.Repartidor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
+
 /**
  * Servicio de aplicación - Implementa el caso de uso de actualizar estado
  */
@@ -54,6 +56,25 @@ public class ActualizarEstadoPedidoService implements ActualizarEstadoPedidoUseC
                     throw new RepartidorNotFoundException(repartidorId);
                 }
                 
+                // Verificar que el monto del pedido sea válido
+                if (pedido.getMonto() == null || pedido.getMonto() <= 0) {
+                    throw new IllegalArgumentException("El monto del pedido no es válido");
+                }
+                
+                // Verificar que el repartidor pueda aceptar el pedido sin superar el tope
+                List<Pedido> pedidosAsignados = pedidoRepository.buscarPorRepartidor(repartidorId);
+                double montoPedidosAsignadosPrimitivo = pedidosAsignados.stream()
+                        .filter(p -> (p.getEstado() == EstadoPedido.ASIGNADO || p.getEstado() == EstadoPedido.EN_CAMINO) 
+                                && !p.getId().equals(pedido.getId())) // Excluir el pedido actual
+                        .filter(p -> p.getMonto() != null)
+                        .mapToDouble(Pedido::getMonto)
+                        .sum();
+                Double montoPedidosAsignados = montoPedidosAsignadosPrimitivo;
+                
+                if (!repartidor.puedeAceptarPedido(pedido.getMonto(), montoPedidosAsignados)) {
+                    throw new IllegalArgumentException("El repartidor no puede aceptar el pedido: superaría el tope de efectivo");
+                }
+                
                 pedidoActualizado = pedido.asignarRepartidor(repartidor);
                 break;
                 
@@ -63,6 +84,20 @@ public class ActualizarEstadoPedidoService implements ActualizarEstadoPedidoUseC
                 
             case ENTREGADO:
                 pedidoActualizado = pedido.marcarEntregado();
+                // Actualizar el efectivo del repartidor al entregar el pedido
+                // IMPORTANTE: Actualizar el efectivo ANTES de guardar el pedido para que
+                // la siguiente asignación use el efectivo actualizado
+                if (pedidoActualizado.getRepartidor() != null && pedidoActualizado.getMonto() != null) {
+                    Repartidor repartidorEntrega = pedidoActualizado.getRepartidor();
+                    // Obtener el repartidor actualizado de la base de datos
+                    Repartidor repartidorActual = repartidorRepository.buscarPorId(repartidorEntrega.getId());
+                    if (repartidorActual != null && pedidoActualizado.getMonto() > 0) {
+                        // Actualizar el efectivo sumando el monto del pedido entregado
+                        Repartidor repartidorActualizado = repartidorActual.agregarEfectivo(pedidoActualizado.getMonto());
+                        // Guardar el repartidor con el efectivo actualizado
+                        repartidorRepository.guardar(repartidorActualizado);
+                    }
+                }
                 break;
                 
             case CANCELADO:

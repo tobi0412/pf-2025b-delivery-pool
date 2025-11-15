@@ -39,5 +39,9 @@ export const API_CONFIG = {
   TIMEOUT: 10000,
 };
 
-console.log('🔗 API Config:', API_CONFIG);
+console.log('🔗 API Config:', {
+  BASE_URL: API_CONFIG.BASE_URL,
+  API_BASE_URL: API_CONFIG.API_BASE_URL,
+  WS_URL: API_CONFIG.WS_URL,
+});
 

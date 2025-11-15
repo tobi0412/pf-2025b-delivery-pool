@@ -21,7 +21,9 @@ public class RepartidorMapper {
                 entity.getTipoVehiculo(),
                 entity.getMatriculaVehiculo(),
                 entity.getDisponible(),
-                entity.getActivo()
+                entity.getActivo(),
+                entity.getEfectivoEnMano(),
+                entity.getTopeEfectivo()
         );
     }
 
@@ -47,6 +49,8 @@ public class RepartidorMapper {
         jpaEntity.setMatriculaVehiculo(domain.getMatriculaVehiculo());
         jpaEntity.setDisponible(domain.getDisponible());
         jpaEntity.setActivo(domain.getActivo());
+        jpaEntity.setEfectivoEnMano(domain.getEfectivoEnMano());
+        jpaEntity.setTopeEfectivo(domain.getTopeEfectivo());
         
         return jpaEntity;
     }

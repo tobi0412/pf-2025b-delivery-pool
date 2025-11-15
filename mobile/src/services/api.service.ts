@@ -38,11 +38,19 @@ export const pedidosApi = {
     estado: string,
     repartidorId?: number
   ): Promise<PedidoResponse> => {
-    const response = await api.patch<PedidoResponse>(
-      `/pedidos/${pedidoId}/estado`,
-      { estado, repartidorId }
-    );
-    return response.data;
+    const url = `/pedidos/${pedidoId}/estado`;
+    const payload = { estado, repartidorId };
+    
+    console.log('🔵 Actualizando estado del pedido:', pedidoId, '→', estado);
+    
+    try {
+      const response = await api.patch<PedidoResponse>(url, payload);
+      console.log('✅ Estado actualizado correctamente');
+      return response.data;
+    } catch (error: any) {
+      console.error('❌ Error al actualizar estado:', error.response?.data?.message || error.message);
+      throw error;
+    }
   },
 };
 

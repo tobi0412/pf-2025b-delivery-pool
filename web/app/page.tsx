@@ -7,6 +7,8 @@ import { AlertCircle, Send, Truck, MapPin, Store, Calendar, User, Package, Arrow
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import { PedidoMap } from "@/components/pedido-map"
+import { AddressAutocomplete } from "@/components/address-autocomplete"
 
 // Type definitions
 interface Comercio {
@@ -23,7 +25,7 @@ interface Pedido {
   direccionDestino: string
   estado: PedidoEstado
   comercio: Comercio
-  repartidor: { id: number; nombre: string } | null
+  repartidor: { id: number; nombre: string; apellido: string } | null
   monto: number
   fechaCreacion: string
   notas: string | null
@@ -46,6 +48,9 @@ const API_CONFIG = {
       ? (window as any).__DELIVERY_WS_URL || "ws://localhost:8080/ws"
       : "ws://localhost:8080/ws",
 }
+
+// Obtener la API key de Stadia Maps desde variables de entorno (opcional)
+const STADIA_MAPS_API_KEY = process.env.NEXT_PUBLIC_STADIA_MAPS_API_KEY || ""
 
 export default function DeliveryPoolPanel() {
   const router = useRouter()
@@ -480,6 +485,9 @@ export default function DeliveryPoolPanel() {
               </p>
             </Card>
 
+            {/* Mapa con Stadia Maps */}
+            <PedidoMap address={selectedPedido.direccionDestino} apiKey={STADIA_MAPS_API_KEY} />
+
             {/* Repartidor */}
             {selectedPedido.repartidor && (
               <Card className="p-6 border-2 border-secondary/20 shadow-xl">
@@ -488,7 +496,7 @@ export default function DeliveryPoolPanel() {
                   Repartidor Asignado
                 </h3>
                 <p className="text-foreground bg-muted/20 p-4 rounded-lg text-lg">
-                  {selectedPedido.repartidor.nombre}
+                  {selectedPedido.repartidor.nombre} {selectedPedido.repartidor.apellido}
                 </p>
               </Card>
             )}
@@ -641,14 +649,27 @@ export default function DeliveryPoolPanel() {
                   <label htmlFor="direccionDestino" className="block text-sm font-bold text-foreground mb-2">
                     Dirección de Destino *
                   </label>
-                  <Input
-                    id="direccionDestino"
-                    name="direccionDestino"
-                    type="text"
+                  <AddressAutocomplete
                     value={formData.direccionDestino}
-                    onChange={handleInputChange}
+                    onChange={(value) => {
+                      setFormData((prev) => ({
+                        ...prev,
+                        direccionDestino: value,
+                      }))
+                    }}
+                    onSelect={(address) => {
+                      setFormData((prev) => ({
+                        ...prev,
+                        direccionDestino: address,
+                      }))
+                    }}
+                    placeholder="Buscar dirección..."
+                    comercioAddress={
+                      selectedComercioId > 0
+                        ? comercios.find((c) => c.id === selectedComercioId)?.direccion
+                        : undefined
+                    }
                     required
-                    placeholder="Calle 123, Piso 4..."
                     className="border-2 border-primary/30 focus:ring-2 focus:ring-primary focus:border-transparent"
                   />
                 </div>
@@ -745,6 +766,14 @@ export default function DeliveryPoolPanel() {
                             <Store className="h-4 w-4 text-primary" />
                             <p>{pedido.comercio.nombre}</p>
                           </div>
+                          {pedido.repartidor && (
+                            <div className="flex items-center gap-2 text-sm text-muted-foreground mt-1">
+                              <User className="h-4 w-4 text-green-600" />
+                              <p className="text-green-700 font-medium">
+                                {pedido.repartidor.nombre} {pedido.repartidor.apellido}
+                              </p>
+                            </div>
+                          )}
                         </div>
 
                         <div className="flex flex-col sm:items-end gap-3">

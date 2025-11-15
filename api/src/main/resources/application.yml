@@ -18,6 +18,12 @@ spring:
         format_sql: true
         jdbc:
           time_zone: UTC
+    defer-datasource-initialization: true
+  
+  sql:
+    init:
+      mode: always
+      continue-on-error: true
   
   jackson:
     serialization:
@@ -39,4 +45,14 @@ logging:
     root: INFO
     com.deliverypool: DEBUG
     org.springframework.web.socket: DEBUG
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+      base-path: /actuator
+  endpoint:
+    health:
+      show-details: when-authorized
 

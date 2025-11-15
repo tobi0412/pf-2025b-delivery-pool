@@ -31,8 +31,10 @@ public class SecurityConfig {
             .authorizeHttpRequests(authorize -> authorize
                 // Endpoints públicos
                 .requestMatchers("/ws/**").permitAll()
+                .requestMatchers("/actuator/**").permitAll()
                 .requestMatchers("/api/auth/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/comercios").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/repartidores/**").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/pedidos").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/pedidos/**").permitAll()
                 .requestMatchers(HttpMethod.PATCH, "/api/pedidos/**").permitAll()

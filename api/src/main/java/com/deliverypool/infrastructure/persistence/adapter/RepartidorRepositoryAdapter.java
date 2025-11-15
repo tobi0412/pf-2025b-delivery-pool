@@ -8,6 +8,7 @@ import com.deliverypool.infrastructure.persistence.repository.RepartidorJpaRepos
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 /**
@@ -32,6 +33,12 @@ public class RepartidorRepositoryAdapter implements RepartidorRepositoryPort {
     }
 
     @Override
+    public Optional<Repartidor> findById(Long id) {
+        return jpaRepository.findById(id)
+                .map(mapper::toDomain);
+    }
+
+    @Override
     public Repartidor guardar(Repartidor repartidor) {
         RepartidorJpaEntity existingEntity = null;
         if (repartidor.getId() != null) {
@@ -50,10 +57,20 @@ public class RepartidorRepositoryAdapter implements RepartidorRepositoryPort {
     }
 
     @Override
+    public List<Repartidor> findAll() {
+        return buscarTodos();
+    }
+
+    @Override
     public List<Repartidor> buscarDisponibles() {
         return jpaRepository.findByDisponibleTrueAndActivoTrue().stream()
                 .map(mapper::toDomain)
                 .collect(Collectors.toList());
+    }
+
+    @Override
+    public List<Repartidor> findDisponibles() {
+        return buscarDisponibles();
     }
 
     @Override

@@ -2,8 +2,6 @@ export interface PedidoResponse {
   id: number;
   descripcion: string;
   direccionDestino: string;
-  latitudDestino: number;
-  longitudDestino: number;
   estado: EstadoPedido;
   comercio: ComercioSimpleDTO;
   repartidor: RepartidorSimpleDTO | null;
@@ -18,8 +16,6 @@ export interface ComercioSimpleDTO {
   id: number;
   nombre: string;
   direccion: string;
-  latitud: number;
-  longitud: number;
 }
 
 export interface RepartidorSimpleDTO {

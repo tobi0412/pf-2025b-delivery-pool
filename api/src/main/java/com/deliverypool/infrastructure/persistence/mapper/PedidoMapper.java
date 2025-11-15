@@ -49,8 +49,6 @@ public class PedidoMapper {
         jpaEntity.setId(domain.getId());
         jpaEntity.setDescripcion(domain.getDescripcion());
         jpaEntity.setDireccionDestino(domain.getDireccionDestino());
-        jpaEntity.setLatitudDestino(0.0); // Valor por defecto, no se usa por ahora
-        jpaEntity.setLongitudDestino(0.0); // Valor por defecto, no se usa por ahora
         jpaEntity.setEstado(domain.getEstado());
         jpaEntity.setComercio(comercioMapper.toEntity(domain.getComercio()));
         jpaEntity.setRepartidor(domain.getRepartidor() != null ? repartidorMapper.toEntity(domain.getRepartidor()) : null);

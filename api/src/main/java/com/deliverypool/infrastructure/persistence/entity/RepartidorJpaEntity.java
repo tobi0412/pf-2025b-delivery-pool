@@ -42,10 +42,18 @@ public class RepartidorJpaEntity {
     @Column(nullable = false)
     private Boolean activo;
 
+    @Column(nullable = false)
+    private Double efectivoEnMano;
+
+    @Column(nullable = false)
+    private Double topeEfectivo;
+
     // Constructor vacío requerido por JPA
     public RepartidorJpaEntity() {
-        this.disponible = true;
+        this.disponible = false; // Por defecto no disponible hasta que abran la app
         this.activo = true;
+        this.efectivoEnMano = 0.0;
+        this.topeEfectivo = 150.0;
     }
 
     // Getters y Setters
@@ -78,5 +86,11 @@ public class RepartidorJpaEntity {
 
     public Boolean getActivo() { return activo; }
     public void setActivo(Boolean activo) { this.activo = activo; }
+
+    public Double getEfectivoEnMano() { return efectivoEnMano; }
+    public void setEfectivoEnMano(Double efectivoEnMano) { this.efectivoEnMano = efectivoEnMano; }
+
+    public Double getTopeEfectivo() { return topeEfectivo; }
+    public void setTopeEfectivo(Double topeEfectivo) { this.topeEfectivo = topeEfectivo; }
 }
 

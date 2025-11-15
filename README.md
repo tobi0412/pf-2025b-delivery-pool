@@ -32,10 +32,26 @@ docker-compose up --build
 
 El backend estará disponible en `http://localhost:8080`
 
+**⚠️ Primera vez o después de cambios en la base de datos:**
+```bash
+cd api
+docker-compose down -v
+docker-compose up --build
+```
+
+Esto creará automáticamente:
+- 3 comercios de prueba
+- 5 repartidores de prueba (inicialmente NO disponibles)
+- Tablas necesarias
+
+**📝 Nota sobre disponibilidad de repartidores:**
+Los repartidores inician como "no disponibles" hasta que abren su perfil en la app móvil. Cuando cierran sesión, vuelven a "no disponibles".
+
 **Comandos útiles:**
 - Detener: `docker-compose down`
 - Ver logs: `docker-compose logs -f`
 - Reiniciar: `docker-compose restart`
+- Reiniciar con datos limpios: `docker-compose down -v && docker-compose up --build`
 
 ### 2️⃣ Frontend Web
 
@@ -71,14 +87,33 @@ Una vez iniciado el contenedor, se mostrará un código QR en la terminal. Para 
 - Ver logs: `docker logs deliverypool-mobile -f`
 - Recargar aplicación: Presionar `r` en la terminal o reiniciar Expo Go
 
+#### Funcionalidades de la App Móvil
+
+- 📱 Ver pedidos pendientes en tiempo real
+- ✅ Aceptar pedidos disponibles
+- 🗺️ **Visualizar rutas de entrega con Stadia Maps**
+- 📍 Seguimiento de ubicación en tiempo real
+- 🚚 Cambiar estado del pedido (Asignado → En Camino → Entregado)
+- 📏 Calcular distancia y tiempo estimado de entrega
+- 🔔 Notificaciones en tiempo real vía WebSocket
+
 ## 📡 Endpoints Principales
 
+### Pedidos
 - `POST /api/pedidos` - Crear pedido
 - `GET /api/pedidos` - Listar pedidos
 - `GET /api/pedidos/pendientes` - Pedidos pendientes
+- `GET /api/pedidos/{id}` - Obtener pedido por ID
 - `PATCH /api/pedidos/{id}/estado` - Actualizar estado
 
+### Repartidores
+- `GET /api/repartidores` - Listar repartidores
+- `GET /api/repartidores/{id}` - Obtener repartidor por ID
+- `GET /api/repartidores/disponibles` - Repartidores disponibles
+
 **WebSocket**: `ws://localhost:8080/ws` (Protocolo STOMP)
+
+📖 **Documentación detallada**: [api/README_REPARTIDORES.md](api/README_REPARTIDORES.md)
 
 ## 📂 Estructura del Proyecto
 
@@ -117,6 +152,19 @@ Para entornos de producción, se debe editar `api/docker-compose.yml` y actualiz
 **Importante:** La aplicación móvil se ejecuta en el dispositivo físico del usuario, no en un servidor. Las peticiones HTTP se realizan desde el dispositivo, por lo que no se puede utilizar `localhost` como dirección del backend.
 
 La URL del backend debe configurarse mediante la variable de entorno `EXPO_PUBLIC_API_URL`. Esta variable no debe incluirse en el repositorio por razones de seguridad.
+
+### 🗺️ Configuración de Mapas (Stadia Maps)
+
+La aplicación móvil incluye visualización de rutas de entrega con Stadia Maps. Para más detalles, consulta [mobile/STADIA_MAPS_CONFIG.md](mobile/STADIA_MAPS_CONFIG.md).
+
+**Configuración rápida:**
+- **Sin API Key:** Funciona por defecto con límites de uso
+- **Con API Key (Recomendado):** Obtén una cuenta gratuita en [stadiamaps.com](https://stadiamaps.com/)
+
+Para configurar con API Key, agrega al archivo `.env`:
+```env
+EXPO_PUBLIC_STADIA_API_KEY=tu-api-key-aqui
+```
 
 #### Configuración mediante Variable de Entorno
 

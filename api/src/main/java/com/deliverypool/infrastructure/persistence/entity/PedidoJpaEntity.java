@@ -21,12 +21,6 @@ public class PedidoJpaEntity {
     @Column(nullable = false)
     private String direccionDestino;
     
-    @Column(name = "latitud_destino", nullable = true)
-    private Double latitudDestino;
-    
-    @Column(name = "longitud_destino", nullable = true)
-    private Double longitudDestino;
-    
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private EstadoPedido estado;
@@ -68,12 +62,6 @@ public class PedidoJpaEntity {
 
     public String getDireccionDestino() { return direccionDestino; }
     public void setDireccionDestino(String direccionDestino) { this.direccionDestino = direccionDestino; }
-
-    public Double getLatitudDestino() { return latitudDestino; }
-    public void setLatitudDestino(Double latitudDestino) { this.latitudDestino = latitudDestino; }
-
-    public Double getLongitudDestino() { return longitudDestino; }
-    public void setLongitudDestino(Double longitudDestino) { this.longitudDestino = longitudDestino; }
 
     public EstadoPedido getEstado() { return estado; }
     public void setEstado(EstadoPedido estado) { this.estado = estado; }

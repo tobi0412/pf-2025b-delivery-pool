@@ -18,7 +18,7 @@ COPY package.json package-lock.json* ./
 RUN npm install --legacy-peer-deps
 
 # Instalar dependencias faltantes requeridas por expo-router con versiones correctas
-RUN npm install react-native-safe-area-context@~5.6.0 react-native-screens@~4.4.0 expo-linking@~8.0.8 --legacy-peer-deps
+RUN npm install react-native-safe-area-context@~5.6.0 react-native-screens@~4.4.0 expo-linking@~8.0.8 @react-native-async-storage/async-storage@^2.1.0 --legacy-peer-deps
 
 # Instalar @expo/ngrok globalmente para soporte de tunnels
 RUN npm install -g @expo/ngrok@^4.1.0 --legacy-peer-deps
@@ -42,8 +42,9 @@ ENV EXPO_DEVTOOLS_LISTEN_ADDRESS=0.0.0.0
 ENV REACT_NATIVE_PACKAGER_HOSTNAME=0.0.0.0
 ENV EXPO_MODE=tunnel
 ENV EXPO_NO_TELEMETRY=1
+ENV EXPO_NO_DOCTOR=1
 
 # Comando para iniciar Expo (evalúa EXPO_MODE en tiempo de ejecución)
-# Usa --no-dev para evitar modo desarrollo interactivo pero mantiene QR
+# Usa --no-dev para evitar modo desarrollo interactivo
 CMD sh -c 'if [ "$EXPO_MODE" = "lan" ]; then echo "Starting Expo in LAN mode..."; npx expo start --lan; else echo "Starting Expo in Tunnel mode..."; npx expo start --tunnel; fi'
 
