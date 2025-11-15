@@ -1,13 +1,16 @@
 package ar.edu.itba.backend.service;
 
 import ar.edu.itba.backend.dto.OrderCreateDTO;
+import ar.edu.itba.backend.dto.OrderDTO;
 import ar.edu.itba.backend.exception.NotFoundException;
 import ar.edu.itba.backend.model.Business;
 import ar.edu.itba.backend.model.Order;
 import ar.edu.itba.backend.model.OrderStatus;
+import ar.edu.itba.backend.model.mapper.OrderDTOMapper;
 import ar.edu.itba.backend.persistence.BusinessJpaDao;
 import ar.edu.itba.backend.persistence.OrderJpaDao;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 
 import jakarta.transaction.Transactional;
@@ -20,11 +23,13 @@ public class OrderService {
 
     private final OrderJpaDao orderDao;
     private final BusinessJpaDao businessJpaDao;
+    private final SimpMessagingTemplate messagingTemplate;
 
     @Autowired
-    public OrderService(OrderJpaDao orderDao, BusinessJpaDao businessJpaDao) {
+    public OrderService(OrderJpaDao orderDao, BusinessJpaDao businessJpaDao, SimpMessagingTemplate messagingTemplate) {
         this.orderDao = orderDao;
         this.businessJpaDao = businessJpaDao;
+        this.messagingTemplate = messagingTemplate;
     }
 
     public List<Order> getOrders(OrderStatus status, Long businessId, Long riderId){
@@ -49,7 +54,13 @@ public class OrderService {
         order.setDeliveredDate(null);
         order.setNotes(orderDTO.notes() != null ? orderDTO.notes() : "");
 
-        return orderDao.create(order);
+        Order created = orderDao.create(order);
+        
+        // Notificar a los clientes WebSocket sobre el nuevo pedido
+        OrderDTO createdOrderDTO = OrderDTOMapper.map(created);
+        messagingTemplate.convertAndSend("/topic/pedidos", createdOrderDTO);
+        
+        return created;
     }
 
     public List<Order> getPendingOrders(){
@@ -71,6 +82,10 @@ public class OrderService {
         } else if (status == OrderStatus.DELIVERED && order.getDeliveredDate() == null) {
             order.setDeliveredDate(LocalDateTime.now());
         }
+
+        // Notificar a los clientes WebSocket sobre la actualización del pedido
+        OrderDTO orderDTO = OrderDTOMapper.map(order);
+        messagingTemplate.convertAndSend("/topic/pedidos", orderDTO);
 
         return order;
     }
