@@ -2,7 +2,7 @@
 
 import type React from "react"
 import { useEffect, useState } from "react"
-import { Map, type MapLocation, type Route } from "@/components/Map"
+import { Map as MapComponent, type MapLocation, type Route } from "@/components/Map"
 
 // Geoapify API Key - puede configurarse mediante variable de entorno
 const GEOAPIFY_API_KEY = process.env.NEXT_PUBLIC_GEOAPIFY_API_KEY || ""
@@ -51,6 +51,32 @@ interface MapViewProps {
   apiBaseUrl: string
   selectedBusinessId?: number
   refreshKey?: number
+}
+
+// Función para asignar un color único a cada rider
+const getRiderColor = (riderId: number): string => {
+  // Paleta de colores vibrantes y distintos
+  const colors = [
+    "#3b82f6", // Azul
+    "#ef4444", // Rojo
+    "#10b981", // Verde
+    "#f59e0b", // Ámbar
+    "#8b5cf6", // Púrpura
+    "#ec4899", // Rosa
+    "#06b6d4", // Cyan
+    "#84cc16", // Lima
+    "#f97316", // Naranja
+    "#6366f1", // Índigo
+    "#14b8a6", // Teal
+    "#a855f7", // Violeta
+    "#eab308", // Amarillo
+    "#22c55e", // Verde esmeralda
+    "#f43f5e", // Rosa oscuro
+    "#0ea5e9", // Cielo
+  ]
+  
+  // Usar módulo para asignar color de manera consistente
+  return colors[riderId % colors.length]
 }
 
 // Función para geocodificar una dirección usando Geoapify
@@ -244,52 +270,148 @@ export function MapView({ apiBaseUrl, selectedBusinessId, refreshKey }: MapViewP
         setOrderLocations(orderLocations)
         setRiderLocations(riderLocations)
 
-        // Generar rutas entre riders y pedidos/locales (solo para órdenes asignadas)
-        const routePromises: Promise<Route | null>[] = []
+        // Agrupar pedidos por rider para optimizar rutas completas
+        const ordersByRider = new Map<number, MapLocation[]>()
         
         for (const order of orderLocations) {
           if (order.assignedRiderId && (order.status === "ASSIGNED" || order.status === "IN_TRAVEL")) {
-            // Buscar el rider asignado
-            const rider = riderLocations.find((r) => r.id === order.assignedRiderId)
-            const business = businessLocations.find((b) => b.id === order.businessId)
+            const riderId = order.assignedRiderId
+            if (!ordersByRider.has(riderId)) {
+              ordersByRider.set(riderId, [])
+            }
+            ordersByRider.get(riderId)!.push(order)
+          }
+        }
+
+        // Función auxiliar para calcular distancia entre dos puntos
+        async function getRouteDistance(from: [number, number], to: [number, number], apiKey: string): Promise<number | null> {
+          try {
+            const waypoints = `${from[0]},${from[1]}|${to[0]},${to[1]}`
+            const url = `https://api.geoapify.com/v1/routing?waypoints=${waypoints}&mode=drive&apiKey=${apiKey}`
+            const response = await fetch(url)
             
-            if (!rider || !business) continue
+            if (!response.ok) return null
             
-            if (order.status === "ASSIGNED") {
-              // Si está ASSIGNED, mostrar ambas rutas: rider->business y business->destino
+            const data = await response.json()
+            if (data.features && data.features.length > 0) {
+              return data.features[0].properties?.distance || null
+            }
+            return null
+          } catch {
+            return null
+          }
+        }
+
+        // Generar rutas optimizadas para cada rider
+        const routePromises: Promise<Route | null>[] = []
+        
+        for (const [riderId, orders] of ordersByRider.entries()) {
+          const rider = riderLocations.find((r) => r.id === riderId)
+          if (!rider) continue
+          
+          const riderColor = getRiderColor(riderId)
+          
+          // Determinar punto de partida del rider:
+          // Si tiene pedidos IN_TRAVEL, usar el destino del más reciente
+          // Si solo tiene ASSIGNED, usar su ubicación actual
+          let startPoint: [number, number] | null = null
+          
+          const inTravelOrders = orders.filter((o) => o.status === "IN_TRAVEL")
+          if (inTravelOrders.length > 0) {
+            // Ordenar por ID descendente (más reciente primero)
+            const mostRecent = inTravelOrders.sort((a, b) => b.id - a.id)[0]
+            startPoint = mostRecent.position
+          } else {
+            // Usar ubicación actual del rider
+            startPoint = rider.position
+          }
+          
+          if (!startPoint) continue
+          
+          // Agrupar pedidos por business
+          const ordersByBusiness = new Map<number, MapLocation[]>()
+          for (const order of orders) {
+            const businessId = order.businessId!
+            if (!ordersByBusiness.has(businessId)) {
+              ordersByBusiness.set(businessId, [])
+            }
+            ordersByBusiness.get(businessId)!.push(order)
+          }
+          
+          // Para cada business, calcular ruta optimizada
+          for (const [businessId, businessOrders] of ordersByBusiness.entries()) {
+            const business = businessLocations.find((b) => b.id === businessId)
+            if (!business) continue
+            
+            // Separar pedidos por estado
+            const assignedOrders = businessOrders.filter((o) => o.status === "ASSIGNED")
+            const inTravelOrders = businessOrders.filter((o) => o.status === "IN_TRAVEL")
+            
+            // Si hay pedidos ASSIGNED, mostrar ruta: startPoint -> business -> destinos optimizados
+            if (assignedOrders.length > 0) {
+              // Ruta desde punto de partida al business (si no es que ya está ahí)
+              if (startPoint[0] !== business.position[0] || startPoint[1] !== business.position[1]) {
+                routePromises.push(
+                  getRoute(startPoint, business.position, GEOAPIFY_API_KEY).then((routePositions) => ({
+                    from: startPoint!,
+                    to: business.position,
+                    positions: routePositions && routePositions.length > 0 ? routePositions : undefined,
+                    color: riderColor,
+                    weight: 4,
+                    dashArray: "10, 5", // Línea punteada para indicar que va al local
+                  }))
+                )
+              }
               
-              // Ruta 1: Rider al business (ruta actual - azul punteada)
-              routePromises.push(
-                getRoute(rider.position, business.position, GEOAPIFY_API_KEY).then((routePositions) => ({
-                  from: rider.position,
-                  to: business.position,
-                  positions: routePositions && routePositions.length > 0 ? routePositions : undefined,
-                  color: "#3b82f6", // Azul - ruta al local
-                  weight: 4,
-                  dashArray: "10, 5", // Línea punteada para indicar que va al local
-                }))
+              // Ordenar destinos por distancia desde el business (optimización simple)
+              // Calcular distancia desde business a cada destino y ordenar
+              const destinationsWithDistance = await Promise.all(
+                assignedOrders.map(async (order) => {
+                  const distance = await getRouteDistance(business.position, order.position, GEOAPIFY_API_KEY)
+                  return { order, distance: distance || Infinity }
+                })
               )
               
-              // Ruta 2: Business al destino (ruta futura - azul más claro punteada)
+              // Ordenar por distancia
+              destinationsWithDistance.sort((a, b) => a.distance - b.distance)
+              
+              // Generar rutas en secuencia: business -> destino1 -> destino2 -> ...
+              let currentPosition = business.position
+              
+              for (let i = 0; i < destinationsWithDistance.length; i++) {
+                const { order } = destinationsWithDistance[i]
+                const nextPosition = destinationsWithDistance[i + 1]?.order.position || null
+                
+                // Ruta desde posición actual al destino del pedido
+                routePromises.push(
+                  getRoute(currentPosition, order.position, GEOAPIFY_API_KEY).then((routePositions) => ({
+                    from: currentPosition,
+                    to: order.position,
+                    positions: routePositions && routePositions.length > 0 ? routePositions : undefined,
+                    color: riderColor,
+                    weight: 4,
+                    dashArray: i === destinationsWithDistance.length - 1 ? undefined : "5, 5", // Última ruta sólida
+                  }))
+                )
+                
+                // Actualizar posición actual para la siguiente ruta
+                currentPosition = order.position
+              }
+            }
+            
+            // Si hay pedidos IN_TRAVEL, mostrar rutas desde donde están ahora
+            for (const order of inTravelOrders) {
+              const business = businessLocations.find((b) => b.id === order.businessId)
+              if (!business) continue
+              
+              // Ruta activa: business -> destino (ruta sólida)
               routePromises.push(
                 getRoute(business.position, order.position, GEOAPIFY_API_KEY).then((routePositions) => ({
                   from: business.position,
                   to: order.position,
                   positions: routePositions && routePositions.length > 0 ? routePositions : undefined,
-                  color: "#60a5fa", // Azul claro - ruta futura al destino
-                  weight: 3,
-                  dashArray: "5, 5", // Línea punteada más pequeña
-                }))
-              )
-            } else if (order.status === "IN_TRAVEL") {
-              // Para IN_TRAVEL, el rider va del business al destino (ruta activa - verde)
-              routePromises.push(
-                getRoute(business.position, order.position, GEOAPIFY_API_KEY).then((routePositions) => ({
-                  from: business.position,
-                  to: order.position,
-                  positions: routePositions && routePositions.length > 0 ? routePositions : undefined,
-                  color: "#10b981", // Verde - ruta de entrega
-                  weight: 4,
+                  color: riderColor,
+                  weight: 5, // Más gruesa para indicar ruta activa
                 }))
               )
             }
@@ -345,7 +467,7 @@ export function MapView({ apiBaseUrl, selectedBusinessId, refreshKey }: MapViewP
   const allLocations = [...businessLocations, ...orderLocations, ...riderLocations]
 
   return (
-    <Map
+    <MapComponent
       apiKey={GEOAPIFY_API_KEY}
       center={mapCenter}
       zoom={mapZoom}
