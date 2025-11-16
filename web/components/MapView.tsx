@@ -25,6 +25,9 @@ interface Order {
   amount: number
   creation_date: string
   notes: string | null
+  client_phone?: string
+  estimated_ready_time?: string | null
+  payment_method?: string
 }
 
 interface MapViewProps {
@@ -185,6 +188,9 @@ export function MapView({ apiBaseUrl }: MapViewProps) {
               amount: order.amount,
               businessId: order.business.id,
               assignedRiderId: order.rider?.id,
+              clientPhone: order.client_phone,
+              estimatedReadyTime: order.estimated_ready_time,
+              paymentMethod: order.payment_method,
             } as MapLocation
           }
           return null

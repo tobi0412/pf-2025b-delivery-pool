@@ -26,7 +26,10 @@ public class OrderDTOMapper {
             riderDTO,
             order.getAmount(),
             order.getCreationDate(),
-            order.getNotes()
+            order.getNotes(),
+            order.getClientPhone(),
+            order.getEstimatedReadyTime(),
+            order.getPaymentMethod()
         );
     }
 }

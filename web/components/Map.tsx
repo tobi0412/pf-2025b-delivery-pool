@@ -35,6 +35,9 @@ export interface MapLocation {
   available?: boolean
   businessId?: number
   assignedRiderId?: number
+  clientPhone?: string
+  estimatedReadyTime?: string | null
+  paymentMethod?: string
 }
 
 export interface Route {
@@ -249,6 +252,27 @@ export function Map({ apiKey, center = [-34.6037, -58.3816], zoom = 13, location
                   {location.amount !== undefined && (
                     <p style={{ fontSize: "12px", marginTop: "4px", fontWeight: "bold", color: "#059669" }}>
                       ${location.amount.toFixed(2)}
+                    </p>
+                  )}
+                  {location.clientPhone && (
+                    <p style={{ fontSize: "11px", marginTop: "4px", color: "#666" }}>
+                      <span style={{ fontWeight: "bold" }}>Teléfono:</span> {location.clientPhone}
+                    </p>
+                  )}
+                  {location.paymentMethod && (
+                    <p style={{ fontSize: "11px", marginTop: "4px", color: "#666" }}>
+                      <span style={{ fontWeight: "bold" }}>Pago:</span> {location.paymentMethod}
+                    </p>
+                  )}
+                  {location.estimatedReadyTime && (
+                    <p style={{ fontSize: "11px", marginTop: "4px", color: "#666" }}>
+                      <span style={{ fontWeight: "bold" }}>Listo:</span> {new Date(location.estimatedReadyTime).toLocaleString('es-AR', {
+                        year: 'numeric',
+                        month: 'short',
+                        day: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit'
+                      })}
                     </p>
                   )}
                   {location.vehicleType && (

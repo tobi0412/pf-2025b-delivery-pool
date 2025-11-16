@@ -2,7 +2,7 @@
 
 import type React from "react"
 import { useEffect, useState } from "react"
-import { MapPin, Navigation, Store, Package, Bike } from "lucide-react"
+import { MapPin, Navigation, Store, Package, Bike, Phone, Clock, CreditCard } from "lucide-react"
 import { Card } from "@/components/ui/card"
 import { GeoapifyContext } from "@geoapify/react-geocoder-autocomplete"
 import "@geoapify/geocoder-autocomplete/styles/minimal.css"
@@ -593,6 +593,32 @@ export default function MapPage() {
                               <p className="text-sm text-foreground mb-2">{order.description}</p>
                             )}
                             <p className="text-xs text-muted-foreground line-clamp-2 mb-2">{order.address}</p>
+                            {order.clientPhone && (
+                              <div className="flex items-center gap-1 text-xs text-muted-foreground mb-1">
+                                <Phone className="h-3 w-3 text-blue-500" />
+                                <span>{order.clientPhone}</span>
+                              </div>
+                            )}
+                            {order.paymentMethod && (
+                              <div className="flex items-center gap-1 text-xs text-muted-foreground mb-1">
+                                <CreditCard className="h-3 w-3 text-green-500" />
+                                <span className="font-semibold">{order.paymentMethod}</span>
+                              </div>
+                            )}
+                            {order.estimatedReadyTime && (
+                              <div className="flex items-center gap-1 text-xs text-muted-foreground mb-1">
+                                <Clock className="h-3 w-3 text-orange-500" />
+                                <span>
+                                  {new Date(order.estimatedReadyTime).toLocaleString('es-AR', {
+                                    year: 'numeric',
+                                    month: 'short',
+                                    day: 'numeric',
+                                    hour: '2-digit',
+                                    minute: '2-digit'
+                                  })}
+                                </span>
+                              </div>
+                            )}
                             <div className="flex items-center justify-between gap-2">
                               {order.status && (
                                 <span className={`inline-block px-2 py-1 rounded-full text-xs font-bold ${getStatusColor(order.status)}`}>

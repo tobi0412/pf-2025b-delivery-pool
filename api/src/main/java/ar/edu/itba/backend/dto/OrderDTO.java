@@ -31,7 +31,16 @@ public record OrderDTO(
     LocalDateTime creationDate,
     
     @JsonProperty("notes")
-    String notes
+    String notes,
+    
+    @JsonProperty("client_phone")
+    String clientPhone,
+    
+    @JsonProperty("estimated_ready_time")
+    LocalDateTime estimatedReadyTime,
+    
+    @JsonProperty("payment_method")
+    String paymentMethod
 ) {
     // DTO interno para Rider (solo id y name)
     public record RiderDTO(

@@ -2,7 +2,7 @@
 
 import type React from "react"
 import { useState, useEffect, useRef } from "react"
-import { AlertCircle, Truck, MapPin, Store, Package, Map as MapIcon } from "lucide-react"
+import { AlertCircle, Truck, MapPin, Store, Package, Map as MapIcon, Phone, Clock, CreditCard } from "lucide-react"
 import { Card } from "@/components/ui/card"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { GeoapifyContext } from "@geoapify/react-geocoder-autocomplete"
@@ -29,6 +29,9 @@ interface Order {
   amount: number
   creation_date: string
   notes: string | null
+  client_phone?: string
+  estimated_ready_time?: string | null
+  payment_method?: string
 }
 
 
@@ -364,6 +367,32 @@ export default function DeliveryPoolPanel() {
                                 <Store className="h-4 w-4 text-primary" />
                                 <p>{order.business.name}</p>
                               </div>
+                              {order.client_phone && (
+                                <div className="flex items-center gap-2 text-sm text-muted-foreground mt-1">
+                                  <Phone className="h-4 w-4 text-blue-500" />
+                                  <p>{order.client_phone}</p>
+                                </div>
+                              )}
+                              {order.payment_method && (
+                                <div className="flex items-center gap-2 text-sm text-muted-foreground mt-1">
+                                  <CreditCard className="h-4 w-4 text-green-500" />
+                                  <p className="font-semibold">{order.payment_method}</p>
+                                </div>
+                              )}
+                              {order.estimated_ready_time && (
+                                <div className="flex items-center gap-2 text-sm text-muted-foreground mt-1">
+                                  <Clock className="h-4 w-4 text-orange-500" />
+                                  <p>
+                                    Listo estimado: {new Date(order.estimated_ready_time).toLocaleString('es-AR', {
+                                      year: 'numeric',
+                                      month: 'short',
+                                      day: 'numeric',
+                                      hour: '2-digit',
+                                      minute: '2-digit'
+                                    })}
+                                  </p>
+                                </div>
+                              )}
                             </div>
 
                             <div className="flex flex-col sm:items-end gap-3">

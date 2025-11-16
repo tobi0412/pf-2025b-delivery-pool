@@ -34,11 +34,20 @@ public class Order {
 
     private String notes;
 
+    @Column(name="client_phone")
+    private String clientPhone;
+
+    @Column(name="estimated_ready_time")
+    private LocalDateTime estimatedReadyTime;
+
+    @Column(name="payment_method")
+    private String paymentMethod;
+
 
     public Order(){
     }
 
-    public Order(Long id, String description, String destinationAddress, OrderStatus status, Business business, Rider rider, BigDecimal amount, LocalDateTime creationDate, LocalDateTime assignedDate, LocalDateTime deliveredDate, String notes) {
+    public Order(Long id, String description, String destinationAddress, OrderStatus status, Business business, Rider rider, BigDecimal amount, LocalDateTime creationDate, LocalDateTime assignedDate, LocalDateTime deliveredDate, String notes, String clientPhone, LocalDateTime estimatedReadyTime, String paymentMethod) {
         this.id = id;
         this.description = description;
         this.destinationAddress = destinationAddress;
@@ -50,6 +59,9 @@ public class Order {
         this.assignedDate = assignedDate;
         this.deliveredDate = deliveredDate;
         this.notes = notes;
+        this.clientPhone = clientPhone;
+        this.estimatedReadyTime = estimatedReadyTime;
+        this.paymentMethod = paymentMethod;
     }
 
 
@@ -139,5 +151,29 @@ public class Order {
 
     public void setNotes(String notes) {
         this.notes = notes;
+    }
+
+    public String getClientPhone() {
+        return clientPhone;
+    }
+
+    public void setClientPhone(String clientPhone) {
+        this.clientPhone = clientPhone;
+    }
+
+    public LocalDateTime getEstimatedReadyTime() {
+        return estimatedReadyTime;
+    }
+
+    public void setEstimatedReadyTime(LocalDateTime estimatedReadyTime) {
+        this.estimatedReadyTime = estimatedReadyTime;
+    }
+
+    public String getPaymentMethod() {
+        return paymentMethod;
+    }
+
+    public void setPaymentMethod(String paymentMethod) {
+        this.paymentMethod = paymentMethod;
     }
 }

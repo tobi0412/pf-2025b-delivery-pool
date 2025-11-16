@@ -53,6 +53,9 @@ public class OrderService {
         order.setAssignedDate(null);
         order.setDeliveredDate(null);
         order.setNotes(orderDTO.notes() != null ? orderDTO.notes() : "");
+        order.setClientPhone(orderDTO.clientPhone());
+        order.setEstimatedReadyTime(orderDTO.estimatedReadyTime());
+        order.setPaymentMethod(orderDTO.paymentMethod());
 
         Order created = orderDao.create(order);
         

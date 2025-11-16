@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 
 public record OrderCreateDTO(
     @JsonProperty("description")
@@ -23,6 +24,17 @@ public record OrderCreateDTO(
     BigDecimal amount,
     
     @JsonProperty("notes")
-    String notes
+    String notes,
+    
+    @JsonProperty("clientPhone")
+    @NotBlank(message = "El teléfono del cliente es requerido")
+    String clientPhone,
+    
+    @JsonProperty("estimatedReadyTime")
+    LocalDateTime estimatedReadyTime,
+    
+    @JsonProperty("paymentMethod")
+    @NotBlank(message = "El método de pago es requerido")
+    String paymentMethod
 ) {
 }
