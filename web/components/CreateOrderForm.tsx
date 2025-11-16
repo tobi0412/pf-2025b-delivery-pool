@@ -1,7 +1,7 @@
 "use client"
 
 import type React from "react"
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { Send } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -54,6 +54,64 @@ export function CreateOrderForm({
   })
   const [submitting, setSubmitting] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  const [businessLocation, setBusinessLocation] = useState<{ lat: number; lon: number } | null>(null)
+
+  // Función para geocodificar una dirección usando Geoapify
+  const geocodeAddress = async (address: string, apiKey: string): Promise<{ lat: number; lon: number } | null> => {
+    try {
+      const url = `https://api.geoapify.com/v1/geocode/search?text=${encodeURIComponent(address)}&apiKey=${apiKey}`
+      const response = await fetch(url)
+      
+      if (!response.ok) {
+        console.error("Error en geocodificación:", response.status)
+        return null
+      }
+      
+      const data = await response.json()
+      
+      if (data.features && data.features.length > 0) {
+        const [lon, lat] = data.features[0].geometry.coordinates
+        return { lat, lon }
+      }
+      
+      return null
+    } catch (error) {
+      console.error("Error geocodificando dirección:", error)
+      return null
+    }
+  }
+
+  // Obtener y geocodificar la dirección del business cuando cambie selectedBusinessId
+  useEffect(() => {
+    const fetchBusinessLocation = async () => {
+      if (!selectedBusinessId || !geoapifyApiKey) {
+        setBusinessLocation(null)
+        return
+      }
+
+      try {
+        const response = await fetch(`${apiBaseUrl}/api/businesses/${selectedBusinessId}`)
+        if (!response.ok) {
+          console.error("Error obteniendo business:", response.status)
+          setBusinessLocation(null)
+          return
+        }
+
+        const business = await response.json()
+        if (business && business.address) {
+          const location = await geocodeAddress(business.address, geoapifyApiKey)
+          setBusinessLocation(location)
+        } else {
+          setBusinessLocation(null)
+        }
+      } catch (error) {
+        console.error("Error obteniendo ubicación del business:", error)
+        setBusinessLocation(null)
+      }
+    }
+
+    fetchBusinessLocation()
+  }, [selectedBusinessId, apiBaseUrl, geoapifyApiKey])
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target
@@ -302,6 +360,15 @@ export function CreateOrderForm({
                 filterByCountryCode={["ar"]}
                 limit={5}
                 allowNonVerifiedStreet={false}
+                biasByCircle={
+                  businessLocation
+                    ? {
+                        lat: businessLocation.lat,
+                        lon: businessLocation.lon,
+                        radiusMeters: 50000, // Radio de 50km alrededor del local
+                      }
+                    : undefined
+                }
               />
             </div>
           ) : (
