@@ -246,38 +246,37 @@ export function MapView({ apiBaseUrl, selectedBusinessId }: MapViewProps) {
         // Generar rutas entre riders y pedidos/locales (solo para órdenes asignadas)
         const routePromises = orderLocations.map(async (order) => {
           if (order.assignedRiderId && (order.status === "ASSIGNED" || order.status === "IN_TRAVEL")) {
-            // Por ahora no tenemos ubicación de riders, así que solo mostramos rutas conceptuales
-            // En el futuro, cuando tengamos ubicación de riders, podemos generar rutas reales
+            // Buscar el rider asignado
+            const rider = riderLocations.find((r) => r.id === order.assignedRiderId)
             const business = businessLocations.find((b) => b.id === order.businessId)
             
-            if (business && order.status === "ASSIGNED") {
-              // Ruta conceptual del business al destino (cuando esté ASSIGNED)
+            if (!rider || !business) return null
+            
+            if (order.status === "ASSIGNED") {
+              // Si está ASSIGNED, el rider va al local (business) a recoger el pedido
+              const routePositions = await getRoute(rider.position, business.position, GEOAPIFY_API_KEY)
+              
+              const route: Route = {
+                from: rider.position,
+                to: business.position,
+                positions: routePositions && routePositions.length > 0 ? routePositions : undefined,
+                color: "#3b82f6", // Azul - ruta al local
+                weight: 4,
+                dashArray: "10, 5", // Línea punteada para indicar que va al local
+              }
+              return route
+            } else if (order.status === "IN_TRAVEL") {
+              // Para IN_TRAVEL, el rider va del business al destino
               const routePositions = await getRoute(business.position, order.position, GEOAPIFY_API_KEY)
               
               const route: Route = {
                 from: business.position,
                 to: order.position,
                 positions: routePositions && routePositions.length > 0 ? routePositions : undefined,
-                color: "#3b82f6", // Azul
+                color: "#10b981", // Verde - ruta de entrega
                 weight: 4,
-                dashArray: "10, 5",
               }
               return route
-            } else if (order.status === "IN_TRAVEL") {
-              // Para IN_TRAVEL, mostrar ruta del business al destino
-              const business = businessLocations.find((b) => b.id === order.businessId)
-              if (business) {
-                const routePositions = await getRoute(business.position, order.position, GEOAPIFY_API_KEY)
-                
-                const route: Route = {
-                  from: business.position,
-                  to: order.position,
-                  positions: routePositions && routePositions.length > 0 ? routePositions : undefined,
-                  color: "#10b981", // Verde
-                  weight: 4,
-                }
-                return route
-              }
             }
           }
           return null

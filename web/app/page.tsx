@@ -2,13 +2,14 @@
 
 import type React from "react"
 import { useState, useEffect, useRef } from "react"
-import { AlertCircle, Truck, MapPin, Store, Package, Map as MapIcon, Phone, Clock, CreditCard } from "lucide-react"
+import { AlertCircle, Truck, MapPin, Store, Package, Map as MapIcon, Phone, Clock, CreditCard, Route, RefreshCw } from "lucide-react"
 import { Card } from "@/components/ui/card"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { GeoapifyContext } from "@geoapify/react-geocoder-autocomplete"
 import "@geoapify/geocoder-autocomplete/styles/minimal.css"
 import { CreateOrderForm } from "@/components/CreateOrderForm"
 import { MapView } from "@/components/MapView"
+import { Button } from "@/components/ui/button"
 
 // Type definitions - consistent with backend
 interface Business {
@@ -55,6 +56,7 @@ export default function DeliveryPoolPanel() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [selectedBusinessId, setSelectedBusinessId] = useState<number>(0)
+  const [assigningOrders, setAssigningOrders] = useState(false)
   const stompClientRef = useRef<any>(null)
   const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null)
 
@@ -207,6 +209,181 @@ export default function DeliveryPoolPanel() {
     setSelectedBusinessId(parsedId)
   }
 
+  // Función para geocodificar dirección usando Geoapify
+  const geocodeAddress = async (address: string): Promise<[number, number] | null> => {
+    try {
+      const url = `https://api.geoapify.com/v1/geocode/search?text=${encodeURIComponent(address)}&apiKey=${GEOAPIFY_API_KEY}`
+      const response = await fetch(url)
+      
+      if (!response.ok) {
+        console.error("Error en geocodificación:", response.status)
+        return null
+      }
+      
+      const data = await response.json()
+      
+      if (data.features && data.features.length > 0) {
+        const [lon, lat] = data.features[0].geometry.coordinates
+        return [lat, lon] // Leaflet usa [lat, lon]
+      }
+      
+      return null
+    } catch (error) {
+      console.error("Error geocodificando dirección:", error)
+      return null
+    }
+  }
+
+  // Función para calcular distancia/tiempo de ruta usando Geoapify route planner
+  const calculateRouteDistance = async (from: [number, number], to: [number, number]): Promise<{ distance: number; time: number } | null> => {
+    try {
+      const waypoints = `${from[0]},${from[1]}|${to[0]},${to[1]}`
+      const url = `https://api.geoapify.com/v1/routing?waypoints=${waypoints}&mode=drive&apiKey=${GEOAPIFY_API_KEY}`
+      
+      const response = await fetch(url)
+      
+      if (!response.ok) {
+        return null
+      }
+      
+      const data = await response.json()
+
+      if (data.features && data.features.length > 0) {
+        const feature = data.features[0]
+        const properties = feature.properties
+        
+        // distance en metros, time en segundos
+        const distance = properties.distance || Infinity
+        const time = properties.time || Infinity
+        
+        return { distance, time }
+      }
+      
+      return null
+    } catch (error) {
+      console.error("Error calculando ruta:", error)
+      return null
+    }
+  }
+
+  // Función para asignar automáticamente pedidos a riders usando Geoapify route planner
+  const handleAutoAssignOrders = async () => {
+    if (!GEOAPIFY_API_KEY) {
+      setError("NEXT_PUBLIC_GEOAPIFY_API_KEY no está configurada")
+      return
+    }
+
+    try {
+      setAssigningOrders(true)
+      setError(null)
+
+      // Obtener pedidos PENDING
+      const pendingOrdersRes = await fetch(`${API_CONFIG.baseUrl}/api/orders/pending`)
+      if (!pendingOrdersRes.ok) {
+        throw new Error("Error al obtener pedidos pendientes")
+      }
+      const pendingOrders: Order[] = await pendingOrdersRes.json()
+
+      if (pendingOrders.length === 0) {
+        setError("No hay pedidos pendientes para asignar")
+        setAssigningOrders(false)
+        return
+      }
+
+      // Obtener riders disponibles
+      const ridersRes = await fetch(`${API_CONFIG.baseUrl}/api/riders/available`)
+      if (!ridersRes.ok) {
+        throw new Error("Error al obtener riders disponibles")
+      }
+      const riders = await ridersRes.json()
+
+      // Filtrar riders que tienen ubicación
+      const ridersWithLocation = riders.filter((rider: any) => 
+        rider.latitude !== null && rider.latitude !== undefined && 
+        rider.longitude !== null && rider.longitude !== undefined
+      )
+
+      if (ridersWithLocation.length === 0) {
+        setError("No hay riders disponibles con ubicación asignada")
+        setAssigningOrders(false)
+        return
+      }
+
+      // Obtener businesses para geocodificar sus direcciones
+      const businessesMap = new Map<number, Business>()
+      businesses.forEach(b => businessesMap.set(b.id, b))
+
+      // Asignar cada pedido al rider más cercano
+      const assignmentPromises = pendingOrders.map(async (order) => {
+        const business = businessesMap.get(order.business.id)
+        if (!business) return
+
+        // Geocodificar dirección del business
+        const businessPosition = await geocodeAddress(business.address)
+        if (!businessPosition) return
+
+        // Calcular distancia desde cada rider al business
+        const riderDistances = await Promise.all(
+          ridersWithLocation.map(async (rider: any) => {
+            const riderPosition: [number, number] = [rider.latitude, rider.longitude]
+            const routeInfo = await calculateRouteDistance(riderPosition, businessPosition)
+            
+            if (routeInfo) {
+              return {
+                riderId: rider.id,
+                distance: routeInfo.distance,
+                time: routeInfo.time,
+              }
+            }
+            return null
+          })
+        )
+
+        // Filtrar nulos y encontrar el rider más cercano
+        const validDistances = riderDistances.filter(d => d !== null) as Array<{ riderId: number; distance: number; time: number }>
+        
+        if (validDistances.length === 0) return
+
+        // Ordenar por distancia y tomar el más cercano
+        validDistances.sort((a, b) => a.distance - b.distance)
+        const bestRider = validDistances[0]
+
+        // Asignar el rider al pedido
+        try {
+          const assignRes = await fetch(`${API_CONFIG.baseUrl}/api/orders/${order.id}/assign/${bestRider.riderId}`, {
+            method: "POST",
+          })
+
+          if (!assignRes.ok) {
+            console.error(`Error al asignar pedido ${order.id} a rider ${bestRider.riderId}`)
+          }
+        } catch (err) {
+          console.error(`Error al asignar pedido ${order.id}:`, err)
+        }
+      })
+
+      await Promise.all(assignmentPromises)
+
+      // Recargar pedidos
+      const ordersRes = await fetch(`${API_CONFIG.baseUrl}/api/orders`)
+      if (ordersRes.ok) {
+        const ordersData = await ordersRes.json()
+        const activeOrdersData = Array.isArray(ordersData) 
+          ? ordersData.filter((o: Order) => 
+              o.status === "PENDING" || o.status === "ASSIGNED" || o.status === "IN_TRAVEL"
+            )
+          : []
+        setActiveOrders(activeOrdersData)
+      }
+
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Error al asignar pedidos automáticamente")
+      console.error("[AutoAssign] Error:", err)
+    } finally {
+      setAssigningOrders(false)
+    }
+  }
+
   const getStatusBadgeColor = (status: OrderStatus) => {
     switch (status) {
       case "PENDING":
@@ -257,31 +434,52 @@ export default function DeliveryPoolPanel() {
               </div>
             </div>
             
-            {/* Business Selector */}
-            <div className="flex items-center gap-2">
-              <label htmlFor="business-selector" className="text-sm font-semibold text-foreground whitespace-nowrap">
-                Comercio:
-              </label>
-              <select
-                id="business-selector"
-                value={selectedBusinessId || ""}
-                onChange={handleBusinessChange}
-                className="px-4 py-2 border-2 border-primary/30 rounded-lg bg-card text-foreground focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all min-w-[200px]"
-                disabled={businesses.length === 0}
+            <div className="flex items-center gap-4">
+              {/* Business Selector */}
+              <div className="flex items-center gap-2">
+                <label htmlFor="business-selector" className="text-sm font-semibold text-foreground whitespace-nowrap">
+                  Comercio:
+                </label>
+                <select
+                  id="business-selector"
+                  value={selectedBusinessId || ""}
+                  onChange={handleBusinessChange}
+                  className="px-4 py-2 border-2 border-primary/30 rounded-lg bg-card text-foreground focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all min-w-[200px]"
+                  disabled={businesses.length === 0}
+                >
+                  {businesses.length === 0 ? (
+                    <option value="">Cargando...</option>
+                  ) : (
+                    <>
+                      <option value="">Seleccionar comercio...</option>
+                      {businesses.map((business) => (
+                        <option key={business.id} value={business.id}>
+                          {business.name}
+                        </option>
+                      ))}
+                    </>
+                  )}
+                </select>
+              </div>
+
+              {/* Auto Assign Button */}
+              <Button
+                onClick={handleAutoAssignOrders}
+                disabled={assigningOrders || loading}
+                className="flex items-center gap-2"
               >
-                {businesses.length === 0 ? (
-                  <option value="">Cargando...</option>
+                {assigningOrders ? (
+                  <>
+                    <RefreshCw className="h-4 w-4 animate-spin" />
+                    Asignando...
+                  </>
                 ) : (
                   <>
-                    <option value="">Seleccionar comercio...</option>
-                    {businesses.map((business) => (
-                      <option key={business.id} value={business.id}>
-                        {business.name}
-                      </option>
-                    ))}
+                    <Route className="h-4 w-4" />
+                    Asignar Pedidos Automáticamente
                   </>
                 )}
-              </select>
+              </Button>
             </div>
           </div>
         </div>

@@ -6,9 +6,11 @@ import ar.edu.itba.backend.exception.NotFoundException;
 import ar.edu.itba.backend.model.Business;
 import ar.edu.itba.backend.model.Order;
 import ar.edu.itba.backend.model.OrderStatus;
+import ar.edu.itba.backend.model.Rider;
 import ar.edu.itba.backend.model.mapper.OrderDTOMapper;
 import ar.edu.itba.backend.persistence.BusinessJpaDao;
 import ar.edu.itba.backend.persistence.OrderJpaDao;
+import ar.edu.itba.backend.persistence.RiderJpaDao;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
@@ -23,12 +25,14 @@ public class OrderService {
 
     private final OrderJpaDao orderDao;
     private final BusinessJpaDao businessJpaDao;
+    private final RiderJpaDao riderJpaDao;
     private final SimpMessagingTemplate messagingTemplate;
 
     @Autowired
-    public OrderService(OrderJpaDao orderDao, BusinessJpaDao businessJpaDao, SimpMessagingTemplate messagingTemplate) {
+    public OrderService(OrderJpaDao orderDao, BusinessJpaDao businessJpaDao, RiderJpaDao riderJpaDao, SimpMessagingTemplate messagingTemplate) {
         this.orderDao = orderDao;
         this.businessJpaDao = businessJpaDao;
+        this.riderJpaDao = riderJpaDao;
         this.messagingTemplate = messagingTemplate;
     }
 
@@ -87,6 +91,31 @@ public class OrderService {
         }
 
         // Notificar a los clientes WebSocket sobre la actualización del pedido
+        OrderDTO orderDTO = OrderDTOMapper.map(order);
+        messagingTemplate.convertAndSend("/topic/pedidos", orderDTO);
+
+        return order;
+    }
+
+    @Transactional
+    public Order assignRider(long orderId, long riderId){
+        Order order = getOrder(orderId);
+        if (order.getStatus() != OrderStatus.PENDING) {
+            throw new IllegalArgumentException("Solo se pueden asignar riders a pedidos PENDING");
+        }
+
+        Rider rider = riderJpaDao.findById(riderId)
+            .orElseThrow(() -> new NotFoundException("No se encontró un rider con ID: " + riderId));
+
+        if (!rider.getAvailable() || !rider.getActive()) {
+            throw new IllegalArgumentException("El rider no está disponible o activo");
+        }
+
+        order.setRider(rider);
+        order.setStatus(OrderStatus.ASSIGNED);
+        order.setAssignedDate(LocalDateTime.now());
+
+        // Notificar a los clientes WebSocket sobre la asignación
         OrderDTO orderDTO = OrderDTOMapper.map(order);
         messagingTemplate.convertAndSend("/topic/pedidos", orderDTO);
 

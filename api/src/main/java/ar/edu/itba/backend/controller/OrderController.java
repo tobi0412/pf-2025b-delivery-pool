@@ -83,4 +83,16 @@ public class OrderController {
         );
     }
 
+    @PostMapping("/{id}/assign/{riderId}")
+    public ResponseEntity<OrderDTO> assignRider(
+        @PathVariable Long id,
+        @PathVariable Long riderId
+    ){
+        var assigned = orderService.assignRider(id, riderId);
+
+        return ResponseEntity.ok(
+            OrderDTOMapper.map(assigned)
+        );
+    }
+
 }
