@@ -50,6 +50,7 @@ interface Rider {
 interface MapViewProps {
   apiBaseUrl: string
   selectedBusinessId?: number
+  refreshKey?: number
 }
 
 // Función para geocodificar una dirección usando Geoapify
@@ -141,7 +142,7 @@ async function getRoute(from: [number, number], to: [number, number], apiKey: st
   }
 }
 
-export function MapView({ apiBaseUrl, selectedBusinessId }: MapViewProps) {
+export function MapView({ apiBaseUrl, selectedBusinessId, refreshKey }: MapViewProps) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [businessLocations, setBusinessLocations] = useState<MapLocation[]>([])
@@ -244,43 +245,56 @@ export function MapView({ apiBaseUrl, selectedBusinessId }: MapViewProps) {
         setRiderLocations(riderLocations)
 
         // Generar rutas entre riders y pedidos/locales (solo para órdenes asignadas)
-        const routePromises = orderLocations.map(async (order) => {
+        const routePromises: Promise<Route | null>[] = []
+        
+        for (const order of orderLocations) {
           if (order.assignedRiderId && (order.status === "ASSIGNED" || order.status === "IN_TRAVEL")) {
             // Buscar el rider asignado
             const rider = riderLocations.find((r) => r.id === order.assignedRiderId)
             const business = businessLocations.find((b) => b.id === order.businessId)
             
-            if (!rider || !business) return null
+            if (!rider || !business) continue
             
             if (order.status === "ASSIGNED") {
-              // Si está ASSIGNED, el rider va al local (business) a recoger el pedido
-              const routePositions = await getRoute(rider.position, business.position, GEOAPIFY_API_KEY)
+              // Si está ASSIGNED, mostrar ambas rutas: rider->business y business->destino
               
-              const route: Route = {
-                from: rider.position,
-                to: business.position,
-                positions: routePositions && routePositions.length > 0 ? routePositions : undefined,
-                color: "#3b82f6", // Azul - ruta al local
-                weight: 4,
-                dashArray: "10, 5", // Línea punteada para indicar que va al local
-              }
-              return route
+              // Ruta 1: Rider al business (ruta actual - azul punteada)
+              routePromises.push(
+                getRoute(rider.position, business.position, GEOAPIFY_API_KEY).then((routePositions) => ({
+                  from: rider.position,
+                  to: business.position,
+                  positions: routePositions && routePositions.length > 0 ? routePositions : undefined,
+                  color: "#3b82f6", // Azul - ruta al local
+                  weight: 4,
+                  dashArray: "10, 5", // Línea punteada para indicar que va al local
+                }))
+              )
+              
+              // Ruta 2: Business al destino (ruta futura - azul más claro punteada)
+              routePromises.push(
+                getRoute(business.position, order.position, GEOAPIFY_API_KEY).then((routePositions) => ({
+                  from: business.position,
+                  to: order.position,
+                  positions: routePositions && routePositions.length > 0 ? routePositions : undefined,
+                  color: "#60a5fa", // Azul claro - ruta futura al destino
+                  weight: 3,
+                  dashArray: "5, 5", // Línea punteada más pequeña
+                }))
+              )
             } else if (order.status === "IN_TRAVEL") {
-              // Para IN_TRAVEL, el rider va del business al destino
-              const routePositions = await getRoute(business.position, order.position, GEOAPIFY_API_KEY)
-              
-              const route: Route = {
-                from: business.position,
-                to: order.position,
-                positions: routePositions && routePositions.length > 0 ? routePositions : undefined,
-                color: "#10b981", // Verde - ruta de entrega
-                weight: 4,
-              }
-              return route
+              // Para IN_TRAVEL, el rider va del business al destino (ruta activa - verde)
+              routePromises.push(
+                getRoute(business.position, order.position, GEOAPIFY_API_KEY).then((routePositions) => ({
+                  from: business.position,
+                  to: order.position,
+                  positions: routePositions && routePositions.length > 0 ? routePositions : undefined,
+                  color: "#10b981", // Verde - ruta de entrega
+                  weight: 4,
+                }))
+              )
             }
           }
-          return null
-        })
+        }
 
         const routes = (await Promise.all(routePromises)).filter((route) => route !== null) as Route[]
         setRoutes(routes)
@@ -304,7 +318,7 @@ export function MapView({ apiBaseUrl, selectedBusinessId }: MapViewProps) {
     }
 
     initializeMap()
-  }, [apiBaseUrl])
+  }, [apiBaseUrl, refreshKey])
 
   if (loading) {
     return (

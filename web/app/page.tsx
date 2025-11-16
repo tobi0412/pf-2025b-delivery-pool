@@ -57,6 +57,7 @@ export default function DeliveryPoolPanel() {
   const [error, setError] = useState<string | null>(null)
   const [selectedBusinessId, setSelectedBusinessId] = useState<number>(0)
   const [assigningOrders, setAssigningOrders] = useState(false)
+  const [mapRefreshKey, setMapRefreshKey] = useState(0)
   const stompClientRef = useRef<any>(null)
   const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null)
 
@@ -150,11 +151,16 @@ export default function DeliveryPoolPanel() {
               }
 
               const exists = prev.find((o) => o.id === orderData.id)
-              if (exists) {
-                return prev.map((o) => (o.id === orderData.id ? orderData : o))
+              const updated = exists
+                ? prev.map((o) => (o.id === orderData.id ? orderData : o))
+                : [orderData, ...prev]
+              
+              // Actualizar mapa cuando hay cambios en las asignaciones
+              if (orderData.rider && (orderData.status === "ASSIGNED" || orderData.status === "IN_TRAVEL")) {
+                setMapRefreshKey(prev => prev + 1)
               }
-
-              return [orderData, ...prev]
+              
+              return updated
             })
           })
         }
@@ -313,7 +319,7 @@ export default function DeliveryPoolPanel() {
       const businessesMap = new Map<number, Business>()
       businesses.forEach(b => businessesMap.set(b.id, b))
 
-      // Asignar cada pedido al rider más cercano
+      // Asignar cada pedido al rider más cercano (un rider puede tener múltiples pedidos)
       const assignmentPromises = pendingOrders.map(async (order) => {
         const business = businessesMap.get(order.business.id)
         if (!business) return
@@ -322,7 +328,7 @@ export default function DeliveryPoolPanel() {
         const businessPosition = await geocodeAddress(business.address)
         if (!businessPosition) return
 
-        // Calcular distancia desde cada rider al business
+        // Calcular distancia desde cada rider disponible al business
         const riderDistances = await Promise.all(
           ridersWithLocation.map(async (rider: any) => {
             const riderPosition: [number, number] = [rider.latitude, rider.longitude]
@@ -342,9 +348,12 @@ export default function DeliveryPoolPanel() {
         // Filtrar nulos y encontrar el rider más cercano
         const validDistances = riderDistances.filter(d => d !== null) as Array<{ riderId: number; distance: number; time: number }>
         
-        if (validDistances.length === 0) return
+        if (validDistances.length === 0) {
+          console.warn(`No se pudo calcular ruta para el pedido ${order.id}`)
+          return
+        }
 
-        // Ordenar por distancia y tomar el más cercano
+        // Ordenar por distancia y tomar el más cercano (puede ser el mismo rider que otro pedido)
         validDistances.sort((a, b) => a.distance - b.distance)
         const bestRider = validDistances[0]
 
@@ -355,10 +364,27 @@ export default function DeliveryPoolPanel() {
           })
 
           if (!assignRes.ok) {
-            console.error(`Error al asignar pedido ${order.id} a rider ${bestRider.riderId}`)
+            let errorMessage = `Error al asignar pedido ${order.id} a rider ${bestRider.riderId} (${assignRes.status})`
+            try {
+              const errorData = await assignRes.json()
+              if (errorData.message) {
+                errorMessage = `Pedido ${order.id}: ${errorData.message}`
+              }
+            } catch {
+              // Si no es JSON, intentar leer como texto
+              const errorText = await assignRes.text()
+              if (errorText) {
+                errorMessage = `Pedido ${order.id}: ${errorText}`
+              }
+            }
+            console.warn(errorMessage)
+            // Continuar con los siguientes pedidos aunque uno falle
+          } else {
+            console.log(`✓ Pedido ${order.id} asignado correctamente a rider ${bestRider.riderId}`)
           }
         } catch (err) {
           console.error(`Error al asignar pedido ${order.id}:`, err)
+          // Continuar con los siguientes pedidos aunque uno falle
         }
       })
 
@@ -375,6 +401,12 @@ export default function DeliveryPoolPanel() {
           : []
         setActiveOrders(activeOrdersData)
       }
+
+      // Esperar un momento para que se procesen las actualizaciones del backend
+      await new Promise(resolve => setTimeout(resolve, 500))
+      
+      // Forzar actualización del mapa
+      setMapRefreshKey(prev => prev + 1)
 
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error al asignar pedidos automáticamente")
@@ -624,7 +656,7 @@ export default function DeliveryPoolPanel() {
                     <h2 className="text-2xl font-bold text-foreground">Mapa de Pedidos</h2>
                     <div className="h-1 w-16 bg-gradient-to-r from-secondary to-primary rounded-full mt-2"></div>
                   </div>
-                  <MapView apiBaseUrl={API_CONFIG.baseUrl} selectedBusinessId={selectedBusinessId} />
+                  <MapView apiBaseUrl={API_CONFIG.baseUrl} selectedBusinessId={selectedBusinessId} refreshKey={mapRefreshKey} />
                 </TabsContent>
               </Tabs>
             </Card>

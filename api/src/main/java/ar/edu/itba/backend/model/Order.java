@@ -23,7 +23,7 @@ public class Order {
     @JoinColumn(name = "business_id", referencedColumnName = "id")
     private Business business;
 
-    @OneToOne
+    @ManyToOne
     @JoinColumn(name = "rider_id", referencedColumnName = "id")
     private Rider rider;
 
