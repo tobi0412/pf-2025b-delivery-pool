@@ -30,6 +30,23 @@ interface Order {
   payment_method?: string
 }
 
+type VehicleType = "BIKE" | "MOTORCYCLE" | "CAR"
+
+interface Rider {
+  id: number
+  first_name: string
+  surname: string
+  email: string
+  phone: string
+  identification: string
+  type: VehicleType
+  license_plate: string
+  available: boolean
+  active: boolean
+  latitude?: number | null
+  longitude?: number | null
+}
+
 interface MapViewProps {
   apiBaseUrl: string
   selectedBusinessId?: number
@@ -129,6 +146,7 @@ export function MapView({ apiBaseUrl, selectedBusinessId }: MapViewProps) {
   const [error, setError] = useState<string | null>(null)
   const [businessLocations, setBusinessLocations] = useState<MapLocation[]>([])
   const [orderLocations, setOrderLocations] = useState<MapLocation[]>([])
+  const [riderLocations, setRiderLocations] = useState<MapLocation[]>([])
   const [routes, setRoutes] = useState<Route[]>([])
   const [mapCenter, setMapCenter] = useState<[number, number]>([-34.6037, -58.3816]) // Buenos Aires por defecto
   const [mapZoom, setMapZoom] = useState(12)
@@ -158,6 +176,13 @@ export function MapView({ apiBaseUrl, selectedBusinessId }: MapViewProps) {
           throw new Error("Error fetching orders")
         }
         const ordersData: Order[] = await ordersRes.json()
+
+        // Obtener riders del backend
+        const ridersRes = await fetch(`${apiBaseUrl}/api/riders`)
+        if (!ridersRes.ok) {
+          throw new Error("Error fetching riders")
+        }
+        const ridersData: Rider[] = await ridersRes.json()
 
         // Geocodificar todas las direcciones de los businesses
         const businessLocationPromises = businessesData.map(async (business) => {
@@ -200,8 +225,23 @@ export function MapView({ apiBaseUrl, selectedBusinessId }: MapViewProps) {
         const businessLocations = (await Promise.all(businessLocationPromises)).filter((loc) => loc !== null) as MapLocation[]
         const orderLocations = (await Promise.all(orderLocationPromises)).filter((loc) => loc !== null) as MapLocation[]
 
+        // Crear ubicaciones de riders desde el backend (solo los que tienen latitud y longitud)
+        const riderLocations: MapLocation[] = ridersData
+          .filter((rider) => rider.latitude !== null && rider.latitude !== undefined && 
+                           rider.longitude !== null && rider.longitude !== undefined)
+          .map((rider) => ({
+            id: rider.id,
+            name: `${rider.first_name} ${rider.surname}`,
+            address: `Patente: ${rider.license_plate}`,
+            position: [rider.latitude!, rider.longitude!] as [number, number],
+            type: "rider" as const,
+            vehicleType: rider.type,
+            available: rider.available,
+          }))
+
         setBusinessLocations(businessLocations)
         setOrderLocations(orderLocations)
+        setRiderLocations(riderLocations)
 
         // Generar rutas entre riders y pedidos/locales (solo para órdenes asignadas)
         const routePromises = orderLocations.map(async (order) => {
@@ -247,7 +287,7 @@ export function MapView({ apiBaseUrl, selectedBusinessId }: MapViewProps) {
         setRoutes(routes)
 
         // Centrar el mapa en el promedio de las coordenadas
-        const allLocations = [...businessLocations, ...orderLocations]
+        const allLocations = [...businessLocations, ...orderLocations, ...riderLocations]
         if (allLocations.length > 0) {
           const avgLat = allLocations.reduce((sum, loc) => sum + loc.position[0], 0) / allLocations.length
           const avgLon = allLocations.reduce((sum, loc) => sum + loc.position[1], 0) / allLocations.length
@@ -289,7 +329,7 @@ export function MapView({ apiBaseUrl, selectedBusinessId }: MapViewProps) {
     )
   }
 
-  const allLocations = [...businessLocations, ...orderLocations]
+  const allLocations = [...businessLocations, ...orderLocations, ...riderLocations]
 
   return (
     <Map

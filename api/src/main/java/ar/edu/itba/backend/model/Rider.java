@@ -27,11 +27,17 @@ public class Rider {
     private Boolean available;
     private Boolean active;
 
+    @Column(name = "latitude")
+    private Double latitude;
+
+    @Column(name = "longitude")
+    private Double longitude;
+
     public Rider(){
 
     }
 
-    public Rider(Long id, String firstName, String surname, String email, String phone, String identification, VehicleType type, String licensePlate, Boolean available, Boolean active) {
+    public Rider(Long id, String firstName, String surname, String email, String phone, String identification, VehicleType type, String licensePlate, Boolean available, Boolean active, Double latitude, Double longitude) {
         this.id = id;
         this.firstName = firstName;
         this.surname = surname;
@@ -42,6 +48,8 @@ public class Rider {
         this.licensePlate = licensePlate;
         this.available = available;
         this.active = active;
+        this.latitude = latitude;
+        this.longitude = longitude;
     }
 
     public Long getId() {
@@ -122,6 +130,22 @@ public class Rider {
 
     public void setActive(Boolean active) {
         this.active = active;
+    }
+
+    public Double getLatitude() {
+        return latitude;
+    }
+
+    public void setLatitude(Double latitude) {
+        this.latitude = latitude;
+    }
+
+    public Double getLongitude() {
+        return longitude;
+    }
+
+    public void setLongitude(Double longitude) {
+        this.longitude = longitude;
     }
 }
 
