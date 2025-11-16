@@ -58,6 +58,7 @@ export default function DeliveryPoolPanel() {
   const [selectedBusinessId, setSelectedBusinessId] = useState<number>(0)
   const [assigningOrders, setAssigningOrders] = useState(false)
   const [mapRefreshKey, setMapRefreshKey] = useState(0)
+  const [activeTab, setActiveTab] = useState<string>("orders")
   const stompClientRef = useRef<any>(null)
   const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null)
 
@@ -537,6 +538,12 @@ export default function DeliveryPoolPanel() {
                 onError={setError}
                 apiBaseUrl={API_CONFIG.baseUrl}
                 geoapifyApiKey={GEOAPIFY_API_KEY}
+                onSuccess={() => {
+                  // Actualizar el mapa si está abierto
+                  if (activeTab === "map") {
+                    setMapRefreshKey(prev => prev + 1)
+                  }
+                }}
               />
             ) : (
               <Card className="p-6 border-2 border-primary/20 shadow-xl bg-card">
@@ -552,7 +559,7 @@ export default function DeliveryPoolPanel() {
           {/* Right Column: Tabs (Pedidos Activos / Mapa) */}
           <div className="lg:col-span-2">
             <Card className="p-6 border-2 border-secondary/20 shadow-xl bg-card">
-              <Tabs defaultValue="orders" className="w-full">
+              <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
                 <TabsList className="mb-6">
                   <TabsTrigger value="orders" className="flex items-center gap-2">
                     <Package className="h-4 w-4" />
