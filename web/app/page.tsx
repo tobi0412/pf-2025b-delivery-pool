@@ -274,6 +274,8 @@ export default function DeliveryPoolPanel() {
   }
 
   // Función para asignar automáticamente pedidos a riders usando Geoapify route planner
+  // Optimizada para considerar el punto de partida desde el último pedido entregado
+  // y distribuir la carga equitativamente entre riders
   const handleAutoAssignOrders = async () => {
     if (!GEOAPIFY_API_KEY) {
       setError("NEXT_PUBLIC_GEOAPIFY_API_KEY no está configurada")
@@ -316,49 +318,122 @@ export default function DeliveryPoolPanel() {
         return
       }
 
+      // Obtener todos los pedidos activos para calcular la carga de cada rider
+      const allOrdersRes = await fetch(`${API_CONFIG.baseUrl}/api/orders`)
+      if (!allOrdersRes.ok) {
+        throw new Error("Error al obtener pedidos")
+      }
+      const allOrders: Order[] = await allOrdersRes.json()
+      const activeOrders = allOrders.filter((o: Order) => 
+        o.status === "ASSIGNED" || o.status === "IN_TRAVEL"
+      )
+
       // Obtener businesses para geocodificar sus direcciones
       const businessesMap = new Map<number, Business>()
       businesses.forEach(b => businessesMap.set(b.id, b))
 
-      // Asignar cada pedido al rider más cercano (un rider puede tener múltiples pedidos)
-      const assignmentPromises = pendingOrders.map(async (order) => {
+      // Calcular carga actual de cada rider (cantidad de pedidos asignados)
+      const riderLoad = new Map<number, number>()
+      ridersWithLocation.forEach((rider: any) => {
+        const assignedCount = activeOrders.filter((o: Order) => 
+          o.rider?.id === rider.id
+        ).length
+        riderLoad.set(rider.id, assignedCount)
+      })
+
+      // Para cada rider, determinar su punto de partida optimizado
+      // Si tiene pedidos IN_TRAVEL, usar el destino del más reciente
+      // Si solo tiene ASSIGNED, usar el destino del más reciente (ya que primero va al negocio)
+      // Si no tiene pedidos, usar su ubicación actual
+      const getRiderStartPosition = async (riderId: number): Promise<[number, number] | null> => {
+        const riderAssignedOrders = activeOrders
+          .filter((o: Order) => o.rider?.id === riderId)
+          .sort((a, b) => {
+            // Ordenar por ID descendente (pedidos más recientes tienen IDs más altos)
+            return b.id - a.id
+          })
+
+        // Priorizar pedidos IN_TRAVEL (en proceso de entrega)
+        const inTravelOrder = riderAssignedOrders.find((o: Order) => o.status === "IN_TRAVEL")
+        
+        if (inTravelOrder) {
+          // Usar el destino del pedido que está entregando
+          const position = await geocodeAddress(inTravelOrder.destination_address)
+          if (position) return position
+        }
+
+        // Si no hay IN_TRAVEL, usar el destino del pedido ASSIGNED más reciente
+        const assignedOrder = riderAssignedOrders.find((o: Order) => o.status === "ASSIGNED")
+        if (assignedOrder) {
+          const position = await geocodeAddress(assignedOrder.destination_address)
+          if (position) return position
+        }
+
+        // Si no tiene pedidos asignados, usar su ubicación actual
+        const rider = ridersWithLocation.find((r: any) => r.id === riderId)
+        if (rider) {
+          return [rider.latitude, rider.longitude]
+        }
+
+        return null
+      }
+
+      // Asignar pedidos uno por uno considerando carga y distancia
+      const assignments: Array<{ orderId: number; riderId: number }> = []
+
+      for (const order of pendingOrders) {
         const business = businessesMap.get(order.business.id)
-        if (!business) return
+        if (!business) continue
 
         // Geocodificar dirección del business
         const businessPosition = await geocodeAddress(business.address)
-        if (!businessPosition) return
+        if (!businessPosition) continue
 
-        // Calcular distancia desde cada rider disponible al business
-        const riderDistances = await Promise.all(
+        // Calcular score para cada rider (considerando distancia y carga)
+        const riderScores = await Promise.all(
           ridersWithLocation.map(async (rider: any) => {
-            const riderPosition: [number, number] = [rider.latitude, rider.longitude]
-            const routeInfo = await calculateRouteDistance(riderPosition, businessPosition)
+            const startPosition = await getRiderStartPosition(rider.id)
+            if (!startPosition) return null
+
+            const routeInfo = await calculateRouteDistance(startPosition, businessPosition)
+            if (!routeInfo) return null
+
+            const currentLoad = riderLoad.get(rider.id) || 0
             
-            if (routeInfo) {
-              return {
-                riderId: rider.id,
-                distance: routeInfo.distance,
-                time: routeInfo.time,
-              }
+            // Calcular score: distancia + penalización por carga
+            // La penalización aumenta exponencialmente con la carga para evitar sobrecargar un rider
+            const loadPenalty = currentLoad * 2000 // Penalización de 2km por pedido asignado
+            const score = routeInfo.distance + loadPenalty
+
+            return {
+              riderId: rider.id,
+              distance: routeInfo.distance,
+              time: routeInfo.time,
+              currentLoad,
+              score,
             }
-            return null
           })
         )
 
-        // Filtrar nulos y encontrar el rider más cercano
-        const validDistances = riderDistances.filter(d => d !== null) as Array<{ riderId: number; distance: number; time: number }>
-        
-        if (validDistances.length === 0) {
+        // Filtrar nulos y encontrar el mejor rider (menor score)
+        const validScores = riderScores.filter(s => s !== null) as Array<{
+          riderId: number
+          distance: number
+          time: number
+          currentLoad: number
+          score: number
+        }>
+
+        if (validScores.length === 0) {
           console.warn(`No se pudo calcular ruta para el pedido ${order.id}`)
-          return
+          continue
         }
 
-        // Ordenar por distancia y tomar el más cercano (puede ser el mismo rider que otro pedido)
-        validDistances.sort((a, b) => a.distance - b.distance)
-        const bestRider = validDistances[0]
+        // Ordenar por score (menor es mejor)
+        validScores.sort((a, b) => a.score - b.score)
+        const bestRider = validScores[0]
 
-        // Asignar el rider al pedido
+        // Intentar asignar el pedido
         try {
           const assignRes = await fetch(`${API_CONFIG.baseUrl}/api/orders/${order.id}/assign/${bestRider.riderId}`, {
             method: "POST",
@@ -372,24 +447,23 @@ export default function DeliveryPoolPanel() {
                 errorMessage = `Pedido ${order.id}: ${errorData.message}`
               }
             } catch {
-              // Si no es JSON, intentar leer como texto
               const errorText = await assignRes.text()
               if (errorText) {
                 errorMessage = `Pedido ${order.id}: ${errorText}`
               }
             }
             console.warn(errorMessage)
-            // Continuar con los siguientes pedidos aunque uno falle
           } else {
-            console.log(`✓ Pedido ${order.id} asignado correctamente a rider ${bestRider.riderId}`)
+            // Actualizar la carga del rider en nuestra estructura local
+            const newLoad = (riderLoad.get(bestRider.riderId) || 0) + 1
+            riderLoad.set(bestRider.riderId, newLoad)
+            assignments.push({ orderId: order.id, riderId: bestRider.riderId })
+            console.log(`✓ Pedido ${order.id} asignado a rider ${bestRider.riderId} (carga: ${newLoad}, distancia: ${Math.round(bestRider.distance / 1000)}km)`)
           }
         } catch (err) {
           console.error(`Error al asignar pedido ${order.id}:`, err)
-          // Continuar con los siguientes pedidos aunque uno falle
         }
-      })
-
-      await Promise.all(assignmentPromises)
+      }
 
       // Recargar pedidos
       const ordersRes = await fetch(`${API_CONFIG.baseUrl}/api/orders`)
@@ -408,6 +482,10 @@ export default function DeliveryPoolPanel() {
       
       // Forzar actualización del mapa
       setMapRefreshKey(prev => prev + 1)
+
+      if (assignments.length > 0) {
+        console.log(`✓ Total de ${assignments.length} pedidos asignados`)
+      }
 
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error al asignar pedidos automáticamente")
