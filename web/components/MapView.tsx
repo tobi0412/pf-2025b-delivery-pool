@@ -32,6 +32,7 @@ interface Order {
 
 interface MapViewProps {
   apiBaseUrl: string
+  selectedBusinessId?: number
 }
 
 // Función para geocodificar una dirección usando Geoapify
@@ -123,7 +124,7 @@ async function getRoute(from: [number, number], to: [number, number], apiKey: st
   }
 }
 
-export function MapView({ apiBaseUrl }: MapViewProps) {
+export function MapView({ apiBaseUrl, selectedBusinessId }: MapViewProps) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [businessLocations, setBusinessLocations] = useState<MapLocation[]>([])
@@ -298,6 +299,7 @@ export function MapView({ apiBaseUrl }: MapViewProps) {
       locations={allLocations}
       routes={routes}
       height="600px"
+      selectedBusinessId={selectedBusinessId}
     />
   )
 }

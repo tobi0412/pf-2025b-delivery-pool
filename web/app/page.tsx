@@ -426,7 +426,7 @@ export default function DeliveryPoolPanel() {
                     <h2 className="text-2xl font-bold text-foreground">Mapa de Pedidos</h2>
                     <div className="h-1 w-16 bg-gradient-to-r from-secondary to-primary rounded-full mt-2"></div>
                   </div>
-                  <MapView apiBaseUrl={API_CONFIG.baseUrl} />
+                  <MapView apiBaseUrl={API_CONFIG.baseUrl} selectedBusinessId={selectedBusinessId} />
                 </TabsContent>
               </Tabs>
             </Card>

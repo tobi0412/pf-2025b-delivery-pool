@@ -58,6 +58,7 @@ interface MapProps {
   currentLocation?: { lat: number; lon: number }
   className?: string
   height?: string
+  selectedBusinessId?: number
 }
 
 // Función para crear iconos personalizados
@@ -187,7 +188,7 @@ function createCustomIcon(type: "business" | "order" | "rider" | "current", stat
   })
 }
 
-export function Map({ apiKey, center = [-34.6037, -58.3816], zoom = 13, locations = [], routes = [], currentLocation, className = "", height = "600px" }: MapProps) {
+export function Map({ apiKey, center = [-34.6037, -58.3816], zoom = 13, locations = [], routes = [], currentLocation, className = "", height = "600px", selectedBusinessId }: MapProps) {
   useEffect(() => {
     // Fix para iconos de Leaflet en Next.js
     if (typeof window !== "undefined") {
@@ -224,6 +225,12 @@ export function Map({ apiKey, center = [-34.6037, -58.3816], zoom = 13, location
           const icon = location.type ? createCustomIcon(location.type, location.status, location.vehicleType, location.available) : undefined
           // Usar tipo + id para garantizar keys únicas
           const uniqueKey = `${location.type || 'unknown'}-${location.id}`
+          
+          // Determinar si mostrar todos los campos o solo los básicos
+          // Si es un pedido (order), solo mostrar campos adicionales si pertenece al comercio seleccionado
+          const isOwnOrder = location.type === "order" && selectedBusinessId && location.businessId === selectedBusinessId
+          const showAllFields = location.type !== "order" || isOwnOrder || !selectedBusinessId
+          
           return (
             <Marker key={uniqueKey} position={location.position} icon={icon}>
               <Popup>
@@ -249,22 +256,22 @@ export function Map({ apiKey, center = [-34.6037, -58.3816], zoom = 13, location
                       {location.status}
                     </span>
                   )}
-                  {location.amount !== undefined && (
+                  {showAllFields && location.amount !== undefined && (
                     <p style={{ fontSize: "12px", marginTop: "4px", fontWeight: "bold", color: "#059669" }}>
                       ${location.amount.toFixed(2)}
                     </p>
                   )}
-                  {location.clientPhone && (
+                  {showAllFields && location.clientPhone && (
                     <p style={{ fontSize: "11px", marginTop: "4px", color: "#666" }}>
                       <span style={{ fontWeight: "bold" }}>Teléfono:</span> {location.clientPhone}
                     </p>
                   )}
-                  {location.paymentMethod && (
+                  {showAllFields && location.paymentMethod && (
                     <p style={{ fontSize: "11px", marginTop: "4px", color: "#666" }}>
                       <span style={{ fontWeight: "bold" }}>Pago:</span> {location.paymentMethod}
                     </p>
                   )}
-                  {location.estimatedReadyTime && (
+                  {showAllFields && location.estimatedReadyTime && (
                     <p style={{ fontSize: "11px", marginTop: "4px", color: "#666" }}>
                       <span style={{ fontWeight: "bold" }}>Listo:</span> {new Date(location.estimatedReadyTime).toLocaleString('es-AR', {
                         year: 'numeric',
