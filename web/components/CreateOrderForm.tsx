@@ -286,30 +286,6 @@ export function CreateOrderForm({
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-4">
-        {/* Description */}
-        <div>
-          <label htmlFor="description" className="block text-sm font-bold text-foreground mb-2">
-            Descripción *
-          </label>
-          <textarea
-            id="description"
-            name="description"
-            value={formData.description}
-            onChange={handleInputChange}
-            required
-            rows={3}
-            placeholder="Describe el pedido..."
-            className={`w-full px-4 py-3 border-2 rounded-lg bg-card text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 transition-all ${
-              fieldErrors.description
-                ? "border-destructive focus:ring-destructive focus:border-destructive"
-                : "border-primary/30 focus:ring-primary focus:border-transparent"
-            }`}
-          />
-          {fieldErrors.description && (
-            <p className="text-sm text-destructive mt-1">{fieldErrors.description}</p>
-          )}
-        </div>
-
         {/* Destination Address */}
         <div>
           <label htmlFor="destinationAddress" className="block text-sm font-bold text-foreground mb-2">
@@ -356,6 +332,34 @@ export function CreateOrderForm({
           )}
           {geoapifyApiKey && fieldErrors.destinationAddress && (
             <p className="text-sm text-destructive mt-1">{fieldErrors.destinationAddress}</p>
+          )}
+        </div>
+
+        {/* Payment Method */}
+        <div>
+          <label htmlFor="paymentMethod" className="block text-sm font-bold text-foreground mb-2">
+            Método de Pago *
+          </label>
+          <Select
+            value={formData.paymentMethod}
+            onValueChange={(value) => handleSelectChange("paymentMethod", value as "EFECTIVO" | "TRANSFERENCIA")}
+          >
+            <SelectTrigger
+              className={`w-full border-2 focus:ring-2 transition-all ${
+                fieldErrors.paymentMethod
+                  ? "border-destructive focus:ring-destructive focus:border-destructive"
+                  : "border-primary/30 focus:ring-primary focus:border-transparent"
+              }`}
+            >
+              <SelectValue placeholder="Seleccionar método de pago" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="EFECTIVO">EFECTIVO</SelectItem>
+              <SelectItem value="TRANSFERENCIA">TRANSFERENCIA</SelectItem>
+            </SelectContent>
+          </Select>
+          {fieldErrors.paymentMethod && (
+            <p className="text-sm text-destructive mt-1">{fieldErrors.paymentMethod}</p>
           )}
         </div>
 
@@ -413,10 +417,34 @@ export function CreateOrderForm({
           )}
         </div>
 
+        {/* Description */}
+        <div>
+          <label htmlFor="description" className="block text-sm font-bold text-foreground mb-2">
+            Descripción *
+          </label>
+          <textarea
+            id="description"
+            name="description"
+            value={formData.description}
+            onChange={handleInputChange}
+            required
+            rows={3}
+            placeholder="Describe el pedido..."
+            className={`w-full px-4 py-3 border-2 rounded-lg bg-card text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 transition-all ${
+              fieldErrors.description
+                ? "border-destructive focus:ring-destructive focus:border-destructive"
+                : "border-primary/30 focus:ring-primary focus:border-transparent"
+            }`}
+          />
+          {fieldErrors.description && (
+            <p className="text-sm text-destructive mt-1">{fieldErrors.description}</p>
+          )}
+        </div>
+
         {/* Estimated Ready Time */}
         <div>
           <label htmlFor="estimatedReadyTime" className="block text-sm font-bold text-foreground mb-2">
-            Hora Estimada de Listo
+            Hora Estimada de Preparación
           </label>
           <Input
             id="estimatedReadyTime"
@@ -426,34 +454,6 @@ export function CreateOrderForm({
             onChange={handleInputChange}
             className="w-full px-4 py-3 border-2 border-primary/30 rounded-lg bg-card text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
           />
-        </div>
-
-        {/* Payment Method */}
-        <div>
-          <label htmlFor="paymentMethod" className="block text-sm font-bold text-foreground mb-2">
-            Método de Pago *
-          </label>
-          <Select
-            value={formData.paymentMethod}
-            onValueChange={(value) => handleSelectChange("paymentMethod", value as "EFECTIVO" | "TRANSFERENCIA")}
-          >
-            <SelectTrigger
-              className={`w-full border-2 focus:ring-2 transition-all ${
-                fieldErrors.paymentMethod
-                  ? "border-destructive focus:ring-destructive focus:border-destructive"
-                  : "border-primary/30 focus:ring-primary focus:border-transparent"
-              }`}
-            >
-              <SelectValue placeholder="Seleccionar método de pago" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="EFECTIVO">EFECTIVO</SelectItem>
-              <SelectItem value="TRANSFERENCIA">TRANSFERENCIA</SelectItem>
-            </SelectContent>
-          </Select>
-          {fieldErrors.paymentMethod && (
-            <p className="text-sm text-destructive mt-1">{fieldErrors.paymentMethod}</p>
-          )}
         </div>
 
         {/* Notes */}
