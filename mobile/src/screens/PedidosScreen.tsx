@@ -9,8 +9,9 @@ import {
   Alert,
   Modal,
   ScrollView,
-  TextInput,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { MaterialCommunityIcons, Ionicons } from '@expo/vector-icons';
 import { PedidoResponse, EstadoPedido } from '../types/pedido';
 import { pedidosApi } from '../services/api.service';
 import websocketService from '../services/websocket.service';
@@ -18,6 +19,9 @@ import { efectivoService } from '../services/efectivo.service';
 import { repartidorApi } from '../services/repartidor.service';
 import { useAuth } from '../contexts/AuthContext';
 import PedidoMapView from '../components/PedidoMapView';
+import ModalActualizarEfectivo from '../components/ModalActualizarEfectivo';
+import { locationService } from '../services/location.service';
+import { Coordinates } from '../services/geocoding.service';
 
 export default function PedidosScreen() {
   const { repartidor, cerrarSesion, recargarRepartidor } = useAuth();
@@ -28,12 +32,60 @@ export default function PedidosScreen() {
   const [mostrarMapa, setMostrarMapa] = useState(false);
   const [pedidoSeleccionado, setPedidoSeleccionado] = useState<PedidoResponse | null>(null);
   const [mostrarModalEfectivo, setMostrarModalEfectivo] = useState(false);
-  const [nuevoMontoEfectivo, setNuevoMontoEfectivo] = useState('');
+  const [repartidorLocation, setRepartidorLocation] = useState<Coordinates | null>(null);
+  const locationSubscriptionRef = useRef<any>(null);
 
   // Mantener la referencia actualizada de recargarRepartidor
   useEffect(() => {
     recargarRepartidorRef.current = recargarRepartidor;
   }, [recargarRepartidor]);
+
+  // Iniciar seguimiento de ubicación cuando se monta el componente
+  useEffect(() => {
+    let mounted = true;
+
+    const iniciarSeguimientoUbicacion = async () => {
+      if (!mounted) return;
+
+      try {
+        console.log('📍 Iniciando seguimiento de ubicación del repartidor...');
+        
+        // Obtener ubicación inicial
+        const ubicacionInicial = await locationService.getCurrentLocation();
+        if (mounted && ubicacionInicial) {
+          setRepartidorLocation(ubicacionInicial);
+          console.log('📍 Ubicación inicial obtenida:', ubicacionInicial);
+        }
+
+        // Iniciar seguimiento continuo
+        const subscription = await locationService.watchPosition((coords) => {
+          if (mounted) {
+            setRepartidorLocation(coords);
+            console.log('📍 Ubicación actualizada:', coords);
+          }
+        });
+
+        if (subscription) {
+          locationSubscriptionRef.current = subscription;
+          console.log('📍 Seguimiento de ubicación activo');
+        }
+      } catch (error) {
+        console.error('Error iniciando seguimiento de ubicación:', error);
+      }
+    };
+
+    iniciarSeguimientoUbicacion();
+
+    return () => {
+      mounted = false;
+      // Detener seguimiento al desmontar
+      if (locationSubscriptionRef.current) {
+        console.log('📍 Deteniendo seguimiento de ubicación...');
+        locationSubscriptionRef.current.remove();
+        locationSubscriptionRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (repartidor) {
@@ -114,7 +166,6 @@ export default function PedidosScreen() {
       setPedidos(pedidosUnicos);
     } catch (error) {
       console.error('Error al cargar pedidos:', error);
-      Alert.alert('Error', 'No se pudieron cargar los pedidos');
     } finally {
       setLoading(false);
     }
@@ -124,17 +175,20 @@ export default function PedidosScreen() {
     if (!repartidor) return;
     
     try {
-      await pedidosApi.actualizarEstado(
+      const pedidoActualizado = await pedidosApi.actualizarEstado(
         pedidoId,
         EstadoPedido.ASIGNADO,
         repartidor.id
       );
-      // Recargar pedidos para actualizar la lista con el pedido ahora asignado
+      // Recargar pedidos para actualizar la lista
       await cargarPedidos();
-      Alert.alert('Éxito', 'Pedido aceptado. Ahora puedes ver la ruta.');
+      
+      // Abrir automáticamente el mapa con el pedido aceptado
+      // La ubicación ya está disponible desde el seguimiento continuo
+      setPedidoSeleccionado(pedidoActualizado);
+      setMostrarMapa(true);
     } catch (error) {
       console.error('Error al aceptar pedido:', error);
-      Alert.alert('Error', 'No se pudo aceptar el pedido');
     }
   };
 
@@ -142,15 +196,24 @@ export default function PedidosScreen() {
     if (!repartidor) return;
     
     try {
-      await pedidosApi.actualizarEstado(
+      const pedidoActualizado = await pedidosApi.actualizarEstado(
         pedidoId,
         EstadoPedido.EN_CAMINO,
         repartidor.id
       );
-      Alert.alert('Éxito', 'Entrega iniciada. ¡En camino!');
+      
+      // Actualizar el pedido en la lista
+      setPedidos((prev) =>
+        prev.map((p) => (p.id === pedidoId ? pedidoActualizado : p))
+      );
+      
+      // Si el modal está abierto y es el mismo pedido, actualizar el pedido seleccionado
+      // La ubicación se actualiza automáticamente desde el seguimiento continuo
+      if (mostrarMapa && pedidoSeleccionado?.id === pedidoId) {
+        setPedidoSeleccionado(pedidoActualizado);
+      }
     } catch (error) {
       console.error('Error al iniciar entrega:', error);
-      Alert.alert('Error', 'No se pudo iniciar la entrega');
     }
   };
 
@@ -177,14 +240,19 @@ export default function PedidosScreen() {
               console.log('🔄 Recargando repartidor después de entrega...');
               await recargarRepartidor();
               
-              // Recargar pedidos para actualizar la lista
-              await cargarPedidos();
-              Alert.alert('Éxito', '¡Pedido entregado con éxito!');
-              setMostrarMapa(false);
-              setPedidoSeleccionado(null);
+              // Actualizar el pedido en la lista
+              setPedidos((prev) =>
+                prev.filter((p) => p.id !== pedidoId)
+              );
+              
+              // Si el modal está abierto y es el mismo pedido, cerrarlo
+              if (mostrarMapa && pedidoSeleccionado?.id === pedidoId) {
+                setMostrarMapa(false);
+                setPedidoSeleccionado(null);
+                setRepartidorLocation(null);
+              }
             } catch (error) {
               console.error('Error al completar entrega:', error);
-              Alert.alert('Error', 'No se pudo completar la entrega');
             }
           },
         },
@@ -208,130 +276,145 @@ export default function PedidosScreen() {
     );
   };
 
-  const handleActualizarEfectivo = async () => {
+  const handleActualizarEfectivo = () => {
+    setMostrarModalEfectivo(true);
+  };
+
+  const confirmarActualizarEfectivo = async (monto: number) => {
     if (!repartidor) return;
-    
-    try {
-      // Obtener el valor actualizado directamente del backend
-      const repartidorActualizado = await repartidorApi.obtenerPorId(repartidor.id);
-      const efectivoActual = repartidorActualizado.efectivoEnMano ?? 0;
-      setNuevoMontoEfectivo(efectivoActual.toString());
-      setMostrarModalEfectivo(true);
-      // Actualizar el estado del contexto también
-      await recargarRepartidor();
-    } catch (error) {
-      console.error('Error al obtener repartidor actualizado:', error);
-      // Si falla, usar el valor actual del estado
-      const efectivoActual = repartidor.efectivoEnMano ?? 0;
-      setNuevoMontoEfectivo(efectivoActual.toString());
-      setMostrarModalEfectivo(true);
-    }
+
+    await efectivoService.actualizarEfectivo(repartidor.id, monto);
+    await recargarRepartidor();
   };
 
-  const confirmarActualizarEfectivo = async () => {
-    if (!repartidor || !nuevoMontoEfectivo) {
-      Alert.alert('Error', 'Ingresa un monto válido');
-      return;
-    }
-    
-    const monto = parseFloat(nuevoMontoEfectivo);
-    if (isNaN(monto) || monto < 0) {
-      Alert.alert('Error', 'Ingresa un monto válido (mayor o igual a 0)');
-      return;
-    }
-
-    try {
-      await efectivoService.actualizarEfectivo(repartidor.id, monto);
-      await recargarRepartidor();
-      setMostrarModalEfectivo(false);
-      Alert.alert('Éxito', `Efectivo actualizado a $${monto.toFixed(2)}`);
-    } catch (error) {
-      console.error('Error al actualizar efectivo:', error);
-      Alert.alert('Error', 'No se pudo actualizar el efectivo');
-    }
-  };
-
-  const verMapa = (pedido: PedidoResponse) => {
+  const verMapa = async (pedido: PedidoResponse) => {
     setPedidoSeleccionado(pedido);
+    
+    // Abrir el modal inmediatamente
+    // La ubicación ya está disponible desde el seguimiento continuo
     setMostrarMapa(true);
+    
+    // Si por alguna razón no hay ubicación, intentar obtenerla
+    if (!repartidorLocation) {
+      locationService.getCurrentLocation()
+        .then((location) => {
+          setRepartidorLocation(location);
+        })
+        .catch((error) => {
+          console.error('Error obteniendo ubicación:', error);
+        });
+    }
   };
 
   const cerrarMapa = () => {
     setMostrarMapa(false);
     setPedidoSeleccionado(null);
+    // No limpiar la ubicación, mantenerla para la próxima apertura
   };
 
   const getEstadoColor = (estado: string) => {
     const colores: Record<string, string> = {
-      PENDIENTE: '#ff9800',
-      ASIGNADO: '#2196f3',
-      EN_CAMINO: '#9c27b0',
-      ENTREGADO: '#4caf50',
-      CANCELADO: '#f44336',
+      PENDIENTE: '#3b82f6',
+      ASIGNADO: '#f59e0b',
+      EN_CAMINO: '#8b5cf6',
+      ENTREGADO: '#10b981',
+      CANCELADO: '#ef4444',
     };
     return colores[estado] || '#666';
   };
 
+  const getEstadoBorderColor = (estado: string) => {
+    const colores: Record<string, string> = {
+      PENDIENTE: '#bfdbfe',
+      ASIGNADO: '#fde68a',
+      EN_CAMINO: '#ddd6fe',
+      ENTREGADO: '#d1fae5',
+      CANCELADO: '#fecaca',
+    };
+    return colores[estado] || '#e5e7eb';
+  };
+
+  const getEstadoTexto = (estado: string) => {
+    const textos: Record<string, string> = {
+      PENDIENTE: 'Pendiente',
+      ASIGNADO: 'Aceptado',
+      EN_CAMINO: 'En Camino',
+      ENTREGADO: 'Entregado',
+      CANCELADO: 'Cancelado',
+    };
+    return textos[estado] || estado;
+  };
+
   const renderPedido = ({ item }: { item: PedidoResponse }) => (
-    <View style={styles.pedidoCard}>
+    <View style={[styles.pedidoCard, { borderColor: getEstadoBorderColor(item.estado) }]}>
+      {/* Header del pedido */}
       <View style={styles.pedidoHeader}>
-        <Text style={styles.pedidoId}>#{item.id}</Text>
+        <View>
+          <Text style={styles.comercioNombre}>{item.comercio.nombre}</Text>
+          <Text style={styles.pedidoId}>Pedido #{item.id}</Text>
+        </View>
         <View
           style={[
             styles.estadoBadge,
             { backgroundColor: getEstadoColor(item.estado) },
           ]}
         >
-          <Text style={styles.estadoText}>{item.estado}</Text>
+          <Text style={styles.estadoText}>{getEstadoTexto(item.estado)}</Text>
         </View>
       </View>
 
+      {/* Descripción */}
       <Text style={styles.descripcion}>{item.descripcion}</Text>
 
+      {/* Destino */}
       <View style={styles.infoRow}>
-        <Text style={styles.label}>🏪 Comercio:</Text>
-        <Text style={styles.value}>{item.comercio.nombre}</Text>
+        <Ionicons name="location" size={16} color="#6b7280" />
+        <Text style={styles.infoText} numberOfLines={2}>{item.direccionDestino}</Text>
       </View>
 
-      <View style={styles.infoRow}>
-        <Text style={styles.label}>📍 Destino:</Text>
-        <Text style={styles.value}>{item.direccionDestino}</Text>
-      </View>
-
-      <View style={styles.infoRow}>
-        <Text style={styles.label}>💰 Monto:</Text>
-        <Text style={styles.value}>${item.monto.toFixed(2)}</Text>
-      </View>
-
+      {/* Cliente (si existe en notas) */}
       {item.notas && (
         <View style={styles.infoRow}>
-          <Text style={styles.label}>📝 Notas:</Text>
-          <Text style={styles.value}>{item.notas}</Text>
+          <Ionicons name="person" size={16} color="#6b7280" />
+          <Text style={styles.infoText}>{item.notas}</Text>
         </View>
       )}
 
+      {/* Detalles en fila */}
+      <View style={styles.detallesRow}>
+        <View style={styles.detalleItem}>
+          <MaterialCommunityIcons name="cash" size={16} color="#10b981" />
+          <Text style={styles.detalleText}>${item.monto.toFixed(2)}</Text>
+        </View>
+        <View style={styles.detalleItem}>
+          <Ionicons name="storefront" size={16} color="#6b7280" />
+          <Text style={styles.detalleText} numberOfLines={1}>{item.comercio.nombre}</Text>
+        </View>
+      </View>
+
+      {/* Botones de acción */}
       {item.estado === EstadoPedido.PENDIENTE && (
         <TouchableOpacity
           style={styles.aceptarBtn}
           onPress={() => aceptarPedido(item.id)}
         >
-          <Text style={styles.aceptarBtnText}>✅ Aceptar Pedido</Text>
+          <Text style={styles.aceptarBtnText}>Aceptar Pedido</Text>
         </TouchableOpacity>
       )}
 
       {item.estado === EstadoPedido.ASIGNADO && (
         <View style={styles.accionesContainer}>
           <TouchableOpacity
-            style={styles.mapaBtn}
+            style={styles.mapaBtnSecondary}
             onPress={() => verMapa(item)}
           >
-            <Text style={styles.mapaBtnText}>🗺️ Ver Ruta</Text>
+            <Text style={styles.mapaBtnSecondaryText}>Ver Ruta</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.iniciarBtn}
             onPress={() => iniciarEntrega(item.id)}
           >
-            <Text style={styles.iniciarBtnText}>🚚 Iniciar Entrega</Text>
+            <Text style={styles.iniciarBtnText}>Iniciar Entrega</Text>
           </TouchableOpacity>
         </View>
       )}
@@ -339,16 +422,16 @@ export default function PedidosScreen() {
       {item.estado === EstadoPedido.EN_CAMINO && (
         <View style={styles.accionesContainer}>
           <TouchableOpacity
-            style={styles.mapaBtn}
+            style={styles.mapaBtnSecondary}
             onPress={() => verMapa(item)}
           >
-            <Text style={styles.mapaBtnText}>🗺️ Ver Ruta</Text>
+            <Text style={styles.mapaBtnSecondaryText}>Ver Ruta</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.completarBtn}
             onPress={() => completarEntrega(item.id)}
           >
-            <Text style={styles.completarBtnText}>✅ Entregado</Text>
+            <Text style={styles.completarBtnText}>Marcar como Entregado</Text>
           </TouchableOpacity>
         </View>
       )}
@@ -356,52 +439,74 @@ export default function PedidosScreen() {
   );
 
   return (
-    <View style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top']}>
       <View style={styles.header}>
+        {/* Título y estado de conexión */}
         <View style={styles.headerTop}>
           <View style={styles.headerLeft}>
-            <Text style={styles.headerTitle}>🚚 DeliveryPool</Text>
-            <Text style={styles.headerSubtitle}>
+            <Text style={styles.welcomeText}>Bienvenido,</Text>
+            <Text style={styles.courierName}>
               {repartidor?.nombre} {repartidor?.apellido}
             </Text>
           </View>
-          <TouchableOpacity
-            style={styles.logoutButton}
-            onPress={handleCerrarSesion}
-          >
-            <Text style={styles.logoutButtonText}>Cambiar</Text>
-          </TouchableOpacity>
+          
+          <View style={styles.headerRight}>
+            <View style={styles.connectionIndicator}>
+              <Ionicons 
+                name={connected ? "wifi" : "wifi-outline"} 
+                size={24} 
+                color={connected ? "#10b981" : "#ef4444"} 
+              />
+            </View>
+          </View>
         </View>
-        <View style={styles.statusContainer}>
-          <View
-            style={[
-              styles.statusDot,
-              { backgroundColor: connected ? '#4caf50' : '#f44336' },
-            ]}
-          />
-          <Text style={styles.statusText}>
-            {connected ? 'Conectado' : 'Desconectado'}
-          </Text>
-        </View>
-        
+
         {/* Efectivo en mano */}
-        <View style={styles.efectivoContainer}>
-          <View style={styles.efectivoInfo}>
-            <Text style={styles.efectivoLabel}>💵 Efectivo:</Text>
-            <Text style={styles.efectivoMonto}>
-              ${repartidor?.efectivoEnMano?.toFixed(2) || '0.00'}
-            </Text>
-            <Text style={styles.efectivoTope}>
-              / ${repartidor?.topeEfectivo?.toFixed(2) || '0.00'}
+        <View style={styles.cashBalanceCard}>
+          <View style={styles.cashIconContainer}>
+            <MaterialCommunityIcons name="wallet" size={24} color="#3b82f6" />
+          </View>
+          <View style={styles.cashInfo}>
+            <Text style={styles.cashLabel}>Efectivo en Mano</Text>
+            <Text style={styles.cashAmount}>
+              ${repartidor?.efectivoEnMano?.toFixed(2) || '0.00'} / ${repartidor?.topeEfectivo?.toFixed(2) || '0.00'}
             </Text>
           </View>
           <TouchableOpacity
-            style={styles.efectivoBtn}
+            style={styles.updateCashBtn}
             onPress={handleActualizarEfectivo}
           >
-            <Text style={styles.efectivoBtnText}>Actualizar</Text>
+            <Text style={styles.updateCashBtnText}>Actualizar</Text>
           </TouchableOpacity>
         </View>
+
+        {/* Info del vehículo y botón cambiar */}
+        <View style={styles.vehicleRow}>
+          <View style={styles.vehicleInfo}>
+            <MaterialCommunityIcons name="motorbike" size={16} color="#6b7280" />
+            <Text style={styles.vehicleText}>
+              {repartidor?.tipoVehiculo || 'Vehículo'}
+            </Text>
+          </View>
+          <TouchableOpacity
+            style={styles.changeButton}
+            onPress={handleCerrarSesion}
+          >
+            <Text style={styles.changeButtonText}>Cambiar Repartidor</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {/* Título de sección de pedidos */}
+      <View style={styles.ordersHeader}>
+        <Text style={styles.ordersTitle}>Pedidos</Text>
+        <TouchableOpacity 
+          style={styles.refreshButton}
+          onPress={cargarPedidos}
+        >
+          <Ionicons name="refresh" size={16} color="#6b7280" />
+          <Text style={styles.refreshText}>Refrescar</Text>
+        </TouchableOpacity>
       </View>
 
       <FlatList
@@ -439,155 +544,158 @@ export default function PedidosScreen() {
         animationType="slide"
         onRequestClose={cerrarMapa}
       >
-        <View style={styles.modalContainer}>
+        <SafeAreaView style={styles.modalContainer} edges={['top']}>
+          {/* Header del Modal */}
           <View style={styles.modalHeader}>
-            <View>
-              <Text style={styles.modalTitle}>Ruta de Entrega</Text>
-              <Text style={styles.modalSubtitle}>
-                Pedido #{pedidoSeleccionado?.id}
-              </Text>
-            </View>
             <TouchableOpacity
-              style={styles.cerrarBtn}
+              style={styles.backButton}
               onPress={cerrarMapa}
             >
-              <Text style={styles.cerrarBtnText}>✕</Text>
+              <Ionicons name="arrow-back" size={24} color="#4b5563" />
             </TouchableOpacity>
+            <View style={styles.modalHeaderInfo}>
+              <Text style={styles.modalTitle}>Detalles de Ruta</Text>
+            </View>
           </View>
 
           {pedidoSeleccionado && (
             <>
-              <View style={styles.mapContainer}>
-                <PedidoMapView pedido={pedidoSeleccionado} />
+              {/* Badge de estado del pedido */}
+              <View style={styles.statusBadgeContainer}>
+                <View style={styles.statusBadge}>
+                  <Text style={styles.statusBadgeTitle}>
+                    {pedidoSeleccionado.comercio.nombre}
+                  </Text>
+                  <Text style={styles.statusBadgeSubtitle}>
+                    Pedido #{pedidoSeleccionado.id}
+                  </Text>
+                </View>
+                <View 
+                  style={[
+                    styles.statusIndicator,
+                    { backgroundColor: getEstadoColor(pedidoSeleccionado.estado) }
+                  ]}
+                >
+                  <Text style={styles.statusIndicatorText}>
+                    {getEstadoTexto(pedidoSeleccionado.estado)}
+                  </Text>
+                </View>
               </View>
 
-              <View style={styles.modalFooter}>
-                <ScrollView style={styles.pedidoDetalles}>
-                  <View style={styles.detalleRow}>
-                    <Text style={styles.detalleLabel}>🏪 Recoger en:</Text>
-                    <Text style={styles.detalleValue}>
-                      {pedidoSeleccionado.comercio.nombre}
-                    </Text>
-                    <Text style={styles.detalleSubvalue}>
-                      {pedidoSeleccionado.comercio.direccion}
-                    </Text>
-                  </View>
+              {/* Mapa */}
+              <View style={styles.mapContainer}>
+                <PedidoMapView 
+                  key={`map-${pedidoSeleccionado.id}-${mostrarMapa}`}
+                  pedido={pedidoSeleccionado} 
+                  repartidorLocation={repartidorLocation}
+                />
+              </View>
 
-                  <View style={styles.detalleRow}>
-                    <Text style={styles.detalleLabel}>🎯 Entregar en:</Text>
-                    <Text style={styles.detalleValue}>
-                      {pedidoSeleccionado.direccionDestino}
-                    </Text>
-                  </View>
-
-                  <View style={styles.detalleRow}>
-                    <Text style={styles.detalleLabel}>📝 Descripción:</Text>
-                    <Text style={styles.detalleValue}>
-                      {pedidoSeleccionado.descripcion}
-                    </Text>
-                  </View>
-
-                  {pedidoSeleccionado.notas && (
-                    <View style={styles.detalleRow}>
-                      <Text style={styles.detalleLabel}>💬 Notas:</Text>
-                      <Text style={styles.detalleValue}>
-                        {pedidoSeleccionado.notas}
+              {/* Detalles de ubicaciones */}
+              <ScrollView style={styles.locationDetails}>
+                <View style={styles.locationSection}>
+                  <Text style={styles.locationSectionTitle}>Ubicación de Recogida</Text>
+                  <View style={styles.locationCard}>
+                    <View style={styles.locationIconContainer}>
+                      <View style={[styles.locationIconCircle, { backgroundColor: '#dbeafe' }]}>
+                        <Ionicons name="location" size={20} color="#3b82f6" />
+                      </View>
+                    </View>
+                    <View style={styles.locationInfo}>
+                      <Text style={styles.locationName}>
+                        {pedidoSeleccionado.comercio.nombre}
+                      </Text>
+                      <Text style={styles.locationAddress}>
+                        {pedidoSeleccionado.comercio.direccion}
                       </Text>
                     </View>
-                  )}
-                </ScrollView>
-
-                <View style={styles.modalAcciones}>
-                  {pedidoSeleccionado.estado === EstadoPedido.ASIGNADO && (
-                    <TouchableOpacity
-                      style={styles.modalIniciarBtn}
-                      onPress={() => {
-                        iniciarEntrega(pedidoSeleccionado.id);
-                        cerrarMapa();
-                      }}
-                    >
-                      <Text style={styles.modalIniciarBtnText}>
-                        🚚 Iniciar Entrega
-                      </Text>
-                    </TouchableOpacity>
-                  )}
-
-                  {pedidoSeleccionado.estado === EstadoPedido.EN_CAMINO && (
-                    <TouchableOpacity
-                      style={styles.modalCompletarBtn}
-                      onPress={() => {
-                        completarEntrega(pedidoSeleccionado.id);
-                        cerrarMapa();
-                      }}
-                    >
-                      <Text style={styles.modalCompletarBtnText}>
-                        ✅ Marcar como Entregado
-                      </Text>
-                    </TouchableOpacity>
-                  )}
+                  </View>
                 </View>
+
+                <View style={styles.locationSection}>
+                  <Text style={styles.locationSectionTitle}>Ubicación de Entrega</Text>
+                  <View style={styles.locationCard}>
+                    <View style={styles.locationIconContainer}>
+                      <View style={[styles.locationIconCircle, { backgroundColor: '#d1fae5' }]}>
+                        <Ionicons name="location" size={20} color="#10b981" />
+                      </View>
+                    </View>
+                    <View style={styles.locationInfo}>
+                      <Text style={styles.locationName}>Cliente</Text>
+                      <Text style={styles.locationAddress}>
+                        {pedidoSeleccionado.direccionDestino}
+                      </Text>
+                      {pedidoSeleccionado.notas && (
+                        <View style={styles.locationNotesContainer}>
+                          <Ionicons name="chatbubble-outline" size={12} color="#9ca3af" />
+                          <Text style={styles.locationNotes}>
+                            {pedidoSeleccionado.notas}
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+                  </View>
+                </View>
+
+                {/* Resumen del pedido */}
+                <View style={styles.orderSummary}>
+                  <Text style={styles.orderSummaryTitle}>Resumen del Pedido</Text>
+                  <View style={styles.orderSummaryContent}>
+                    <Text style={styles.orderDescription}>
+                      {pedidoSeleccionado.descripcion}
+                    </Text>
+                    <View style={styles.orderAmount}>
+                      <Text style={styles.orderAmountLabel}>Total</Text>
+                      <Text style={styles.orderAmountValue}>
+                        ${pedidoSeleccionado.monto.toFixed(2)}
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+              </ScrollView>
+
+              {/* Botones de acción */}
+              <View style={styles.modalActions}>
+                {pedidoSeleccionado.estado === EstadoPedido.ASIGNADO && (
+                  <TouchableOpacity
+                    style={styles.actionButtonPrimary}
+                    onPress={() => {
+                      iniciarEntrega(pedidoSeleccionado.id);
+                      // No cerrar el modal, se actualizará automáticamente
+                    }}
+                  >
+                    <Text style={styles.actionButtonText}>
+                      Iniciar Entrega
+                    </Text>
+                  </TouchableOpacity>
+                )}
+
+                {pedidoSeleccionado.estado === EstadoPedido.EN_CAMINO && (
+                  <TouchableOpacity
+                    style={styles.actionButtonSuccess}
+                    onPress={() => {
+                      completarEntrega(pedidoSeleccionado.id);
+                    }}
+                  >
+                    <Text style={styles.actionButtonText}>
+                      Marcar como Entregado
+                    </Text>
+                  </TouchableOpacity>
+                )}
               </View>
             </>
           )}
-        </View>
+        </SafeAreaView>
       </Modal>
 
       {/* Modal para Actualizar Efectivo */}
-      <Modal
+      <ModalActualizarEfectivo
         visible={mostrarModalEfectivo}
-        animationType="slide"
-        transparent={true}
-        onRequestClose={() => setMostrarModalEfectivo(false)}
-      >
-        <View style={styles.modalEfectivoOverlay}>
-          <View style={styles.modalEfectivoContainer}>
-            <View style={styles.modalEfectivoHeader}>
-              <Text style={styles.modalEfectivoTitle}>Actualizar Efectivo</Text>
-              <TouchableOpacity
-                onPress={() => setMostrarModalEfectivo(false)}
-                style={styles.modalEfectivoCerrar}
-              >
-                <Text style={styles.modalEfectivoCerrarText}>✕</Text>
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.modalEfectivoContent}>
-              <Text style={styles.modalEfectivoInfo}>
-                Efectivo actual: ${repartidor?.efectivoEnMano?.toFixed(2) || '0.00'}
-              </Text>
-              <Text style={styles.modalEfectivoInfo}>
-                Tope: ${repartidor?.topeEfectivo?.toFixed(2) || '0.00'}
-              </Text>
-
-              <Text style={styles.modalEfectivoLabel}>Nuevo monto:</Text>
-              <TextInput
-                style={styles.modalEfectivoInput}
-                value={nuevoMontoEfectivo}
-                onChangeText={setNuevoMontoEfectivo}
-                placeholder="0.00"
-                keyboardType="decimal-pad"
-                autoFocus={true}
-              />
-
-              <View style={styles.modalEfectivoButtons}>
-                <TouchableOpacity
-                  style={[styles.modalEfectivoButton, styles.modalEfectivoButtonCancel]}
-                  onPress={() => setMostrarModalEfectivo(false)}
-                >
-                  <Text style={styles.modalEfectivoButtonCancelText}>Cancelar</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.modalEfectivoButton, styles.modalEfectivoButtonConfirm]}
-                  onPress={confirmarActualizarEfectivo}
-                >
-                  <Text style={styles.modalEfectivoButtonConfirmText}>Actualizar</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          </View>
-        </View>
-      </Modal>
-    </View>
+        repartidor={repartidor}
+        onClose={() => setMostrarModalEfectivo(false)}
+        onActualizar={confirmarActualizarEfectivo}
+      />
+    </SafeAreaView>
   );
 }
 
@@ -597,170 +705,213 @@ const styles = StyleSheet.create({
     backgroundColor: '#f5f5f5',
   },
   header: {
-    backgroundColor: '#667eea',
-    paddingTop: 60,
-    paddingBottom: 20,
-    paddingHorizontal: 20,
+    backgroundColor: 'white',
+    paddingTop: 16,
+    paddingBottom: 16,
+    paddingHorizontal: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 3,
   },
   headerTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 10,
+    marginBottom: 16,
   },
   headerLeft: {
     flex: 1,
   },
-  headerTitle: {
+  welcomeText: {
+    fontSize: 18,
+    fontWeight: '400',
+    color: '#2c3e50',
+  },
+  courierName: {
     fontSize: 24,
     fontWeight: 'bold',
-    color: 'white',
+    color: '#3b82f6',
   },
-  headerSubtitle: {
-    fontSize: 14,
-    color: 'rgba(255, 255, 255, 0.9)',
-    marginTop: 2,
-  },
-  logoutButton: {
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 12,
-  },
-  logoutButtonText: {
-    color: 'white',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  statusContainer: {
-    flexDirection: 'row',
+  headerRight: {
     alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
   },
-  statusDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    marginRight: 6,
+  connectionIndicator: {
+    padding: 4,
   },
-  statusText: {
-    color: 'white',
+  connectionIcon: {
+    fontSize: 24,
+  },
+  cashBalanceCard: {
+    flexDirection: 'row',
+    backgroundColor: '#f3f4f6',
+    borderRadius: 12,
+    padding: 12,
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  cashIconContainer: {
+    backgroundColor: '#dbeafe',
+    padding: 8,
+    borderRadius: 8,
+    marginRight: 12,
+  },
+  cashInfo: {
+    flex: 1,
+  },
+  cashLabel: {
     fontSize: 12,
+    color: '#6b7280',
+  },
+  cashAmount: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#2c3e50',
+  },
+  updateCashBtn: {
+    backgroundColor: '#3b82f6',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+  },
+  updateCashBtnText: {
+    color: 'white',
+    fontSize: 14,
     fontWeight: '600',
   },
-  efectivoContainer: {
+  vehicleRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 12,
-    marginTop: 10,
+    marginTop: 4,
   },
-  efectivoInfo: {
+  vehicleInfo: {
     flexDirection: 'row',
-    alignItems: 'baseline',
-    flex: 1,
+    alignItems: 'center',
+    gap: 8,
   },
-  efectivoLabel: {
-    color: 'white',
-    fontSize: 13,
-    fontWeight: '600',
-    marginRight: 8,
-  },
-  efectivoMonto: {
-    color: 'white',
-    fontSize: 18,
-    fontWeight: 'bold',
-    marginRight: 4,
-  },
-  efectivoTope: {
-    color: 'rgba(255, 255, 255, 0.7)',
+  vehicleText: {
     fontSize: 14,
-    fontWeight: '500',
+    color: '#6b7280',
+    marginLeft: 8,
   },
-  efectivoBtn: {
-    backgroundColor: 'rgba(255, 255, 255, 0.3)',
+  changeButton: {
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 8,
+    backgroundColor: '#f3f4f6',
   },
-  efectivoBtnText: {
-    color: 'white',
+  changeButtonText: {
     fontSize: 12,
+    color: '#6b7280',
     fontWeight: '600',
   },
+  ordersHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 16,
+  },
+  ordersTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#2c3e50',
+  },
+  refreshButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  refreshText: {
+    fontSize: 14,
+    color: '#6b7280',
+    marginLeft: 4,
+  },
   listContent: {
-    padding: 15,
+    paddingHorizontal: 16,
+    paddingBottom: 16,
   },
   pedidoCard: {
     backgroundColor: 'white',
     borderRadius: 12,
-    padding: 15,
-    marginBottom: 15,
+    padding: 16,
+    marginBottom: 16,
+    borderWidth: 2,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 2,
   },
   pedidoHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     marginBottom: 12,
   },
-  pedidoId: {
-    fontSize: 16,
+  comercioNombre: {
+    fontSize: 18,
     fontWeight: 'bold',
-    color: '#666',
+    color: '#2c3e50',
+  },
+  pedidoId: {
+    fontSize: 12,
+    color: '#6b7280',
+    marginTop: 2,
   },
   estadoBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
     borderRadius: 12,
   },
   estadoText: {
     color: 'white',
     fontSize: 11,
-    fontWeight: 'bold',
+    fontWeight: '600',
   },
   descripcion: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#333',
+    fontSize: 16,
+    color: '#2c3e50',
     marginBottom: 12,
   },
   infoRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     marginBottom: 8,
+    gap: 8,
   },
-  label: {
+  infoText: {
     fontSize: 14,
-    color: '#666',
-    fontWeight: '600',
-    width: 100,
-  },
-  value: {
-    fontSize: 14,
-    color: '#333',
+    color: '#4b5563',
     flex: 1,
   },
+  detallesRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  detalleItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  detalleText: {
+    fontSize: 14,
+    color: '#4b5563',
+  },
   aceptarBtn: {
-    backgroundColor: '#4caf50',
+    backgroundColor: '#3b82f6',
     paddingVertical: 12,
     borderRadius: 8,
-    marginTop: 12,
+    marginTop: 8,
     alignItems: 'center',
   },
   aceptarBtnText: {
     color: 'white',
-    fontSize: 16,
-    fontWeight: 'bold',
+    fontSize: 14,
+    fontWeight: '600',
   },
   emptyState: {
     alignItems: 'center',
@@ -768,33 +919,33 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 18,
-    color: '#999',
-    marginBottom: 5,
+    color: '#9ca3af',
+    marginBottom: 8,
   },
   emptySubtext: {
     fontSize: 14,
-    color: '#bbb',
+    color: '#d1d5db',
   },
   accionesContainer: {
     flexDirection: 'row',
-    gap: 10,
-    marginTop: 12,
+    gap: 8,
+    marginTop: 8,
   },
-  mapaBtn: {
+  mapaBtnSecondary: {
     flex: 1,
-    backgroundColor: '#2196f3',
+    backgroundColor: '#6b7280',
     paddingVertical: 12,
     borderRadius: 8,
     alignItems: 'center',
   },
-  mapaBtnText: {
+  mapaBtnSecondaryText: {
     color: 'white',
     fontSize: 14,
-    fontWeight: 'bold',
+    fontWeight: '600',
   },
   iniciarBtn: {
     flex: 1,
-    backgroundColor: '#9c27b0',
+    backgroundColor: '#8b5cf6',
     paddingVertical: 12,
     borderRadius: 8,
     alignItems: 'center',
@@ -802,11 +953,11 @@ const styles = StyleSheet.create({
   iniciarBtnText: {
     color: 'white',
     fontSize: 14,
-    fontWeight: 'bold',
+    fontWeight: '600',
   },
   completarBtn: {
     flex: 1,
-    backgroundColor: '#4caf50',
+    backgroundColor: '#10b981',
     paddingVertical: 12,
     borderRadius: 8,
     alignItems: 'center',
@@ -814,195 +965,216 @@ const styles = StyleSheet.create({
   completarBtnText: {
     color: 'white',
     fontSize: 14,
-    fontWeight: 'bold',
+    fontWeight: '600',
   },
   modalContainer: {
     flex: 1,
-    backgroundColor: 'white',
+    backgroundColor: '#f5f5f5',
   },
   modalHeader: {
-    backgroundColor: '#667eea',
-    paddingTop: 50,
-    paddingBottom: 15,
-    paddingHorizontal: 20,
+    backgroundColor: 'white',
+    paddingTop: 16,
+    paddingBottom: 16,
+    paddingHorizontal: 16,
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-  },
-  modalTitle: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: 'white',
-  },
-  modalSubtitle: {
-    fontSize: 14,
-    color: 'rgba(255, 255, 255, 0.9)',
-    marginTop: 2,
-  },
-  cerrarBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  cerrarBtnText: {
-    color: 'white',
-    fontSize: 24,
-    fontWeight: 'bold',
-  },
-  mapContainer: {
-    flex: 1,
-  },
-  modalFooter: {
-    backgroundColor: 'white',
-    borderTopWidth: 1,
-    borderTopColor: '#e0e0e0',
-  },
-  pedidoDetalles: {
-    maxHeight: 180,
-    paddingHorizontal: 20,
-    paddingTop: 15,
-  },
-  detalleRow: {
-    marginBottom: 12,
-  },
-  detalleLabel: {
-    fontSize: 12,
-    color: '#666',
-    fontWeight: '600',
-    marginBottom: 4,
-  },
-  detalleValue: {
-    fontSize: 14,
-    color: '#333',
-    fontWeight: '500',
-  },
-  detalleSubvalue: {
-    fontSize: 12,
-    color: '#999',
-    marginTop: 2,
-  },
-  modalAcciones: {
-    padding: 20,
-    paddingTop: 10,
-  },
-  modalIniciarBtn: {
-    backgroundColor: '#9c27b0',
-    paddingVertical: 15,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  modalIniciarBtnText: {
-    color: 'white',
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-  modalCompletarBtn: {
-    backgroundColor: '#4caf50',
-    paddingVertical: 15,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  modalCompletarBtnText: {
-    color: 'white',
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-  modalEfectivoOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  modalEfectivoContainer: {
-    backgroundColor: 'white',
-    borderRadius: 20,
-    width: '85%',
-    maxWidth: 400,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
+    shadowOpacity: 0.05,
     shadowRadius: 4,
-    elevation: 5,
+    elevation: 3,
   },
-  modalEfectivoHeader: {
-    backgroundColor: '#667eea',
-    padding: 20,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
+  backButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#f3f4f6',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 12,
+  },
+  modalHeaderInfo: {
+    flex: 1,
+  },
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#2c3e50',
+  },
+  statusBadgeContainer: {
+    backgroundColor: 'white',
+    marginHorizontal: 16,
+    marginVertical: 16,
+    borderRadius: 12,
+    padding: 12,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  statusBadge: {
+    flex: 1,
+  },
+  statusBadgeTitle: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#2c3e50',
+  },
+  statusBadgeSubtitle: {
+    fontSize: 12,
+    color: '#6b7280',
+    marginTop: 2,
+  },
+  statusIndicator: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  statusIndicatorText: {
+    color: 'white',
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  mapContainer: {
+    height: 300,
+    marginHorizontal: 16,
+    borderRadius: 16,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 4,
+  },
+  locationDetails: {
+    flex: 1,
+    paddingHorizontal: 16,
+    paddingTop: 16,
+  },
+  locationSection: {
+    marginBottom: 16,
+  },
+  locationSectionTitle: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#2c3e50',
+    marginBottom: 12,
+  },
+  locationCard: {
+    backgroundColor: 'white',
+    borderRadius: 12,
+    padding: 16,
+    flexDirection: 'row',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  locationIconContainer: {
+    marginRight: 12,
+  },
+  locationIconCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  locationInfo: {
+    flex: 1,
+  },
+  locationName: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#2c3e50',
+    marginBottom: 4,
+  },
+  locationAddress: {
+    fontSize: 14,
+    color: '#6b7280',
+    lineHeight: 20,
+  },
+  locationNotesContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 8,
+  },
+  locationNotes: {
+    fontSize: 12,
+    color: '#9ca3af',
+    fontStyle: 'italic',
+    flex: 1,
+  },
+  orderSummary: {
+    backgroundColor: 'white',
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  orderSummaryTitle: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#2c3e50',
+    marginBottom: 12,
+  },
+  orderSummaryContent: {
+    borderTopWidth: 1,
+    borderTopColor: '#e5e7eb',
+    paddingTop: 12,
+  },
+  orderDescription: {
+    fontSize: 14,
+    color: '#4b5563',
+    marginBottom: 12,
+  },
+  orderAmount: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  modalEfectivoTitle: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: 'white',
-  },
-  modalEfectivoCerrar: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  modalEfectivoCerrarText: {
-    color: 'white',
-    fontSize: 20,
-    fontWeight: 'bold',
-  },
-  modalEfectivoContent: {
-    padding: 20,
-  },
-  modalEfectivoInfo: {
+  orderAmountLabel: {
     fontSize: 14,
-    color: '#666',
-    marginBottom: 8,
-  },
-  modalEfectivoLabel: {
-    fontSize: 16,
     fontWeight: '600',
-    color: '#333',
-    marginTop: 16,
-    marginBottom: 8,
+    color: '#6b7280',
   },
-  modalEfectivoInput: {
-    borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 8,
-    padding: 12,
-    fontSize: 16,
-    backgroundColor: '#f9f9f9',
-    marginBottom: 20,
+  orderAmountValue: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#2c3e50',
   },
-  modalEfectivoButtons: {
-    flexDirection: 'row',
-    gap: 10,
+  modalActions: {
+    padding: 16,
+    backgroundColor: 'white',
+    borderTopWidth: 1,
+    borderTopColor: '#e5e7eb',
   },
-  modalEfectivoButton: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 8,
+  actionButtonPrimary: {
+    backgroundColor: '#8b5cf6',
+    paddingVertical: 16,
+    borderRadius: 12,
     alignItems: 'center',
   },
-  modalEfectivoButtonCancel: {
-    backgroundColor: '#e0e0e0',
+  actionButtonSuccess: {
+    backgroundColor: '#10b981',
+    paddingVertical: 16,
+    borderRadius: 12,
+    alignItems: 'center',
   },
-  modalEfectivoButtonCancelText: {
-    color: '#666',
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  modalEfectivoButtonConfirm: {
-    backgroundColor: '#667eea',
-  },
-  modalEfectivoButtonConfirmText: {
+  actionButtonText: {
     color: 'white',
     fontSize: 16,
-    fontWeight: 'bold',
+    fontWeight: '600',
   },
 });
 

@@ -2,13 +2,14 @@ import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
-  FlatList,
+  ScrollView,
   StyleSheet,
   TouchableOpacity,
   ActivityIndicator,
   Alert,
-  Image,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { RepartidorResponse } from '../types/repartidor';
 import { repartidorApi } from '../services/repartidor.service';
 import { useAuth } from '../contexts/AuthContext';
@@ -30,113 +31,149 @@ export default function SelectRepartidorScreen() {
       setRepartidores(data);
     } catch (error) {
       console.error('Error al cargar repartidores:', error);
-      Alert.alert('Error', 'No se pudieron cargar los repartidores');
     } finally {
       setLoading(false);
     }
   };
 
-  const handleSeleccionarRepartidor = async (repartidor: RepartidorResponse) => {
-    try {
-      await seleccionarRepartidor(repartidor);
-      // La navegación se manejará automáticamente en App.tsx
-    } catch (error) {
-      Alert.alert('Error', 'No se pudo seleccionar el repartidor');
-    }
+  const handleSeleccionarRepartidor = (repartidor: RepartidorResponse) => {
+    Alert.alert(
+      'Confirmar Selección',
+      `¿Estás seguro de seleccionar a ${repartidor.nombre} ${repartidor.apellido}?`,
+      [
+        {
+          text: 'Cancelar',
+          style: 'cancel'
+        },
+        {
+          text: 'Confirmar',
+          onPress: async () => {
+            try {
+              await seleccionarRepartidor(repartidor);
+              // La navegación se manejará automáticamente en App.tsx
+            } catch (error) {
+              console.error('Error seleccionando repartidor:', error);
+            }
+          }
+        }
+      ]
+    );
   };
 
   const getVehiculoIcon = (tipoVehiculo: string) => {
+    const iconProps = { size: 20, color: '#3498db' };
     switch (tipoVehiculo) {
       case 'MOTO':
-        return '🏍️';
+        return <MaterialCommunityIcons name="motorbike" {...iconProps} />;
       case 'AUTO':
-        return '🚗';
+        return <MaterialCommunityIcons name="car" {...iconProps} />;
       case 'BICICLETA':
-        return '🚲';
+        return <MaterialCommunityIcons name="bicycle" {...iconProps} />;
       case 'A_PIE':
-        return '🚶';
+        return <MaterialCommunityIcons name="walk" {...iconProps} />;
       default:
-        return '🚚';
+        return <MaterialCommunityIcons name="truck-delivery" {...iconProps} />;
     }
   };
 
-  const renderRepartidor = ({ item }: { item: RepartidorResponse }) => (
-    <TouchableOpacity
-      style={styles.repartidorCard}
-      onPress={() => handleSeleccionarRepartidor(item)}
-    >
-      <View style={styles.avatarContainer}>
-        <View style={styles.avatar}>
-          <Text style={styles.avatarText}>
-            {item.nombre.charAt(0)}{item.apellido.charAt(0)}
-          </Text>
-        </View>
-        <View style={styles.vehiculoIcon}>
-          <Text style={styles.vehiculoIconText}>
-            {getVehiculoIcon(item.tipoVehiculo)}
-          </Text>
-        </View>
-      </View>
-
-      <View style={styles.repartidorInfo}>
-        <Text style={styles.repartidorNombre}>
-          {item.nombre} {item.apellido}
-        </Text>
-        <Text style={styles.repartidorDetalle}>
-          {item.tipoVehiculo} • {item.matriculaVehiculo}
-        </Text>
-        <Text style={styles.repartidorDetalle}>
-          📱 {item.telefono}
-        </Text>
-        <Text style={styles.repartidorDetalle}>
-          💵 Efectivo: ${item.efectivoEnMano?.toFixed(2) || '0.00'} / ${item.topeEfectivo?.toFixed(2) || '0.00'}
-        </Text>
-      </View>
-
-      <Text style={styles.arrowIcon}>›</Text>
-    </TouchableOpacity>
-  );
+  const getVehiculoNombre = (tipoVehiculo: string) => {
+    switch (tipoVehiculo) {
+      case 'MOTO': return 'Moto';
+      case 'AUTO': return 'Auto';
+      case 'BICICLETA': return 'Bicicleta';
+      case 'A_PIE': return 'A pie';
+      default: return tipoVehiculo;
+    }
+  };
 
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#667eea" />
+        <ActivityIndicator size="large" color="#3498db" />
         <Text style={styles.loadingText}>Cargando repartidores...</Text>
       </View>
     );
   }
 
   return (
-    <View style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top']}>
+      {/* Header */}
       <View style={styles.header}>
-        <Text style={styles.headerIcon}>🚚</Text>
-        <Text style={styles.headerTitle}>DeliveryPool</Text>
-        <Text style={styles.headerSubtitle}>Selecciona tu perfil</Text>
+        <View style={styles.headerTitleContainer}>
+    
+          <Text style={styles.headerTitle}>DeliveryPool</Text>
+        </View>
+        <Text style={styles.headerSubtitle}>Selección de Repartidor</Text>
       </View>
 
+      {/* Content */}
       <View style={styles.content}>
-        <FlatList
-          data={repartidores}
-          renderItem={renderRepartidor}
-          keyExtractor={(item) => item.id.toString()}
-          contentContainerStyle={styles.listContent}
-          ListEmptyComponent={
-            <View style={styles.emptyState}>
-              <Text style={styles.emptyIcon}>😕</Text>
-              <Text style={styles.emptyText}>
-                No hay repartidores registrados
-              </Text>
-              <TouchableOpacity
-                style={styles.retryButton}
-                onPress={cargarRepartidores}
-              >
-                <Text style={styles.retryButtonText}>Reintentar</Text>
-              </TouchableOpacity>
-            </View>
-          }
-        />
+        <Text style={styles.sectionTitle}>Selecciona tu perfil:</Text>
+        
+        <ScrollView 
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.scrollContent}
+        >
+          {repartidores.map((repartidor) => (
+            <TouchableOpacity
+              key={repartidor.id}
+              style={styles.repartidorCard}
+              onPress={() => handleSeleccionarRepartidor(repartidor)}
+              activeOpacity={0.7}
+            >
+              <View style={styles.cardContent}>
+                {/* Avatar con Iniciales */}
+                <View style={styles.avatarContainer}>
+                  <View style={styles.avatar}>
+                    <Text style={styles.avatarText}>
+                      {repartidor.nombre.charAt(0)}{repartidor.apellido.charAt(0)}
+                    </Text>
+                  </View>
+                </View>
+                
+                <View style={styles.repartidorInfo}>
+                  <Text style={styles.repartidorNombre}>
+                    {repartidor.nombre} {repartidor.apellido}
+                  </Text>
+                  
+                  <View style={styles.vehiculoRow}>
+                    <View style={styles.vehiculoIconContainer}>
+                      {getVehiculoIcon(repartidor.tipoVehiculo)}
+                    </View>
+                    <Text style={styles.vehiculoText}>
+                      {getVehiculoNombre(repartidor.tipoVehiculo)}
+                    </Text>
+                  </View>
+                  
+                  <View style={styles.efectivoSection}>
+                    <View style={styles.efectivoHeader}>
+                      <MaterialCommunityIcons name="cash" size={16} color="#10b981" />
+                      <Text style={styles.efectivoText}>
+                        Efectivo: ${repartidor.efectivoEnMano.toLocaleString()} / ${repartidor.topeEfectivo.toLocaleString()}
+                      </Text>
+                    </View>
+                    <View style={styles.progressBarContainer}>
+                      <View 
+                        style={[
+                          styles.progressBarFill, 
+                          { width: `${Math.min((repartidor.efectivoEnMano / repartidor.topeEfectivo) * 100, 100)}%` }
+                        ]}
+                      />
+                    </View>
+                  </View>
+                </View>
+              </View>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+
+        <View style={styles.infoBox}>
+          <Text style={styles.infoText}>
+            Selecciona tu perfil de repartidor para comenzar a recibir pedidos de entrega
+          </Text>
+        </View>
       </View>
-    </View>
+    </SafeAreaView>
   );
 }
 
@@ -152,82 +189,83 @@ const styles = StyleSheet.create({
     backgroundColor: '#f5f5f5',
   },
   loadingText: {
-    marginTop: 10,
+    marginTop: 16,
     fontSize: 16,
-    color: '#666',
+    color: '#2c3e50',
   },
   header: {
-    backgroundColor: '#667eea',
-    paddingTop: 60,
-    paddingBottom: 30,
-    paddingHorizontal: 20,
-    alignItems: 'center',
+    backgroundColor: 'white',
+    paddingVertical: 16,
+    paddingHorizontal: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 2,
   },
-  headerIcon: {
-    fontSize: 60,
-    marginBottom: 10,
+  headerTitleContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
   },
   headerTitle: {
-    fontSize: 32,
+    fontSize: 24,
     fontWeight: 'bold',
-    color: 'white',
-    marginBottom: 5,
+    color: '#2c3e50',
   },
   headerSubtitle: {
     fontSize: 16,
-    color: 'rgba(255, 255, 255, 0.9)',
+    textAlign: 'center',
+    color: '#7f8c8d',
+    marginTop: 4,
   },
   content: {
     flex: 1,
+    paddingHorizontal: 16,
   },
-  listContent: {
-    padding: 15,
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#2c3e50',
+    marginTop: 16,
+    marginBottom: 16,
+  },
+  scrollContent: {
+    paddingBottom: 16,
   },
   repartidorCard: {
     backgroundColor: 'white',
     borderRadius: 12,
-    padding: 15,
-    marginBottom: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
+    padding: 16,
+    marginBottom: 16,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.05,
     shadowRadius: 4,
-    elevation: 3,
+    elevation: 2,
+    borderWidth: 1,
+    borderColor: '#f0f0f0',
+  },
+  cardContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   avatarContainer: {
-    position: 'relative',
-    marginRight: 15,
+    marginRight: 16,
   },
   avatar: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: '#667eea',
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#3498db',
     justifyContent: 'center',
     alignItems: 'center',
   },
   avatarText: {
-    fontSize: 24,
+    fontSize: 18,
     fontWeight: 'bold',
     color: 'white',
-  },
-  vehiculoIcon: {
-    position: 'absolute',
-    bottom: -5,
-    right: -5,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: 'white',
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 2,
-    borderColor: '#667eea',
-  },
-  vehiculoIconText: {
-    fontSize: 14,
   },
   repartidorInfo: {
     flex: 1,
@@ -235,43 +273,63 @@ const styles = StyleSheet.create({
   repartidorNombre: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#2c3e50',
+    marginBottom: 8,
+  },
+  vehiculoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 4,
+  },
+  vehiculoIconContainer: {
+    marginRight: 8,
+  },
+  vehiculoText: {
+    fontSize: 14,
+    color: '#7f8c8d',
+  },
+  efectivoSection: {
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#f0f0f0',
+  },
+  efectivoHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
     marginBottom: 4,
   },
-  repartidorDetalle: {
-    fontSize: 13,
-    color: '#666',
-    marginBottom: 2,
+  efectivoText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#2c3e50',
   },
-  arrowIcon: {
-    fontSize: 30,
-    color: '#ccc',
-    marginLeft: 10,
+  progressBarContainer: {
+    width: '100%',
+    height: 8,
+    backgroundColor: '#e0e0e0',
+    borderRadius: 4,
+    overflow: 'hidden',
+    marginTop: 4,
   },
-  emptyState: {
-    alignItems: 'center',
-    paddingVertical: 60,
+  progressBarFill: {
+    height: '100%',
+    backgroundColor: '#2ecc71',
+    borderRadius: 4,
   },
-  emptyIcon: {
-    fontSize: 80,
-    marginBottom: 20,
+  infoBox: {
+    marginTop: 16,
+    marginBottom: 16,
+    padding: 16,
+    backgroundColor: '#e3f2fd',
+    borderRadius: 12,
   },
-  emptyText: {
-    fontSize: 18,
-    color: '#999',
+  infoText: {
+    color: '#2c3e50',
     textAlign: 'center',
-    marginBottom: 20,
-  },
-  retryButton: {
-    backgroundColor: '#667eea',
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    borderRadius: 8,
-  },
-  retryButtonText: {
-    color: 'white',
-    fontSize: 16,
-    fontWeight: 'bold',
+    fontSize: 14,
+    fontWeight: '500',
   },
 });
 
