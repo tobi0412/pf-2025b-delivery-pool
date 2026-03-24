@@ -1,51 +1,33 @@
-version: '3.8'
+version: '3.9'
 
 services:
   postgres:
-    image: postgres:16-alpine
-    container_name: deliverypool-postgres
+    image: postgres:16
+    container_name: deliverypool_postgres
     environment:
-      POSTGRES_DB: deliverypool
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: deliverypool
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-    networks:
-      - deliverypool-network
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
 
-  api:
+  backend:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: deliverypool-api
+    container_name: deliverypool_backend
+    depends_on:
+      - postgres
     environment:
-      DB_HOST: postgres
-      DB_PORT: 5432
-      DB_NAME: deliverypool
-      DB_USER: postgres
-      DB_PASSWORD: postgres
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/deliverypool
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
+      SPRING_JPA_HIBERNATE_DDL_AUTO: create
       JWT_SECRET: your-super-secret-jwt-key-change-in-production-256-bits-minimum
-      SHOW_SQL: "true"
     ports:
       - "8080:8080"
-    depends_on:
-      postgres:
-        condition: service_healthy
-    networks:
-      - deliverypool-network
-    restart: unless-stopped
 
 volumes:
   postgres_data:
-
-networks:
-  deliverypool-network:
-    driver: bridge
-
