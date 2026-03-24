@@ -129,3 +129,73 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* Estilos personalizados para Geoapify Autocomplete */
+.geoapify-autocomplete-wrapper {
+  width: 100%;
+}
+
+.geoapify-autocomplete-wrapper .geoapify-autocomplete-input {
+  width: 100% !important;
+  padding: 0.75rem 1rem !important;
+  border: 2px solid oklch(0.4 0.25 280 / 0.3) !important;
+  border-radius: 0.5rem !important;
+  background-color: oklch(1 0 0) !important;
+  color: oklch(0.15 0.02 250) !important;
+  transition: all 0.2s !important;
+  font-size: inherit !important;
+  font-family: inherit !important;
+}
+
+.dark .geoapify-autocomplete-wrapper .geoapify-autocomplete-input {
+  background-color: oklch(0.18 0.02 250) !important;
+  color: oklch(0.95 0.01 250) !important;
+}
+
+.geoapify-autocomplete-wrapper .geoapify-autocomplete-input::placeholder {
+  color: oklch(0.5 0.05 250) !important;
+}
+
+.dark .geoapify-autocomplete-wrapper .geoapify-autocomplete-input::placeholder {
+  color: oklch(0.65 0.05 250) !important;
+}
+
+.geoapify-autocomplete-wrapper .geoapify-autocomplete-input:focus {
+  outline: none !important;
+  border-color: transparent !important;
+  box-shadow: 0 0 0 2px oklch(0.4 0.25 280) !important;
+}
+
+.geoapify-autocomplete-wrapper .geoapify-autocomplete-items {
+  background-color: oklch(1 0 0) !important;
+  border: 2px solid oklch(0.4 0.25 280 / 0.3) !important;
+  border-radius: 0.5rem !important;
+  box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1) !important;
+  margin-top: 0.25rem !important;
+  overflow: hidden !important;
+}
+
+.dark .geoapify-autocomplete-wrapper .geoapify-autocomplete-items {
+  background-color: oklch(0.18 0.02 250) !important;
+}
+
+.geoapify-autocomplete-wrapper .geoapify-autocomplete-item {
+  padding: 0.75rem 1rem !important;
+  color: oklch(0.15 0.02 250) !important;
+  cursor: pointer !important;
+  transition: background-color 0.2s !important;
+}
+
+.dark .geoapify-autocomplete-wrapper .geoapify-autocomplete-item {
+  color: oklch(0.95 0.01 250) !important;
+}
+
+.geoapify-autocomplete-wrapper .geoapify-autocomplete-item:hover,
+.geoapify-autocomplete-wrapper .geoapify-autocomplete-item.active {
+  background-color: oklch(0.93 0.01 250) !important;
+}
+
+.dark .geoapify-autocomplete-wrapper .geoapify-autocomplete-item:hover,
+.dark .geoapify-autocomplete-wrapper .geoapify-autocomplete-item.active {
+  background-color: oklch(0.25 0.02 250) !important;
+}

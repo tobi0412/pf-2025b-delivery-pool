@@ -2,41 +2,39 @@
 
 import type React from "react"
 import { useState, useEffect, useRef } from "react"
-import { useRouter, useSearchParams, usePathname } from "next/navigation"
-import { AlertCircle, Send, Truck, MapPin, Store, Calendar, User, Package, ArrowLeft, XCircle } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { AlertCircle, Truck, MapPin, Store, Package, Map as MapIcon, Phone, Clock, CreditCard, Route, RefreshCw } from "lucide-react"
 import { Card } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
-import { PedidoMap } from "@/components/pedido-map"
-import { AddressAutocomplete } from "@/components/address-autocomplete"
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
+import { GeoapifyContext } from "@geoapify/react-geocoder-autocomplete"
+import "@geoapify/geocoder-autocomplete/styles/minimal.css"
+import { CreateOrderForm } from "@/components/CreateOrderForm"
+import { MapView } from "@/components/MapView"
+import { Button } from "@/components/ui/button"
 
-// Type definitions
-interface Comercio {
+// Type definitions - consistent with backend
+interface Business {
   id: number
-  nombre: string
-  direccion: string
+  name: string
+  address: string
 }
 
-type PedidoEstado = "PENDIENTE" | "ASIGNADO" | "EN_CAMINO" | "ENTREGADO" | "CANCELADO"
+type OrderStatus = "PENDING" | "ASSIGNED" | "IN_TRAVEL" | "DELIVERED" | "CANCELLED"
 
-interface Pedido {
+interface Order {
   id: number
-  descripcion: string
-  direccionDestino: string
-  estado: PedidoEstado
-  comercio: Comercio
-  repartidor: { id: number; nombre: string; apellido: string } | null
-  monto: number
-  fechaCreacion: string
-  notas: string | null
+  description: string
+  destination_address: string
+  status: OrderStatus
+  business: Business
+  rider: { id: number; name: string } | null
+  amount: number
+  creation_date: string
+  notes: string | null
+  client_phone?: string
+  estimated_ready_time?: string | null
+  payment_method?: string
 }
 
-interface NuevoPedidoRequest {
-  descripcion: string
-  direccionDestino: string
-  monto: number
-  notas: string
-}
 
 const API_CONFIG = {
   baseUrl:
@@ -49,38 +47,25 @@ const API_CONFIG = {
       : "ws://localhost:8080/ws",
 }
 
-// Obtener la API key de Stadia Maps desde variables de entorno (opcional)
-const STADIA_MAPS_API_KEY = process.env.NEXT_PUBLIC_STADIA_MAPS_API_KEY || ""
+// Geoapify API Key - puede configurarse mediante variable de entorno
+const GEOAPIFY_API_KEY = process.env.NEXT_PUBLIC_GEOAPIFY_API_KEY || ""
 
 export default function DeliveryPoolPanel() {
-  const router = useRouter()
-  const pathname = usePathname()
-  const searchParams = useSearchParams()
-  const [comercios, setComercios] = useState<Comercio[]>([])
-  const [pedidosActivos, setPedidosActivos] = useState<Pedido[]>([])
+  const [businesses, setBusinesses] = useState<Business[]>([])
+  const [activeOrders, setActiveOrders] = useState<Order[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [submitting, setSubmitting] = useState(false)
-  const [selectedComercioId, setSelectedComercioId] = useState<number>(0)
-  const [selectedPedido, setSelectedPedido] = useState<Pedido | null>(null)
+  const [selectedBusinessId, setSelectedBusinessId] = useState<number>(0)
+  const [assigningOrders, setAssigningOrders] = useState(false)
+  const [mapRefreshKey, setMapRefreshKey] = useState(0)
+  const [activeTab, setActiveTab] = useState<string>("orders")
   const stompClientRef = useRef<any>(null)
   const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null)
 
-  // Obtener el ID del pedido de la URL
-  const pedidoIdFromUrl = searchParams.get("pedido")
-
-  // Filtrar pedidos activos por el comercio seleccionado
-  const pedidosActivosFiltrados = selectedComercioId > 0
-    ? pedidosActivos.filter((pedido) => pedido.comercio.id === selectedComercioId)
+  // Filter active orders by selected business
+  const activeOrdersFiltered = selectedBusinessId > 0
+    ? activeOrders.filter((order) => order.business.id === selectedBusinessId)
     : []
-
-  // Form state
-  const [formData, setFormData] = useState<NuevoPedidoRequest>({
-    descripcion: "",
-    direccionDestino: "",
-    monto: 0,
-    notas: "",
-  })
 
   useEffect(() => {
     const fetchInitialData = async () => {
@@ -88,32 +73,45 @@ export default function DeliveryPoolPanel() {
         setLoading(true)
         setError(null)
 
-        // Fetch comercios
-        const comerciosRes = await fetch(`${API_CONFIG.baseUrl}/api/comercios`)
-        if (!comerciosRes.ok) throw new Error("Error fetching comercios")
-        const comerciosData = await comerciosRes.json()
-        setComercios(comerciosData)
+        // Fetch businesses
+        console.log("Fetching from:", `${API_CONFIG.baseUrl}/api/businesses`)
+        const businessesRes = await fetch(`${API_CONFIG.baseUrl}/api/businesses`)
+        if (!businessesRes.ok) {
+          const errorText = await businessesRes.text()
+          console.error("Error response:", errorText)
+          throw new Error(`Error fetching businesses: ${businessesRes.status} - ${errorText}`)
+        }
+        const businessesData = await businessesRes.json()
+        setBusinesses(businessesData)
 
-        // Fetch pedidos
-        const pedidosRes = await fetch(`${API_CONFIG.baseUrl}/api/pedidos`)
-        if (!pedidosRes.ok) throw new Error("Error fetching pedidos")
-        const pedidosData = await pedidosRes.json()
+        // Fetch orders
+        const ordersRes = await fetch(`${API_CONFIG.baseUrl}/api/orders`)
+        if (!ordersRes.ok) throw new Error("Error fetching orders")
+        const ordersData = await ordersRes.json()
+        
+        // Filter only active orders
+        const activeOrdersData = Array.isArray(ordersData) 
+          ? ordersData.filter((o: Order) => 
+              o.status === "PENDING" || o.status === "ASSIGNED" || o.status === "IN_TRAVEL"
+            )
+          : []
+        setActiveOrders(activeOrdersData)
 
-        // Filter only active pedidos
-        const pedidosFiltrados = pedidosData.filter(
-          (p: Pedido) => p.estado === "PENDIENTE" || p.estado === "ASIGNADO" || p.estado === "EN_CAMINO",
-        )
-        setPedidosActivos(pedidosFiltrados)
-
-        // Set default comercio
-        if (comerciosData.length > 0) {
-          const defaultComercioId = comerciosData[0].id
-          console.log("Estableciendo comercio por defecto:", defaultComercioId)
-          setSelectedComercioId(defaultComercioId)
+        // Set default business
+        if (businessesData.length > 0) {
+          const defaultBusinessId = businessesData[0].id
+          console.log("Setting default business:", defaultBusinessId)
+          setSelectedBusinessId(defaultBusinessId)
         }
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Error loading data")
+        const errorMessage = err instanceof Error ? err.message : "Error loading data"
         console.error("[v0] Initial data fetch error:", err)
+        console.error("Error details:", {
+          message: errorMessage,
+          type: err?.constructor?.name,
+          stack: err instanceof Error ? err.stack : undefined
+        })
+        setError(errorMessage)
       } finally {
         setLoading(false)
       }
@@ -121,41 +119,6 @@ export default function DeliveryPoolPanel() {
 
     fetchInitialData()
   }, [])
-
-  // Sincronizar el pedido seleccionado con la URL
-  useEffect(() => {
-    if (pedidoIdFromUrl) {
-      const pedidoId = Number.parseInt(pedidoIdFromUrl, 10)
-      if (!isNaN(pedidoId)) {
-        // Buscar el pedido en la lista activa
-        const pedido = pedidosActivos.find((p) => p.id === pedidoId)
-        if (pedido) {
-          setSelectedPedido(pedido)
-        } else {
-          // Si no está en la lista activa, intentar obtenerlo directamente
-          const fetchPedido = async () => {
-            try {
-              const response = await fetch(`${API_CONFIG.baseUrl}/api/pedidos/${pedidoId}`)
-              if (response.ok) {
-                const pedidoData = await response.json()
-                setSelectedPedido(pedidoData)
-              } else {
-                // Si no se encuentra, limpiar la URL
-                router.replace(pathname)
-              }
-            } catch (err) {
-              console.error("Error fetching pedido:", err)
-              router.replace(pathname)
-            }
-          }
-          fetchPedido()
-        }
-      }
-    } else {
-      // Si no hay pedido en la URL, limpiar la selección
-      setSelectedPedido(null)
-    }
-  }, [pedidoIdFromUrl, pedidosActivos, router, pathname])
 
   useEffect(() => {
     const connectWebSocket = async () => {
@@ -178,22 +141,27 @@ export default function DeliveryPoolPanel() {
         client.onConnect = () => {
           console.log("[v0] Connected to WebSocket")
           client.subscribe("/topic/pedidos", (message) => {
-            const pedido: Pedido = JSON.parse(message.body)
+            const orderData: Order = JSON.parse(message.body)
 
-            setPedidosActivos((prev) => {
+            setActiveOrders((prev) => {
               const isActive =
-                pedido.estado === "PENDIENTE" || pedido.estado === "ASIGNADO" || pedido.estado === "EN_CAMINO"
+                orderData.status === "PENDING" || orderData.status === "ASSIGNED" || orderData.status === "IN_TRAVEL"
 
               if (!isActive) {
-                return prev.filter((p) => p.id !== pedido.id)
+                return prev.filter((o) => o.id !== orderData.id)
               }
 
-              const exists = prev.find((p) => p.id === pedido.id)
-              if (exists) {
-                return prev.map((p) => (p.id === pedido.id ? pedido : p))
+              const exists = prev.find((o) => o.id === orderData.id)
+              const updated = exists
+                ? prev.map((o) => (o.id === orderData.id ? orderData : o))
+                : [orderData, ...prev]
+              
+              // Actualizar mapa cuando hay cambios en las asignaciones
+              if (orderData.rider && (orderData.status === "ASSIGNED" || orderData.status === "IN_TRAVEL")) {
+                setMapRefreshKey(prev => prev + 1)
               }
-
-              return [pedido, ...prev]
+              
+              return updated
             })
           })
         }
@@ -225,84 +193,315 @@ export default function DeliveryPoolPanel() {
     }
   }, [])
 
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    const { name, value } = e.target
-
-    setFormData((prev) => ({
-      ...prev,
-      [name]:
-        name === "monto"
-          ? Number.parseFloat(value) || 0
-          : name === "notas"
-            ? value || ""
-            : value,
-    }))
-  }
-
-  const handleComercioChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+  const handleBusinessChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const value = e.target.value
-    const comercioId = value === "" ? 0 : Number.parseInt(value, 10)
-    console.log("Comercio seleccionado:", comercioId)
-    setSelectedComercioId(comercioId)
+    
+    // Validar y parsear el valor
+    if (value === "" || value === null || value === undefined) {
+      console.log("[handleBusinessChange] Valor vacío/null, estableciendo businessId a 0")
+      setSelectedBusinessId(0)
+      return
+    }
+    
+    const parsedId = Number.parseInt(value, 10)
+    
+    // Validar que el parseo fue exitoso
+    if (Number.isNaN(parsedId) || parsedId < 0) {
+      console.warn("[handleBusinessChange] Valor inválido parseado:", value, "->", parsedId)
+      setSelectedBusinessId(0)
+      return
+    }
+    
+    console.log("[handleBusinessChange] Business seleccionado:", parsedId)
+    setSelectedBusinessId(parsedId)
   }
 
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault()
+  // Función para geocodificar dirección usando Geoapify
+  const geocodeAddress = async (address: string): Promise<[number, number] | null> => {
+    try {
+      const url = `https://api.geoapify.com/v1/geocode/search?text=${encodeURIComponent(address)}&apiKey=${GEOAPIFY_API_KEY}`
+      const response = await fetch(url)
+      
+      if (!response.ok) {
+        console.error("Error en geocodificación:", response.status)
+        return null
+      }
+      
+      const data = await response.json()
+      
+      if (data.features && data.features.length > 0) {
+        const [lon, lat] = data.features[0].geometry.coordinates
+        return [lat, lon] // Leaflet usa [lat, lon]
+      }
+      
+      return null
+    } catch (error) {
+      console.error("Error geocodificando dirección:", error)
+      return null
+    }
+  }
 
-    if (!selectedComercioId || selectedComercioId === 0 || !formData.descripcion || !formData.direccionDestino) {
-      setError("Por favor selecciona un comercio y completa todos los campos requeridos")
+  // Función para calcular distancia/tiempo de ruta usando Geoapify route planner
+  const calculateRouteDistance = async (from: [number, number], to: [number, number]): Promise<{ distance: number; time: number } | null> => {
+    try {
+      const waypoints = `${from[0]},${from[1]}|${to[0]},${to[1]}`
+      const url = `https://api.geoapify.com/v1/routing?waypoints=${waypoints}&mode=drive&apiKey=${GEOAPIFY_API_KEY}`
+      
+      const response = await fetch(url)
+      
+      if (!response.ok) {
+        return null
+      }
+      
+      const data = await response.json()
+
+      if (data.features && data.features.length > 0) {
+        const feature = data.features[0]
+        const properties = feature.properties
+        
+        // distance en metros, time en segundos
+        const distance = properties.distance || Infinity
+        const time = properties.time || Infinity
+        
+        return { distance, time }
+      }
+      
+      return null
+    } catch (error) {
+      console.error("Error calculando ruta:", error)
+      return null
+    }
+  }
+
+  // Función para asignar automáticamente pedidos a riders usando Geoapify route planner
+  // Optimizada para considerar el punto de partida desde el último pedido entregado
+  // y distribuir la carga equitativamente entre riders
+  const handleAutoAssignOrders = async () => {
+    if (!GEOAPIFY_API_KEY) {
+      setError("NEXT_PUBLIC_GEOAPIFY_API_KEY no está configurada")
       return
     }
 
     try {
-      setSubmitting(true)
+      setAssigningOrders(true)
       setError(null)
 
-      const response = await fetch(`${API_CONFIG.baseUrl}/api/pedidos`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          descripcion: formData.descripcion,
-          direccionDestino: formData.direccionDestino,
-          comercioId: selectedComercioId,
-          monto: formData.monto,
-          notas: formData.notas && formData.notas.trim() !== "" ? formData.notas : null,
-        }),
-      })
+      // Obtener pedidos PENDING
+      const pendingOrdersRes = await fetch(`${API_CONFIG.baseUrl}/api/orders/pending`)
+      if (!pendingOrdersRes.ok) {
+        throw new Error("Error al obtener pedidos pendientes")
+      }
+      const pendingOrders: Order[] = await pendingOrdersRes.json()
 
-      console.log("Enviando pedido con comercioId:", selectedComercioId)
-
-      if (!response.ok) {
-        const errorText = await response.text()
-        console.error("Error response:", errorText)
-        throw new Error(`Error creating pedido: ${response.status} - ${errorText}`)
+      if (pendingOrders.length === 0) {
+        setError("No hay pedidos pendientes para asignar")
+        setAssigningOrders(false)
+        return
       }
 
-      // Reset form (mantener el comercio seleccionado)
-      setFormData({
-        descripcion: "",
-        direccionDestino: "",
-        monto: 0,
-        notas: "",
+      // Obtener riders disponibles
+      const ridersRes = await fetch(`${API_CONFIG.baseUrl}/api/riders/available`)
+      if (!ridersRes.ok) {
+        throw new Error("Error al obtener riders disponibles")
+      }
+      const riders = await ridersRes.json()
+
+      // Filtrar riders que tienen ubicación
+      const ridersWithLocation = riders.filter((rider: any) => 
+        rider.latitude !== null && rider.latitude !== undefined && 
+        rider.longitude !== null && rider.longitude !== undefined
+      )
+
+      if (ridersWithLocation.length === 0) {
+        setError("No hay riders disponibles con ubicación asignada")
+        setAssigningOrders(false)
+        return
+      }
+
+      // Obtener todos los pedidos activos para calcular la carga de cada rider
+      const allOrdersRes = await fetch(`${API_CONFIG.baseUrl}/api/orders`)
+      if (!allOrdersRes.ok) {
+        throw new Error("Error al obtener pedidos")
+      }
+      const allOrders: Order[] = await allOrdersRes.json()
+      const activeOrders = allOrders.filter((o: Order) => 
+        o.status === "ASSIGNED" || o.status === "IN_TRAVEL"
+      )
+
+      // Obtener businesses para geocodificar sus direcciones
+      const businessesMap = new Map<number, Business>()
+      businesses.forEach(b => businessesMap.set(b.id, b))
+
+      // Calcular carga actual de cada rider (cantidad de pedidos asignados)
+      const riderLoad = new Map<number, number>()
+      ridersWithLocation.forEach((rider: any) => {
+        const assignedCount = activeOrders.filter((o: Order) => 
+          o.rider?.id === rider.id
+        ).length
+        riderLoad.set(rider.id, assignedCount)
       })
-      setError(null)
+
+      // Para cada rider, determinar su punto de partida optimizado
+      // Si tiene pedidos IN_TRAVEL, usar el destino del más reciente
+      // Si solo tiene ASSIGNED, usar el destino del más reciente (ya que primero va al negocio)
+      // Si no tiene pedidos, usar su ubicación actual
+      const getRiderStartPosition = async (riderId: number): Promise<[number, number] | null> => {
+        const riderAssignedOrders = activeOrders
+          .filter((o: Order) => o.rider?.id === riderId)
+          .sort((a, b) => {
+            // Ordenar por ID descendente (pedidos más recientes tienen IDs más altos)
+            return b.id - a.id
+          })
+
+        // Priorizar pedidos IN_TRAVEL (en proceso de entrega)
+        const inTravelOrder = riderAssignedOrders.find((o: Order) => o.status === "IN_TRAVEL")
+        
+        if (inTravelOrder) {
+          // Usar el destino del pedido que está entregando
+          const position = await geocodeAddress(inTravelOrder.destination_address)
+          if (position) return position
+        }
+
+        // Si no hay IN_TRAVEL, usar el destino del pedido ASSIGNED más reciente
+        const assignedOrder = riderAssignedOrders.find((o: Order) => o.status === "ASSIGNED")
+        if (assignedOrder) {
+          const position = await geocodeAddress(assignedOrder.destination_address)
+          if (position) return position
+        }
+
+        // Si no tiene pedidos asignados, usar su ubicación actual
+        const rider = ridersWithLocation.find((r: any) => r.id === riderId)
+        if (rider) {
+          return [rider.latitude, rider.longitude]
+        }
+
+        return null
+      }
+
+      // Asignar pedidos uno por uno considerando carga y distancia
+      const assignments: Array<{ orderId: number; riderId: number }> = []
+
+      for (const order of pendingOrders) {
+        const business = businessesMap.get(order.business.id)
+        if (!business) continue
+
+        // Geocodificar dirección del business
+        const businessPosition = await geocodeAddress(business.address)
+        if (!businessPosition) continue
+
+        // Calcular score para cada rider (considerando distancia y carga)
+        const riderScores = await Promise.all(
+          ridersWithLocation.map(async (rider: any) => {
+            const startPosition = await getRiderStartPosition(rider.id)
+            if (!startPosition) return null
+
+            const routeInfo = await calculateRouteDistance(startPosition, businessPosition)
+            if (!routeInfo) return null
+
+            const currentLoad = riderLoad.get(rider.id) || 0
+            
+            // Calcular score: distancia + penalización por carga
+            // La penalización aumenta exponencialmente con la carga para evitar sobrecargar un rider
+            const loadPenalty = currentLoad * 2000 // Penalización de 2km por pedido asignado
+            const score = routeInfo.distance + loadPenalty
+
+            return {
+              riderId: rider.id,
+              distance: routeInfo.distance,
+              time: routeInfo.time,
+              currentLoad,
+              score,
+            }
+          })
+        )
+
+        // Filtrar nulos y encontrar el mejor rider (menor score)
+        const validScores = riderScores.filter(s => s !== null) as Array<{
+          riderId: number
+          distance: number
+          time: number
+          currentLoad: number
+          score: number
+        }>
+
+        if (validScores.length === 0) {
+          console.warn(`No se pudo calcular ruta para el pedido ${order.id}`)
+          continue
+        }
+
+        // Ordenar por score (menor es mejor)
+        validScores.sort((a, b) => a.score - b.score)
+        const bestRider = validScores[0]
+
+        // Intentar asignar el pedido
+        try {
+          const assignRes = await fetch(`${API_CONFIG.baseUrl}/api/orders/${order.id}/assign/${bestRider.riderId}`, {
+            method: "POST",
+          })
+
+          if (!assignRes.ok) {
+            let errorMessage = `Error al asignar pedido ${order.id} a rider ${bestRider.riderId} (${assignRes.status})`
+            try {
+              const errorData = await assignRes.json()
+              if (errorData.message) {
+                errorMessage = `Pedido ${order.id}: ${errorData.message}`
+              }
+            } catch {
+              const errorText = await assignRes.text()
+              if (errorText) {
+                errorMessage = `Pedido ${order.id}: ${errorText}`
+              }
+            }
+            console.warn(errorMessage)
+          } else {
+            // Actualizar la carga del rider en nuestra estructura local
+            const newLoad = (riderLoad.get(bestRider.riderId) || 0) + 1
+            riderLoad.set(bestRider.riderId, newLoad)
+            assignments.push({ orderId: order.id, riderId: bestRider.riderId })
+            console.log(`✓ Pedido ${order.id} asignado a rider ${bestRider.riderId} (carga: ${newLoad}, distancia: ${Math.round(bestRider.distance / 1000)}km)`)
+          }
+        } catch (err) {
+          console.error(`Error al asignar pedido ${order.id}:`, err)
+        }
+      }
+
+      // Recargar pedidos
+      const ordersRes = await fetch(`${API_CONFIG.baseUrl}/api/orders`)
+      if (ordersRes.ok) {
+        const ordersData = await ordersRes.json()
+        const activeOrdersData = Array.isArray(ordersData) 
+          ? ordersData.filter((o: Order) => 
+              o.status === "PENDING" || o.status === "ASSIGNED" || o.status === "IN_TRAVEL"
+            )
+          : []
+        setActiveOrders(activeOrdersData)
+      }
+
+      // Esperar un momento para que se procesen las actualizaciones del backend
+      await new Promise(resolve => setTimeout(resolve, 500))
+      
+      // Forzar actualización del mapa
+      setMapRefreshKey(prev => prev + 1)
+
+      if (assignments.length > 0) {
+        console.log(`✓ Total de ${assignments.length} pedidos asignados`)
+      }
+
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Error al crear el pedido")
-      console.error("[v0] Submit error:", err)
+      setError(err instanceof Error ? err.message : "Error al asignar pedidos automáticamente")
+      console.error("[AutoAssign] Error:", err)
     } finally {
-      setSubmitting(false)
+      setAssigningOrders(false)
     }
   }
 
-  const getEstadoBadgeColor = (estado: PedidoEstado) => {
-    switch (estado) {
-      case "PENDIENTE":
+  const getStatusBadgeColor = (status: OrderStatus) => {
+    switch (status) {
+      case "PENDING":
         return "bg-yellow-400/20 text-yellow-700 dark:bg-yellow-500/20 dark:text-yellow-300 border border-yellow-300/50"
-      case "ASIGNADO":
+      case "ASSIGNED":
         return "bg-blue-400/20 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300 border border-blue-300/50"
-      case "EN_CAMINO":
+      case "IN_TRAVEL":
         return "bg-green-400/20 text-green-700 dark:bg-green-500/20 dark:text-green-300 border border-green-300/50"
       default:
         return "bg-gray-400/20 text-gray-700 dark:bg-gray-500/20 dark:text-gray-300 border border-gray-300/50"
@@ -316,72 +515,6 @@ export default function DeliveryPoolPanel() {
     }).format(amount)
   }
 
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleString("es-AR", {
-      year: "numeric",
-      month: "long",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    })
-  }
-
-  const handlePedidoClick = (pedido: Pedido) => {
-    // Actualizar la URL con el ID del pedido
-    const params = new URLSearchParams(searchParams.toString())
-    params.set("pedido", pedido.id.toString())
-    router.push(`?${params.toString()}`, { scroll: false })
-  }
-
-  const handleBackToList = () => {
-    // Usar router.back() para mantener el historial del navegador
-    router.back()
-  }
-
-  const handleCancelarPedido = async () => {
-    if (!selectedPedido) return
-
-    // Confirmar cancelación
-    if (!confirm(`¿Estás seguro de que deseas cancelar el pedido #${selectedPedido.id}?`)) {
-      return
-    }
-
-    try {
-      setError(null)
-      
-      const response = await fetch(`${API_CONFIG.baseUrl}/api/pedidos/${selectedPedido.id}/estado`, {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          estado: "CANCELADO",
-        }),
-      })
-
-      if (!response.ok) {
-        const errorText = await response.text()
-        throw new Error(`Error al cancelar el pedido: ${response.status} - ${errorText}`)
-      }
-
-      // Actualizar la lista de pedidos (el pedido cancelado se eliminará automáticamente del filtro)
-      const pedidosRes = await fetch(`${API_CONFIG.baseUrl}/api/pedidos`)
-      if (pedidosRes.ok) {
-        const pedidosData = await pedidosRes.json()
-        const pedidosFiltrados = pedidosData.filter(
-          (p: Pedido) => p.estado === "PENDIENTE" || p.estado === "ASIGNADO" || p.estado === "EN_CAMINO",
-        )
-        setPedidosActivos(pedidosFiltrados)
-      }
-
-      // Volver a la lista limpiando la URL
-      router.replace(pathname)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Error al cancelar el pedido")
-      console.error("[v0] Cancel pedido error:", err)
-    }
-  }
-
   if (loading) {
     return (
       <div className="flex items-center justify-center h-screen">
@@ -393,174 +526,10 @@ export default function DeliveryPoolPanel() {
     )
   }
 
-  // Vista de detalles del pedido
-  if (pedidoIdFromUrl && selectedPedido) {
-    return (
-      <main className="min-h-screen bg-background p-4 md:p-8">
-        <div className="max-w-4xl mx-auto">
-          {/* Header con botón de volver */}
-          <div className="mb-6">
-            <Button
-              onClick={handleBackToList}
-              variant="ghost"
-              className="mb-4 flex items-center gap-2 text-primary hover:text-primary/80"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              Volver a la lista
-            </Button>
-            <div className="flex items-center gap-3 mb-4">
-              <div className="p-3 bg-primary rounded-lg shadow-lg">
-                <Package className="h-8 w-8 text-primary-foreground" />
-              </div>
-              <div>
-                <h1 className="text-4xl font-bold text-primary">
-                  Pedido #{selectedPedido.id}
-                </h1>
-                <p className="text-muted-foreground font-medium">Detalles del pedido</p>
-              </div>
-            </div>
-          </div>
-
-          {/* Error Alert */}
-          {error && (
-            <div className="mb-6 p-4 bg-destructive/10 text-destructive border border-destructive/20 rounded-lg flex items-start gap-3 backdrop-blur-sm">
-              <AlertCircle className="h-5 w-5 flex-shrink-0 mt-0.5" />
-              <div>
-                <p className="font-semibold">Error</p>
-                <p className="text-sm">{error}</p>
-              </div>
-            </div>
-          )}
-
-          {/* Contenido de detalles */}
-          <div className="space-y-6">
-            {/* Estado */}
-            <Card className="p-6 border-2 border-primary/20 shadow-xl">
-              <div className="flex items-center justify-between">
-                <span className="font-semibold text-foreground text-lg">Estado:</span>
-                <span
-                  className={`inline-block px-4 py-2 rounded-full text-xs font-bold shadow-md ${getEstadoBadgeColor(
-                    selectedPedido.estado,
-                  )}`}
-                >
-                  {selectedPedido.estado}
-                </span>
-              </div>
-            </Card>
-
-            {/* Descripción */}
-            <Card className="p-6 border-2 border-primary/20 shadow-xl">
-              <h3 className="font-bold text-foreground text-lg flex items-center gap-2 mb-4">
-                <Package className="h-5 w-5 text-primary" />
-                Descripción
-              </h3>
-              <p className="text-foreground bg-muted/20 p-4 rounded-lg">
-                {selectedPedido.descripcion}
-              </p>
-            </Card>
-
-            {/* Información del Comercio */}
-            <Card className="p-6 border-2 border-primary/20 shadow-xl">
-              <h3 className="font-bold text-foreground text-lg flex items-center gap-2 mb-4">
-                <Store className="h-5 w-5 text-primary" />
-                Comercio
-              </h3>
-              <div className="bg-muted/20 p-4 rounded-lg space-y-2">
-                <p className="text-foreground font-semibold text-lg">{selectedPedido.comercio.nombre}</p>
-                <p className="text-muted-foreground text-sm flex items-center gap-2">
-                  <MapPin className="h-4 w-4" />
-                  {selectedPedido.comercio.direccion}
-                </p>
-              </div>
-            </Card>
-
-            {/* Dirección de Destino */}
-            <Card className="p-6 border-2 border-accent/20 shadow-xl">
-              <h3 className="font-bold text-foreground text-lg flex items-center gap-2 mb-4">
-                <MapPin className="h-5 w-5 text-accent" />
-                Dirección de Destino
-              </h3>
-              <p className="text-foreground bg-muted/20 p-4 rounded-lg">
-                {selectedPedido.direccionDestino}
-              </p>
-            </Card>
-
-            {/* Mapa con Stadia Maps */}
-            <PedidoMap address={selectedPedido.direccionDestino} apiKey={STADIA_MAPS_API_KEY} />
-
-            {/* Repartidor */}
-            {selectedPedido.repartidor && (
-              <Card className="p-6 border-2 border-secondary/20 shadow-xl">
-                <h3 className="font-bold text-foreground text-lg flex items-center gap-2 mb-4">
-                  <User className="h-5 w-5 text-secondary" />
-                  Repartidor Asignado
-                </h3>
-                <p className="text-foreground bg-muted/20 p-4 rounded-lg text-lg">
-                  {selectedPedido.repartidor.nombre} {selectedPedido.repartidor.apellido}
-                </p>
-              </Card>
-            )}
-
-            {/* Monto */}
-            <Card className="p-6 border-2 border-primary/20 shadow-xl">
-              <h3 className="font-bold text-foreground text-lg mb-4">Monto</h3>
-              <p className="text-3xl font-bold text-primary bg-muted/20 p-4 rounded-lg text-center">
-                {formatCurrency(selectedPedido.monto)}
-              </p>
-            </Card>
-
-            {/* Fecha de Creación */}
-            <Card className="p-6 border-2 border-muted/20 shadow-xl">
-              <h3 className="font-bold text-foreground text-lg flex items-center gap-2 mb-4">
-                <Calendar className="h-5 w-5 text-muted-foreground" />
-                Fecha de Creación
-              </h3>
-              <p className="text-muted-foreground bg-muted/20 p-4 rounded-lg">
-                {formatDate(selectedPedido.fechaCreacion)}
-              </p>
-            </Card>
-
-            {/* Notas */}
-            {selectedPedido.notas && (
-              <Card className="p-6 border-2 border-muted/20 shadow-xl">
-                <h3 className="font-bold text-foreground text-lg mb-4">Notas</h3>
-                <p className="text-foreground bg-muted/20 p-4 rounded-lg">
-                  {selectedPedido.notas}
-                </p>
-              </Card>
-            )}
-
-            {/* Botón de Cancelar - Solo si no está cancelado ni entregado */}
-            {selectedPedido.estado !== "CANCELADO" && selectedPedido.estado !== "ENTREGADO" && (
-              <Card className="p-6 border-2 border-destructive/20 shadow-xl">
-                <div className="flex flex-col gap-4">
-                  <div>
-                    <h3 className="font-bold text-foreground text-lg mb-2">Acciones</h3>
-                    <p className="text-muted-foreground text-sm">
-                      Puedes cancelar este pedido si ya no es necesario.
-                    </p>
-                  </div>
-                  <Button
-                    onClick={handleCancelarPedido}
-                    variant="destructive"
-                    className="w-full sm:w-auto flex items-center gap-2"
-                  >
-                    <XCircle className="h-4 w-4" />
-                    Cancelar Pedido
-                  </Button>
-                </div>
-              </Card>
-            )}
-          </div>
-        </div>
-      </main>
-    )
-  }
-
-  // Vista de lista (vista principal)
   return (
-    <main className="min-h-screen bg-background p-4 md:p-8">
-      <div className="max-w-7xl mx-auto">
+    <GeoapifyContext apiKey={GEOAPIFY_API_KEY}>
+      <main className="min-h-screen bg-gradient-to-br from-background via-muted to-background p-4 md:p-8">
+        <div className="max-w-7xl mx-auto">
         {/* Header */}
         <div className="mb-8">
           <div className="flex items-center justify-between gap-4 mb-2">
@@ -569,38 +538,59 @@ export default function DeliveryPoolPanel() {
                 <Truck className="h-8 w-8 text-primary-foreground" />
               </div>
               <div>
-                <h1 className="text-4xl font-bold text-primary">
+                <h1 className="text-4xl font-bold bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent">
                   DeliveryPool
                 </h1>
                 <p className="text-muted-foreground font-medium">Panel de Gestión de Pedidos</p>
               </div>
             </div>
             
-            {/* Selector de Comercio */}
-            <div className="flex items-center gap-2">
-              <label htmlFor="comercio-selector" className="text-sm font-semibold text-foreground whitespace-nowrap">
-                Comercio:
-              </label>
-              <select
-                id="comercio-selector"
-                value={selectedComercioId || ""}
-                onChange={handleComercioChange}
-                className="px-4 py-2 border-2 border-primary/30 rounded-lg bg-card text-foreground focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all min-w-[200px]"
-                disabled={comercios.length === 0}
+            <div className="flex items-center gap-4">
+              {/* Business Selector */}
+              <div className="flex items-center gap-2">
+                <label htmlFor="business-selector" className="text-sm font-semibold text-foreground whitespace-nowrap">
+                  Comercio:
+                </label>
+                <select
+                  id="business-selector"
+                  value={selectedBusinessId || ""}
+                  onChange={handleBusinessChange}
+                  className="px-4 py-2 border-2 border-primary/30 rounded-lg bg-card text-foreground focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all min-w-[200px]"
+                  disabled={businesses.length === 0}
+                >
+                  {businesses.length === 0 ? (
+                    <option value="">Cargando...</option>
+                  ) : (
+                    <>
+                      <option value="">Seleccionar comercio...</option>
+                      {businesses.map((business) => (
+                        <option key={business.id} value={business.id}>
+                          {business.name}
+                        </option>
+                      ))}
+                    </>
+                  )}
+                </select>
+              </div>
+
+              {/* Auto Assign Button */}
+              <Button
+                onClick={handleAutoAssignOrders}
+                disabled={assigningOrders || loading}
+                className="flex items-center gap-2"
               >
-                {comercios.length === 0 ? (
-                  <option value="">Cargando...</option>
+                {assigningOrders ? (
+                  <>
+                    <RefreshCw className="h-4 w-4 animate-spin" />
+                    Asignando...
+                  </>
                 ) : (
                   <>
-                    <option value="">Seleccionar comercio...</option>
-                    {comercios.map((comercio) => (
-                      <option key={comercio.id} value={comercio.id}>
-                        {comercio.nombre}
-                      </option>
-                    ))}
+                    <Route className="h-4 w-4" />
+                    Asignar Pedidos Automáticamente
                   </>
                 )}
-              </select>
+              </Button>
             </div>
           </div>
         </div>
@@ -620,189 +610,145 @@ export default function DeliveryPoolPanel() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Left Column: Form */}
           <div className="lg:col-span-1">
-            <Card className="p-6 border-2 border-primary/20 shadow-xl bg-card hover:shadow-2xl transition-shadow">
-              <div className="mb-6">
-                <h2 className="text-2xl font-bold text-foreground">Cargar Nuevo</h2>
-                <div className="h-1 w-16 bg-primary rounded-full mt-2"></div>
-              </div>
-
-              <form onSubmit={handleSubmit} className="space-y-4">
-                {/* Descripción */}
-                <div>
-                  <label htmlFor="descripcion" className="block text-sm font-bold text-foreground mb-2">
-                    Descripción *
-                  </label>
-                  <textarea
-                    id="descripcion"
-                    name="descripcion"
-                    value={formData.descripcion}
-                    onChange={handleInputChange}
-                    required
-                    rows={3}
-                    placeholder="Describe el pedido..."
-                    className="w-full px-4 py-3 border-2 border-primary/30 rounded-lg bg-card text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
-                  />
+            {selectedBusinessId > 0 ? (
+              <CreateOrderForm
+                selectedBusinessId={selectedBusinessId}
+                onError={setError}
+                apiBaseUrl={API_CONFIG.baseUrl}
+                geoapifyApiKey={GEOAPIFY_API_KEY}
+                onSuccess={() => {
+                  // Actualizar el mapa si está abierto
+                  if (activeTab === "map") {
+                    setMapRefreshKey(prev => prev + 1)
+                  }
+                }}
+              />
+            ) : (
+              <Card className="p-6 border-2 border-primary/20 shadow-xl bg-card">
+                <div className="text-center py-8">
+                  <p className="text-muted-foreground text-lg">
+                    Por favor selecciona un comercio para crear un pedido
+                  </p>
                 </div>
-
-                {/* Dirección */}
-                <div>
-                  <label htmlFor="direccionDestino" className="block text-sm font-bold text-foreground mb-2">
-                    Dirección de Destino *
-                  </label>
-                  <AddressAutocomplete
-                    value={formData.direccionDestino}
-                    onChange={(value) => {
-                      setFormData((prev) => ({
-                        ...prev,
-                        direccionDestino: value,
-                      }))
-                    }}
-                    onSelect={(address) => {
-                      setFormData((prev) => ({
-                        ...prev,
-                        direccionDestino: address,
-                      }))
-                    }}
-                    placeholder="Buscar dirección..."
-                    comercioAddress={
-                      selectedComercioId > 0
-                        ? comercios.find((c) => c.id === selectedComercioId)?.direccion
-                        : undefined
-                    }
-                    required
-                    className="border-2 border-primary/30 focus:ring-2 focus:ring-primary focus:border-transparent"
-                  />
-                </div>
-
-                {/* Monto */}
-                <div>
-                  <label htmlFor="monto" className="block text-sm font-bold text-foreground mb-2">
-                    Monto *
-                  </label>
-                  <Input
-                    id="monto"
-                    name="monto"
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    value={formData.monto}
-                    onChange={handleInputChange}
-                    required
-                    placeholder="0.00"
-                    className="border-2 border-primary/30 focus:ring-2 focus:ring-primary focus:border-transparent"
-                  />
-                </div>
-
-                {/* Notas */}
-                <div>
-                  <label htmlFor="notas" className="block text-sm font-bold text-foreground mb-2">
-                    Notas
-                  </label>
-                  <textarea
-                    id="notas"
-                    name="notas"
-                    value={formData.notas}
-                    onChange={handleInputChange}
-                    rows={2}
-                    placeholder="Notas adicionales (opcional)..."
-                    className="w-full px-4 py-3 border-2 border-primary/30 rounded-lg bg-card text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
-                  />
-                </div>
-
-                {/* Submit Button */}
-                <Button
-                  type="submit"
-                  disabled={submitting}
-                  className="w-full mt-6 bg-primary hover:bg-primary/90 text-primary-foreground font-bold py-3 rounded-lg shadow-lg hover:shadow-xl transition-all"
-                >
-                  {submitting ? (
-                    <>
-                      <div className="animate-spin rounded-full h-4 w-4 border-2 border-current border-t-transparent mr-2"></div>
-                      Cargando...
-                    </>
-                  ) : (
-                    <>
-                      <Send className="h-4 w-4 mr-2" />
-                      Cargar Pedido
-                    </>
-                  )}
-                </Button>
-              </form>
-            </Card>
+              </Card>
+            )}
           </div>
 
-          {/* Right Column: Active Orders List */}
+          {/* Right Column: Tabs (Pedidos Activos / Mapa) */}
           <div className="lg:col-span-2">
             <Card className="p-6 border-2 border-secondary/20 shadow-xl bg-card">
-              <div className="mb-6">
-                <h2 className="text-2xl font-bold text-foreground">Pedidos Activos</h2>
-                <div className="h-1 w-16 bg-secondary rounded-full mt-2"></div>
-              </div>
+              <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+                <TabsList className="mb-6">
+                  <TabsTrigger value="orders" className="flex items-center gap-2">
+                    <Package className="h-4 w-4" />
+                    Pedidos Activos
+                  </TabsTrigger>
+                  <TabsTrigger value="map" className="flex items-center gap-2">
+                    <MapIcon className="h-4 w-4" />
+                    Mapa
+                  </TabsTrigger>
+                </TabsList>
 
-              {selectedComercioId === 0 ? (
-                <div className="text-center py-12">
-                  <p className="text-muted-foreground text-lg">Selecciona un comercio para ver sus pedidos activos</p>
-                </div>
-              ) : pedidosActivosFiltrados.length === 0 ? (
-                <div className="text-center py-12">
-                  <p className="text-muted-foreground text-lg">No hay pedidos activos para este comercio</p>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {pedidosActivosFiltrados.map((pedido) => (
-                    <div
-                      key={pedido.id}
-                      onClick={() => handlePedidoClick(pedido)}
-                      className="border-2 border-muted/60 rounded-lg p-4 hover:border-primary/50 hover:bg-muted/30 transition-all shadow-md hover:shadow-lg cursor-pointer"
-                    >
-                      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-                        <div className="flex-1 min-w-0">
-                          <h3 className="font-bold text-foreground text-lg truncate">{pedido.descripcion}</h3>
-                          <div className="flex items-center gap-2 text-sm text-muted-foreground mt-2">
-                            <MapPin className="h-4 w-4 text-accent" />
-                            <p>{pedido.direccionDestino}</p>
-                          </div>
-                          <div className="flex items-center gap-2 text-sm text-muted-foreground mt-1">
-                            <Store className="h-4 w-4 text-primary" />
-                            <p>{pedido.comercio.nombre}</p>
-                          </div>
-                          {pedido.repartidor && (
-                            <div className="flex items-center gap-2 text-sm text-muted-foreground mt-1">
-                              <User className="h-4 w-4 text-green-600" />
-                              <p className="text-green-700 font-medium">
-                                {pedido.repartidor.nombre} {pedido.repartidor.apellido}
+                {/* Tab: Pedidos Activos */}
+                <TabsContent value="orders" className="mt-0">
+                  <div className="mb-6">
+                    <h2 className="text-2xl font-bold text-foreground">Pedidos Activos</h2>
+                    <div className="h-1 w-16 bg-gradient-to-r from-secondary to-primary rounded-full mt-2"></div>
+                  </div>
+
+                  {selectedBusinessId === 0 ? (
+                    <div className="text-center py-12">
+                      <p className="text-muted-foreground text-lg">Selecciona un comercio para ver sus pedidos activos</p>
+                    </div>
+                  ) : activeOrdersFiltered.length === 0 ? (
+                    <div className="text-center py-12">
+                      <p className="text-muted-foreground text-lg">No hay pedidos activos para este comercio</p>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {activeOrdersFiltered.map((order) => (
+                        <div
+                          key={order.id}
+                          className="border-2 border-muted/60 rounded-lg p-4 hover:border-primary/50 hover:bg-muted/30 transition-all shadow-md hover:shadow-lg"
+                        >
+                          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+                            <div className="flex-1 min-w-0">
+                              <h3 className="font-bold text-foreground text-lg truncate">{order.description}</h3>
+                              <div className="flex items-center gap-2 text-sm text-muted-foreground mt-2">
+                                <MapPin className="h-4 w-4 text-accent" />
+                                <p>{order.destination_address}</p>
+                              </div>
+                              <div className="flex items-center gap-2 text-sm text-muted-foreground mt-1">
+                                <Store className="h-4 w-4 text-primary" />
+                                <p>{order.business.name}</p>
+                              </div>
+                              {order.client_phone && (
+                                <div className="flex items-center gap-2 text-sm text-muted-foreground mt-1">
+                                  <Phone className="h-4 w-4 text-blue-500" />
+                                  <p>{order.client_phone}</p>
+                                </div>
+                              )}
+                              {order.payment_method && (
+                                <div className="flex items-center gap-2 text-sm text-muted-foreground mt-1">
+                                  <CreditCard className="h-4 w-4 text-green-500" />
+                                  <p className="font-semibold">{order.payment_method}</p>
+                                </div>
+                              )}
+                              {order.estimated_ready_time && (
+                                <div className="flex items-center gap-2 text-sm text-muted-foreground mt-1">
+                                  <Clock className="h-4 w-4 text-orange-500" />
+                                  <p>
+                                    Listo estimado: {new Date(order.estimated_ready_time).toLocaleString('es-AR', {
+                                      year: 'numeric',
+                                      month: 'short',
+                                      day: 'numeric',
+                                      hour: '2-digit',
+                                      minute: '2-digit'
+                                    })}
+                                  </p>
+                                </div>
+                              )}
+                            </div>
+
+                            <div className="flex flex-col sm:items-end gap-3">
+                              <span
+                                className={`inline-block px-4 py-2 rounded-full text-xs font-bold shadow-md transition-all ${getStatusBadgeColor(
+                                  order.status,
+                                )}`}
+                              >
+                                {order.status}
+                              </span>
+                              <p className="font-bold text-lg text-primary">
+                                {formatCurrency(order.amount)}
                               </p>
                             </div>
+                          </div>
+
+                          {order.notes && (
+                            <p className="text-xs text-muted-foreground mt-3 pt-3 border-t-2 border-muted/40">
+                              <span className="font-bold">Notas:</span> {order.notes}
+                            </p>
                           )}
                         </div>
-
-                        <div className="flex flex-col sm:items-end gap-3">
-                          <span
-                            className={`inline-block px-4 py-2 rounded-full text-xs font-bold shadow-md transition-all ${getEstadoBadgeColor(
-                              pedido.estado,
-                            )}`}
-                          >
-                            {pedido.estado}
-                          </span>
-                          <p className="font-bold text-lg text-primary">
-                            {formatCurrency(pedido.monto)}
-                          </p>
-                        </div>
-                      </div>
-
-                      {pedido.notas && (
-                        <p className="text-xs text-muted-foreground mt-3 pt-3 border-t-2 border-muted/40">
-                          <span className="font-bold">Notas:</span> {pedido.notas}
-                        </p>
-                      )}
+                      ))}
                     </div>
-                  ))}
-                </div>
-              )}
+                  )}
+                </TabsContent>
+
+                {/* Tab: Mapa */}
+                <TabsContent value="map" className="mt-0">
+                  <div className="mb-6">
+                    <h2 className="text-2xl font-bold text-foreground">Mapa de Pedidos</h2>
+                    <div className="h-1 w-16 bg-gradient-to-r from-secondary to-primary rounded-full mt-2"></div>
+                  </div>
+                  <MapView apiBaseUrl={API_CONFIG.baseUrl} selectedBusinessId={selectedBusinessId} refreshKey={mapRefreshKey} />
+                </TabsContent>
+              </Tabs>
             </Card>
           </div>
         </div>
       </div>
     </main>
+    </GeoapifyContext>
   )
 }

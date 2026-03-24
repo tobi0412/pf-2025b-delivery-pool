@@ -1,0 +1,61 @@
+package ar.edu.itba.backend.persistence;
+
+import ar.edu.itba.backend.model.Rider;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
+import org.springframework.stereotype.Repository;
+
+import java.util.List;
+import java.util.Optional;
+
+@Repository
+public class RiderJpaDao {
+
+    @PersistenceContext
+    private EntityManager em;
+
+    public Optional<Rider> findById(long id){
+        return Optional.ofNullable(em.find(Rider.class, id));
+    }
+
+    public void create(Rider rider){
+        em.persist(rider);
+    }
+
+    public void modify(Rider rider, String firstName, String surname, String email, String phone, String identification, ar.edu.itba.backend.model.VehicleType type, String licensePlate, Boolean available, Boolean active, Double latitude, Double longitude){
+        rider.setFirstName(firstName);
+        rider.setSurname(surname);
+        rider.setEmail(email);
+        rider.setPhone(phone);
+        rider.setIdentification(identification);
+        rider.setType(type);
+        rider.setLicensePlate(licensePlate);
+        rider.setAvailable(available);
+        rider.setActive(active);
+        rider.setLatitude(latitude);
+        rider.setLongitude(longitude);
+    }
+
+    public List<Rider> getAll(int offset, int limit){
+        Query nativeQuery = em.createNativeQuery("""
+            SELECT r.id FROM riders r
+        """);
+
+        TypedQuery<Rider> query = em.createQuery("SELECT r FROM Rider r WHERE r.id IN :idList ORDER BY r.id ASC", Rider.class);
+
+        return DaoUtils.paginatedQuery(em, nativeQuery, query, offset, limit);
+    }
+
+    public List<Rider> getAvailableRiders(int offset, int limit){
+        Query nativeQuery = em.createNativeQuery("""
+            SELECT r.id FROM riders r WHERE r.available = true AND r.active = true
+        """);
+
+        TypedQuery<Rider> query = em.createQuery("SELECT r FROM Rider r WHERE r.id IN :idList AND r.available = true AND r.active = true ORDER BY r.id ASC", Rider.class);
+
+        return DaoUtils.paginatedQuery(em, nativeQuery, query, offset, limit);
+    }
+
+}
