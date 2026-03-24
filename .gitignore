@@ -7,7 +7,6 @@
 api/.gradle/
 api/build/
 api/bin/
-api/out/
 
 # Compiled class files
 *.class
@@ -81,7 +80,6 @@ Thumbs.db
 build/
 target/
 dist/
-out/
 .next/
 
 # Test coverage
