@@ -2,7 +2,7 @@ import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { View, StyleSheet, ActivityIndicator, Text, Dimensions } from 'react-native';
 import MapView, { Marker, Polyline, PROVIDER_DEFAULT, Region } from 'react-native-maps';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { PedidoResponse, EstadoPedido } from '../types/pedido';
+import { PedidoResponse, OrderStatus } from '../types/pedido';
 import { geocodingService, Coordinates } from '../services/geocoding.service';
 import { routeService, RouteCoordinate } from '../services/route.service';
 
@@ -97,8 +97,8 @@ export default function PedidoMapView({ pedido, repartidorLocation }: PedidoMapV
 
         // Siempre geocodificar desde cero, no usar coordenadas previas
         const [comercio, destino] = await Promise.all([
-          geocodingService.geocodeWithCache(pedido.comercio.direccion),
-          geocodingService.geocodeWithCache(pedido.direccionDestino)
+          geocodingService.geocodeWithCache(pedido.business.address),
+          geocodingService.geocodeWithCache(pedido.destination_address)
         ]);
 
         if (!isMounted || cancelled) {
@@ -133,7 +133,7 @@ export default function PedidoMapView({ pedido, repartidorLocation }: PedidoMapV
       if (!isMounted || cancelled) return;
       
       const currentRepartidorCoords = repartidorLocation || repartidorCoords;
-      const cacheKey = `${pedido.id}-${pedido.estado}-${repartidorLocation?.latitude}-${repartidorLocation?.longitude}`;
+      const cacheKey = `${pedido.id}-${pedido.status}-${repartidorLocation?.latitude}-${repartidorLocation?.longitude}`;
       
       // Verificar caché
       if (routeCache.has(cacheKey)) {
@@ -157,7 +157,7 @@ export default function PedidoMapView({ pedido, repartidorLocation }: PedidoMapV
       isMounted = false;
       loadingRef.current = false;
     };
-  }, [pedido.id, pedido.estado, pedido.comercio.direccion, pedido.direccionDestino, repartidorLocation?.latitude, repartidorLocation?.longitude]);
+  }, [pedido.id, pedido.status, pedido.business.address, pedido.destination_address, repartidorLocation?.latitude, repartidorLocation?.longitude]);
 
   const cargarMapaYRuta = async (cacheKey?: string, comercio?: Coordinates, destino?: Coordinates) => {
     try {
@@ -177,7 +177,7 @@ export default function PedidoMapView({ pedido, repartidorLocation }: PedidoMapV
       let route2: RouteCoordinate[] = [];
       let info: any = null;
       
-      if (pedido.estado === EstadoPedido.ASIGNADO && currentRepartidorCoords) {
+      if (pedido.status === OrderStatus.ASSIGNED && currentRepartidorCoords) {
         // Estado ASIGNADO: Mostrar dos rutas
         try {
           const route1Data = await routeService.calculateRoute(currentRepartidorCoords, comercioFinal);
@@ -212,7 +212,7 @@ export default function PedidoMapView({ pedido, repartidorLocation }: PedidoMapV
             console.error('Error en ruta de respaldo:', fallbackError);
           }
         }
-      } else if (pedido.estado === EstadoPedido.EN_CAMINO && currentRepartidorCoords) {
+      } else if (pedido.status === OrderStatus.IN_TRAVEL && currentRepartidorCoords) {
         // Estado EN_CAMINO: Mostrar una ruta directa
         try {
           const route = await routeService.calculateRoute(currentRepartidorCoords, destinoFinal);
@@ -385,7 +385,7 @@ export default function PedidoMapView({ pedido, repartidorLocation }: PedidoMapV
           <Marker
             coordinate={comercioCoords}
             title="Recoger en"
-            description={pedido.comercio.nombre}
+            description={pedido.business.name}
             pinColor="#3b82f6"
           />
         )}
@@ -395,7 +395,7 @@ export default function PedidoMapView({ pedido, repartidorLocation }: PedidoMapV
           <Marker
             coordinate={destinoCoords}
             title="Entregar en"
-            description={pedido.direccionDestino}
+            description={pedido.destination_address}
             pinColor="#10b981"
           />
         )}
@@ -405,9 +405,9 @@ export default function PedidoMapView({ pedido, repartidorLocation }: PedidoMapV
           <Polyline
             key={`route1-${pedido.id}-${validRoute1.length}`}
             coordinates={validRoute1}
-            strokeColor={pedido.estado === EstadoPedido.ASIGNADO ? "#3b82f6" : "#8b5cf6"}
+            strokeColor={pedido.status === OrderStatus.ASSIGNED ? "#3b82f6" : "#8b5cf6"}
             strokeWidth={6}
-            lineDashPattern={pedido.estado === EstadoPedido.ASIGNADO ? [5, 5] : undefined}
+            lineDashPattern={pedido.status === OrderStatus.ASSIGNED ? [5, 5] : undefined}
             lineCap="round"
             lineJoin="round"
             tappable={false}
@@ -434,7 +434,7 @@ export default function PedidoMapView({ pedido, repartidorLocation }: PedidoMapV
       {/* Información de la ruta - Flotante arriba del mapa */}
       {routeInfo && (
         <View style={styles.routeInfoCardTop}>
-          {pedido.estado === EstadoPedido.ASIGNADO && routeInfo.distance1 && routeInfo.distance2 ? (
+          {pedido.status === OrderStatus.ASSIGNED && routeInfo.distance1 && routeInfo.distance2 ? (
             // Estado ASIGNADO: Mostrar información de ambas rutas
             <>
               <View style={styles.routeInfoRow}>

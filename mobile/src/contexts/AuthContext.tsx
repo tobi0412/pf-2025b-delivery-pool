@@ -88,14 +88,14 @@ export function AuthProvider({ children }: AuthProviderProps) {
     try {
       console.log('🔄 Recargando repartidor...', repartidor.id);
       const repartidorActual = await repartidorApi.obtenerPorId(repartidor.id);
-      console.log('✅ Repartidor recargado. Efectivo:', repartidorActual.efectivoEnMano);
+      console.log('✅ Repartidor recargado.');
       
       // Crear un nuevo objeto para forzar el re-render
       const repartidorActualizado = { ...repartidorActual };
       setRepartidor(repartidorActualizado);
       await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(repartidorActualizado));
       
-      console.log('💾 Estado actualizado con efectivo:', repartidorActualizado.efectivoEnMano);
+      console.log('💾 Estado actualizado en almacenamiento local');
     } catch (error) {
       console.error('❌ Error recargando repartidor:', error);
       throw error;

@@ -39,7 +39,7 @@ export default function SelectRepartidorScreen() {
   const handleSeleccionarRepartidor = (repartidor: RepartidorResponse) => {
     Alert.alert(
       'Confirmar Selección',
-      `¿Estás seguro de seleccionar a ${repartidor.nombre} ${repartidor.apellido}?`,
+      `¿Estás seguro de seleccionar a ${repartidor.first_name} ${repartidor.surname}?`,
       [
         {
           text: 'Cancelar',
@@ -63,14 +63,12 @@ export default function SelectRepartidorScreen() {
   const getVehiculoIcon = (tipoVehiculo: string) => {
     const iconProps = { size: 20, color: '#3498db' };
     switch (tipoVehiculo) {
-      case 'MOTO':
+      case 'MOTORCYCLE':
         return <MaterialCommunityIcons name="motorbike" {...iconProps} />;
-      case 'AUTO':
+      case 'CAR':
         return <MaterialCommunityIcons name="car" {...iconProps} />;
-      case 'BICICLETA':
+      case 'BIKE':
         return <MaterialCommunityIcons name="bicycle" {...iconProps} />;
-      case 'A_PIE':
-        return <MaterialCommunityIcons name="walk" {...iconProps} />;
       default:
         return <MaterialCommunityIcons name="truck-delivery" {...iconProps} />;
     }
@@ -78,10 +76,9 @@ export default function SelectRepartidorScreen() {
 
   const getVehiculoNombre = (tipoVehiculo: string) => {
     switch (tipoVehiculo) {
-      case 'MOTO': return 'Moto';
-      case 'AUTO': return 'Auto';
-      case 'BICICLETA': return 'Bicicleta';
-      case 'A_PIE': return 'A pie';
+      case 'MOTORCYCLE': return 'Moto';
+      case 'CAR': return 'Auto';
+      case 'BIKE': return 'Bicicleta';
       default: return tipoVehiculo;
     }
   };
@@ -126,22 +123,22 @@ export default function SelectRepartidorScreen() {
                 <View style={styles.avatarContainer}>
                   <View style={styles.avatar}>
                     <Text style={styles.avatarText}>
-                      {repartidor.nombre.charAt(0)}{repartidor.apellido.charAt(0)}
+                      {repartidor.first_name.charAt(0)}{repartidor.surname.charAt(0)}
                     </Text>
                   </View>
                 </View>
                 
                 <View style={styles.repartidorInfo}>
                   <Text style={styles.repartidorNombre}>
-                    {repartidor.nombre} {repartidor.apellido}
+                    {repartidor.first_name} {repartidor.surname}
                   </Text>
                   
                   <View style={styles.vehiculoRow}>
                     <View style={styles.vehiculoIconContainer}>
-                      {getVehiculoIcon(repartidor.tipoVehiculo)}
+                      {getVehiculoIcon(repartidor.type)}
                     </View>
                     <Text style={styles.vehiculoText}>
-                      {getVehiculoNombre(repartidor.tipoVehiculo)}
+                      {getVehiculoNombre(repartidor.type)}
                     </Text>
                   </View>
                   
@@ -149,14 +146,14 @@ export default function SelectRepartidorScreen() {
                     <View style={styles.efectivoHeader}>
                       <MaterialCommunityIcons name="cash" size={16} color="#10b981" />
                       <Text style={styles.efectivoText}>
-                        Efectivo: ${repartidor.efectivoEnMano.toLocaleString()} / ${repartidor.topeEfectivo.toLocaleString()}
+                        Efectivo: ${(repartidor.efectivoEnMano ?? 0).toLocaleString()} / ${(repartidor.topeEfectivo ?? 0).toLocaleString()}
                       </Text>
                     </View>
                     <View style={styles.progressBarContainer}>
                       <View 
                         style={[
                           styles.progressBarFill, 
-                          { width: `${Math.min((repartidor.efectivoEnMano / repartidor.topeEfectivo) * 100, 100)}%` }
+                          { width: `${Math.min(((repartidor.efectivoEnMano ?? 0) / Math.max(repartidor.topeEfectivo ?? 1, 1)) * 100, 100)}%` }
                         ]}
                       />
                     </View>

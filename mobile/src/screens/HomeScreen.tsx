@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, TouchableOpacity, Switch, ScrollView, Alert, ActivityIndicator, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import LineIcon from '../components/LineIcon';
-import { PedidoResponse, EstadoPedido } from '../types/pedido';
+import { PedidoResponse, OrderStatus, OrderStatusType, pedidoAmount } from '../types/pedido';
 import { pedidosApi } from '../services/api.service';
 import websocketService from '../services/websocket.service';
 
@@ -52,7 +52,7 @@ const HomeScreen = () => {
       
       // Si hay pedidos asignados, el repartidor está ocupado
       const tienePedidosActivos = pedidosAsignados.some(
-        p => p.estado === EstadoPedido.ASIGNADO || p.estado === EstadoPedido.EN_CAMINO
+        p => p.status === OrderStatus.ASSIGNED || p.status === OrderStatus.IN_TRAVEL
       );
       setIsAvailable(!tienePedidosActivos);
     } catch (error) {
@@ -85,7 +85,7 @@ const HomeScreen = () => {
     websocketService.connect((pedido: PedidoResponse) => {
       console.log('Pedido recibido por WebSocket:', pedido);
       
-      if (pedido.estado === EstadoPedido.PENDIENTE && isAvailable) {
+      if (pedido.status === OrderStatus.PENDING && isAvailable) {
         // Nuevo pedido pendiente cuando el repartidor está disponible
         setPendingOrders((prev) => {
           const existe = prev.some(p => p.id === pedido.id);
@@ -94,7 +94,7 @@ const HomeScreen = () => {
           }
           return [pedido, ...prev];
         });
-      } else if (pedido.repartidor?.id === REPARTIDOR_ID) {
+      } else if (pedido.rider?.id === REPARTIDOR_ID) {
         // Actualización de un pedido asignado a este repartidor
         setAssignedOrders((prev) =>
           prev.map((p) => (p.id === pedido.id ? pedido : p))
@@ -126,9 +126,8 @@ const HomeScreen = () => {
     try {
       if (action === 'accept') {
         // Aceptar pedido
-        const pedidoActualizado = await pedidosApi.actualizarEstado(
+        const pedidoActualizado = await pedidosApi.asignarRepartidor(
           orderId,
-          EstadoPedido.ASIGNADO,
           REPARTIDOR_ID
         );
         
@@ -160,14 +159,13 @@ const HomeScreen = () => {
     }
   };
 
-  const handleUpdateOrderStatus = async (newStatus: EstadoPedido) => {
+  const handleUpdateOrderStatus = async (newStatus: OrderStatusType) => {
     if (!activeOrder) return;
 
     try {
       const pedidoActualizado = await pedidosApi.actualizarEstado(
         activeOrder.id,
-        newStatus,
-        REPARTIDOR_ID
+        newStatus
       );
       
       setActiveOrder(pedidoActualizado);
@@ -175,9 +173,9 @@ const HomeScreen = () => {
         prev.map((p) => (p.id === pedidoActualizado.id ? pedidoActualizado : p))
       );
 
-      if (newStatus === EstadoPedido.ENTREGADO) {
+      if (newStatus === OrderStatus.DELIVERED) {
         // Actualizar efectivo en mano
-        const montoRecogido = activeOrder.monto;
+        const montoRecogido = pedidoAmount(activeOrder);
         setCashSummary((prev) => ({
           ...prev,
           current: prev.current + montoRecogido
@@ -270,15 +268,15 @@ const HomeScreen = () => {
               <Text style={styles.cardTitle}>Nuevo Pedido Asignado</Text>
               <View style={styles.infoRow}>
                 <LineIcon name="lni-store" size={20} color="#0D47A1" style={styles.icon} />
-                <Text style={styles.infoText}>{currentPendingOrder.comercio.nombre}</Text>
+                <Text style={styles.infoText}>{currentPendingOrder.business.name}</Text>
               </View>
               <View style={styles.infoRow}>
                 <LineIcon name="lni-map-marker" size={16} color="#0D47A1" style={styles.icon} />
-                <Text style={styles.infoSubtext}>{currentPendingOrder.comercio.direccion}</Text>
+                <Text style={styles.infoSubtext}>{currentPendingOrder.business.address}</Text>
               </View>
               <View style={styles.infoRow}>
                 <LineIcon name="lni-map-marker" size={16} color="#0D47A1" style={styles.icon} />
-                <Text style={styles.infoSubtext}>{currentPendingOrder.direccionDestino}</Text>
+                <Text style={styles.infoSubtext}>{currentPendingOrder.destination_address}</Text>
               </View>
               <View style={styles.buttonRow}>
                 <TouchableOpacity
@@ -316,7 +314,7 @@ const HomeScreen = () => {
                 style={styles.viewOrderButton}
                 onPress={() => {
                   const pedidoActivo = assignedOrders.find(
-                    p => p.estado === EstadoPedido.ASIGNADO || p.estado === EstadoPedido.EN_CAMINO
+                    p => p.status === OrderStatus.ASSIGNED || p.status === OrderStatus.IN_TRAVEL
                   );
                   if (pedidoActivo) {
                     setActiveOrder(pedidoActivo);
@@ -374,7 +372,7 @@ const HomeScreen = () => {
       );
     }
 
-    const items = activeOrder.descripcion.split(',').map(item => item.trim());
+    const items = activeOrder.description.split(',').map(item => item.trim());
 
     return (
       <View style={styles.container}>
@@ -400,15 +398,15 @@ const HomeScreen = () => {
             <Text style={styles.cardTitle}>Detalles del Pedido</Text>
             <View style={styles.detailSection}>
               <Text style={styles.detailLabel}>Restaurante:</Text>
-              <Text style={styles.detailValue}>{activeOrder.comercio.nombre}</Text>
+              <Text style={styles.detailValue}>{activeOrder.business.name}</Text>
             </View>
             <View style={styles.detailSection}>
               <Text style={styles.detailLabel}>Dirección del Restaurante:</Text>
-              <Text style={styles.detailValue}>{activeOrder.comercio.direccion}</Text>
+              <Text style={styles.detailValue}>{activeOrder.business.address}</Text>
             </View>
             <View style={styles.detailSection}>
               <Text style={styles.detailLabel}>Dirección del Cliente:</Text>
-              <Text style={styles.detailValue}>{activeOrder.direccionDestino}</Text>
+              <Text style={styles.detailValue}>{activeOrder.destination_address}</Text>
             </View>
             <View style={styles.detailSection}>
               <Text style={styles.detailLabel}>Productos:</Text>
@@ -427,30 +425,30 @@ const HomeScreen = () => {
             )}
             <View style={styles.totalRow}>
               <Text style={styles.detailLabel}>Total:</Text>
-              <Text style={styles.totalAmount}>{formatCurrency(activeOrder.monto)}</Text>
+              <Text style={styles.totalAmount}>{formatCurrency(pedidoAmount(activeOrder))}</Text>
             </View>
           </View>
 
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Efectivo a Recoger</Text>
             <Text style={styles.cashToCollect}>
-              {formatCurrency(activeOrder.monto)}
+              {formatCurrency(pedidoAmount(activeOrder))}
             </Text>
           </View>
 
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Progreso del Pedido</Text>
             
-            {activeOrder.estado === EstadoPedido.ASIGNADO && (
+            {activeOrder.status === OrderStatus.ASSIGNED && (
               <TouchableOpacity
                 style={[styles.statusButton, styles.activeStatusButton]}
-                onPress={() => handleUpdateOrderStatus(EstadoPedido.EN_CAMINO)}
+                onPress={() => handleUpdateOrderStatus(OrderStatus.IN_TRAVEL)}
               >
                 <Text style={styles.statusButtonText}>Llegué al Comercio - Retirar Pedido</Text>
               </TouchableOpacity>
             )}
 
-            {activeOrder.estado === EstadoPedido.EN_CAMINO && (
+            {activeOrder.status === OrderStatus.IN_TRAVEL && (
               <>
                 <View style={[styles.statusButton, styles.inactiveStatusButton]}>
                   <View style={styles.completedStatusRow}>
@@ -460,14 +458,14 @@ const HomeScreen = () => {
                 </View>
                 <TouchableOpacity
                   style={[styles.statusButton, styles.activeStatusButton]}
-                  onPress={() => handleUpdateOrderStatus(EstadoPedido.ENTREGADO)}
+                  onPress={() => handleUpdateOrderStatus(OrderStatus.DELIVERED)}
                 >
                   <Text style={styles.statusButtonText}>Llegué al Cliente - Entregar Pedido</Text>
                 </TouchableOpacity>
               </>
             )}
 
-            {activeOrder.estado === EstadoPedido.ENTREGADO && (
+            {activeOrder.status === OrderStatus.DELIVERED && (
               <>
                 <View style={[styles.statusButton, styles.inactiveStatusButton]}>
                   <View style={styles.completedStatusRow}>

@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons, Ionicons } from '@expo/vector-icons';
-import { PedidoResponse, EstadoPedido } from '../types/pedido';
+import { PedidoResponse, OrderStatus, pedidoAmount } from '../types/pedido';
 import { pedidosApi } from '../services/api.service';
 import websocketService from '../services/websocket.service';
 import { efectivoService } from '../services/efectivo.service';
@@ -103,8 +103,8 @@ export default function PedidosScreen() {
       
       // Si el pedido fue entregado por este repartidor, recargar el repartidor
       // para actualizar el efectivo en la UI
-      const esPedidoEntregado = nuevoPedido.estado === EstadoPedido.ENTREGADO &&
-                                nuevoPedido.repartidor?.id === repartidorIdActual;
+      const esPedidoEntregado = nuevoPedido.status === OrderStatus.DELIVERED &&
+                                nuevoPedido.rider?.id === repartidorIdActual;
       if (esPedidoEntregado) {
         console.log('📦 WebSocket: Pedido entregado, recargando repartidor...');
         // Añadir un pequeño delay para asegurar que el backend haya completado todas las transacciones
@@ -117,10 +117,10 @@ export default function PedidosScreen() {
       }
       
       // Mostrar pedidos PENDIENTE o pedidos asignados a este repartidor
-      const esPedidoPendiente = nuevoPedido.estado === EstadoPedido.PENDIENTE;
-      const esPedidoAsignado = (nuevoPedido.estado === EstadoPedido.ASIGNADO || 
-                                nuevoPedido.estado === EstadoPedido.EN_CAMINO) &&
-                                nuevoPedido.repartidor?.id === repartidorIdActual;
+      const esPedidoPendiente = nuevoPedido.status === OrderStatus.PENDING;
+      const esPedidoAsignado = (nuevoPedido.status === OrderStatus.ASSIGNED || 
+                                nuevoPedido.status === OrderStatus.IN_TRAVEL) &&
+                                nuevoPedido.rider?.id === repartidorIdActual;
       
       if (esPedidoPendiente || esPedidoAsignado) {
         // Agregar o actualizar pedido
@@ -175,9 +175,8 @@ export default function PedidosScreen() {
     if (!repartidor) return;
     
     try {
-      const pedidoActualizado = await pedidosApi.actualizarEstado(
+      const pedidoActualizado = await pedidosApi.asignarRepartidor(
         pedidoId,
-        EstadoPedido.ASIGNADO,
         repartidor.id
       );
       // Recargar pedidos para actualizar la lista
@@ -198,8 +197,7 @@ export default function PedidosScreen() {
     try {
       const pedidoActualizado = await pedidosApi.actualizarEstado(
         pedidoId,
-        EstadoPedido.EN_CAMINO,
-        repartidor.id
+        OrderStatus.IN_TRAVEL
       );
       
       // Actualizar el pedido en la lista
@@ -231,8 +229,7 @@ export default function PedidosScreen() {
             try {
               const pedidoEntregado = await pedidosApi.actualizarEstado(
                 pedidoId,
-                EstadoPedido.ENTREGADO,
-                repartidor!.id
+                OrderStatus.DELIVERED
               );
               console.log('📦 Pedido entregado:', pedidoEntregado);
               
@@ -314,62 +311,62 @@ export default function PedidosScreen() {
 
   const getEstadoColor = (estado: string) => {
     const colores: Record<string, string> = {
-      PENDIENTE: '#3b82f6',
-      ASIGNADO: '#f59e0b',
-      EN_CAMINO: '#8b5cf6',
-      ENTREGADO: '#10b981',
-      CANCELADO: '#ef4444',
+      PENDING: '#3b82f6',
+      ASSIGNED: '#f59e0b',
+      IN_TRAVEL: '#8b5cf6',
+      DELIVERED: '#10b981',
+      CANCELLED: '#ef4444',
     };
     return colores[estado] || '#666';
   };
 
   const getEstadoBorderColor = (estado: string) => {
     const colores: Record<string, string> = {
-      PENDIENTE: '#bfdbfe',
-      ASIGNADO: '#fde68a',
-      EN_CAMINO: '#ddd6fe',
-      ENTREGADO: '#d1fae5',
-      CANCELADO: '#fecaca',
+      PENDING: '#bfdbfe',
+      ASSIGNED: '#fde68a',
+      IN_TRAVEL: '#ddd6fe',
+      DELIVERED: '#d1fae5',
+      CANCELLED: '#fecaca',
     };
     return colores[estado] || '#e5e7eb';
   };
 
   const getEstadoTexto = (estado: string) => {
     const textos: Record<string, string> = {
-      PENDIENTE: 'Pendiente',
-      ASIGNADO: 'Aceptado',
-      EN_CAMINO: 'En Camino',
-      ENTREGADO: 'Entregado',
-      CANCELADO: 'Cancelado',
+      PENDING: 'Pendiente',
+      ASSIGNED: 'Aceptado',
+      IN_TRAVEL: 'En Camino',
+      DELIVERED: 'Entregado',
+      CANCELLED: 'Cancelado',
     };
     return textos[estado] || estado;
   };
 
   const renderPedido = ({ item }: { item: PedidoResponse }) => (
-    <View style={[styles.pedidoCard, { borderColor: getEstadoBorderColor(item.estado) }]}>
+    <View style={[styles.pedidoCard, { borderColor: getEstadoBorderColor(item.status) }]}>
       {/* Header del pedido */}
       <View style={styles.pedidoHeader}>
         <View>
-          <Text style={styles.comercioNombre}>{item.comercio.nombre}</Text>
+          <Text style={styles.comercioNombre}>{item.business.name}</Text>
           <Text style={styles.pedidoId}>Pedido #{item.id}</Text>
         </View>
         <View
           style={[
             styles.estadoBadge,
-            { backgroundColor: getEstadoColor(item.estado) },
+            { backgroundColor: getEstadoColor(item.status) },
           ]}
         >
-          <Text style={styles.estadoText}>{getEstadoTexto(item.estado)}</Text>
+          <Text style={styles.estadoText}>{getEstadoTexto(item.status)}</Text>
         </View>
       </View>
 
       {/* Descripción */}
-      <Text style={styles.descripcion}>{item.descripcion}</Text>
+      <Text style={styles.descripcion}>{item.description}</Text>
 
       {/* Destino */}
       <View style={styles.infoRow}>
         <Ionicons name="location" size={16} color="#6b7280" />
-        <Text style={styles.infoText} numberOfLines={2}>{item.direccionDestino}</Text>
+        <Text style={styles.infoText} numberOfLines={2}>{item.destination_address}</Text>
       </View>
 
       {/* Cliente (si existe en notas) */}
@@ -384,16 +381,16 @@ export default function PedidosScreen() {
       <View style={styles.detallesRow}>
         <View style={styles.detalleItem}>
           <MaterialCommunityIcons name="cash" size={16} color="#10b981" />
-          <Text style={styles.detalleText}>${item.monto.toFixed(2)}</Text>
+          <Text style={styles.detalleText}>${pedidoAmount(item).toFixed(2)}</Text>
         </View>
         <View style={styles.detalleItem}>
           <Ionicons name="storefront" size={16} color="#6b7280" />
-          <Text style={styles.detalleText} numberOfLines={1}>{item.comercio.nombre}</Text>
+          <Text style={styles.detalleText} numberOfLines={1}>{item.business.name}</Text>
         </View>
       </View>
 
       {/* Botones de acción */}
-      {item.estado === EstadoPedido.PENDIENTE && (
+      {item.status === OrderStatus.PENDING && (
         <TouchableOpacity
           style={styles.aceptarBtn}
           onPress={() => aceptarPedido(item.id)}
@@ -402,7 +399,7 @@ export default function PedidosScreen() {
         </TouchableOpacity>
       )}
 
-      {item.estado === EstadoPedido.ASIGNADO && (
+      {item.status === OrderStatus.ASSIGNED && (
         <View style={styles.accionesContainer}>
           <TouchableOpacity
             style={styles.mapaBtnSecondary}
@@ -419,7 +416,7 @@ export default function PedidosScreen() {
         </View>
       )}
 
-      {item.estado === EstadoPedido.EN_CAMINO && (
+      {item.status === OrderStatus.IN_TRAVEL && (
         <View style={styles.accionesContainer}>
           <TouchableOpacity
             style={styles.mapaBtnSecondary}
@@ -446,7 +443,7 @@ export default function PedidosScreen() {
           <View style={styles.headerLeft}>
             <Text style={styles.welcomeText}>Bienvenido,</Text>
             <Text style={styles.courierName}>
-              {repartidor?.nombre} {repartidor?.apellido}
+              {repartidor?.first_name} {repartidor?.surname}
             </Text>
           </View>
           
@@ -469,7 +466,7 @@ export default function PedidosScreen() {
           <View style={styles.cashInfo}>
             <Text style={styles.cashLabel}>Efectivo en Mano</Text>
             <Text style={styles.cashAmount}>
-              ${repartidor?.efectivoEnMano?.toFixed(2) || '0.00'} / ${repartidor?.topeEfectivo?.toFixed(2) || '0.00'}
+              ${(repartidor?.efectivoEnMano ?? 0).toFixed(2)} / ${(repartidor?.topeEfectivo ?? 0).toFixed(2)}
             </Text>
           </View>
           <TouchableOpacity
@@ -485,7 +482,7 @@ export default function PedidosScreen() {
           <View style={styles.vehicleInfo}>
             <MaterialCommunityIcons name="motorbike" size={16} color="#6b7280" />
             <Text style={styles.vehicleText}>
-              {repartidor?.tipoVehiculo || 'Vehículo'}
+              {repartidor?.type || 'Vehículo'}
             </Text>
           </View>
           <TouchableOpacity
@@ -513,10 +510,10 @@ export default function PedidosScreen() {
         data={pedidos.filter(
           (p) => {
             // Mostrar pedidos pendientes o pedidos asignados a este repartidor
-            const esPendiente = p.estado === EstadoPedido.PENDIENTE;
-            const esAsignado = (p.estado === EstadoPedido.ASIGNADO || 
-                               p.estado === EstadoPedido.EN_CAMINO) &&
-                               p.repartidor?.id === repartidor?.id;
+            const esPendiente = p.status === OrderStatus.PENDING;
+            const esAsignado = (p.status === OrderStatus.ASSIGNED || 
+                               p.status === OrderStatus.IN_TRAVEL) &&
+                               p.rider?.id === repartidor?.id;
             return esPendiente || esAsignado;
           }
         )}
@@ -564,7 +561,7 @@ export default function PedidosScreen() {
               <View style={styles.statusBadgeContainer}>
                 <View style={styles.statusBadge}>
                   <Text style={styles.statusBadgeTitle}>
-                    {pedidoSeleccionado.comercio.nombre}
+                    {pedidoSeleccionado.business.name}
                   </Text>
                   <Text style={styles.statusBadgeSubtitle}>
                     Pedido #{pedidoSeleccionado.id}
@@ -573,11 +570,11 @@ export default function PedidosScreen() {
                 <View 
                   style={[
                     styles.statusIndicator,
-                    { backgroundColor: getEstadoColor(pedidoSeleccionado.estado) }
+                    { backgroundColor: getEstadoColor(pedidoSeleccionado.status) }
                   ]}
                 >
                   <Text style={styles.statusIndicatorText}>
-                    {getEstadoTexto(pedidoSeleccionado.estado)}
+                    {getEstadoTexto(pedidoSeleccionado.status)}
                   </Text>
                 </View>
               </View>
@@ -603,10 +600,10 @@ export default function PedidosScreen() {
                     </View>
                     <View style={styles.locationInfo}>
                       <Text style={styles.locationName}>
-                        {pedidoSeleccionado.comercio.nombre}
+                        {pedidoSeleccionado.business.name}
                       </Text>
                       <Text style={styles.locationAddress}>
-                        {pedidoSeleccionado.comercio.direccion}
+                        {pedidoSeleccionado.business.address}
                       </Text>
                     </View>
                   </View>
@@ -623,7 +620,7 @@ export default function PedidosScreen() {
                     <View style={styles.locationInfo}>
                       <Text style={styles.locationName}>Cliente</Text>
                       <Text style={styles.locationAddress}>
-                        {pedidoSeleccionado.direccionDestino}
+                        {pedidoSeleccionado.destination_address}
                       </Text>
                       {pedidoSeleccionado.notas && (
                         <View style={styles.locationNotesContainer}>
@@ -642,12 +639,12 @@ export default function PedidosScreen() {
                   <Text style={styles.orderSummaryTitle}>Resumen del Pedido</Text>
                   <View style={styles.orderSummaryContent}>
                     <Text style={styles.orderDescription}>
-                      {pedidoSeleccionado.descripcion}
+                      {pedidoSeleccionado.description}
                     </Text>
                     <View style={styles.orderAmount}>
                       <Text style={styles.orderAmountLabel}>Total</Text>
                       <Text style={styles.orderAmountValue}>
-                        ${pedidoSeleccionado.monto.toFixed(2)}
+                        ${pedidoAmount(pedidoSeleccionado).toFixed(2)}
                       </Text>
                     </View>
                   </View>
@@ -656,7 +653,7 @@ export default function PedidosScreen() {
 
               {/* Botones de acción */}
               <View style={styles.modalActions}>
-                {pedidoSeleccionado.estado === EstadoPedido.ASIGNADO && (
+                {pedidoSeleccionado.status === OrderStatus.ASSIGNED && (
                   <TouchableOpacity
                     style={styles.actionButtonPrimary}
                     onPress={() => {
@@ -670,7 +667,7 @@ export default function PedidosScreen() {
                   </TouchableOpacity>
                 )}
 
-                {pedidoSeleccionado.estado === EstadoPedido.EN_CAMINO && (
+                {pedidoSeleccionado.status === OrderStatus.IN_TRAVEL && (
                   <TouchableOpacity
                     style={styles.actionButtonSuccess}
                     onPress={() => {

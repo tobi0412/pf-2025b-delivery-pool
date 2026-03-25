@@ -1,15 +1,27 @@
+/** VehicleType en backend. */
+export type VehicleType = 'BIKE' | 'MOTORCYCLE' | 'CAR';
+
+/**
+ * Forma JSON de RiderDTO en la API (snake_case).
+ * La API actual no incluye efectivo; los campos opcionales son solo para UI local.
+ */
 export interface RepartidorResponse {
   id: number;
-  nombre: string;
-  apellido: string;
+  first_name: string;
+  surname: string;
   email: string;
-  telefono: string;
-  numeroDocumento: string;
-  tipoVehiculo: string;
-  matriculaVehiculo: string;
-  disponible: boolean;
-  activo: boolean;
-  efectivoEnMano: number;
-  topeEfectivo: number;
+  phone: string;
+  identification: string;
+  type: VehicleType;
+  license_plate: string;
+  available: boolean;
+  active: boolean;
+  latitude: number | null;
+  longitude: number | null;
+  efectivoEnMano?: number;
+  topeEfectivo?: number;
 }
 
+export function repartidorNombreCompleto(r: RepartidorResponse): string {
+  return `${r.first_name} ${r.surname}`.trim();
+}

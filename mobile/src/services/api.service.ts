@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { PedidoResponse } from '../types/pedido';
+import { PedidoResponse, OrderStatusType } from '../types/pedido';
 import { API_CONFIG } from '../config/api.config';
 
 const api = axios.create({
@@ -12,47 +12,64 @@ const api = axios.create({
 
 export const pedidosApi = {
   obtenerTodos: async (): Promise<PedidoResponse[]> => {
-    const response = await api.get<PedidoResponse[]>('/pedidos');
+    const response = await api.get<PedidoResponse[]>('/orders');
     return response.data;
   },
 
   obtenerPendientes: async (): Promise<PedidoResponse[]> => {
-    const response = await api.get<PedidoResponse[]>('/pedidos/pendientes');
+    const response = await api.get<PedidoResponse[]>('/orders/pending');
     return response.data;
   },
 
-  obtenerPorRepartidor: async (repartidorId: number): Promise<PedidoResponse[]> => {
-    const response = await api.get<PedidoResponse[]>('/pedidos', {
-      params: { repartidorId }
+  obtenerPorRepartidor: async (riderId: number): Promise<PedidoResponse[]> => {
+    const response = await api.get<PedidoResponse[]>('/orders', {
+      params: { riderId },
     });
     return response.data;
   },
 
   obtenerPorId: async (pedidoId: number): Promise<PedidoResponse> => {
-    const response = await api.get<PedidoResponse>(`/pedidos/${pedidoId}`);
+    const response = await api.get<PedidoResponse>(`/orders/${pedidoId}`);
     return response.data;
   },
 
+  /**
+   * Asigna un repartidor a un pedido PENDING (POST /api/orders/{id}/assign/{riderId}).
+   */
+  asignarRepartidor: async (
+    pedidoId: number,
+    riderId: number
+  ): Promise<PedidoResponse> => {
+    const response = await api.post<PedidoResponse>(
+      `/orders/${pedidoId}/assign/${riderId}`
+    );
+    return response.data;
+  },
+
+  /**
+   * Actualiza solo el estado (PATCH /api/orders/{id}/status), cuerpo = enum JSON.
+   */
   actualizarEstado: async (
     pedidoId: number,
-    estado: string,
-    repartidorId?: number
+    status: OrderStatusType
   ): Promise<PedidoResponse> => {
-    const url = `/pedidos/${pedidoId}/estado`;
-    const payload = { estado, repartidorId };
-    
-    console.log('🔵 Actualizando estado del pedido:', pedidoId, '→', estado);
-    
+    const url = `/orders/${pedidoId}/status`;
+    console.log('🔵 Actualizando estado del pedido:', pedidoId, '→', status);
     try {
-      const response = await api.patch<PedidoResponse>(url, payload);
+      const response = await api.patch<PedidoResponse>(url, JSON.stringify(status), {
+        headers: { 'Content-Type': 'application/json' },
+      });
       console.log('✅ Estado actualizado correctamente');
       return response.data;
-    } catch (error: any) {
-      console.error('❌ Error al actualizar estado:', error.response?.data?.message || error.message);
+    } catch (error: unknown) {
+      const err = error as { response?: { data?: { message?: string } }; message?: string };
+      console.error(
+        '❌ Error al actualizar estado:',
+        err.response?.data?.message || err.message
+      );
       throw error;
     }
   },
 };
 
 export default api;
-

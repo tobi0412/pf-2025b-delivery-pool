@@ -19,16 +19,9 @@ export class WebSocketService {
       onConnect: () => {
         console.log('✅ Conectado al WebSocket');
 
-        // Suscribirse a nuevos pedidos
+        // Backend publica creación y actualizaciones en /topic/pedidos
         this.client?.subscribe('/topic/pedidos', (message: IMessage) => {
-          console.log('📦 Nuevo pedido:', message.body);
-          const pedido: PedidoResponse = JSON.parse(message.body);
-          this.onPedidoCallback?.(pedido);
-        });
-
-        // Suscribirse a actualizaciones
-        this.client?.subscribe('/topic/pedidos/actualizacion', (message: IMessage) => {
-          console.log('🔄 Actualización:', message.body);
+          console.log('📦 Pedido (topic/pedidos):', message.body);
           const pedido: PedidoResponse = JSON.parse(message.body);
           this.onPedidoCallback?.(pedido);
         });

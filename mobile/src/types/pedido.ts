@@ -1,36 +1,51 @@
+/** Estados tal como los devuelve la API (enum OrderStatus en backend). */
+export type OrderStatusType =
+  | 'PENDING'
+  | 'ASSIGNED'
+  | 'IN_TRAVEL'
+  | 'DELIVERED'
+  | 'CANCELLED';
+
+export const OrderStatus = {
+  PENDING: 'PENDING',
+  ASSIGNED: 'ASSIGNED',
+  IN_TRAVEL: 'IN_TRAVEL',
+  DELIVERED: 'DELIVERED',
+  CANCELLED: 'CANCELLED',
+} as const;
+
+export interface BusinessInfo {
+  id: number;
+  name: string;
+  address: string;
+}
+
+/** Rider embebido en OrderDTO (solo id y name). */
+export interface OrderRiderInfo {
+  id: number;
+  name: string;
+}
+
+/**
+ * Forma JSON de OrderDTO en la API (snake_case).
+ */
 export interface PedidoResponse {
   id: number;
-  descripcion: string;
-  direccionDestino: string;
-  estado: EstadoPedido;
-  comercio: ComercioSimpleDTO;
-  repartidor: RepartidorSimpleDTO | null;
-  monto: number;
-  fechaCreacion: string;
-  fechaAsignacion: string | null;
-  fechaEntrega: string | null;
-  notas: string | null;
+  description: string;
+  destination_address: string;
+  status: OrderStatusType;
+  business: BusinessInfo;
+  rider: OrderRiderInfo | null;
+  amount: number;
+  creation_date: string;
+  notes: string | null;
+  client_phone: string | null;
+  estimated_ready_time: string | null;
+  payment_method: string | null;
 }
 
-export interface ComercioSimpleDTO {
-  id: number;
-  nombre: string;
-  direccion: string;
+export function pedidoAmount(p: PedidoResponse): number {
+  const a = p.amount as unknown;
+  if (typeof a === 'number') return a;
+  return Number(a);
 }
-
-export interface RepartidorSimpleDTO {
-  id: number;
-  nombre: string;
-  apellido: string;
-  telefono: string;
-  tipoVehiculo: string;
-}
-
-export enum EstadoPedido {
-  PENDIENTE = 'PENDIENTE',
-  ASIGNADO = 'ASIGNADO',
-  EN_CAMINO = 'EN_CAMINO',
-  ENTREGADO = 'ENTREGADO',
-  CANCELADO = 'CANCELADO'
-}
-

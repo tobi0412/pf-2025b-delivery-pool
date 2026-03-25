@@ -1,4 +1,3 @@
-import axios from 'axios';
 import { API_CONFIG } from '../config/api.config';
 
 export interface ActualizarEfectivoRequest {
@@ -7,25 +6,16 @@ export interface ActualizarEfectivoRequest {
 
 export const efectivoService = {
   /**
-   * Actualiza el efectivo en mano de un repartidor
+   * La API actual no expone PATCH de efectivo para riders.
+   * Se mantiene la firma para no romper la UI; no realiza llamada HTTP.
    */
-  actualizarEfectivo: async (repartidorId: number, monto: number): Promise<any> => {
-    try {
-      const response = await axios.patch(
-        `${API_CONFIG.API_BASE_URL}/repartidores/${repartidorId}/efectivo`,
-        { monto },
-        {
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          timeout: API_CONFIG.TIMEOUT,
-        }
-      );
-      return response.data;
-    } catch (error) {
-      console.error('Error al actualizar efectivo:', error);
-      throw error;
-    }
+  actualizarEfectivo: async (
+    _repartidorId: number,
+    _monto: number
+  ): Promise<void> => {
+    console.warn(
+      '[efectivoService] Sin endpoint en la API; use configuración local. API:',
+      API_CONFIG.API_BASE_URL
+    );
   },
 };
-
