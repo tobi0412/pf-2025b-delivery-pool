@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/card"
 import { GeoapifyContext } from "@geoapify/react-geocoder-autocomplete"
 import "@geoapify/geocoder-autocomplete/styles/minimal.css"
 import { Map, type MapLocation, type Route } from "@/components/Map"
+import { apiFetch } from "@/lib/api-client"
 
 // Geoapify API Key - puede configurarse mediante variable de entorno
 const GEOAPIFY_API_KEY = process.env.NEXT_PUBLIC_GEOAPIFY_API_KEY || ""
@@ -14,125 +15,43 @@ const GEOAPIFY_API_KEY = process.env.NEXT_PUBLIC_GEOAPIFY_API_KEY || ""
 type OrderStatus = "PENDING" | "ASSIGNED" | "IN_TRAVEL" | "DELIVERED" | "CANCELLED"
 type VehicleType = "BIKE" | "MOTORCYCLE" | "CAR"
 
-// Businesses hardcodeados
-const HARDCODED_BUSINESSES = [
-  {
-    id: 1,
-    name: "Business Villa Urquiza",
-    address: "Altolaguirre 2210, Villa Urquiza, C1431 Buenos Aires, Argentina",
-  },
-  {
-    id: 2,
-    name: "Business Belgrano",
-    address: "Juramento 3456, Belgrano, C1428 Buenos Aires, Argentina",
-  },
-  {
-    id: 3,
-    name: "Business Colegiales",
-    address: "Conde 1800, Colegiales, C1426 Buenos Aires, Argentina",
-  },
-]
+function getApiBaseUrl(): string {
+  if (typeof window === "undefined") return "http://localhost:8080"
+  return (
+    (window as unknown as { __DELIVERY_API_BASE_URL?: string }).__DELIVERY_API_BASE_URL ||
+    process.env.NEXT_PUBLIC_API_URL ||
+    "http://localhost:8080"
+  )
+}
 
-// Órdenes hardcodeadas con asignación de riders
-const HARDCODED_ORDERS = [
-  {
-    id: 101,
-    description: "Pizza Margherita x2",
-    destination_address: "Av. Santa Fe 2500, Palermo, C1425 Buenos Aires, Argentina",
-    status: "PENDING" as OrderStatus,
-    amount: 4500,
-    businessId: 1,
-    assignedRiderId: undefined, // Sin rider asignado
-  },
-  {
-    id: 102,
-    description: "Hamburguesa completa con papas",
-    destination_address: "Av. Corrientes 3500, Almagro, C1193 Buenos Aires, Argentina",
-    status: "ASSIGNED" as OrderStatus,
-    amount: 3200,
-    businessId: 2,
-    assignedRiderId: 201, // Juan Pérez asignado, va al local
-  },
-  {
-    id: 103,
-    description: "Sushi combo para 2 personas",
-    destination_address: "Av. Cabildo 2000, Belgrano, C1428 Buenos Aires, Argentina",
-    status: "IN_TRAVEL" as OrderStatus,
-    amount: 8500,
-    businessId: 3,
-    assignedRiderId: 202, // María González asignada, va al destino
-  },
-  {
-    id: 104,
-    description: "Empanadas x12 (variadas)",
-    destination_address: "Av. Córdoba 1800, Palermo, C1055 Buenos Aires, Argentina",
-    status: "PENDING" as OrderStatus,
-    amount: 2800,
-    businessId: 1,
-    assignedRiderId: undefined, // Sin rider asignado
-  },
-  {
-    id: 105,
-    description: "Pasta carbonara x2",
-    destination_address: "Av. Scalabrini Ortiz 1200, Palermo, C1414 Buenos Aires, Argentina",
-    status: "ASSIGNED" as OrderStatus,
-    amount: 5200,
-    businessId: 2,
-    assignedRiderId: 204, // Ana Martínez asignada, va al local
-  },
-]
+interface ApiBusiness {
+  id: number
+  name: string
+  address: string
+  latitude?: number | null
+  longitude?: number | null
+}
 
-// Riders hardcodeados
-const HARDCODED_RIDERS = [
-  {
-    id: 201,
-    firstName: "Juan",
-    surname: "Pérez",
-    vehicleType: "BIKE" as VehicleType,
-    available: true,
-    licensePlate: "ABC123",
-  },
-  {
-    id: 202,
-    firstName: "María",
-    surname: "González",
-    vehicleType: "MOTORCYCLE" as VehicleType,
-    available: true,
-    licensePlate: "DEF456",
-  },
-  {
-    id: 203,
-    firstName: "Carlos",
-    surname: "Rodríguez",
-    vehicleType: "CAR" as VehicleType,
-    available: false,
-    licensePlate: "GHI789",
-  },
-  {
-    id: 204,
-    firstName: "Ana",
-    surname: "Martínez",
-    vehicleType: "BIKE" as VehicleType,
-    available: true,
-    licensePlate: "JKL012",
-  },
-  {
-    id: 205,
-    firstName: "Luis",
-    surname: "Fernández",
-    vehicleType: "MOTORCYCLE" as VehicleType,
-    available: true,
-    licensePlate: "MNO345",
-  },
-  {
-    id: 206,
-    firstName: "Laura",
-    surname: "López",
-    vehicleType: "CAR" as VehicleType,
-    available: true,
-    licensePlate: "PQR678",
-  },
-]
+interface ApiOrder {
+  id: number
+  description: string
+  destination_address: string
+  status: OrderStatus
+  amount: number
+  business: { id: number; name: string; address: string }
+  rider?: { id: number; name: string } | null
+}
+
+interface ApiRider {
+  id: number
+  first_name: string
+  surname: string
+  type: VehicleType
+  license_plate: string
+  available: boolean
+  latitude?: number | null
+  longitude?: number | null
+}
 
 // Función para generar una ubicación cerca de un punto de referencia (business u orden)
 // A una distancia de 5-6 cuadras (500-600 metros) como mínimo
@@ -295,9 +214,28 @@ export default function MapPage() {
 
     const initializeMap = async () => {
       try {
-        // Geocodificar todas las direcciones de los businesses
-        const businessLocationPromises = HARDCODED_BUSINESSES.map(async (business) => {
-          const position = await geocodeAddress(business.address, GEOAPIFY_API_KEY)
+        const base = getApiBaseUrl()
+        const [bizRes, ordRes, ridRes] = await Promise.all([
+          apiFetch("/api/businesses", {}, { baseUrl: base }),
+          apiFetch("/api/orders", {}, { baseUrl: base }),
+          apiFetch("/api/riders", {}, { baseUrl: base }),
+        ])
+        if (!bizRes.ok || !ordRes.ok || !ridRes.ok) {
+          setError("No se pudieron cargar negocios, pedidos o riders desde el backend.")
+          setLoading(false)
+          return
+        }
+        const businessesFromApi: ApiBusiness[] = await bizRes.json()
+        const ordersFromApi: ApiOrder[] = await ordRes.json()
+        const ridersFromApi: ApiRider[] = await ridRes.json()
+
+        const businessLocationPromises = businessesFromApi.map(async (business) => {
+          let position: [number, number] | null = null
+          if (business.latitude != null && business.longitude != null) {
+            position = [business.latitude, business.longitude]
+          } else {
+            position = await geocodeAddress(business.address, GEOAPIFY_API_KEY)
+          }
           if (position) {
             return {
               id: business.id,
@@ -310,8 +248,7 @@ export default function MapPage() {
           return null
         })
 
-        // Geocodificar todas las direcciones de las órdenes
-        const orderLocationPromises = HARDCODED_ORDERS.map(async (order) => {
+        const orderLocationPromises = ordersFromApi.map(async (order) => {
           const position = await geocodeAddress(order.destination_address, GEOAPIFY_API_KEY)
           if (position) {
             return {
@@ -323,8 +260,8 @@ export default function MapPage() {
               status: order.status,
               description: order.description,
               amount: order.amount,
-              businessId: order.businessId,
-              assignedRiderId: order.assignedRiderId,
+              businessId: order.business.id,
+              assignedRiderId: order.rider?.id,
             } as MapLocation
           }
           return null
@@ -333,25 +270,27 @@ export default function MapPage() {
         const businessLocations = (await Promise.all(businessLocationPromises)).filter((loc) => loc !== null) as MapLocation[]
         const orderLocations = (await Promise.all(orderLocationPromises)).filter((loc) => loc !== null) as MapLocation[]
 
-        // Generar ubicaciones para los riders cerca de businesses u órdenes
-        // Combinar todas las ubicaciones de referencia (businesses + órdenes)
         const allReferenceLocations = [...businessLocations, ...orderLocations]
-        
-        const riderLocations: MapLocation[] = HARDCODED_RIDERS.map((rider, index) => {
-          // Seleccionar un punto de referencia aleatorio (business u orden)
-          const referenceIndex = index % allReferenceLocations.length
-          const referencePoint = allReferenceLocations[referenceIndex]?.position || [-34.6037, -58.3816] // fallback a centro de CABA
-          
-          // Generar ubicación cerca del punto de referencia (5-6 cuadras mínimo)
-          const position = generateLocationNearReference(referencePoint)
-          
+        const fallbackCenter: [number, number] = [-34.6037, -58.3816]
+
+        const riderLocations: MapLocation[] = ridersFromApi.map((rider, index) => {
+          let position: [number, number] | null = null
+          if (rider.latitude != null && rider.longitude != null) {
+            position = [rider.latitude, rider.longitude]
+          } else if (allReferenceLocations.length > 0) {
+            const referenceIndex = index % allReferenceLocations.length
+            const referencePoint = allReferenceLocations[referenceIndex]?.position || fallbackCenter
+            position = generateLocationNearReference(referencePoint)
+          } else {
+            position = fallbackCenter
+          }
           return {
             id: rider.id,
-            name: `${rider.firstName} ${rider.surname}`,
-            address: `Patente: ${rider.licensePlate}`,
+            name: `${rider.first_name} ${rider.surname}`,
+            address: `Patente: ${rider.license_plate}`,
             position,
             type: "rider" as const,
-            vehicleType: rider.vehicleType,
+            vehicleType: rider.type,
             available: rider.available,
           }
         })

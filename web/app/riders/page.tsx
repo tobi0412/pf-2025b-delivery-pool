@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { apiFetch } from "@/lib/api-client"
 
 const API_CONFIG = {
   baseUrl:
@@ -82,7 +83,7 @@ export default function RidersPage() {
     try {
       setLoading(true)
       setError(null)
-      const response = await fetch(`${API_CONFIG.baseUrl}/api/riders`)
+      const response = await apiFetch("/api/riders", {}, { baseUrl: API_CONFIG.baseUrl })
       
       if (!response.ok) {
         throw new Error(`Error al cargar riders: ${response.status}`)
@@ -136,8 +137,8 @@ export default function RidersPage() {
       setUpdatingLocation(true)
       setError(null)
 
-      const response = await fetch(
-        `${API_CONFIG.baseUrl}/api/riders/${selectedRider.id}/location`,
+      const response = await apiFetch(
+        `/api/riders/${selectedRider.id}/location`,
         {
           method: "PATCH",
           headers: {
@@ -147,7 +148,8 @@ export default function RidersPage() {
             latitude,
             longitude,
           }),
-        }
+        },
+        { baseUrl: API_CONFIG.baseUrl }
       )
 
       if (!response.ok) {

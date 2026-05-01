@@ -1,15 +1,23 @@
 "use client"
 
 import type React from "react"
-import { useState, useEffect, useRef } from "react"
+import { useState, useEffect, useCallback, useMemo } from "react"
+import { useRouter } from "next/navigation"
+import { useDeliveryRealtime } from "@/hooks/use-delivery-realtime"
 import { AlertCircle, Truck, MapPin, Store, Package, Map as MapIcon, Phone, Clock, CreditCard, Route, RefreshCw } from "lucide-react"
 import { Card } from "@/components/ui/card"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { GeoapifyContext } from "@geoapify/react-geocoder-autocomplete"
 import "@geoapify/geocoder-autocomplete/styles/minimal.css"
 import { CreateOrderForm } from "@/components/CreateOrderForm"
+import { CreateBusinessForm, type BusinessFormFields } from "@/components/CreateBusinessForm"
 import { MapView } from "@/components/MapView"
 import { Button } from "@/components/ui/button"
+import { getSupabaseBrowserClient } from "@/lib/supabase/client"
+import { apiFetch } from "@/lib/api-client"
+import { readPendingBusiness, clearPendingBusiness } from "@/lib/pending-business-storage"
+import { isRiderAccount } from "@/lib/auth-roles"
+import type { User } from "@supabase/supabase-js"
 
 // Type definitions - consistent with backend
 interface Business {
@@ -39,18 +47,21 @@ interface Order {
 const API_CONFIG = {
   baseUrl:
     typeof window !== "undefined"
-      ? (window as any).__DELIVERY_API_BASE_URL || "http://localhost:8080"
+      ? (window as any).__DELIVERY_API_BASE_URL ||
+        (typeof process !== "undefined" && process.env.NEXT_PUBLIC_API_URL) ||
+        "http://localhost:8080"
       : "http://localhost:8080",
-  wsUrl:
-    typeof window !== "undefined"
-      ? (window as any).__DELIVERY_WS_URL || "ws://localhost:8080/ws"
-      : "ws://localhost:8080/ws",
 }
 
 // Geoapify API Key - puede configurarse mediante variable de entorno
 const GEOAPIFY_API_KEY = process.env.NEXT_PUBLIC_GEOAPIFY_API_KEY || ""
 
+const DEFAULT_POOL_ID = Number(process.env.NEXT_PUBLIC_DEFAULT_POOL_ID) || 1
+
 export default function DeliveryPoolPanel() {
+  const router = useRouter()
+  const [user, setUser] = useState<User | null>(null)
+  const [sessionLoading, setSessionLoading] = useState(true)
   const [businesses, setBusinesses] = useState<Business[]>([])
   const [activeOrders, setActiveOrders] = useState<Order[]>([])
   const [loading, setLoading] = useState(true)
@@ -59,8 +70,22 @@ export default function DeliveryPoolPanel() {
   const [assigningOrders, setAssigningOrders] = useState(false)
   const [mapRefreshKey, setMapRefreshKey] = useState(0)
   const [activeTab, setActiveTab] = useState<string>("orders")
-  const stompClientRef = useRef<any>(null)
-  const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null)
+
+  const authApiFetch = useCallback((path: string, init?: RequestInit) => {
+    return apiFetch(path, init, { baseUrl: API_CONFIG.baseUrl })
+  }, [])
+
+  const onboardingBusinessInitial = useMemo((): Partial<BusinessFormFields> | undefined => {
+    const p = readPendingBusiness()
+    const merged: Partial<BusinessFormFields> = {
+      name: p?.name,
+      address: p?.address,
+      phone: p?.phone,
+      email: p?.email ?? user?.email ?? undefined,
+    }
+    const hasAny = Boolean(merged.name || merged.address || merged.phone || merged.email)
+    return hasAny ? merged : user?.email ? { email: user.email } : undefined
+  }, [user?.email])
 
   // Filter active orders by selected business
   const activeOrdersFiltered = selectedBusinessId > 0
@@ -68,49 +93,110 @@ export default function DeliveryPoolPanel() {
     : []
 
   useEffect(() => {
+    const sb = getSupabaseBrowserClient()
+    if (!sb) {
+      setSessionLoading(false)
+      console.warn("Falta configurar NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY.")
+      return
+    }
+
+    sb.auth.getSession().then(({ data }) => {
+      setUser(data.session?.user ?? null)
+      setSessionLoading(false)
+    })
+
+    const { data: listener } = sb.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null)
+    })
+
+    return () => {
+      listener.subscription.unsubscribe()
+    }
+  }, [])
+
+  useEffect(() => {
+    if (sessionLoading) return
+    if (!user) {
+      router.replace("/login")
+      return
+    }
+    if (isRiderAccount(user)) {
+      const sb = getSupabaseBrowserClient()
+      void sb?.auth.signOut()
+      router.replace("/login?cuenta=repartidor")
+    }
+  }, [sessionLoading, user, router])
+
+  useEffect(() => {
+    if (sessionLoading || !user || isRiderAccount(user)) {
+      setLoading(false)
+      return
+    }
+
     const fetchInitialData = async () => {
       try {
         setLoading(true)
         setError(null)
 
-        // Fetch businesses
-        console.log("Fetching from:", `${API_CONFIG.baseUrl}/api/businesses`)
-        const businessesRes = await fetch(`${API_CONFIG.baseUrl}/api/businesses`)
+        const businessesRes = await authApiFetch("/api/businesses")
         if (!businessesRes.ok) {
           const errorText = await businessesRes.text()
           console.error("Error response:", errorText)
           throw new Error(`Error fetching businesses: ${businessesRes.status} - ${errorText}`)
         }
-        const businessesData = await businessesRes.json()
+        let businessesData: Business[] = await businessesRes.json()
+
+        if (Array.isArray(businessesData) && businessesData.length === 0) {
+          const pending = readPendingBusiness()
+          if (pending) {
+            try {
+              const sync = await authApiFetch("/api/businesses", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  name: pending.name,
+                  address: pending.address,
+                  email: (pending.email || user.email || "").trim(),
+                  phone: pending.phone,
+                  active: true,
+                  pool_id: DEFAULT_POOL_ID,
+                }),
+              })
+              if (sync.ok) {
+                clearPendingBusiness()
+                const again = await authApiFetch("/api/businesses")
+                if (again.ok) {
+                  businessesData = await again.json()
+                }
+              }
+            } catch {
+              /* pending sigue guardado para un próximo intento */
+            }
+          }
+        }
+
         setBusinesses(businessesData)
 
-        // Fetch orders
-        const ordersRes = await fetch(`${API_CONFIG.baseUrl}/api/orders`)
+        const ordersRes = await authApiFetch("/api/orders")
         if (!ordersRes.ok) throw new Error("Error fetching orders")
         const ordersData = await ordersRes.json()
-        
-        // Filter only active orders
-        const activeOrdersData = Array.isArray(ordersData) 
-          ? ordersData.filter((o: Order) => 
-              o.status === "PENDING" || o.status === "ASSIGNED" || o.status === "IN_TRAVEL"
+
+        const activeOrdersData = Array.isArray(ordersData)
+          ? ordersData.filter(
+              (o: Order) =>
+                o.status === "PENDING" || o.status === "ASSIGNED" || o.status === "IN_TRAVEL"
             )
           : []
         setActiveOrders(activeOrdersData)
 
-        // Set default business
         if (businessesData.length > 0) {
-          const defaultBusinessId = businessesData[0].id
-          console.log("Setting default business:", defaultBusinessId)
-          setSelectedBusinessId(defaultBusinessId)
+          setSelectedBusinessId(businessesData[0].id)
+        } else {
+          setSelectedBusinessId(0)
         }
       } catch (err) {
         const errorMessage = err instanceof Error ? err.message : "Error loading data"
-        console.error("[v0] Initial data fetch error:", err)
-        console.error("Error details:", {
-          message: errorMessage,
-          type: err?.constructor?.name,
-          stack: err instanceof Error ? err.stack : undefined
-        })
+        console.error("[DeliveryPool] Initial data fetch error:", err)
         setError(errorMessage)
       } finally {
         setLoading(false)
@@ -118,80 +204,28 @@ export default function DeliveryPoolPanel() {
     }
 
     fetchInitialData()
-  }, [])
+  }, [sessionLoading, user, authApiFetch])
 
-  useEffect(() => {
-    const connectWebSocket = async () => {
-      try {
-        const { Client } = await import("@stomp/stompjs")
-        const SockJS = (await import("sockjs-client")).default
-
-        // Convert WebSocket URL to HTTP/HTTPS for SockJS
-        const sockJsUrl = API_CONFIG.wsUrl.replace(/^ws:/, "http:").replace(/^wss:/, "https:")
-
-        const client = new Client({
-          webSocketFactory: () => new SockJS(sockJsUrl),
-          connectHeaders: {},
-          debug: (str) => console.log("[v0] STOMP:", str),
-          reconnectDelay: 5000,
-          heartbeatIncoming: 4000,
-          heartbeatOutgoing: 4000,
-        })
-
-        client.onConnect = () => {
-          console.log("[v0] Connected to WebSocket")
-          client.subscribe("/topic/pedidos", (message) => {
-            const orderData: Order = JSON.parse(message.body)
-
-            setActiveOrders((prev) => {
-              const isActive =
-                orderData.status === "PENDING" || orderData.status === "ASSIGNED" || orderData.status === "IN_TRAVEL"
-
-              if (!isActive) {
-                return prev.filter((o) => o.id !== orderData.id)
-              }
-
-              const exists = prev.find((o) => o.id === orderData.id)
-              const updated = exists
-                ? prev.map((o) => (o.id === orderData.id ? orderData : o))
-                : [orderData, ...prev]
-              
-              // Actualizar mapa cuando hay cambios en las asignaciones
-              if (orderData.rider && (orderData.status === "ASSIGNED" || orderData.status === "IN_TRAVEL")) {
-                setMapRefreshKey(prev => prev + 1)
-              }
-              
-              return updated
-            })
-          })
-        }
-
-        client.onStompError = (frame) => {
-          console.error("[v0] STOMP Error:", frame)
-          setError("Error de conexión con WebSocket")
-        }
-
-        client.activate()
-        stompClientRef.current = client
-      } catch (err) {
-        console.error("[v0] WebSocket connection error:", err)
-        setError("No se pudo conectar al servicio de actualizaciones en tiempo real")
-
-        reconnectTimeoutRef.current = setTimeout(connectWebSocket, 5000)
-      }
+  const refetchActiveOrders = useCallback(async () => {
+    try {
+      if (!user) return
+      const ordersRes = await authApiFetch("/api/orders")
+      if (!ordersRes.ok) return
+      const ordersData = await ordersRes.json()
+      const activeOrdersData = Array.isArray(ordersData)
+        ? ordersData.filter(
+            (o: Order) =>
+              o.status === "PENDING" || o.status === "ASSIGNED" || o.status === "IN_TRAVEL"
+          )
+        : []
+      setActiveOrders(activeOrdersData)
+      setMapRefreshKey((k) => k + 1)
+    } catch (e) {
+      console.error("[DeliveryPool] refetch orders:", e)
     }
+  }, [user, authApiFetch])
 
-    connectWebSocket()
-
-    return () => {
-      if (stompClientRef.current) {
-        stompClientRef.current.deactivate()
-      }
-      if (reconnectTimeoutRef.current) {
-        clearTimeout(reconnectTimeoutRef.current)
-      }
-    }
-  }, [])
+  useDeliveryRealtime(refetchActiveOrders)
 
   const handleBusinessChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const value = e.target.value
@@ -287,7 +321,7 @@ export default function DeliveryPoolPanel() {
       setError(null)
 
       // Obtener pedidos PENDING
-      const pendingOrdersRes = await fetch(`${API_CONFIG.baseUrl}/api/orders/pending`)
+      const pendingOrdersRes = await authApiFetch("/api/orders/pending")
       if (!pendingOrdersRes.ok) {
         throw new Error("Error al obtener pedidos pendientes")
       }
@@ -300,7 +334,7 @@ export default function DeliveryPoolPanel() {
       }
 
       // Obtener riders disponibles
-      const ridersRes = await fetch(`${API_CONFIG.baseUrl}/api/riders/available`)
+      const ridersRes = await authApiFetch("/api/riders/available")
       if (!ridersRes.ok) {
         throw new Error("Error al obtener riders disponibles")
       }
@@ -319,7 +353,7 @@ export default function DeliveryPoolPanel() {
       }
 
       // Obtener todos los pedidos activos para calcular la carga de cada rider
-      const allOrdersRes = await fetch(`${API_CONFIG.baseUrl}/api/orders`)
+      const allOrdersRes = await authApiFetch("/api/orders")
       if (!allOrdersRes.ok) {
         throw new Error("Error al obtener pedidos")
       }
@@ -435,7 +469,7 @@ export default function DeliveryPoolPanel() {
 
         // Intentar asignar el pedido
         try {
-          const assignRes = await fetch(`${API_CONFIG.baseUrl}/api/orders/${order.id}/assign/${bestRider.riderId}`, {
+          const assignRes = await authApiFetch(`/api/orders/${order.id}/assign/${bestRider.riderId}`, {
             method: "POST",
           })
 
@@ -466,7 +500,7 @@ export default function DeliveryPoolPanel() {
       }
 
       // Recargar pedidos
-      const ordersRes = await fetch(`${API_CONFIG.baseUrl}/api/orders`)
+      const ordersRes = await authApiFetch("/api/orders")
       if (ordersRes.ok) {
         const ordersData = await ordersRes.json()
         const activeOrdersData = Array.isArray(ordersData) 
@@ -495,6 +529,12 @@ export default function DeliveryPoolPanel() {
     }
   }
 
+  const handleSignOut = async () => {
+    const sb = getSupabaseBrowserClient()
+    if (!sb) return
+    await sb.auth.signOut()
+  }
+
   const getStatusBadgeColor = (status: OrderStatus) => {
     switch (status) {
       case "PENDING":
@@ -515,6 +555,28 @@ export default function DeliveryPoolPanel() {
     }).format(amount)
   }
 
+  if (sessionLoading || !user) {
+    return (
+      <div className="flex items-center justify-center h-screen">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
+          <p className="text-muted-foreground">Verificando sesión...</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (isRiderAccount(user)) {
+    return (
+      <div className="flex items-center justify-center h-screen">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
+          <p className="text-muted-foreground">Esta sesión es de repartidor. Redirigiendo a la pantalla correcta…</p>
+        </div>
+      </div>
+    )
+  }
+
   if (loading) {
     return (
       <div className="flex items-center justify-center h-screen">
@@ -523,6 +585,63 @@ export default function DeliveryPoolPanel() {
           <p className="text-muted-foreground">Cargando...</p>
         </div>
       </div>
+    )
+  }
+
+  if (businesses.length === 0) {
+    return (
+      <GeoapifyContext apiKey={GEOAPIFY_API_KEY}>
+        <main className="min-h-screen bg-gradient-to-br from-background via-muted to-background p-4 md:p-8">
+          <div className="max-w-xl mx-auto space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h1 className="text-2xl font-bold">DeliveryPool</h1>
+                <p className="text-sm text-muted-foreground">Completá el alta de tu comercio para ver pedidos y el mapa.</p>
+              </div>
+              <Button variant="outline" onClick={handleSignOut}>
+                Cerrar sesión
+              </Button>
+            </div>
+            {error && (
+              <div className="p-3 text-sm text-destructive border border-destructive/30 rounded-lg bg-destructive/5">
+                {error}
+              </div>
+            )}
+            <CreateBusinessForm
+              initialValues={onboardingBusinessInitial}
+              onError={setError}
+              apiBaseUrl={API_CONFIG.baseUrl}
+              geoapifyApiKey={GEOAPIFY_API_KEY}
+              defaultPoolId={DEFAULT_POOL_ID}
+              onSuccess={async () => {
+                setError(null)
+                try {
+                  const r = await authApiFetch("/api/businesses")
+                  if (!r.ok) return
+                  const d: Business[] = await r.json()
+                  setBusinesses(d)
+                  if (d.length > 0) {
+                    setSelectedBusinessId(d[0].id)
+                    const ordersRes = await authApiFetch("/api/orders")
+                    if (ordersRes.ok) {
+                      const ordersData = await ordersRes.json()
+                      const activeOrdersData = Array.isArray(ordersData)
+                        ? ordersData.filter(
+                            (o: Order) =>
+                              o.status === "PENDING" || o.status === "ASSIGNED" || o.status === "IN_TRAVEL"
+                          )
+                        : []
+                      setActiveOrders(activeOrdersData)
+                    }
+                  }
+                } catch (e) {
+                  console.error(e)
+                }
+              }}
+            />
+          </div>
+        </main>
+      </GeoapifyContext>
     )
   }
 
@@ -546,31 +665,34 @@ export default function DeliveryPoolPanel() {
             </div>
             
             <div className="flex items-center gap-4">
-              {/* Business Selector */}
-              <div className="flex items-center gap-2">
-                <label htmlFor="business-selector" className="text-sm font-semibold text-foreground whitespace-nowrap">
-                  Comercio:
-                </label>
-                <select
-                  id="business-selector"
-                  value={selectedBusinessId || ""}
-                  onChange={handleBusinessChange}
-                  className="px-4 py-2 border-2 border-primary/30 rounded-lg bg-card text-foreground focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all min-w-[200px]"
-                  disabled={businesses.length === 0}
-                >
-                  {businesses.length === 0 ? (
-                    <option value="">Cargando...</option>
-                  ) : (
-                    <>
-                      <option value="">Seleccionar comercio...</option>
-                      {businesses.map((business) => (
-                        <option key={business.id} value={business.id}>
-                          {business.name}
-                        </option>
-                      ))}
-                    </>
-                  )}
-                </select>
+              <div className="text-right">
+                <p className="text-xs text-muted-foreground">Sesión</p>
+                <p className="text-sm font-medium max-w-[220px] truncate">{user.email}</p>
+              </div>
+              <Button variant="outline" onClick={handleSignOut}>
+                Cerrar sesión
+              </Button>
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-sm font-semibold text-foreground whitespace-nowrap">Comercio:</span>
+                {businesses.length === 1 ? (
+                  <span className="text-sm font-medium truncate max-w-[200px] md:max-w-xs">
+                    {businesses[0].name}
+                  </span>
+                ) : (
+                  <select
+                    id="business-selector"
+                    value={selectedBusinessId || ""}
+                    onChange={handleBusinessChange}
+                    className="px-4 py-2 border-2 border-primary/30 rounded-lg bg-card text-foreground focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all min-w-[200px]"
+                  >
+                    <option value="">Seleccionar comercio...</option>
+                    {businesses.map((business) => (
+                      <option key={business.id} value={business.id}>
+                        {business.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
 
               {/* Auto Assign Button */}

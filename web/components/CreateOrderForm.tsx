@@ -14,6 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { apiFetch } from "@/lib/api-client"
 
 // Type definitions
 interface CreateOrderRequest {
@@ -90,7 +91,7 @@ export function CreateOrderForm({
       }
 
       try {
-        const response = await fetch(`${apiBaseUrl}/api/businesses/${selectedBusinessId}`)
+        const response = await apiFetch(`/api/businesses/${selectedBusinessId}`, {}, { baseUrl: apiBaseUrl })
         if (!response.ok) {
           console.error("Error obteniendo business:", response.status)
           setBusinessLocation(null)
@@ -285,13 +286,13 @@ export function CreateOrderForm({
 
       console.log("[CreateOrderForm] Enviando pedido con businessId:", selectedBusinessId, "Body:", requestBody)
 
-      const response = await fetch(`${apiBaseUrl}/api/orders`, {
+      const response = await apiFetch("/api/orders", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
         body: JSON.stringify(requestBody),
-      })
+      }, { baseUrl: apiBaseUrl })
 
       if (!response.ok) {
         let errorMessage = `Error al crear el pedido (${response.status})`

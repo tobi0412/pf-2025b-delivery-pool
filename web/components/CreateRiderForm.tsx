@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
+import { apiFetch } from "@/lib/api-client"
 
 type VehicleType = "BIKE" | "MOTORCYCLE" | "CAR"
 
@@ -102,7 +103,7 @@ export function CreateRiderForm({
       setSubmitting(true)
       onError(null)
 
-      const response = await fetch(`${apiBaseUrl}/api/riders`, {
+      const response = await apiFetch("/api/riders", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -120,7 +121,7 @@ export function CreateRiderForm({
           latitude: formData.latitude,
           longitude: formData.longitude,
         }),
-      })
+      }, { baseUrl: apiBaseUrl })
 
       if (!response.ok) {
         const errorText = await response.text()

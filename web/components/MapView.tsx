@@ -3,6 +3,7 @@
 import type React from "react"
 import { useEffect, useState } from "react"
 import { Map as MapComponent, type MapLocation, type Route } from "@/components/Map"
+import { apiFetch } from "@/lib/api-client"
 
 // Geoapify API Key - puede configurarse mediante variable de entorno
 const GEOAPIFY_API_KEY = process.env.NEXT_PUBLIC_GEOAPIFY_API_KEY || ""
@@ -191,21 +192,21 @@ export function MapView({ apiBaseUrl, selectedBusinessId, refreshKey }: MapViewP
         setError(null)
 
         // Obtener businesses del backend
-        const businessesRes = await fetch(`${apiBaseUrl}/api/businesses`)
+        const businessesRes = await apiFetch("/api/businesses", {}, { baseUrl: apiBaseUrl })
         if (!businessesRes.ok) {
           throw new Error("Error fetching businesses")
         }
         const businessesData: Business[] = await businessesRes.json()
 
         // Obtener orders del backend
-        const ordersRes = await fetch(`${apiBaseUrl}/api/orders`)
+        const ordersRes = await apiFetch("/api/orders", {}, { baseUrl: apiBaseUrl })
         if (!ordersRes.ok) {
           throw new Error("Error fetching orders")
         }
         const ordersData: Order[] = await ordersRes.json()
 
         // Obtener riders del backend
-        const ridersRes = await fetch(`${apiBaseUrl}/api/riders`)
+        const ridersRes = await apiFetch("/api/riders", {}, { baseUrl: apiBaseUrl })
         if (!ridersRes.ok) {
           throw new Error("Error fetching riders")
         }
