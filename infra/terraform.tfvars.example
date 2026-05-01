@@ -1,0 +1,13 @@
+aws_region      = "us-east-1"
+project_name    = "deliverypool"
+database_url    = "jdbc:postgresql://db.xcojdfwbtexnfoeiqvxz.supabase.co:5432/postgres?sslmode=require"
+database_username = "postgres"
+database_password = ""
+
+supabase_url              = "https://xcojdfwbtexnfoeiqvxz.supabase.co"
+supabase_anon_key         = ""
+supabase_service_role_key = ""
+supabase_jwt_secret       = ""
+
+# En produccion reemplazar "*" por dominios concretos (separados por coma).
+cors_allowed_origins = "*"
