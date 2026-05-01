@@ -5,7 +5,14 @@ import ar.edu.itba.backend.model.Business;
 
 public class BusinessDTOMapper {
 
-    public static BusinessDTO map(Business business){
-        return new BusinessDTO(business.getId(), business.getName(), business.getAddress());
+    public static BusinessDTO map(Business business) {
+        Long poolId = business.getPool() != null ? business.getPool().getId() : null;
+        return new BusinessDTO(
+            business.getId(),
+            business.getName(),
+            business.getAddress(),
+            business.getActive() != null ? business.getActive() : true,
+            poolId
+        );
     }
 }

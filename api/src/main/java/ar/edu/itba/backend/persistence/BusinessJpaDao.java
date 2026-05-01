@@ -1,6 +1,7 @@
 package ar.edu.itba.backend.persistence;
 
 import ar.edu.itba.backend.model.Business;
+import ar.edu.itba.backend.model.Pool;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.Query;
@@ -25,11 +26,53 @@ public class BusinessJpaDao {
     }
 
 
-    public void modify(Business business, String name, String email, String phone, String address){
+    public void modify(Business business, String name, String email, String phone, String address,
+                       Boolean active, Double latitude, Double longitude, Pool pool) {
         business.setName(name);
         business.setAddress(address);
         business.setEmail(email);
         business.setPhone(phone);
+        if (active != null) {
+            business.setActive(active);
+        }
+        if (latitude != null) {
+            business.setLatitude(latitude);
+        }
+        if (longitude != null) {
+            business.setLongitude(longitude);
+        }
+        business.setPool(pool);
+    }
+
+    public List<Long> findIdsByAuthUserId(String authUserId) {
+        if (authUserId == null || authUserId.isBlank()) {
+            return List.of();
+        }
+        return em.createQuery("SELECT b.id FROM Business b WHERE b.authUserId = :uid ORDER BY b.id ASC", Long.class)
+            .setParameter("uid", authUserId)
+            .getResultList();
+    }
+
+    public List<Business> findByAuthUserId(String authUserId) {
+        if (authUserId == null || authUserId.isBlank()) {
+            return List.of();
+        }
+        return em.createQuery("SELECT b FROM Business b WHERE b.authUserId = :uid ORDER BY b.id ASC", Business.class)
+            .setParameter("uid", authUserId)
+            .getResultList();
+    }
+
+    public boolean existsByAuthUserId(String authUserId) {
+        if (authUserId == null || authUserId.isBlank()) {
+            return false;
+        }
+        Long count = em.createQuery(
+                "SELECT COUNT(b) FROM Business b WHERE b.authUserId = :uid",
+                Long.class
+            )
+            .setParameter("uid", authUserId)
+            .getSingleResult();
+        return count != null && count > 0;
     }
 
     public List<Business> getAll(int offset, int limit){

@@ -3,9 +3,12 @@ package ar.edu.itba.backend.model.mapper;
 import ar.edu.itba.backend.dto.RiderDTO;
 import ar.edu.itba.backend.model.Rider;
 
+import java.math.BigDecimal;
+
 public class RiderDTOMapper {
 
-    public static RiderDTO map(Rider rider){
+    public static RiderDTO map(Rider rider) {
+        Long poolId = rider.getPool() != null ? rider.getPool().getId() : null;
         return new RiderDTO(
             rider.getId(),
             rider.getFirstName(),
@@ -18,7 +21,11 @@ public class RiderDTOMapper {
             rider.getAvailable(),
             rider.getActive(),
             rider.getLatitude(),
-            rider.getLongitude()
+            rider.getLongitude(),
+            poolId,
+            rider.getCurrentCashAmount() != null ? rider.getCurrentCashAmount() : BigDecimal.ZERO,
+            rider.getCashLimit() != null ? rider.getCashLimit() : new BigDecimal("500000"),
+            rider.getCashSettlementBlocked() != null ? rider.getCashSettlementBlocked() : false
         );
     }
 }

@@ -3,6 +3,8 @@ package ar.edu.itba.backend.model;
 
 import jakarta.persistence.*;
 
+import java.math.BigDecimal;
+
 @Entity
 @Table(name="riders")
 public class Rider {
@@ -33,6 +35,32 @@ public class Rider {
     @Column(name = "longitude")
     private Double longitude;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "pool_id")
+    private Pool pool;
+
+    @Column(name = "current_cash_amount", precision = 14, scale = 2)
+    private BigDecimal currentCashAmount;
+
+    @Column(name = "cash_limit", precision = 14, scale = 2)
+    private BigDecimal cashLimit;
+
+    @Column(name = "cash_settlement_blocked")
+    private Boolean cashSettlementBlocked;
+
+    @PrePersist
+    void prePersist() {
+        if (currentCashAmount == null) {
+            currentCashAmount = BigDecimal.ZERO;
+        }
+        if (cashLimit == null) {
+            cashLimit = new BigDecimal("500000.00");
+        }
+        if (cashSettlementBlocked == null) {
+            cashSettlementBlocked = false;
+        }
+    }
+
     public Rider(){
 
     }
@@ -50,6 +78,9 @@ public class Rider {
         this.active = active;
         this.latitude = latitude;
         this.longitude = longitude;
+        this.currentCashAmount = BigDecimal.ZERO;
+        this.cashLimit = new BigDecimal("500000.00");
+        this.cashSettlementBlocked = false;
     }
 
     public Long getId() {
@@ -146,6 +177,38 @@ public class Rider {
 
     public void setLongitude(Double longitude) {
         this.longitude = longitude;
+    }
+
+    public Pool getPool() {
+        return pool;
+    }
+
+    public void setPool(Pool pool) {
+        this.pool = pool;
+    }
+
+    public BigDecimal getCurrentCashAmount() {
+        return currentCashAmount;
+    }
+
+    public void setCurrentCashAmount(BigDecimal currentCashAmount) {
+        this.currentCashAmount = currentCashAmount;
+    }
+
+    public BigDecimal getCashLimit() {
+        return cashLimit;
+    }
+
+    public void setCashLimit(BigDecimal cashLimit) {
+        this.cashLimit = cashLimit;
+    }
+
+    public Boolean getCashSettlementBlocked() {
+        return cashSettlementBlocked;
+    }
+
+    public void setCashSettlementBlocked(Boolean cashSettlementBlocked) {
+        this.cashSettlementBlocked = cashSettlementBlocked;
     }
 }
 

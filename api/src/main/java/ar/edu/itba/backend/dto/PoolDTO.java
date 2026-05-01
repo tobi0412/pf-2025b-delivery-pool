@@ -1,0 +1,21 @@
+package ar.edu.itba.backend.dto;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+
+import java.math.BigDecimal;
+
+public record PoolDTO(
+    @JsonProperty("id")
+    Long id,
+    @JsonProperty("name")
+    String name,
+    @JsonProperty("admin_business_id")
+    Long adminBusinessId,
+    @JsonProperty("cash_limit_default")
+    BigDecimal cashLimitDefault,
+    @JsonProperty("operation_radius_meters")
+    Integer operationRadiusMeters,
+    @JsonProperty("active")
+    Boolean active
+) {
+}

@@ -15,6 +15,20 @@ public class Business{
     private String phone;
     private String address;
 
+    private Boolean active;
+
+    private Double latitude;
+
+    private Double longitude;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "pool_id")
+    private Pool pool;
+
+    /** Supabase auth.users.id (UUID) del dueño del comercio */
+    @Column(name = "auth_user_id", length = 64)
+    private String authUserId;
+
 
     public Business() {
     }
@@ -24,6 +38,7 @@ public class Business{
         this.email = email;
         this.phone = phone;
         this.address = address;
+        this.active = true;
     }
 
     public Business(Long id, String name, String email, String phone, String address) {
@@ -69,6 +84,46 @@ public class Business{
 
     public void setAddress(String address) {
         this.address = address;
+    }
+
+    public Boolean getActive() {
+        return active;
+    }
+
+    public void setActive(Boolean active) {
+        this.active = active;
+    }
+
+    public Double getLatitude() {
+        return latitude;
+    }
+
+    public void setLatitude(Double latitude) {
+        this.latitude = latitude;
+    }
+
+    public Double getLongitude() {
+        return longitude;
+    }
+
+    public void setLongitude(Double longitude) {
+        this.longitude = longitude;
+    }
+
+    public Pool getPool() {
+        return pool;
+    }
+
+    public void setPool(Pool pool) {
+        this.pool = pool;
+    }
+
+    public String getAuthUserId() {
+        return authUserId;
+    }
+
+    public void setAuthUserId(String authUserId) {
+        this.authUserId = authUserId;
     }
 }
 

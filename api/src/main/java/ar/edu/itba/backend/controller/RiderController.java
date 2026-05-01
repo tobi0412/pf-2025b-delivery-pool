@@ -1,5 +1,7 @@
 package ar.edu.itba.backend.controller;
 
+import ar.edu.itba.backend.dto.RiderAvailabilityDTO;
+import ar.edu.itba.backend.dto.RiderCashBalanceDTO;
 import ar.edu.itba.backend.dto.RiderCreateDTO;
 import ar.edu.itba.backend.dto.RiderDTO;
 import ar.edu.itba.backend.dto.RiderLocationUpdateDTO;
@@ -10,6 +12,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import jakarta.validation.Valid;
+import java.math.BigDecimal;
 import java.util.List;
 
 @RestController
@@ -85,6 +89,24 @@ public class RiderController {
         return ResponseEntity.ok(
             RiderDTOMapper.map(rider)
         );
+    }
+
+    @PatchMapping("/{id}/availability")
+    public ResponseEntity<RiderDTO> updateAvailability(
+        @PathVariable long id,
+        @Valid @RequestBody RiderAvailabilityDTO body
+    ) {
+        riderService.updateAvailability(id, body.available());
+        return ResponseEntity.ok(RiderDTOMapper.map(riderService.getById(id)));
+    }
+
+    @GetMapping("/{id}/cash-balance")
+    public ResponseEntity<RiderCashBalanceDTO> cashBalance(@PathVariable long id) {
+        var rider = riderService.getById(id);
+        BigDecimal current = rider.getCurrentCashAmount() != null ? rider.getCurrentCashAmount() : BigDecimal.ZERO;
+        BigDecimal limit = rider.getCashLimit() != null ? rider.getCashLimit() : new BigDecimal("500000");
+        boolean blocked = Boolean.TRUE.equals(rider.getCashSettlementBlocked());
+        return ResponseEntity.ok(new RiderCashBalanceDTO(current, limit, blocked));
     }
 
 }

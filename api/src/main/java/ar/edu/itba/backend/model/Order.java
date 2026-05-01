@@ -43,6 +43,12 @@ public class Order {
     @Column(name="payment_method")
     private String paymentMethod;
 
+    @Column(name = "picked_up_date")
+    private LocalDateTime pickedUpDate;
+
+    @Column(name = "cancelled_date")
+    private LocalDateTime cancelledDate;
+
 
     public Order(){
     }
@@ -175,5 +181,21 @@ public class Order {
 
     public void setPaymentMethod(String paymentMethod) {
         this.paymentMethod = paymentMethod;
+    }
+
+    public LocalDateTime getPickedUpDate() {
+        return pickedUpDate;
+    }
+
+    public void setPickedUpDate(LocalDateTime pickedUpDate) {
+        this.pickedUpDate = pickedUpDate;
+    }
+
+    public LocalDateTime getCancelledDate() {
+        return cancelledDate;
+    }
+
+    public void setCancelledDate(LocalDateTime cancelledDate) {
+        this.cancelledDate = cancelledDate;
     }
 }

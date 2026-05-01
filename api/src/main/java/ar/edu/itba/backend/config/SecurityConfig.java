@@ -2,12 +2,16 @@ package ar.edu.itba.backend.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -17,18 +21,35 @@ import java.util.List;
 
 @Configuration
 @EnableWebSecurity
+@EnableMethodSecurity
 public class SecurityConfig {
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain securityFilterChain(
+        HttpSecurity http,
+        ObjectProvider<JwtDecoder> jwtDecoderProvider,
+        AppJwtAuthenticationConverter appJwtAuthenticationConverter
+    ) throws Exception {
+        JwtDecoder jwtDecoder = jwtDecoderProvider.getIfAvailable();
+
         http
             .csrf(csrf -> csrf.disable())
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
-            .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-            .authorizeHttpRequests(authorize -> authorize
+            .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
 
-                .anyRequest().permitAll() //TODO
-            );
+        if (jwtDecoder != null) {
+            http.oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt.jwtAuthenticationConverter(appJwtAuthenticationConverter)));
+        }
+
+        http.authorizeHttpRequests(authorize -> {
+            authorize.requestMatchers("/health", "/", "/favicon.ico").permitAll();
+            authorize.requestMatchers("/ws", "/ws/**").permitAll();
+            authorize.requestMatchers(HttpMethod.POST, "/api/internal/commerce-registration").permitAll();
+            if (jwtDecoder != null) {
+                authorize.requestMatchers("/api/**").authenticated();
+            }
+            authorize.anyRequest().permitAll();
+        });
 
         return http.build();
     }

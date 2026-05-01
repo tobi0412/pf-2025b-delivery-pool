@@ -3,6 +3,8 @@ package ar.edu.itba.backend.dto;
 import ar.edu.itba.backend.model.VehicleType;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
+import java.math.BigDecimal;
+
 public record RiderDTO(
     @JsonProperty("id")
     Long id,
@@ -38,6 +40,18 @@ public record RiderDTO(
     Double latitude,
     
     @JsonProperty("longitude")
-    Double longitude
+    Double longitude,
+
+    @JsonProperty("pool_id")
+    Long poolId,
+
+    @JsonProperty("current_cash_amount")
+    BigDecimal currentCashAmount,
+
+    @JsonProperty("cash_limit")
+    BigDecimal cashLimit,
+
+    @JsonProperty("cash_settlement_blocked")
+    Boolean cashSettlementBlocked
 ) {
 }

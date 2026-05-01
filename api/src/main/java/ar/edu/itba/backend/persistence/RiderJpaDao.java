@@ -1,6 +1,9 @@
 package ar.edu.itba.backend.persistence;
 
+import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.model.Rider;
+
+import java.math.BigDecimal;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.Query;
@@ -24,7 +27,7 @@ public class RiderJpaDao {
         em.persist(rider);
     }
 
-    public void modify(Rider rider, String firstName, String surname, String email, String phone, String identification, ar.edu.itba.backend.model.VehicleType type, String licensePlate, Boolean available, Boolean active, Double latitude, Double longitude){
+    public void modify(Rider rider, String firstName, String surname, String email, String phone, String identification, ar.edu.itba.backend.model.VehicleType type, String licensePlate, Boolean available, Boolean active, Double latitude, Double longitude, Pool pool, BigDecimal currentCashAmount, BigDecimal cashLimit, Boolean cashSettlementBlocked) {
         rider.setFirstName(firstName);
         rider.setSurname(surname);
         rider.setEmail(email);
@@ -36,6 +39,16 @@ public class RiderJpaDao {
         rider.setActive(active);
         rider.setLatitude(latitude);
         rider.setLongitude(longitude);
+        rider.setPool(pool);
+        if (currentCashAmount != null) {
+            rider.setCurrentCashAmount(currentCashAmount);
+        }
+        if (cashLimit != null) {
+            rider.setCashLimit(cashLimit);
+        }
+        if (cashSettlementBlocked != null) {
+            rider.setCashSettlementBlocked(cashSettlementBlocked);
+        }
     }
 
     public List<Rider> getAll(int offset, int limit){
