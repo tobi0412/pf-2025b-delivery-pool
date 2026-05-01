@@ -27,6 +27,9 @@ web/.next/
 web/out/
 web/.env*.local
 web/next-env.d.ts
+# Artefactos accidentales (no commitear)
+web/next
+web/my-v0-project@*
 
 # ============ Frontend Mobile ============
 # Expo
@@ -75,6 +78,12 @@ Thumbs.db
 .env.development.local
 .env.test.local
 .env.production.local
+mobile/.env
+infra/terraform.tfvars
+infra/.terraform/
+infra/.terraform.lock.hcl
+infra/terraform.tfstate
+infra/terraform.tfstate.backup
 
 # Build outputs
 build/
