@@ -14,7 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons, Ionicons } from '@expo/vector-icons';
 import { PedidoResponse, OrderStatus, pedidoAmount } from '../types/pedido';
 import { pedidosApi } from '../services/api.service';
-import websocketService from '../services/websocket.service';
+import { subscribeDeliveryPool } from '../services/supabase-realtime.service';
 import { efectivoService } from '../services/efectivo.service';
 import { repartidorApi } from '../services/repartidor.service';
 import { useAuth } from '../contexts/AuthContext';
@@ -92,57 +92,18 @@ export default function PedidosScreen() {
       cargarPedidos();
     }
 
-    // Conectar al WebSocket
-    // Usamos una referencia al repartidor actual para evitar problemas de closure
-    const repartidorIdActual = repartidor?.id;
-    
-    websocketService.connect((nuevoPedido) => {
-      console.log('Nuevo pedido recibido:', nuevoPedido);
-      
-      if (!repartidorIdActual) return;
-      
-      // Si el pedido fue entregado por este repartidor, recargar el repartidor
-      // para actualizar el efectivo en la UI
-      const esPedidoEntregado = nuevoPedido.status === OrderStatus.DELIVERED &&
-                                nuevoPedido.rider?.id === repartidorIdActual;
-      if (esPedidoEntregado) {
-        console.log('📦 WebSocket: Pedido entregado, recargando repartidor...');
-        // Añadir un pequeño delay para asegurar que el backend haya completado todas las transacciones
-        setTimeout(() => {
-          // Usar la referencia para tener siempre la versión más reciente
-          recargarRepartidorRef.current().catch(err => 
-            console.error('❌ Error recargando repartidor desde WebSocket:', err)
-          );
-        }, 500);
-      }
-      
-      // Mostrar pedidos PENDIENTE o pedidos asignados a este repartidor
-      const esPedidoPendiente = nuevoPedido.status === OrderStatus.PENDING;
-      const esPedidoAsignado = (nuevoPedido.status === OrderStatus.ASSIGNED || 
-                                nuevoPedido.status === OrderStatus.IN_TRAVEL) &&
-                                nuevoPedido.rider?.id === repartidorIdActual;
-      
-      if (esPedidoPendiente || esPedidoAsignado) {
-        // Agregar o actualizar pedido
-        setPedidos((prev) => {
-          const existe = prev.some(p => p.id === nuevoPedido.id);
-          if (existe) {
-            return prev.map(p => p.id === nuevoPedido.id ? nuevoPedido : p);
-          }
-          return [nuevoPedido, ...prev];
-        });
-      } else {
-        // Si el pedido cambió de estado y ya no es relevante, removerlo
-        setPedidos((prev) =>
-          prev.filter((p) => p.id !== nuevoPedido.id)
+    setConnected(!!process.env.EXPO_PUBLIC_SUPABASE_URL && !!process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY);
+    const unsubscribe = subscribeDeliveryPool(() => {
+      void cargarPedidos();
+      setTimeout(() => {
+        void recargarRepartidorRef.current().catch((err) =>
+          console.error('Error recargando repartidor tras realtime:', err)
         );
-      }
+      }, 400);
     });
 
-    setConnected(true);
-
     return () => {
-      websocketService.disconnect();
+      unsubscribe();
     };
   }, [repartidor]);
 

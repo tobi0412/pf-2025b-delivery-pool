@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, ReactNode } from
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { RepartidorResponse } from '../types/repartidor';
 import { repartidorApi } from '../services/repartidor.service';
+// Cuenta de repartidor = app móvil; comercio = web. Con Supabase en mobile, usar APP_ROLE_RIDER en user_metadata (ver constants/auth-roles).
 
 interface AuthContextType {
   repartidor: RepartidorResponse | null;

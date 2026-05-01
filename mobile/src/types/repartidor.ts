@@ -18,6 +18,10 @@ export interface RepartidorResponse {
   active: boolean;
   latitude: number | null;
   longitude: number | null;
+  pool_id?: number | null;
+  current_cash_amount?: number;
+  cash_limit?: number;
+  cash_settlement_blocked?: boolean;
   efectivoEnMano?: number;
   topeEfectivo?: number;
 }

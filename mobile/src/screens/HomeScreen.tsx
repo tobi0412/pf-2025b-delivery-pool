@@ -4,7 +4,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import LineIcon from '../components/LineIcon';
 import { PedidoResponse, OrderStatus, OrderStatusType, pedidoAmount } from '../types/pedido';
 import { pedidosApi } from '../services/api.service';
-import websocketService from '../services/websocket.service';
+import { subscribeDeliveryPool } from '../services/supabase-realtime.service';
+import { repartidorApi } from '../services/repartidor.service';
 
 // TODO: Esto debería venir de un sistema de autenticación/almacenamiento local
 // Por ahora se usa un ID hardcodeado para desarrollo
@@ -23,15 +24,17 @@ const HomeScreen = () => {
   const [pendingOrders, setPendingOrders] = useState<PedidoResponse[]>([]);
   const [assignedOrders, setAssignedOrders] = useState<PedidoResponse[]>([]);
   const [loading, setLoading] = useState(true);
-  const [cashSummary, setCashSummary] = useState<CashSummary>({ current: 85.50, limit: 150 });
-  const [wsConnected, setWsConnected] = useState(false);
+  const [cashSummary, setCashSummary] = useState<CashSummary>({ current: 0, limit: 500000 });
+  const [realtimeReady, setRealtimeReady] = useState(false);
 
   useEffect(() => {
     cargarDatosIniciales();
-    conectarWebSocket();
-
+    setRealtimeReady(!!process.env.EXPO_PUBLIC_SUPABASE_URL && !!process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY);
+    const unsubscribe = subscribeDeliveryPool(() => {
+      void cargarDatosIniciales();
+    });
     return () => {
-      websocketService.disconnect();
+      unsubscribe();
     };
   }, []);
 
@@ -46,6 +49,15 @@ const HomeScreen = () => {
   const cargarDatosIniciales = async () => {
     try {
       setLoading(true);
+      try {
+        const saldo = await repartidorApi.obtenerSaldoEfectivo(REPARTIDOR_ID);
+        setCashSummary({
+          current: Number(saldo.current_cash_amount),
+          limit: Number(saldo.cash_limit),
+        });
+      } catch {
+        // Sin backend o endpoint: mantener valores por defecto
+      }
       // Cargar pedidos asignados al repartidor
       const pedidosAsignados = await pedidosApi.obtenerPorRepartidor(REPARTIDOR_ID);
       setAssignedOrders(pedidosAsignados);
@@ -81,36 +93,14 @@ const HomeScreen = () => {
     }
   };
 
-  const conectarWebSocket = () => {
-    websocketService.connect((pedido: PedidoResponse) => {
-      console.log('Pedido recibido por WebSocket:', pedido);
-      
-      if (pedido.status === OrderStatus.PENDING && isAvailable) {
-        // Nuevo pedido pendiente cuando el repartidor está disponible
-        setPendingOrders((prev) => {
-          const existe = prev.some(p => p.id === pedido.id);
-          if (existe) {
-            return prev.map(p => p.id === pedido.id ? pedido : p);
-          }
-          return [pedido, ...prev];
-        });
-      } else if (pedido.rider?.id === REPARTIDOR_ID) {
-        // Actualización de un pedido asignado a este repartidor
-        setAssignedOrders((prev) =>
-          prev.map((p) => (p.id === pedido.id ? pedido : p))
-        );
-        
-        // Si estamos viendo el detalle de este pedido, actualizarlo
-        if (activeOrder?.id === pedido.id) {
-          setActiveOrder(pedido);
-        }
-      }
-    });
-    
-    setWsConnected(true);
-  };
-
   const handleToggleAvailability = async (value: boolean) => {
+    try {
+      await repartidorApi.patchAvailability(REPARTIDOR_ID, value);
+    } catch (e) {
+      console.error('Error actualizando disponibilidad:', e);
+      Alert.alert('Error', 'No se pudo actualizar la disponibilidad en el servidor');
+      return;
+    }
     setIsAvailable(value);
     
     if (value) {
@@ -174,12 +164,19 @@ const HomeScreen = () => {
       );
 
       if (newStatus === OrderStatus.DELIVERED) {
-        // Actualizar efectivo en mano
-        const montoRecogido = pedidoAmount(activeOrder);
-        setCashSummary((prev) => ({
-          ...prev,
-          current: prev.current + montoRecogido
-        }));
+        try {
+          const saldo = await repartidorApi.obtenerSaldoEfectivo(REPARTIDOR_ID);
+          setCashSummary({
+            current: Number(saldo.current_cash_amount),
+            limit: Number(saldo.cash_limit),
+          });
+        } catch {
+          const montoRecogido = pedidoAmount(activeOrder);
+          setCashSummary((prev) => ({
+            ...prev,
+            current: prev.current + montoRecogido,
+          }));
+        }
         
         Alert.alert('Éxito', 'Pedido entregado correctamente', [
           {
@@ -245,10 +242,10 @@ const HomeScreen = () => {
               <Text style={styles.availabilityText}>
                 Estado: {isAvailable ? 'Disponible' : 'Ocupado'}
               </Text>
-              {wsConnected && (
+              {realtimeReady && (
                 <View style={styles.statusRow}>
                   <View style={styles.statusDot} />
-                  <Text style={styles.statusText}>Conectado</Text>
+                  <Text style={styles.statusText}>Realtime (Supabase)</Text>
                 </View>
               )}
             </View>

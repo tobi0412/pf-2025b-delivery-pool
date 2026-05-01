@@ -56,9 +56,7 @@ export const pedidosApi = {
     const url = `/orders/${pedidoId}/status`;
     console.log('🔵 Actualizando estado del pedido:', pedidoId, '→', status);
     try {
-      const response = await api.patch<PedidoResponse>(url, JSON.stringify(status), {
-        headers: { 'Content-Type': 'application/json' },
-      });
+      const response = await api.patch<PedidoResponse>(url, { status });
       console.log('✅ Estado actualizado correctamente');
       return response.data;
     } catch (error: unknown) {
