@@ -19,6 +19,7 @@ import { apiFetch } from "@/lib/api-client"
 import { readPendingBusiness, clearPendingBusiness } from "@/lib/pending-business-storage"
 import { isRiderAccount } from "@/lib/auth-roles"
 import type { User } from "@supabase/supabase-js"
+import { UserAccountMenu } from "@/components/UserAccountMenu"
 
 // Type definitions - consistent with backend
 interface Business {
@@ -592,17 +593,26 @@ export default function DeliveryPoolPanel() {
   if (businesses.length === 0) {
     return (
       <GeoapifyContext apiKey={GEOAPIFY_API_KEY}>
-        <main className="min-h-screen bg-gradient-to-br from-background via-muted to-background p-4 md:p-8">
-          <div className="max-w-xl mx-auto space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h1 className="text-2xl font-bold">DeliveryPool</h1>
-                <p className="text-sm text-muted-foreground">Completá el alta de tu comercio para ver pedidos y el mapa.</p>
+        <div className="min-h-screen bg-gradient-to-br from-background via-muted to-background">
+          <header className="sticky top-0 z-40 border-b border-border/60 bg-background/85 backdrop-blur-md supports-[backdrop-filter]:bg-background/70">
+            <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-4 md:px-8">
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary shadow-md">
+                  <Truck className="h-5 w-5 text-primary-foreground" />
+                </div>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-foreground">DeliveryPool</p>
+                  <p className="truncate text-xs text-muted-foreground">Alta de comercio</p>
+                </div>
               </div>
-              <Button variant="outline" onClick={handleSignOut}>
-                Cerrar sesión
-              </Button>
+              <UserAccountMenu email={user.email} onSignOut={handleSignOut} />
             </div>
+          </header>
+          <main className="p-4 pb-10 md:p-8">
+            <div className="mx-auto max-w-xl space-y-6">
+            <p className="text-sm text-muted-foreground">
+              Completá el alta de tu comercio para ver pedidos y el mapa.
+            </p>
             {error && (
               <div className="p-3 text-sm text-destructive border border-destructive/30 rounded-lg bg-destructive/5">
                 {error}
@@ -640,90 +650,100 @@ export default function DeliveryPoolPanel() {
                 }
               }}
             />
-          </div>
-        </main>
+            </div>
+          </main>
+        </div>
       </GeoapifyContext>
     )
   }
 
   return (
     <GeoapifyContext apiKey={GEOAPIFY_API_KEY}>
-      <main className="min-h-screen bg-gradient-to-br from-background via-muted to-background p-4 md:p-8">
-        <div className="max-w-7xl mx-auto">
-        {/* Header */}
-        <div className="mb-8">
-          <div className="flex items-center justify-between gap-4 mb-2">
-            <div className="flex items-center gap-3">
-              <div className="p-3 bg-primary rounded-lg shadow-lg">
-                <Truck className="h-8 w-8 text-primary-foreground" />
-              </div>
-              <div>
-                <h1 className="text-4xl font-bold bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent">
-                  DeliveryPool
-                </h1>
-                <p className="text-muted-foreground font-medium">Panel de Gestión de Pedidos</p>
-              </div>
-            </div>
-            
-            <div className="flex items-center gap-4 flex-wrap justify-end">
-              <Button variant="outline" asChild className="gap-2">
-                <Link href="/pools">
-                  <Users className="h-4 w-4" />
-                  Pools
-                </Link>
-              </Button>
-              <div className="text-right">
-                <p className="text-xs text-muted-foreground">Sesión</p>
-                <p className="text-sm font-medium max-w-[220px] truncate">{user.email}</p>
-              </div>
-              <Button variant="outline" onClick={handleSignOut}>
-                Cerrar sesión
-              </Button>
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="text-sm font-semibold text-foreground whitespace-nowrap">Comercio:</span>
-                {businesses.length === 1 ? (
-                  <span className="text-sm font-medium truncate max-w-[200px] md:max-w-xs">
-                    {businesses[0].name}
-                  </span>
-                ) : (
-                  <select
-                    id="business-selector"
-                    value={selectedBusinessId || ""}
-                    onChange={handleBusinessChange}
-                    className="px-4 py-2 border-2 border-primary/30 rounded-lg bg-card text-foreground focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all min-w-[200px]"
-                  >
-                    <option value="">Seleccionar comercio...</option>
-                    {businesses.map((business) => (
-                      <option key={business.id} value={business.id}>
-                        {business.name}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </div>
+      <div className="min-h-screen bg-gradient-to-br from-background via-muted to-background">
+        <header className="sticky top-0 z-40 border-b border-border/60 bg-background/85 backdrop-blur-md supports-[backdrop-filter]:bg-background/70 shadow-sm shadow-black/5">
+          <div className="mx-auto max-w-7xl px-4 md:px-8">
+            <div className="flex min-h-14 items-center justify-between gap-4 py-2">
+              <Link
+                href="/"
+                className="flex min-w-0 flex-1 items-center gap-3 rounded-lg outline-none ring-offset-background transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary shadow-md">
+                  <Truck className="h-5 w-5 text-primary-foreground" />
+                </div>
+                <div className="min-w-0">
+                  <p className="truncate text-base font-semibold tracking-tight text-foreground sm:text-lg">
+                    DeliveryPool
+                  </p>
+                  {businesses.length === 1 ? (
+                    <p className="truncate text-xs font-medium text-muted-foreground sm:text-sm">
+                      {businesses[0].name}
+                    </p>
+                  ) : (
+                    <>
+                      <p className="truncate text-[11px] text-muted-foreground">
+                        Varios comercios en esta cuenta (solo pruebas)
+                      </p>
+                      <select
+                        id="business-selector"
+                        value={selectedBusinessId || ""}
+                        onChange={handleBusinessChange}
+                        aria-label="Comercio"
+                        className="mt-1 h-8 max-w-full rounded-md border border-input bg-background px-2 text-xs font-medium text-foreground shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:max-w-xs"
+                      >
+                        <option value="">Elegí comercio…</option>
+                        {businesses.map((business) => (
+                          <option key={business.id} value={business.id}>
+                            {business.name}
+                          </option>
+                        ))}
+                      </select>
+                    </>
+                  )}
+                </div>
+              </Link>
 
-              {/* Auto Assign Button */}
+              <nav className="flex shrink-0 items-center gap-1 sm:gap-2">
+                <Button variant="ghost" size="sm" className="gap-2 text-muted-foreground hover:text-foreground" asChild>
+                  <Link href="/pools">
+                    <Users className="h-4 w-4 shrink-0" />
+                    Pools
+                  </Link>
+                </Button>
+                <UserAccountMenu
+                  email={user.email}
+                  commerceName={
+                    businesses.length === 1
+                      ? businesses[0].name
+                      : businesses.find((b) => b.id === selectedBusinessId)?.name
+                  }
+                  onSignOut={handleSignOut}
+                />
+              </nav>
+            </div>
+
+            <div className="flex justify-end border-t border-border/40 py-2">
               <Button
                 onClick={handleAutoAssignOrders}
                 disabled={assigningOrders || loading}
-                className="flex items-center gap-2"
+                className="flex w-full shrink-0 items-center justify-center gap-2 sm:w-auto"
               >
                 {assigningOrders ? (
                   <>
                     <RefreshCw className="h-4 w-4 animate-spin" />
-                    Asignando...
+                    Asignando…
                   </>
                 ) : (
                   <>
-                    <Route className="h-4 w-4" />
-                    Asignar Pedidos Automáticamente
+                    <Route className="h-4 w-4 shrink-0" />
+                    Asignar pedidos
                   </>
                 )}
               </Button>
             </div>
           </div>
-        </div>
+        </header>
 
+        <main className="mx-auto max-w-7xl px-4 pb-10 pt-6 md:px-8">
         {/* Error Alert */}
         {error && (
           <div className="mb-6 p-4 bg-destructive/10 text-destructive border border-destructive/20 rounded-lg flex items-start gap-3 backdrop-blur-sm">
@@ -756,7 +776,9 @@ export default function DeliveryPoolPanel() {
               <Card className="p-6 border-2 border-primary/20 shadow-xl bg-card">
                 <div className="text-center py-8">
                   <p className="text-muted-foreground text-lg">
-                    Por favor selecciona un comercio para crear un pedido
+                    {businesses.length > 1
+                      ? "Elegí un comercio en la barra superior (cuenta de prueba)."
+                      : "No hay datos del comercio. Probá recargar la página."}
                   </p>
                 </div>
               </Card>
@@ -787,7 +809,11 @@ export default function DeliveryPoolPanel() {
 
                   {selectedBusinessId === 0 ? (
                     <div className="text-center py-12">
-                      <p className="text-muted-foreground text-lg">Selecciona un comercio para ver sus pedidos activos</p>
+                      <p className="text-muted-foreground text-lg">
+                        {businesses.length > 1
+                          ? "Elegí un comercio en la barra superior para ver los pedidos."
+                          : "No hay datos del comercio para mostrar pedidos."}
+                      </p>
                     </div>
                   ) : activeOrdersFiltered.length === 0 ? (
                     <div className="text-center py-12">
@@ -876,8 +902,8 @@ export default function DeliveryPoolPanel() {
             </Card>
           </div>
         </div>
+      </main>
       </div>
-    </main>
     </GeoapifyContext>
   )
 }

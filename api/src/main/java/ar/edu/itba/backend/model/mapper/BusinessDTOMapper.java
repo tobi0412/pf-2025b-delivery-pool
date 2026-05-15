@@ -11,6 +11,8 @@ public class BusinessDTOMapper {
             business.getId(),
             business.getName(),
             business.getAddress(),
+            business.getEmail(),
+            business.getPhone(),
             business.getActive() != null ? business.getActive() : true,
             poolId
         );
