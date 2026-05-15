@@ -7,10 +7,29 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client"
 import { apiFetch } from "@/lib/api-client"
 import { isRiderAccount } from "@/lib/auth-roles"
 import { Button } from "@/components/ui/button"
-import { Card } from "@/components/ui/card"
+import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Users, ArrowLeft, Copy, PlusCircle, LogOut, Link2 } from "lucide-react"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { Separator } from "@/components/ui/separator"
+import {
+  ArrowLeft,
+  Building2,
+  Copy,
+  Link2,
+  LogOut,
+  Plus,
+  Store,
+  UserCircle2,
+  UsersRound,
+} from "lucide-react"
 
 const API_BASE =
   typeof window !== "undefined"
@@ -26,12 +45,23 @@ type BusinessRow = {
   pool_id: number | null
 }
 
-type PoolRow = {
-  id: number
-  name: string
-  admin_business_id: number | null
-  operation_radius_meters: number | null
-  cash_limit_default: number | null
+type PoolRosterApi = {
+  pool: {
+    id: number
+    name: string
+    admin_business_id: number | null
+    operation_radius_meters: number | null
+    cash_limit_default: number | null
+    active: boolean | null
+  }
+  businesses: { id: number; name: string; is_admin: boolean }[]
+  riders: { id: number; name: string }[]
+}
+
+function formatKm(meters: number | null | undefined): string {
+  if (meters == null) return "—"
+  if (meters >= 1000) return `${(meters / 1000).toFixed(1)} km`
+  return `${meters} m`
 }
 
 export default function PoolsPage() {
@@ -39,17 +69,28 @@ export default function PoolsPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [businesses, setBusinesses] = useState<BusinessRow[]>([])
-  const [poolCache, setPoolCache] = useState<Record<number, PoolRow>>({})
-  const [selectedBiz, setSelectedBiz] = useState<number | "">("")
-
-  const [createName, setCreateName] = useState("")
-  const [createRadius, setCreateRadius] = useState("50000")
+  const [rosters, setRosters] = useState<Record<number, PoolRosterApi>>({})
   const [busy, setBusy] = useState(false)
 
-  const [inviteToken, setInviteToken] = useState<string | null>(null)
-  const [inviteExpires, setInviteExpires] = useState<string | null>(null)
+  const [createOpen, setCreateOpen] = useState(false)
+  const [createName, setCreateName] = useState("")
+  const [createRadius, setCreateRadius] = useState("50000")
+  const [createAdminBizId, setCreateAdminBizId] = useState<number | "">("")
+
+  const [inviteByPool, setInviteByPool] = useState<Record<number, { token: string; expires_at: string } | null>>({})
+  const [leaveBizChoiceByPool, setLeaveBizChoiceByPool] = useState<Record<number, number | "">>({})
 
   const authFetch = useCallback((path: string, init?: RequestInit) => apiFetch(path, init, { baseUrl: API_BASE }), [])
+
+  const businessesSansPool = useMemo(() => businesses.filter((b) => !b.pool_id), [businesses])
+
+  const poolIds = useMemo(() => {
+    const s = new Set<number>()
+    for (const b of businesses) {
+      if (b.pool_id) s.add(b.pool_id)
+    }
+    return [...s].sort((a, b) => a - b)
+  }, [businesses])
 
   const load = useCallback(async () => {
     setError(null)
@@ -71,17 +112,17 @@ export default function PoolsPage() {
     }
     const list: BusinessRow[] = await res.json()
     setBusinesses(list)
-    const pools: Record<number, PoolRow> = {}
+
+    const rosterMap: Record<number, PoolRosterApi> = {}
+    const seen = new Set<number>()
     for (const b of list) {
-      if (b.pool_id) {
-        const pr = await authFetch(`/api/pools/${b.pool_id}`)
-        if (pr.ok) {
-          pools[b.pool_id] = await pr.json()
-        }
+      if (b.pool_id && !seen.has(b.pool_id)) {
+        seen.add(b.pool_id)
+        const rr = await authFetch(`/api/pools/${b.pool_id}/roster`)
+        if (rr.ok) rosterMap[b.pool_id] = await rr.json()
       }
     }
-    setPoolCache(pools)
-    if (list.length === 1) setSelectedBiz(list[0].id)
+    setRosters(rosterMap)
     setLoading(false)
   }, [authFetch, router])
 
@@ -89,19 +130,24 @@ export default function PoolsPage() {
     void load()
   }, [load])
 
-  const selectedBusiness = useMemo(
-    () => businesses.find((b) => b.id === selectedBiz) ?? null,
-    [businesses, selectedBiz]
-  )
-
-  const poolForSelected = selectedBusiness?.pool_id ? poolCache[selectedBusiness.pool_id] ?? null : null
-
-  const isAdminOfCurrentPool =
-    poolForSelected && selectedBusiness && poolForSelected.admin_business_id === selectedBusiness.id
+  useEffect(() => {
+    if (!createOpen) return
+    if (businessesSansPool.length === 1) {
+      setCreateAdminBizId(businessesSansPool[0].id)
+    } else {
+      setCreateAdminBizId("")
+    }
+  }, [createOpen, businessesSansPool])
 
   const handleCreatePool = async () => {
-    if (!selectedBusiness) {
-      setError("Elegí un comercio que será administrador del nuevo pool.")
+    const adminId =
+      businessesSansPool.length === 1
+        ? businessesSansPool[0].id
+        : typeof createAdminBizId === "number"
+          ? createAdminBizId
+          : null
+    if (adminId == null) {
+      setError("Elegí qué comercio será administrador del pool.")
       return
     }
     if (!createName.trim()) {
@@ -117,7 +163,7 @@ export default function PoolsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: createName.trim(),
-          admin_business_id: selectedBusiness.id,
+          admin_business_id: adminId,
           operation_radius_meters: radius,
           active: true,
         }),
@@ -126,7 +172,7 @@ export default function PoolsPage() {
         setError((await res.text()) || `Error ${res.status}`)
         return
       }
-      setCreateName("")
+      setCreateOpen(false)
       await load()
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error")
@@ -135,22 +181,17 @@ export default function PoolsPage() {
     }
   }
 
-  const handleGenerateInvite = async () => {
-    if (!selectedBusiness?.pool_id || !isAdminOfCurrentPool) {
-      setError("Solo el comercio administrador del pool puede generar invitaciones.")
-      return
-    }
+  const handleGenerateInvite = async (poolId: number) => {
     setBusy(true)
     setError(null)
     try {
-      const res = await authFetch(`/api/pools/${selectedBusiness.pool_id}/invitations`, { method: "POST" })
+      const res = await authFetch(`/api/pools/${poolId}/invitations`, { method: "POST" })
       if (!res.ok) {
         setError(await res.text())
         return
       }
       const data: { token: string; pool_id: number; expires_at: string } = await res.json()
-      setInviteToken(data.token)
-      setInviteExpires(data.expires_at)
+      setInviteByPool((prev) => ({ ...prev, [poolId]: { token: data.token, expires_at: data.expires_at } }))
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error")
     } finally {
@@ -158,22 +199,61 @@ export default function PoolsPage() {
     }
   }
 
-  const handleLeavePool = async () => {
-    if (!selectedBusiness?.pool_id) return
-    if (!confirm("¿Salir de este pool? Si sos el administrador, no podés salir desde acá.")) return
+  const copyInviteLink = (token: string) => {
+    const url = `${typeof window !== "undefined" ? window.location.origin : ""}/pools/join?token=${token}`
+    void navigator.clipboard.writeText(url)
+  }
+
+  const myBusinessIdsInPool = (poolId: number) =>
+    businesses.filter((b) => b.pool_id === poolId).map((b) => b.id)
+
+  const resolveLeaveBusinessId = (poolId: number): number | null => {
+    const mine = myBusinessIdsInPool(poolId)
+    if (mine.length === 0) return null
+    if (mine.length === 1) return mine[0]
+    const choice = leaveBizChoiceByPool[poolId]
+    if (typeof choice === "number" && mine.includes(choice)) return choice
+    return null
+  }
+
+  const handleLeavePool = async (poolId: number) => {
+    const bizId = resolveLeaveBusinessId(poolId)
+    if (bizId == null) {
+      setError("Elegí qué comercio sale del pool (tenés más de uno en este pool).")
+      return
+    }
+    const roster = rosters[poolId]
+    const amAdmin = roster?.pool.admin_business_id === bizId
+    const soloAdminPuedeCerrar =
+      amAdmin && roster && roster.businesses.length === 1 && roster.riders.length === 0
+
+    const msg = soloAdminPuedeCerrar
+      ? "Vas a cerrar el pool y sacar tu comercio (estás solo, sin otros comercios ni repartidores). ¿Continuar?"
+      : "¿Sacar tu comercio de este pool?"
+    if (!confirm(msg)) return
+
     setBusy(true)
     setError(null)
     try {
       const res = await authFetch("/api/businesses/me/leave-pool", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ business_id: selectedBusiness.id }),
+        body: JSON.stringify({ business_id: bizId }),
       })
       if (!res.ok) {
         setError(await res.text())
         return
       }
-      setInviteToken(null)
+      setInviteByPool((prev) => {
+        const next = { ...prev }
+        delete next[poolId]
+        return next
+      })
+      setLeaveBizChoiceByPool((prev) => {
+        const next = { ...prev }
+        delete next[poolId]
+        return next
+      })
       await load()
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error")
@@ -182,158 +262,371 @@ export default function PoolsPage() {
     }
   }
 
-  const copyInviteLink = () => {
-    if (!inviteToken) return
-    const url = `${typeof window !== "undefined" ? window.location.origin : ""}/pools/join?token=${inviteToken}`
-    void navigator.clipboard.writeText(url)
-  }
-
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center">
-        <p className="text-muted-foreground">Cargando…</p>
+      <div className="flex min-h-screen items-center justify-center bg-muted/30">
+        <p className="text-muted-foreground text-sm">Cargando cooperativa…</p>
       </div>
     )
   }
 
   return (
-    <main className="min-h-screen bg-gradient-to-br from-background via-muted to-background p-4 md:p-8">
-      <div className="max-w-2xl mx-auto space-y-6">
-        <div className="flex items-center justify-between gap-3">
-          <Button variant="ghost" asChild className="gap-2">
-            <Link href="/">
-              <ArrowLeft className="h-4 w-4" />
-              Panel
-            </Link>
-          </Button>
-          <div className="flex items-center gap-2 text-primary">
-            <Users className="h-6 w-6" />
-            <h1 className="text-2xl font-bold">Pools cooperativos</h1>
+    <main className="min-h-screen bg-muted/40">
+      <div className="mx-auto max-w-3xl px-4 py-8 pb-16 space-y-8">
+        <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="space-y-1">
+            <Button variant="ghost" size="sm" className="-ml-2 gap-2 text-muted-foreground w-fit" asChild>
+              <Link href="/">
+                <ArrowLeft className="h-4 w-4" />
+                Volver al panel
+              </Link>
+            </Button>
+            <div className="flex items-center gap-3 pt-1">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
+                <UsersRound className="h-5 w-5" />
+              </div>
+              <div>
+                <h1 className="text-2xl font-semibold tracking-tight text-foreground">Cooperativa de reparto</h1>
+                <p className="text-sm text-muted-foreground max-w-md">
+                  Compartí pool con otros comercios solo por invitación. Un comercio = un pool a la vez.
+                </p>
+              </div>
+            </div>
           </div>
-        </div>
-
-        <p className="text-sm text-muted-foreground">
-          Un comercio solo puede estar en <strong>un</strong> pool. Para sumar otro comercio, el administrador del pool
-          genera una <strong>invitación</strong> y comparte el enlace; el otro comercio acepta desde “Unirse con
-          invitación”.
-        </p>
+          <div className="flex flex-wrap gap-2 shrink-0">
+            <Button variant="outline" size="sm" asChild>
+              <Link href="/pools/join">Unirme con invitación</Link>
+            </Button>
+            <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+              <Button
+                size="sm"
+                className="gap-2 shadow-sm"
+                type="button"
+                onClick={() => setCreateOpen(true)}
+              >
+                <Plus className="h-4 w-4" />
+                Nuevo pool
+              </Button>
+              <DialogContent className="sm:max-w-md">
+                <DialogHeader>
+                  <DialogTitle>Crear pool</DialogTitle>
+                  <DialogDescription>
+                    Tu comercio administrador queda en el pool. Podés invitar al resto después.
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="grid gap-4 py-2">
+                  {businessesSansPool.length === 0 ? (
+                    <p className="text-sm text-destructive">Todos tus comercios ya están en un pool.</p>
+                  ) : businessesSansPool.length > 1 ? (
+                    <div className="space-y-2">
+                      <Label>Administrador del pool</Label>
+                      <select
+                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        value={createAdminBizId === "" ? "" : String(createAdminBizId)}
+                        onChange={(e) =>
+                          setCreateAdminBizId(e.target.value ? Number(e.target.value) : "")
+                        }
+                      >
+                        <option value="">Elegí comercio…</option>
+                        {businessesSansPool.map((b) => (
+                          <option key={b.id} value={b.id}>
+                            {b.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : null}
+                  <div className="space-y-2">
+                    <Label htmlFor="pname">Nombre del pool</Label>
+                    <Input
+                      id="pname"
+                      value={createName}
+                      onChange={(e) => setCreateName(e.target.value)}
+                      placeholder="Ej. Pool Centro"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="rad">Radio operativo</Label>
+                    <Input
+                      id="rad"
+                      type="number"
+                      min={100}
+                      value={createRadius}
+                      onChange={(e) => setCreateRadius(e.target.value)}
+                    />
+                    <p className="text-xs text-muted-foreground">En metros (ej. 50000 = 50 km).</p>
+                  </div>
+                </div>
+                <DialogFooter>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => setCreateOpen(false)}
+                  >
+                    Cancelar
+                  </Button>
+                  <Button
+                    type="button"
+                    disabled={
+                      busy ||
+                      businessesSansPool.length === 0 ||
+                      (businessesSansPool.length > 1 && createAdminBizId === "")
+                    }
+                    onClick={() => void handleCreatePool()}
+                  >
+                    Crear
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+          </div>
+        </header>
 
         {error && (
-          <div className="p-3 text-sm text-destructive border border-destructive/30 rounded-lg bg-destructive/5">
+          <div className="rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm text-destructive">
             {error}
           </div>
         )}
 
-        <Card className="p-6 space-y-4 border-2 border-primary/15">
-          <h2 className="font-semibold text-lg">Tus comercios</h2>
-          {businesses.length === 0 ? (
-            <p className="text-muted-foreground text-sm">No hay comercios. Creá uno desde el panel principal.</p>
-          ) : (
-            <div className="space-y-2">
-              <Label htmlFor="biz">Comercio activo</Label>
-              <select
-                id="biz"
-                className="w-full border rounded-md px-3 py-2 bg-background"
-                value={selectedBiz === "" ? "" : String(selectedBiz)}
-                onChange={(e) => setSelectedBiz(e.target.value ? Number(e.target.value) : "")}
-              >
-                <option value="">Seleccionar…</option>
-                {businesses.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name} {b.pool_id ? `(pool #${b.pool_id})` : "(sin pool)"}
-                  </option>
-                ))}
-              </select>
-              {selectedBusiness && (
-                <p className="text-xs text-muted-foreground">
-                  {selectedBusiness.pool_id
-                    ? poolForSelected
-                      ? `Pool "${poolForSelected.name}"${isAdminOfCurrentPool ? " — sos administrador" : ""}`
-                      : "Cargando datos del pool…"
-                    : "Este comercio no está en ningún pool."}
-                </p>
-              )}
-            </div>
-          )}
-        </Card>
-
-        <Card className="p-6 space-y-4 border-2 border-secondary/20">
-          <div className="flex items-center gap-2">
-            <PlusCircle className="h-5 w-5" />
-            <h2 className="font-semibold text-lg">Crear pool nuevo</h2>
+        {businesses.length === 0 ? (
+          <div className="rounded-xl border bg-card p-8 text-center text-muted-foreground text-sm">
+            No tenés comercios cargados. Creá uno desde el panel principal.
           </div>
-          <p className="text-xs text-muted-foreground">
-            El comercio elegido arriba queda como <strong>administrador</strong> del pool y se asocia automáticamente.
+        ) : poolIds.length === 0 ? (
+          <div className="rounded-xl border bg-card p-10 text-center space-y-3 shadow-sm">
+            <Building2 className="h-10 w-10 mx-auto text-muted-foreground/70" />
+            <p className="font-medium text-foreground">Aún no estás en ningún pool</p>
+            <p className="text-sm text-muted-foreground max-w-sm mx-auto">
+              Creá un pool cooperativo o pedí un enlace de invitación a otro comercio.
+            </p>
+            <Button
+              className="mt-2"
+              type="button"
+              onClick={() => setCreateOpen(true)}
+              disabled={businessesSansPool.length === 0}
+            >
+              Crear mi primer pool
+            </Button>
+          </div>
+        ) : (
+          <div className="space-y-6">
+            {poolIds.map((pid) => {
+              const roster = rosters[pid]
+              const mine = businesses.filter((b) => b.pool_id === pid)
+              const isAdminHere =
+                roster?.pool.admin_business_id != null &&
+                mine.some((b) => b.id === roster.pool.admin_business_id)
+
+              const invite = inviteByPool[pid]
+              const bizCount = roster?.businesses.length ?? 0
+              const riderCount = roster?.riders.length ?? 0
+
+              const myIds = mine.map((b) => b.id)
+              const leaveNeedsPick = myIds.length > 1
+              const leavePick = leaveBizChoiceByPool[pid]
+
+              const effectiveLeaveBizId: number | null =
+                mine.length === 1
+                  ? mine[0].id
+                  : typeof leavePick === "number" && myIds.includes(leavePick)
+                    ? leavePick
+                    : null
+
+              const adminBizId = roster?.pool.admin_business_id
+              const soloParaAdminSalir =
+                adminBizId != null &&
+                bizCount === 1 &&
+                riderCount === 0 &&
+                myIds.includes(adminBizId)
+
+              const puedeSalir =
+                roster &&
+                mine.some((b) => {
+                  if (b.id === roster.pool.admin_business_id) {
+                    return soloParaAdminSalir
+                  }
+                  return true
+                })
+
+              const leaveIsClosingPool =
+                roster &&
+                effectiveLeaveBizId != null &&
+                roster.pool.admin_business_id === effectiveLeaveBizId &&
+                bizCount === 1 &&
+                riderCount === 0
+
+              return (
+                <section
+                  key={pid}
+                  className="overflow-hidden rounded-2xl border bg-card shadow-sm"
+                >
+                  <div className="border-b bg-muted/30 px-5 py-4 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="text-xl font-semibold truncate">
+                          {roster?.pool.name ?? `Pool #${pid}`}
+                        </h2>
+                        {roster?.pool.active === false && (
+                          <Badge variant="secondary">Inactivo</Badge>
+                        )}
+                        {isAdminHere ? (
+                          <Badge className="font-normal">Administrás este pool</Badge>
+                        ) : mine.length > 0 ? (
+                          <Badge variant="outline" className="font-normal">
+                            Mi comercio en el pool
+                          </Badge>
+                        ) : null}
+                      </div>
+                      <p className="text-xs text-muted-foreground flex flex-wrap gap-x-3 gap-y-1">
+                        <span>Radio: {formatKm(roster?.pool.operation_radius_meters)}</span>
+                        <span>
+                          Comercios: {bizCount} · Repartidores: {riderCount}
+                        </span>
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2 shrink-0">
+                      {isAdminHere && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          className="gap-2"
+                          disabled={busy}
+                          onClick={() => void handleGenerateInvite(pid)}
+                        >
+                          <Link2 className="h-4 w-4" />
+                          Generar invitación
+                        </Button>
+                      )}
+                      {puedeSalir && (
+                        <>
+                          {leaveNeedsPick && (
+                            <select
+                              className="h-9 rounded-md border border-input bg-background px-2 text-sm max-w-[180px]"
+                              value={leavePick === undefined || leavePick === "" ? "" : String(leavePick)}
+                              onChange={(e) =>
+                                setLeaveBizChoiceByPool((prev) => ({
+                                  ...prev,
+                                  [pid]: e.target.value ? Number(e.target.value) : "",
+                                }))
+                              }
+                            >
+                              <option value="">Comercio a sacar…</option>
+                              {mine.map((b) => (
+                                <option key={b.id} value={b.id}>
+                                  {b.name}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="gap-2 text-destructive border-destructive/30 hover:bg-destructive/5"
+                            disabled={
+                              busy || (leaveNeedsPick && (leavePick === "" || leavePick === undefined))
+                            }
+                            onClick={() => void handleLeavePool(pid)}
+                          >
+                            <LogOut className="h-4 w-4" />
+                            {leaveIsClosingPool ? "Cerrar pool y salir" : "Salir del pool"}
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="grid md:grid-cols-2 gap-0 md:divide-x divide-border">
+                    <div className="p-5 space-y-3">
+                      <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+                        <Store className="h-4 w-4 text-muted-foreground" />
+                        Comercios en el pool
+                      </div>
+                      <Separator />
+                      {!roster || roster.businesses.length === 0 ? (
+                        <p className="text-sm text-muted-foreground">Nadie cargado todavía.</p>
+                      ) : (
+                        <ul className="space-y-2">
+                          {roster.businesses.map((mb) => (
+                            <li
+                              key={mb.id}
+                              className="flex items-center justify-between gap-2 rounded-lg bg-muted/50 px-3 py-2 text-sm"
+                            >
+                              <span className="truncate font-medium">{mb.name || `Comercio #${mb.id}`}</span>
+                              <span className="shrink-0 flex gap-1">
+                                {mb.is_admin && (
+                                  <Badge variant="secondary" className="text-[10px] px-1.5 py-0 font-normal">
+                                    Admin
+                                  </Badge>
+                                )}
+                                {myIds.includes(mb.id) && (
+                                  <Badge variant="outline" className="text-[10px] px-1.5 py-0 font-normal">
+                                    Vos
+                                  </Badge>
+                                )}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                    <div className="p-5 space-y-3">
+                      <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+                        <UserCircle2 className="h-4 w-4 text-muted-foreground" />
+                        Repartidores en el pool
+                      </div>
+                      <Separator />
+                      {!roster || roster.riders.length === 0 ? (
+                        <p className="text-sm text-muted-foreground">Sin repartidores en este pool.</p>
+                      ) : (
+                        <ul className="space-y-2">
+                          {roster.riders.map((r) => (
+                            <li
+                              key={r.id}
+                              className="rounded-lg bg-muted/50 px-3 py-2 text-sm font-medium truncate"
+                            >
+                              {r.name}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </div>
+
+                  {invite && (
+                    <div className="border-t bg-muted/20 px-5 py-4 space-y-3">
+                      <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                        Invitación generada
+                      </p>
+                      <div className="rounded-lg border bg-background p-3 space-y-2 text-sm">
+                        <code className="block text-xs break-all text-muted-foreground">{invite.token}</code>
+                        <p className="text-xs text-muted-foreground">
+                          Vence: {new Date(invite.expires_at).toLocaleString("es-AR")}
+                        </p>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="gap-2"
+                          onClick={() => copyInviteLink(invite.token)}
+                        >
+                          <Copy className="h-4 w-4" />
+                          Copiar enlace para invitar
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </section>
+              )
+            })}
+          </div>
+        )}
+
+        {businessesSansPool.length > 0 && poolIds.length > 0 && (
+          <p className="text-center text-xs text-muted-foreground">
+            Tenés {businessesSansPool.length} comercio{businessesSansPool.length > 1 ? "s" : ""} sin pool — podés
+            crear otro pool con el botón &quot;Nuevo pool&quot;.
           </p>
-          <div className="space-y-2">
-            <Label htmlFor="pname">Nombre del pool</Label>
-            <Input
-              id="pname"
-              value={createName}
-              onChange={(e) => setCreateName(e.target.value)}
-              placeholder="Ej. Pool Caballito"
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="rad">Radio operativo (metros)</Label>
-            <Input id="rad" type="number" min={100} value={createRadius} onChange={(e) => setCreateRadius(e.target.value)} />
-          </div>
-          <Button onClick={() => void handleCreatePool()} disabled={busy || !selectedBusiness}>
-            Crear pool
-          </Button>
-        </Card>
-
-        <Card className="p-6 space-y-4 border-2 border-muted">
-          <div className="flex items-center gap-2">
-            <Link2 className="h-5 w-5" />
-            <h2 className="font-semibold text-lg">Invitación</h2>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Solo el administrador del pool puede generar un token. Un uso por token; vence a los 7 días.
-          </p>
-          <Button variant="secondary" onClick={() => void handleGenerateInvite()} disabled={busy || !isAdminOfCurrentPool}>
-            Generar invitación
-          </Button>
-          {inviteToken && (
-            <div className="rounded-md border p-3 space-y-2 bg-muted/30 text-sm">
-              <p>
-                <span className="text-muted-foreground">Token:</span>{" "}
-                <code className="break-all text-xs">{inviteToken}</code>
-              </p>
-              {inviteExpires && (
-                <p className="text-xs text-muted-foreground">Vence: {new Date(inviteExpires).toLocaleString("es-AR")}</p>
-              )}
-              <Button type="button" variant="outline" size="sm" className="gap-2" onClick={copyInviteLink}>
-                <Copy className="h-4 w-4" />
-                Copiar enlace de invitación
-              </Button>
-              <p className="text-xs text-muted-foreground">
-                Enlace:{" "}
-                <Link className="text-primary underline" href={`/pools/join?token=${inviteToken}`}>
-                  /pools/join?token=…
-                </Link>
-              </p>
-            </div>
-          )}
-        </Card>
-
-        <Card className="p-6 space-y-4 border-2 border-destructive/20">
-          <div className="flex items-center gap-2">
-            <LogOut className="h-5 w-5" />
-            <h2 className="font-semibold text-lg">Salir del pool</h2>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Si tu comercio es el administrador del pool, tenés que transferir el rol antes (endpoint administrativo) — acá
-            solo podés salir si <strong>no</strong> sos administrador.
-          </p>
-          <Button variant="destructive" onClick={() => void handleLeavePool()} disabled={busy || !selectedBusiness?.pool_id || isAdminOfCurrentPool}>
-            Salir del pool actual
-          </Button>
-        </Card>
-
-        <Button variant="outline" asChild className="w-full">
-          <Link href="/pools/join">Ir a unirse con invitación</Link>
-        </Button>
+        )}
       </div>
     </main>
   )

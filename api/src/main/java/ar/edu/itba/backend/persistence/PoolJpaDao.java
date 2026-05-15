@@ -30,4 +30,8 @@ public class PoolJpaDao {
         TypedQuery<Pool> query = em.createQuery("SELECT p FROM Pool p WHERE p.id IN :idList ORDER BY p.id ASC", Pool.class);
         return DaoUtils.paginatedQuery(em, nativeQuery, query, offset, limit);
     }
+
+    public Pool merge(Pool pool) {
+        return em.merge(pool);
+    }
 }

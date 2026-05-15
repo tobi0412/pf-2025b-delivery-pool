@@ -2,6 +2,7 @@ package ar.edu.itba.backend.controller;
 
 import ar.edu.itba.backend.dto.PoolCreateDTO;
 import ar.edu.itba.backend.dto.PoolDTO;
+import ar.edu.itba.backend.dto.PoolRosterDTO;
 import ar.edu.itba.backend.dto.PoolInvitationDTO;
 import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.model.mapper.PoolDTOMapper;
@@ -33,6 +34,12 @@ public class PoolController {
     @GetMapping("/{id}")
     public ResponseEntity<PoolDTO> get(@PathVariable long id) {
         return ResponseEntity.ok(PoolDTOMapper.map(poolService.getPool(id)));
+    }
+
+    @GetMapping("/{id}/roster")
+    @PreAuthorize("@poolAuthz.canViewPoolRoster(authentication, #id)")
+    public ResponseEntity<PoolRosterDTO> roster(@PathVariable long id) {
+        return ResponseEntity.ok(poolService.getPoolRoster(id));
     }
 
     @PreAuthorize("hasRole('ADMIN') or hasRole('BUSINESS')")

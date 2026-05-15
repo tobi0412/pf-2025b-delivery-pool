@@ -96,4 +96,20 @@ public class RiderJpaDao {
         return DaoUtils.paginatedQuery(em, nativeQuery, query, offset, limit);
     }
 
+    public long countByPoolId(long poolId) {
+        Long n = em.createQuery("SELECT COUNT(r) FROM Rider r WHERE r.pool.id = :pid", Long.class)
+            .setParameter("pid", poolId)
+            .getSingleResult();
+        return n != null ? n : 0;
+    }
+
+    public List<Rider> findByPoolIdOrdered(long poolId) {
+        return em.createQuery(
+                "SELECT r FROM Rider r WHERE r.pool.id = :pid ORDER BY LOWER(r.surname) ASC, LOWER(r.firstName) ASC",
+                Rider.class
+            )
+            .setParameter("pid", poolId)
+            .getResultList();
+    }
+
 }

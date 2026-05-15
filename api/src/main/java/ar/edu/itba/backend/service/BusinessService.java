@@ -4,9 +4,9 @@ import ar.edu.itba.backend.dto.BusinessCreateDTO;
 import ar.edu.itba.backend.exception.NotFoundException;
 import ar.edu.itba.backend.model.Business;
 import ar.edu.itba.backend.model.Pool;
-import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.persistence.BusinessJpaDao;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
+import ar.edu.itba.backend.persistence.RiderJpaDao;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -22,11 +22,13 @@ public class BusinessService {
 
     private final BusinessJpaDao businessDao;
     private final PoolJpaDao poolJpaDao;
+    private final RiderJpaDao riderJpaDao;
 
     @Autowired
-    public BusinessService(BusinessJpaDao businessDao, PoolJpaDao poolJpaDao) {
+    public BusinessService(BusinessJpaDao businessDao, PoolJpaDao poolJpaDao, RiderJpaDao riderJpaDao) {
         this.businessDao = businessDao;
         this.poolJpaDao = poolJpaDao;
+        this.riderJpaDao = riderJpaDao;
     }
 
     public List<Business> getAll() {
@@ -107,7 +109,8 @@ public class BusinessService {
     }
 
     /**
-     * Abandona el pool del comercio (un comercio solo puede estar en uno). El comercio administrador del pool no puede salir así.
+     * Abandona el pool del comercio. El administrador puede abandonar solo si es el único comercio del pool
+     * y no hay repartidores asignados (pool queda inactivo).
      */
     public void leavePool(Optional<String> authUserId, Long businessIdOpt) {
         if (authUserId.isEmpty()) {
@@ -119,9 +122,19 @@ public class BusinessService {
             return;
         }
         if (b.getId().equals(p.getAdminBusinessId())) {
-            throw new IllegalArgumentException(
-                "El comercio administrador no puede abandonar el pool sin transferir la administración a otro comercio."
-            );
+            long businessesInPool = businessDao.countByPoolId(p.getId());
+            long ridersInPool = riderJpaDao.countByPoolId(p.getId());
+            if (businessesInPool != 1 || ridersInPool != 0) {
+                throw new IllegalArgumentException(
+                    "Como administrador solo podés cerrar el pool si sos el único comercio y no hay repartidores. "
+                        + "Sacá repartidores y otros comercios antes, o transferí la administración."
+                );
+            }
+            b.setPool(null);
+            p.setAdminBusinessId(null);
+            p.setActive(false);
+            poolJpaDao.merge(p);
+            return;
         }
         b.setPool(null);
     }

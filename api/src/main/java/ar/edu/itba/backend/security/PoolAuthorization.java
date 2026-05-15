@@ -6,6 +6,7 @@ import ar.edu.itba.backend.persistence.BusinessJpaDao;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.security.core.Authentication;
@@ -37,6 +38,24 @@ public class PoolAuthorization {
             return true;
         }
         return isPoolOwner(authentication, poolId);
+    }
+
+    /** Ver roster: administradores globales o cualquier comercio miembro del pool. */
+    public boolean canViewPoolRoster(Authentication authentication, long poolId) {
+        if (isAdmin(authentication)) {
+            return true;
+        }
+        Optional<String> sub = AuthUserIds.jwtSubject(authentication);
+        if (sub.isEmpty()) {
+            return false;
+        }
+        List<Business> mine = businessJpaDao.findByAuthUserId(sub.get());
+        for (Business b : mine) {
+            if (b.getPool() != null && b.getPool().getId().equals(poolId)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean isPoolOwner(Authentication authentication, long poolId) {

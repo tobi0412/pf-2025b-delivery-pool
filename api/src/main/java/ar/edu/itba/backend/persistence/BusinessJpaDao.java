@@ -85,4 +85,20 @@ public class BusinessJpaDao {
         return DaoUtils.paginatedQuery(em, nativeQuery, query, offset, limit);
     }
 
+    public long countByPoolId(long poolId) {
+        Long n = em.createQuery("SELECT COUNT(b) FROM Business b WHERE b.pool.id = :pid", Long.class)
+            .setParameter("pid", poolId)
+            .getSingleResult();
+        return n != null ? n : 0;
+    }
+
+    public List<Business> findByPoolIdOrdered(long poolId) {
+        return em.createQuery(
+                "SELECT b FROM Business b WHERE b.pool.id = :pid ORDER BY LOWER(b.name) ASC",
+                Business.class
+            )
+            .setParameter("pid", poolId)
+            .getResultList();
+    }
+
 }

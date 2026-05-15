@@ -3,11 +3,15 @@ package ar.edu.itba.backend.service;
 import ar.edu.itba.backend.dto.PoolCreateDTO;
 import ar.edu.itba.backend.dto.PoolInvitationDTO;
 import ar.edu.itba.backend.dto.PoolJoinDTO;
+import ar.edu.itba.backend.dto.PoolRosterBusinessDTO;
+import ar.edu.itba.backend.dto.PoolRosterDTO;
+import ar.edu.itba.backend.dto.PoolRosterRiderDTO;
 import ar.edu.itba.backend.exception.NotFoundException;
 import ar.edu.itba.backend.model.Business;
 import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.model.PoolInvitation;
 import ar.edu.itba.backend.model.Rider;
+import ar.edu.itba.backend.model.mapper.PoolDTOMapper;
 import ar.edu.itba.backend.persistence.BusinessJpaDao;
 import ar.edu.itba.backend.persistence.PoolInvitationJpaDao;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
@@ -56,6 +60,29 @@ public class PoolService {
 
     public Pool getPool(long id) {
         return poolJpaDao.findById(id).orElseThrow(NotFoundException::new);
+    }
+
+    public PoolRosterDTO getPoolRoster(long poolId) {
+        Pool pool = getPool(poolId);
+        Long adminId = pool.getAdminBusinessId();
+        List<PoolRosterBusinessDTO> businesses = businessJpaDao.findByPoolIdOrdered(poolId).stream()
+            .map(b -> new PoolRosterBusinessDTO(
+                b.getId(),
+                b.getName() != null ? b.getName() : "",
+                adminId != null && adminId.equals(b.getId())
+            ))
+            .toList();
+        List<PoolRosterRiderDTO> riders = riderJpaDao.findByPoolIdOrdered(poolId).stream()
+            .map(r -> new PoolRosterRiderDTO(r.getId(), riderDisplayName(r)))
+            .toList();
+        return new PoolRosterDTO(PoolDTOMapper.map(pool), businesses, riders);
+    }
+
+    private static String riderDisplayName(Rider r) {
+        String fn = r.getFirstName() != null ? r.getFirstName() : "";
+        String sn = r.getSurname() != null ? r.getSurname() : "";
+        String s = (fn + " " + sn).trim();
+        return s.isEmpty() ? ("Repartidor #" + r.getId()) : s;
     }
 
     public Pool createPool(PoolCreateDTO dto, Authentication authentication) {
