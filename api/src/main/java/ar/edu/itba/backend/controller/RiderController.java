@@ -7,10 +7,14 @@ import ar.edu.itba.backend.dto.RiderDTO;
 import ar.edu.itba.backend.dto.RiderLocationUpdateDTO;
 import ar.edu.itba.backend.model.Rider;
 import ar.edu.itba.backend.model.mapper.RiderDTOMapper;
+import ar.edu.itba.backend.security.AuthUserIds;
 import ar.edu.itba.backend.service.RiderService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import jakarta.validation.Valid;
 import java.math.BigDecimal;
@@ -82,9 +86,10 @@ public class RiderController {
     @PatchMapping("/{id}/location")
     public ResponseEntity<RiderDTO> updateLocation(
         @PathVariable long id,
-        @RequestBody RiderLocationUpdateDTO locationUpdate
+        @RequestBody RiderLocationUpdateDTO locationUpdate,
+        Authentication authentication
     ){
-        riderService.updateLocation(id, locationUpdate.latitude(), locationUpdate.longitude());
+        riderService.updateLocation(id, locationUpdate.latitude(), locationUpdate.longitude(), authentication);
         var rider = riderService.getById(id);
         return ResponseEntity.ok(
             RiderDTOMapper.map(rider)
@@ -94,10 +99,21 @@ public class RiderController {
     @PatchMapping("/{id}/availability")
     public ResponseEntity<RiderDTO> updateAvailability(
         @PathVariable long id,
-        @Valid @RequestBody RiderAvailabilityDTO body
+        @Valid @RequestBody RiderAvailabilityDTO body,
+        Authentication authentication
     ) {
-        riderService.updateAvailability(id, body.available());
+        riderService.updateAvailability(id, body.available(), authentication);
         return ResponseEntity.ok(RiderDTOMapper.map(riderService.getById(id)));
+    }
+
+    @PostMapping("/link-account")
+    public ResponseEntity<Void> linkAccount(Authentication authentication) {
+        String sub = AuthUserIds.jwtSubject(authentication)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        String email = AuthUserIds.jwtEmail(authentication)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "El JWT no incluye email"));
+        riderService.linkAccountByEmail(sub, email);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/{id}/cash-balance")

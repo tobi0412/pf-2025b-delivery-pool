@@ -8,6 +8,7 @@ import jakarta.persistence.Query;
 import jakarta.persistence.TypedQuery;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -70,5 +71,52 @@ public class OrderJpaDao {
 
     public Optional<Order> findById(long id){
         return Optional.ofNullable(em.find(Order.class, id));
+    }
+
+    /**
+     * Pedidos visibles para un repartidor: asignados a él o PENDING del mismo pool.
+     */
+    public List<Order> findForRiderScope(OrderStatus status, long riderId, Long poolId, int offset, int limit) {
+        StringBuilder nativeSql = new StringBuilder(
+            "SELECT o.id FROM orders o LEFT JOIN businesses b ON o.business_id = b.id WHERE (o.rider_id = :riderId"
+        );
+        if (poolId != null) {
+            nativeSql.append(" OR (o.status = 'PENDING' AND b.pool_id = :poolId)");
+        }
+        nativeSql.append(")");
+        if (status != null) {
+            nativeSql.append(" AND o.status = :orderStatus");
+        }
+        nativeSql.append(" ORDER BY o.id DESC");
+
+        Query nativeQuery = em.createNativeQuery(nativeSql.toString());
+        nativeQuery.setParameter("riderId", riderId);
+        if (poolId != null) {
+            nativeQuery.setParameter("poolId", poolId);
+        }
+        if (status != null) {
+            nativeQuery.setParameter("orderStatus", status.name());
+        }
+
+        TypedQuery<Order> query = em.createQuery(
+            "SELECT o FROM Order o WHERE o.id IN :idList ORDER BY o.id DESC",
+            Order.class
+        );
+        return DaoUtils.paginatedQuery(em, nativeQuery, query, offset, limit);
+    }
+
+    public long countDeliveredInPoolBetween(long poolId, LocalDateTime start, LocalDateTime end) {
+        Long n = em.createQuery(
+                "SELECT COUNT(o) FROM Order o JOIN o.business b WHERE o.status = :st "
+                    + "AND b.pool.id = :pid AND o.deliveredDate IS NOT NULL "
+                    + "AND o.deliveredDate >= :start AND o.deliveredDate <= :end",
+                Long.class
+            )
+            .setParameter("st", OrderStatus.DELIVERED)
+            .setParameter("pid", poolId)
+            .setParameter("start", start)
+            .setParameter("end", end)
+            .getSingleResult();
+        return n != null ? n : 0L;
     }
 }

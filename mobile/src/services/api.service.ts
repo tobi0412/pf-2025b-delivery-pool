@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { PedidoResponse, OrderStatusType } from '../types/pedido';
 import { API_CONFIG } from '../config/api.config';
+import { supabase } from '../lib/supabaseClient';
 
 const api = axios.create({
   baseURL: API_CONFIG.API_BASE_URL,
@@ -8,6 +9,21 @@ const api = axios.create({
   headers: {
     'Content-Type': 'application/json',
   },
+});
+
+api.interceptors.request.use(async (config) => {
+  try {
+    if (supabase) {
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      if (token) {
+        config.headers.Authorization = `Bearer ${token}`;
+      }
+    }
+  } catch {
+    /* sin sesión Supabase */
+  }
+  return config;
 });
 
 export const pedidosApi = {

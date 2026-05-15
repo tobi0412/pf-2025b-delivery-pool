@@ -1,0 +1,36 @@
+package ar.edu.itba.backend.persistence;
+
+import ar.edu.itba.backend.model.Liquidation;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import org.springframework.stereotype.Repository;
+
+import java.util.List;
+import java.util.Optional;
+
+@Repository
+public class LiquidationJpaDao {
+
+    @PersistenceContext
+    private EntityManager em;
+
+    public Liquidation create(Liquidation liquidation) {
+        em.persist(liquidation);
+        return liquidation;
+    }
+
+    public Optional<Liquidation> findById(long id) {
+        return Optional.ofNullable(em.find(Liquidation.class, id));
+    }
+
+    public List<Liquidation> findByPoolId(long poolId, int limit) {
+        return em.createQuery(
+                "SELECT l FROM Liquidation l WHERE l.pool.id = :pid ORDER BY l.periodStart DESC",
+                Liquidation.class
+            )
+            .setParameter("pid", poolId)
+            .setMaxResults(limit)
+            .getResultList();
+    }
+
+}

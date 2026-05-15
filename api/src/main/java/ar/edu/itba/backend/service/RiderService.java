@@ -6,8 +6,12 @@ import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.model.Rider;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
+import ar.edu.itba.backend.security.AuthUserIds;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
@@ -98,14 +102,59 @@ public class RiderService {
         );
     }
 
-    public void updateLocation(long id, Double latitude, Double longitude) {
+    public void updateLocation(long id, Double latitude, Double longitude, Authentication authentication) {
         Rider rider = getById(id);
+        assertRiderSelfOrAdmin(rider, authentication);
         rider.setLatitude(latitude);
         rider.setLongitude(longitude);
     }
 
-    public void updateAvailability(long id, boolean available) {
+    public void updateAvailability(long id, boolean available, Authentication authentication) {
         Rider rider = getById(id);
+        assertRiderSelfOrAdmin(rider, authentication);
         rider.setAvailable(available);
+    }
+
+    /**
+     * Vincula el JWT actual al rider cuyo email coincide y aún no tiene auth_user_id (SPEC §16.3).
+     */
+    public void linkAccountByEmail(String authUserId, String email) {
+        if (email == null || email.isBlank()) {
+            throw new IllegalArgumentException("Email requerido en el token");
+        }
+        List<Rider> candidates = riderDao.findByEmailIgnoreCaseUnlinked(email.trim());
+        if (candidates.isEmpty()) {
+            throw new NotFoundException();
+        }
+        if (candidates.size() > 1) {
+            throw new ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "Varios riders sin vincular comparten el mismo email; contactá al administrador"
+            );
+        }
+        Rider r = candidates.get(0);
+        r.setAuthUserId(authUserId);
+    }
+
+    private void assertRiderSelfOrAdmin(Rider rider, Authentication authentication) {
+        if (authentication == null || !authentication.isAuthenticated()) {
+            return;
+        }
+        if (AuthUserIds.hasAuthority(authentication, "ROLE_ADMIN")) {
+            return;
+        }
+        String sub = AuthUserIds.jwtSubject(authentication).orElse(null);
+        if (sub == null) {
+            throw new NotFoundException();
+        }
+        if (rider.getAuthUserId() == null) {
+            throw new ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "Vinculá la cuenta con POST /api/riders/link-account antes de actualizar ubicación o disponibilidad"
+            );
+        }
+        if (!rider.getAuthUserId().equals(sub)) {
+            throw new NotFoundException();
+        }
     }
 }

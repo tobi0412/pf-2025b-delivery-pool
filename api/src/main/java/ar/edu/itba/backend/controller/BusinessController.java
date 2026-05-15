@@ -2,14 +2,20 @@ package ar.edu.itba.backend.controller;
 
 import ar.edu.itba.backend.dto.BusinessCreateDTO;
 import ar.edu.itba.backend.dto.BusinessDTO;
+import ar.edu.itba.backend.dto.LeavePoolDTO;
+import ar.edu.itba.backend.dto.PoolJoinDTO;
 import ar.edu.itba.backend.model.Business;
 import ar.edu.itba.backend.model.mapper.BusinessDTOMapper;
 import ar.edu.itba.backend.security.AuthUserIds;
 import ar.edu.itba.backend.service.BusinessService;
+import ar.edu.itba.backend.service.PoolService;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Optional;
@@ -19,10 +25,12 @@ import java.util.Optional;
 public class BusinessController {
 
     private final BusinessService businessService;
+    private final PoolService poolService;
 
     @Autowired
-    public BusinessController(BusinessService businessService){
+    public BusinessController(BusinessService businessService, PoolService poolService) {
         this.businessService = businessService;
+        this.poolService = poolService;
     }
 
     @GetMapping
@@ -67,6 +75,29 @@ public class BusinessController {
     ) {
         Optional<String> sub = AuthUserIds.jwtSubject(authentication);
         businessService.update(id, business, sub);
+    }
+
+    @PostMapping("/me/join-pool")
+    public ResponseEntity<Void> joinPool(@Valid @RequestBody PoolJoinDTO dto, Authentication authentication) {
+        try {
+            poolService.joinPool(dto, authentication);
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/me/leave-pool")
+    public ResponseEntity<Void> leavePool(
+        @RequestBody(required = false) LeavePoolDTO dto,
+        Authentication authentication
+    ) {
+        try {
+            businessService.leavePool(AuthUserIds.jwtSubject(authentication), dto != null ? dto.businessId() : null);
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
+        return ResponseEntity.noContent().build();
     }
 
 }

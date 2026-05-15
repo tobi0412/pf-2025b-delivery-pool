@@ -3,8 +3,9 @@
 import type React from "react"
 import { useState, useEffect, useCallback, useMemo } from "react"
 import { useRouter } from "next/navigation"
+import Link from "next/link"
 import { useDeliveryRealtime } from "@/hooks/use-delivery-realtime"
-import { AlertCircle, Truck, MapPin, Store, Package, Map as MapIcon, Phone, Clock, CreditCard, Route, RefreshCw } from "lucide-react"
+import { AlertCircle, Truck, MapPin, Store, Package, Map as MapIcon, Phone, Clock, CreditCard, Route, RefreshCw, Users } from "lucide-react"
 import { Card } from "@/components/ui/card"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { GeoapifyContext } from "@geoapify/react-geocoder-autocomplete"
@@ -664,7 +665,13 @@ export default function DeliveryPoolPanel() {
               </div>
             </div>
             
-            <div className="flex items-center gap-4">
+            <div className="flex items-center gap-4 flex-wrap justify-end">
+              <Button variant="outline" asChild className="gap-2">
+                <Link href="/pools">
+                  <Users className="h-4 w-4" />
+                  Pools
+                </Link>
+              </Button>
               <div className="text-right">
                 <p className="text-xs text-muted-foreground">Sesión</p>
                 <p className="text-sm font-medium max-w-[220px] truncate">{user.email}</p>

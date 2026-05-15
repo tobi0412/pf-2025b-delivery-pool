@@ -60,4 +60,9 @@ export const repartidorApi = {
     const response = await api.get(`/riders/${id}/cash-balance`);
     return response.data;
   },
+
+  /** POST /api/riders/link-account — vincula JWT Supabase al rider con el mismo email (SPEC §16.3). */
+  vincularCuentaSupabase: async (): Promise<void> => {
+    await api.post('/riders/link-account');
+  },
 };

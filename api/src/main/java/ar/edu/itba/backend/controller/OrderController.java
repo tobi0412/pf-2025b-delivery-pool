@@ -6,8 +6,7 @@ import ar.edu.itba.backend.dto.OrderStatusPatchDTO;
 import ar.edu.itba.backend.model.Order;
 import ar.edu.itba.backend.model.OrderStatus;
 import ar.edu.itba.backend.model.mapper.OrderDTOMapper;
-import ar.edu.itba.backend.security.AuthUserIds;
-import ar.edu.itba.backend.service.BusinessService;
+import ar.edu.itba.backend.service.AuthService;
 import ar.edu.itba.backend.service.OrderService;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,19 +15,17 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
-import java.util.Optional;
-
 @RestController
 @RequestMapping("/api/orders")
 public class OrderController {
 
     private final OrderService orderService;
-    private final BusinessService businessService;
+    private final AuthService authService;
 
     @Autowired
-    public OrderController(OrderService orderService, BusinessService businessService) {
+    public OrderController(OrderService orderService, AuthService authService) {
         this.orderService = orderService;
-        this.businessService = businessService;
+        this.authService = authService;
     }
 
     @GetMapping
@@ -38,8 +35,7 @@ public class OrderController {
         @RequestParam(required = false) Long riderId,
         Authentication authentication
     ) {
-        Optional<String> sub = AuthUserIds.jwtSubject(authentication);
-        var filter = businessService.orderAccessFilter(sub);
+        var filter = authService.buildOrderAccessFilter(authentication);
         List<Order> orders = orderService.getOrders(status, businessId, riderId, filter);
 
         List<OrderDTO> response = orders.stream()
@@ -53,7 +49,7 @@ public class OrderController {
         @Valid @RequestBody OrderCreateDTO order,
         Authentication authentication
     ) {
-        var created = orderService.createOrder(order, AuthUserIds.jwtSubject(authentication));
+        var created = orderService.createOrder(order, authentication);
 
         return ResponseEntity.ok(
             OrderDTOMapper.map(created)
@@ -62,8 +58,7 @@ public class OrderController {
 
     @GetMapping("/pending")
     public ResponseEntity<List<OrderDTO>> getPendingOrders(Authentication authentication) {
-        Optional<String> sub = AuthUserIds.jwtSubject(authentication);
-        var filter = businessService.orderAccessFilter(sub);
+        var filter = authService.buildOrderAccessFilter(authentication);
         var pending = orderService.getPendingOrders(filter);
 
         var response = pending.stream()
@@ -78,7 +73,7 @@ public class OrderController {
         @PathVariable long id,
         Authentication authentication
     ) {
-        var order = orderService.getOrder(id, AuthUserIds.jwtSubject(authentication));
+        var order = orderService.getOrder(id, authentication);
 
         return ResponseEntity.ok(
             OrderDTOMapper.map(order)
@@ -91,7 +86,7 @@ public class OrderController {
         @Valid @RequestBody OrderStatusPatchDTO body,
         Authentication authentication
     ) {
-        var patched = orderService.setStatus(id, body.status(), AuthUserIds.jwtSubject(authentication));
+        var patched = orderService.setStatus(id, body.status(), authentication);
 
         return ResponseEntity.ok(
             OrderDTOMapper.map(patched)
@@ -104,7 +99,7 @@ public class OrderController {
         @PathVariable Long riderId,
         Authentication authentication
     ) {
-        var assigned = orderService.assignRider(id, riderId, AuthUserIds.jwtSubject(authentication));
+        var assigned = orderService.assignRider(id, riderId, authentication);
 
         return ResponseEntity.ok(
             OrderDTOMapper.map(assigned)

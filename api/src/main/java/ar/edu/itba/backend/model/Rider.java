@@ -48,6 +48,10 @@ public class Rider {
     @Column(name = "cash_settlement_blocked")
     private Boolean cashSettlementBlocked;
 
+    /** Supabase auth.users.id vinculado al repartidor (SPEC §16.3). */
+    @Column(name = "auth_user_id", length = 64)
+    private String authUserId;
+
     @PrePersist
     void prePersist() {
         if (currentCashAmount == null) {
@@ -209,6 +213,14 @@ public class Rider {
 
     public void setCashSettlementBlocked(Boolean cashSettlementBlocked) {
         this.cashSettlementBlocked = cashSettlementBlocked;
+    }
+
+    public String getAuthUserId() {
+        return authUserId;
+    }
+
+    public void setAuthUserId(String authUserId) {
+        this.authUserId = authUserId;
     }
 }
 

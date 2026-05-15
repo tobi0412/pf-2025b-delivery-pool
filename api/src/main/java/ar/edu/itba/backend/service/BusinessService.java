@@ -2,8 +2,8 @@ package ar.edu.itba.backend.service;
 
 import ar.edu.itba.backend.dto.BusinessCreateDTO;
 import ar.edu.itba.backend.exception.NotFoundException;
-import ar.edu.itba.backend.security.AuthUserIds;
 import ar.edu.itba.backend.model.Business;
+import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.persistence.BusinessJpaDao;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
@@ -34,17 +34,10 @@ public class BusinessService {
     }
 
     public List<Business> listForAuthUser(Optional<String> authUserId) {
-        return authUserId
-            .map(businessDao::findByAuthUserId)
-            .orElseGet(() -> businessDao.getAll(0, 100));
-    }
-
-    /** Sin JWT: sin restricción. Con JWT: solo comercios vinculados (lista vacía si no hay ninguno). */
-    public AuthUserIds.OrderAccessFilter orderAccessFilter(Optional<String> authUserId) {
         if (authUserId.isEmpty()) {
-            return AuthUserIds.OrderAccessFilter.unrestricted();
+            return businessDao.getAll(0, 100);
         }
-        return AuthUserIds.OrderAccessFilter.of(businessDao.findIdsByAuthUserId(authUserId.get()));
+        return businessDao.findByAuthUserId(authUserId.get());
     }
 
     public Business getById(long id) {
@@ -111,5 +104,43 @@ public class BusinessService {
             business.longitude(),
             pool
         );
+    }
+
+    /**
+     * Abandona el pool del comercio (un comercio solo puede estar en uno). El comercio administrador del pool no puede salir así.
+     */
+    public void leavePool(Optional<String> authUserId, Long businessIdOpt) {
+        if (authUserId.isEmpty()) {
+            throw new NotFoundException();
+        }
+        Business b = resolveOwnedBusiness(authUserId.get(), businessIdOpt);
+        Pool p = b.getPool();
+        if (p == null) {
+            return;
+        }
+        if (b.getId().equals(p.getAdminBusinessId())) {
+            throw new IllegalArgumentException(
+                "El comercio administrador no puede abandonar el pool sin transferir la administración a otro comercio."
+            );
+        }
+        b.setPool(null);
+    }
+
+    private Business resolveOwnedBusiness(String authSub, Long businessIdOpt) {
+        if (businessIdOpt != null) {
+            Business b = businessDao.findById(businessIdOpt).orElseThrow(NotFoundException::new);
+            if (b.getAuthUserId() == null || !b.getAuthUserId().equals(authSub)) {
+                throw new NotFoundException();
+            }
+            return b;
+        }
+        List<Business> list = businessDao.findByAuthUserId(authSub);
+        if (list.isEmpty()) {
+            throw new NotFoundException();
+        }
+        if (list.size() > 1) {
+            throw new IllegalArgumentException("Indicá business_id cuando tenés más de un comercio");
+        }
+        return list.get(0);
     }
 }

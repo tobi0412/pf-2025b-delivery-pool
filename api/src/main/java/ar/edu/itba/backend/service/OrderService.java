@@ -2,15 +2,16 @@ package ar.edu.itba.backend.service;
 
 import ar.edu.itba.backend.dto.OrderCreateDTO;
 import ar.edu.itba.backend.exception.NotFoundException;
-import ar.edu.itba.backend.security.AuthUserIds;
 import ar.edu.itba.backend.model.Business;
 import ar.edu.itba.backend.model.Order;
 import ar.edu.itba.backend.model.OrderStatus;
 import ar.edu.itba.backend.model.Rider;
-import ar.edu.itba.backend.model.mapper.OrderDTOMapper;
 import ar.edu.itba.backend.persistence.BusinessJpaDao;
 import ar.edu.itba.backend.persistence.OrderJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
+import ar.edu.itba.backend.security.AuthUserIds;
+import ar.edu.itba.backend.util.GeoUtils;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 
 import jakarta.transaction.Transactional;
@@ -38,6 +39,12 @@ public class OrderService {
     }
 
     public List<Order> getOrders(OrderStatus status, Long businessId, Long riderId, AuthUserIds.OrderAccessFilter filter) {
+        if (filter.actingRiderId() != null) {
+            if (filter.actingRiderId() == -1L) {
+                return List.of();
+            }
+            return orderDao.findForRiderScope(status, filter.actingRiderId(), filter.actingRiderPoolId(), 0, 100);
+        }
         List<Long> restrict = filter.restrictBusinessIds();
         if (restrict != null) {
             if (restrict.isEmpty()) {
@@ -49,7 +56,11 @@ public class OrderService {
     }
 
     @Transactional
-    public Order createOrder(OrderCreateDTO orderDTO, Optional<String> authUserId) {
+    public Order createOrder(OrderCreateDTO orderDTO, Authentication authentication) {
+        if (authentication != null && AuthUserIds.hasAuthority(authentication, "ROLE_RIDER")) {
+            throw new NotFoundException();
+        }
+        Optional<String> authUserId = AuthUserIds.jwtSubject(authentication);
         Business business = businessJpaDao.findById(orderDTO.businessId())
             .orElseThrow(() -> new NotFoundException("No se encontró un negocio con ID: " + orderDTO.businessId()));
 
@@ -83,6 +94,12 @@ public class OrderService {
     }
 
     public List<Order> getPendingOrders(AuthUserIds.OrderAccessFilter filter) {
+        if (filter.actingRiderId() != null) {
+            if (filter.actingRiderId() == -1L) {
+                return List.of();
+            }
+            return orderDao.findForRiderScope(OrderStatus.PENDING, filter.actingRiderId(), filter.actingRiderPoolId(), 0, 100);
+        }
         List<Long> restrict = filter.restrictBusinessIds();
         if (restrict != null) {
             if (restrict.isEmpty()) {
@@ -93,29 +110,55 @@ public class OrderService {
         return orderDao.findByStatus(OrderStatus.PENDING);
     }
 
-    public Order getOrder(long id, Optional<String> authUserId) {
+    public Order getOrder(long id, Authentication authentication) {
         Order order = orderDao.findById(id)
             .orElseThrow(NotFoundException::new);
-        assertOrderOwnedByUser(order, authUserId);
+        assertCanReadOrder(order, authentication);
         return order;
     }
 
-    private void assertOrderOwnedByUser(Order order, Optional<String> authUserId) {
-        if (authUserId.isEmpty()) {
+    private void assertCanReadOrder(Order order, Authentication authentication) {
+        if (authentication == null || !authentication.isAuthenticated()) {
             return;
         }
-        String sub = authUserId.get();
-        Business b = order.getBusiness();
-        if (b == null || b.getAuthUserId() == null || !b.getAuthUserId().equals(sub)) {
+        if (AuthUserIds.hasAuthority(authentication, "ROLE_ADMIN")) {
+            return;
+        }
+        Optional<String> sub = AuthUserIds.jwtSubject(authentication);
+        if (sub.isEmpty()) {
+            return;
+        }
+        if (AuthUserIds.hasAuthority(authentication, "ROLE_RIDER")) {
+            Rider rider = riderJpaDao.findByAuthUserId(sub.get()).orElseThrow(NotFoundException::new);
+            if (order.getRider() != null && order.getRider().getId().equals(rider.getId())) {
+                return;
+            }
+            if (order.getStatus() == OrderStatus.PENDING && samePool(rider, order)) {
+                return;
+            }
             throw new NotFoundException();
         }
+        Business b = order.getBusiness();
+        if (b != null && sub.get().equals(b.getAuthUserId())) {
+            return;
+        }
+        throw new NotFoundException();
+    }
+
+    private boolean samePool(Rider rider, Order order) {
+        if (rider.getPool() == null || order.getBusiness() == null || order.getBusiness().getPool() == null) {
+            return false;
+        }
+        return rider.getPool().getId().equals(order.getBusiness().getPool().getId());
     }
 
     @Transactional
-    public Order setStatus(long id, OrderStatus newStatus, Optional<String> authUserId) {
-        Order order = getOrder(id, authUserId);
+    public Order setStatus(long id, OrderStatus newStatus, Authentication authentication) {
+        Order order = orderDao.findById(id).orElseThrow(NotFoundException::new);
+        assertCanReadOrder(order, authentication);
         OrderStatus current = order.getStatus();
         assertTransition(current, newStatus);
+        assertRoleAllowsStatusChange(order, newStatus, authentication);
 
         if (newStatus == OrderStatus.ASSIGNED && current == OrderStatus.PENDING) {
             throw new IllegalArgumentException("Use POST /api/orders/{id}/assign/{riderId} para asignar");
@@ -144,6 +187,36 @@ public class OrderService {
         return order;
     }
 
+    private void assertRoleAllowsStatusChange(Order order, OrderStatus to, Authentication authentication) {
+        if (authentication == null || !authentication.isAuthenticated()) {
+            return;
+        }
+        if (AuthUserIds.hasAuthority(authentication, "ROLE_ADMIN")) {
+            return;
+        }
+        if (AuthUserIds.hasAuthority(authentication, "ROLE_RIDER")) {
+            if (to == OrderStatus.CANCELLED) {
+                throw new IllegalArgumentException("El repartidor no puede cancelar el pedido");
+            }
+            Rider rider = riderJpaDao.findByAuthUserId(AuthUserIds.jwtSubject(authentication).orElse("")).orElseThrow(NotFoundException::new);
+            if (order.getRider() == null || !order.getRider().getId().equals(rider.getId())) {
+                throw new NotFoundException();
+            }
+            if (to == OrderStatus.IN_TRAVEL || to == OrderStatus.DELIVERED) {
+                return;
+            }
+            throw new IllegalArgumentException("Transición no permitida para el repartidor");
+        }
+        Optional<String> sub = AuthUserIds.jwtSubject(authentication);
+        Business b = order.getBusiness();
+        if (sub.isEmpty() || b == null || !sub.get().equals(b.getAuthUserId())) {
+            throw new NotFoundException();
+        }
+        if (to == OrderStatus.IN_TRAVEL || to == OrderStatus.DELIVERED) {
+            throw new IllegalArgumentException("Solo el repartidor asignado puede iniciar viaje o marcar entregado");
+        }
+    }
+
     private void assertTransition(OrderStatus from, OrderStatus to) {
         if (from == to) {
             return;
@@ -160,8 +233,9 @@ public class OrderService {
     }
 
     @Transactional
-    public Order assignRider(long orderId, long riderId, Optional<String> authUserId) {
-        Order order = getOrder(orderId, authUserId);
+    public Order assignRider(long orderId, long riderId, Authentication authentication) {
+        Order order = orderDao.findById(orderId).orElseThrow(NotFoundException::new);
+        assertBusinessCanAssign(order, authentication);
         if (order.getStatus() != OrderStatus.PENDING) {
             throw new IllegalArgumentException("Solo se pueden asignar riders a pedidos PENDING");
         }
@@ -178,6 +252,7 @@ public class OrderService {
             if (rider.getPool() == null || !rider.getPool().getId().equals(business.getPool().getId())) {
                 throw new IllegalArgumentException("El rider debe pertenecer al mismo pool que el negocio");
             }
+            enforceOperationRadius(business, rider);
         }
 
         if (Boolean.TRUE.equals(rider.getCashSettlementBlocked())) {
@@ -198,5 +273,44 @@ public class OrderService {
         order.setAssignedDate(LocalDateTime.now());
 
         return order;
+    }
+
+    private void enforceOperationRadius(Business business, Rider rider) {
+        var pool = business.getPool();
+        if (pool == null || pool.getOperationRadiusMeters() == null) {
+            return;
+        }
+        if (business.getLatitude() == null || business.getLongitude() == null
+            || rider.getLatitude() == null || rider.getLongitude() == null) {
+            return;
+        }
+        double d = GeoUtils.distanceMeters(
+            business.getLatitude(),
+            business.getLongitude(),
+            rider.getLatitude(),
+            rider.getLongitude()
+        );
+        if (d > pool.getOperationRadiusMeters()) {
+            throw new IllegalArgumentException(
+                "El rider está fuera del radio operativo del pool (" + pool.getOperationRadiusMeters() + " m)"
+            );
+        }
+    }
+
+    private void assertBusinessCanAssign(Order order, Authentication authentication) {
+        if (authentication == null || !authentication.isAuthenticated()) {
+            return;
+        }
+        if (AuthUserIds.hasAuthority(authentication, "ROLE_ADMIN")) {
+            return;
+        }
+        if (AuthUserIds.hasAuthority(authentication, "ROLE_RIDER")) {
+            throw new NotFoundException();
+        }
+        Optional<String> sub = AuthUserIds.jwtSubject(authentication);
+        Business b = order.getBusiness();
+        if (sub.isEmpty() || b == null || b.getAuthUserId() == null || !sub.get().equals(b.getAuthUserId())) {
+            throw new NotFoundException();
+        }
     }
 }

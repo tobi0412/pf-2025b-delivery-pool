@@ -23,6 +23,31 @@ public class RiderJpaDao {
         return Optional.ofNullable(em.find(Rider.class, id));
     }
 
+    public Optional<Rider> findByAuthUserId(String authUserId) {
+        if (authUserId == null || authUserId.isBlank()) {
+            return Optional.empty();
+        }
+        return em.createQuery(
+                "SELECT r FROM Rider r LEFT JOIN FETCH r.pool WHERE r.authUserId = :uid",
+                Rider.class
+            )
+            .setParameter("uid", authUserId)
+            .getResultStream()
+            .findFirst();
+    }
+
+    public List<Rider> findByEmailIgnoreCaseUnlinked(String email) {
+        if (email == null || email.isBlank()) {
+            return List.of();
+        }
+        return em.createQuery(
+                "SELECT r FROM Rider r WHERE LOWER(r.email) = LOWER(:em) AND r.authUserId IS NULL",
+                Rider.class
+            )
+            .setParameter("em", email.trim())
+            .getResultList();
+    }
+
     public void create(Rider rider){
         em.persist(rider);
     }
