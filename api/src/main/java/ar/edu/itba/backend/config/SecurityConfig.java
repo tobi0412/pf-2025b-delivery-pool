@@ -45,6 +45,7 @@ public class SecurityConfig {
             authorize.requestMatchers("/health", "/", "/favicon.ico").permitAll();
             authorize.requestMatchers("/ws", "/ws/**").permitAll();
             authorize.requestMatchers(HttpMethod.POST, "/api/internal/commerce-registration").permitAll();
+            authorize.requestMatchers("/api/public/**").permitAll();
             if (jwtDecoder != null) {
                 authorize.requestMatchers("/api/**").authenticated();
             }

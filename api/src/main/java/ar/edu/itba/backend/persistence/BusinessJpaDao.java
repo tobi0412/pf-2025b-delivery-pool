@@ -17,8 +17,17 @@ public class BusinessJpaDao {
     @PersistenceContext
     private EntityManager em;
 
-    public Optional<Business> findById(long id){
-        return Optional.ofNullable(em.find(Business.class, id));
+    public Optional<Business> findById(long id) {
+        List<Business> found = em.createQuery(
+                "SELECT DISTINCT b FROM Business b LEFT JOIN FETCH b.pool WHERE b.id = :id",
+                Business.class
+            )
+            .setParameter("id", id)
+            .getResultList();
+        if (found.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(found.get(0));
     }
 
     public void create(Business business){
@@ -57,7 +66,10 @@ public class BusinessJpaDao {
         if (authUserId == null || authUserId.isBlank()) {
             return List.of();
         }
-        return em.createQuery("SELECT b FROM Business b WHERE b.authUserId = :uid ORDER BY b.id ASC", Business.class)
+        return em.createQuery(
+                "SELECT DISTINCT b FROM Business b LEFT JOIN FETCH b.pool WHERE b.authUserId = :uid ORDER BY b.id ASC",
+                Business.class
+            )
             .setParameter("uid", authUserId)
             .getResultList();
     }
@@ -80,7 +92,10 @@ public class BusinessJpaDao {
             SELECT b.id FROM businesses b
         """);
 
-        TypedQuery<Business> query = em.createQuery("SELECT b FROM Business b WHERE b.id IN :idList ORDER BY b.id ASC", Business.class);
+        TypedQuery<Business> query = em.createQuery(
+            "SELECT DISTINCT b FROM Business b LEFT JOIN FETCH b.pool WHERE b.id IN :idList ORDER BY b.id ASC",
+            Business.class
+        );
 
         return DaoUtils.paginatedQuery(em, nativeQuery, query, offset, limit);
     }

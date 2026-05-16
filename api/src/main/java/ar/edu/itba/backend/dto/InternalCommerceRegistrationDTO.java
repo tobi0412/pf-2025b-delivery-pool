@@ -9,9 +9,11 @@ public record InternalCommerceRegistrationDTO(
     @NotBlank String address,
     @NotBlank String email,
     @NotBlank String phone,
-    @JsonProperty("pool_id") Long poolId
+    @JsonProperty("pool_id") Long poolId,
+    Double latitude,
+    Double longitude
 ) {
     public BusinessCreateDTO toBusinessCreateDTO() {
-        return new BusinessCreateDTO(name, address, email, phone, true, null, null, poolId);
+        return new BusinessCreateDTO(name, address, email, phone, true, latitude, longitude, poolId);
     }
 }

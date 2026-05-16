@@ -7,6 +7,11 @@ public record BusinessDTO(
         String email,
         String phone,
         Boolean active,
-        Long poolId
+        Long poolId,
+        Double latitude,
+        Double longitude,
+        Double poolCenterLatitude,
+        Double poolCenterLongitude,
+        Integer poolOperationRadiusMeters
 ) {
 }

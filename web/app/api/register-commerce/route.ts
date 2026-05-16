@@ -7,6 +7,8 @@ type BusinessPayload = {
   address: string
   email: string
   phone: string
+  latitude?: number | null
+  longitude?: number | null
 }
 
 export async function POST(req: Request) {
@@ -49,6 +51,11 @@ export async function POST(req: Request) {
 
   const poolId = typeof body.pool_id === "number" ? body.pool_id : undefined
 
+  const latRaw = b.latitude
+  const lonRaw = b.longitude
+  const latitude = typeof latRaw === "number" && Number.isFinite(latRaw) ? latRaw : undefined
+  const longitude = typeof lonRaw === "number" && Number.isFinite(lonRaw) ? lonRaw : undefined
+
   const sb = createClient(supabaseUrl, anonKey)
   const { data: signData, error: signErr } = await sb.auth.signUp({
     email,
@@ -81,6 +88,8 @@ export async function POST(req: Request) {
       email: bizEmail,
       phone,
       pool_id: poolId ?? null,
+      ...(latitude !== undefined ? { latitude } : {}),
+      ...(longitude !== undefined ? { longitude } : {}),
     }),
   })
 

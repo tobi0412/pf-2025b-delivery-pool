@@ -15,6 +15,10 @@ public record PoolDTO(
     BigDecimal cashLimitDefault,
     @JsonProperty("operation_radius_meters")
     Integer operationRadiusMeters,
+    @JsonProperty("center_latitude")
+    Double centerLatitude,
+    @JsonProperty("center_longitude")
+    Double centerLongitude,
     @JsonProperty("active")
     Boolean active
 ) {

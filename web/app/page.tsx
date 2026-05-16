@@ -16,6 +16,9 @@ import { MapView } from "@/components/MapView"
 import { Button } from "@/components/ui/button"
 import { getSupabaseBrowserClient } from "@/lib/supabase/client"
 import { apiFetch } from "@/lib/api-client"
+import { persistResolvedMapPositionIfNeeded } from "@/lib/persist-geocoded-coords"
+import { resolveMapPositionWithOptionalGeocode } from "@/lib/resolve-map-position"
+import { fetchPublicPoolGeo, type PoolGeoCircle } from "@/lib/public-pool-geo"
 import { readPendingBusiness, clearPendingBusiness } from "@/lib/pending-business-storage"
 import { isRiderAccount } from "@/lib/auth-roles"
 import type { User } from "@supabase/supabase-js"
@@ -26,6 +29,8 @@ interface Business {
   id: number
   name: string
   address: string
+  latitude?: number | null
+  longitude?: number | null
 }
 
 type OrderStatus = "PENDING" | "ASSIGNED" | "IN_TRAVEL" | "DELIVERED" | "CANCELLED"
@@ -34,6 +39,8 @@ interface Order {
   id: number
   description: string
   destination_address: string
+  destination_latitude?: number | null
+  destination_longitude?: number | null
   status: OrderStatus
   business: Business
   rider: { id: number; name: string } | null
@@ -72,6 +79,17 @@ export default function DeliveryPoolPanel() {
   const [assigningOrders, setAssigningOrders] = useState(false)
   const [mapRefreshKey, setMapRefreshKey] = useState(0)
   const [activeTab, setActiveTab] = useState<string>("orders")
+  const [poolOnboardingFilterCircle, setPoolOnboardingFilterCircle] = useState<PoolGeoCircle | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    void fetchPublicPoolGeo(API_CONFIG.baseUrl, DEFAULT_POOL_ID).then((c) => {
+      if (!cancelled) setPoolOnboardingFilterCircle(c)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const authApiFetch = useCallback((path: string, init?: RequestInit) => {
     return apiFetch(path, init, { baseUrl: API_CONFIG.baseUrl })
@@ -84,6 +102,8 @@ export default function DeliveryPoolPanel() {
       address: p?.address,
       phone: p?.phone,
       email: p?.email ?? user?.email ?? undefined,
+      latitude: p?.latitude,
+      longitude: p?.longitude,
     }
     const hasAny = Boolean(merged.name || merged.address || merged.phone || merged.email)
     return hasAny ? merged : user?.email ? { email: user.email } : undefined
@@ -162,6 +182,9 @@ export default function DeliveryPoolPanel() {
                   phone: pending.phone,
                   active: true,
                   pool_id: DEFAULT_POOL_ID,
+                  ...(pending.latitude != null && pending.longitude != null
+                    ? { latitude: pending.latitude, longitude: pending.longitude }
+                    : {}),
                 }),
               })
               if (sync.ok) {
@@ -252,29 +275,28 @@ export default function DeliveryPoolPanel() {
     setSelectedBusinessId(parsedId)
   }
 
-  // Función para geocodificar dirección usando Geoapify
-  const geocodeAddress = async (address: string): Promise<[number, number] | null> => {
-    try {
-      const url = `https://api.geoapify.com/v1/geocode/search?text=${encodeURIComponent(address)}&apiKey=${GEOAPIFY_API_KEY}`
-      const response = await fetch(url)
-      
-      if (!response.ok) {
-        console.error("Error en geocodificación:", response.status)
-        return null
-      }
-      
-      const data = await response.json()
-      
-      if (data.features && data.features.length > 0) {
-        const [lon, lat] = data.features[0].geometry.coordinates
-        return [lat, lon] // Leaflet usa [lat, lon]
-      }
-      
-      return null
-    } catch (error) {
-      console.error("Error geocodificando dirección:", error)
-      return null
-    }
+  const resolveBusinessPosition = async (business: Business): Promise<[number, number] | null> => {
+    const resolved = await resolveMapPositionWithOptionalGeocode({
+      address: business.address,
+      latitude: business.latitude,
+      longitude: business.longitude,
+      apiKey: GEOAPIFY_API_KEY,
+    })
+    if (!resolved) return null
+    await persistResolvedMapPositionIfNeeded(API_CONFIG.baseUrl, "business", business.id, resolved)
+    return resolved.coords
+  }
+
+  const resolveDestinationPosition = async (order: Order): Promise<[number, number] | null> => {
+    const resolved = await resolveMapPositionWithOptionalGeocode({
+      address: order.destination_address,
+      latitude: order.destination_latitude,
+      longitude: order.destination_longitude,
+      apiKey: GEOAPIFY_API_KEY,
+    })
+    if (!resolved) return null
+    await persistResolvedMapPositionIfNeeded(API_CONFIG.baseUrl, "order", order.id, resolved)
+    return resolved.coords
   }
 
   // Función para calcular distancia/tiempo de ruta usando Geoapify route planner
@@ -394,14 +416,14 @@ export default function DeliveryPoolPanel() {
         
         if (inTravelOrder) {
           // Usar el destino del pedido que está entregando
-          const position = await geocodeAddress(inTravelOrder.destination_address)
+          const position = await resolveDestinationPosition(inTravelOrder)
           if (position) return position
         }
 
         // Si no hay IN_TRAVEL, usar el destino del pedido ASSIGNED más reciente
         const assignedOrder = riderAssignedOrders.find((o: Order) => o.status === "ASSIGNED")
         if (assignedOrder) {
-          const position = await geocodeAddress(assignedOrder.destination_address)
+          const position = await resolveDestinationPosition(assignedOrder)
           if (position) return position
         }
 
@@ -421,8 +443,8 @@ export default function DeliveryPoolPanel() {
         const business = businessesMap.get(order.business.id)
         if (!business) continue
 
-        // Geocodificar dirección del business
-        const businessPosition = await geocodeAddress(business.address)
+        // Punto del negocio (coordenadas persistidas o geocoding)
+        const businessPosition = await resolveBusinessPosition(business)
         if (!businessPosition) continue
 
         // Calcular score para cada rider (considerando distancia y carga)
@@ -594,7 +616,7 @@ export default function DeliveryPoolPanel() {
     return (
       <GeoapifyContext apiKey={GEOAPIFY_API_KEY}>
         <div className="min-h-screen bg-gradient-to-br from-background via-muted to-background">
-          <header className="sticky top-0 z-40 border-b border-border/60 bg-background/85 backdrop-blur-md supports-[backdrop-filter]:bg-background/70">
+          <header className="sticky top-0 z-1100 border-b border-border/60 bg-background/85 backdrop-blur-md supports-[backdrop-filter]:bg-background/70">
             <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-4 md:px-8">
               <div className="flex min-w-0 items-center gap-3">
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary shadow-md">
@@ -624,6 +646,7 @@ export default function DeliveryPoolPanel() {
               apiBaseUrl={API_CONFIG.baseUrl}
               geoapifyApiKey={GEOAPIFY_API_KEY}
               defaultPoolId={DEFAULT_POOL_ID}
+              poolAddressFilterCircle={poolOnboardingFilterCircle}
               onSuccess={async () => {
                 setError(null)
                 try {
@@ -660,7 +683,7 @@ export default function DeliveryPoolPanel() {
   return (
     <GeoapifyContext apiKey={GEOAPIFY_API_KEY}>
       <div className="min-h-screen bg-gradient-to-br from-background via-muted to-background">
-        <header className="sticky top-0 z-40 border-b border-border/60 bg-background/85 backdrop-blur-md supports-[backdrop-filter]:bg-background/70 shadow-sm shadow-black/5">
+        <header className="sticky top-0 z-1100 border-b border-border/60 bg-background/85 backdrop-blur-md supports-[backdrop-filter]:bg-background/70 shadow-sm shadow-black/5">
           <div className="mx-auto max-w-7xl px-4 md:px-8">
             <div className="flex min-h-14 items-center justify-between gap-4 py-2">
               <Link

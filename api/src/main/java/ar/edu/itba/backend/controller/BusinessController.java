@@ -3,6 +3,7 @@ package ar.edu.itba.backend.controller;
 import ar.edu.itba.backend.dto.BusinessCreateDTO;
 import ar.edu.itba.backend.dto.BusinessDTO;
 import ar.edu.itba.backend.dto.LeavePoolDTO;
+import ar.edu.itba.backend.dto.PersistGeocodedCoordsDTO;
 import ar.edu.itba.backend.dto.PoolJoinDTO;
 import ar.edu.itba.backend.model.Business;
 import ar.edu.itba.backend.model.mapper.BusinessDTOMapper;
@@ -75,6 +76,17 @@ public class BusinessController {
     ) {
         Optional<String> sub = AuthUserIds.jwtSubject(authentication);
         businessService.update(id, business, sub);
+    }
+
+    @PatchMapping("/{id}/coordinates")
+    public ResponseEntity<BusinessDTO> persistCoordinatesIfMissing(
+        @PathVariable long id,
+        @Valid @RequestBody PersistGeocodedCoordsDTO body,
+        Authentication authentication
+    ) {
+        Business updated =
+            businessService.persistCoordinatesIfMissing(id, body.latitude(), body.longitude(), authentication);
+        return ResponseEntity.ok(BusinessDTOMapper.map(updated));
     }
 
     @PostMapping("/me/join-pool")

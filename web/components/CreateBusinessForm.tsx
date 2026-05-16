@@ -8,12 +8,17 @@ import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { GeoapifyGeocoderAutocomplete } from "@geoapify/react-geocoder-autocomplete"
 import { apiFetch } from "@/lib/api-client"
+import { latLonFromGeoapifyPlace } from "@/lib/geoapify-place"
+import type { PoolGeoCircle } from "@/lib/public-pool-geo"
 
 export interface BusinessFormFields {
   name: string
   address: string
   email: string
   phone: string
+  /** Punto elegido en geocoder (evita ambigüedad si solo guardáramos texto). */
+  latitude?: number | null
+  longitude?: number | null
 }
 
 interface CreateBusinessFormProps {
@@ -31,6 +36,8 @@ interface CreateBusinessFormProps {
   onRegisterSubmit?: (data: BusinessFormFields, password: string) => Promise<void>
   /** Títulos del card en modo register (opcional). */
   registerHeading?: { title: string; description: string }
+  /** Restringe sugerencias al disco centro+radio del pool (público Geo). */
+  poolAddressFilterCircle?: PoolGeoCircle | null
 }
 
 export function CreateBusinessForm({
@@ -43,12 +50,15 @@ export function CreateBusinessForm({
   formMode = "create",
   onRegisterSubmit,
   registerHeading,
+  poolAddressFilterCircle,
 }: CreateBusinessFormProps) {
   const [formData, setFormData] = useState<BusinessFormFields>(() => ({
     name: initialValues?.name ?? "",
     address: initialValues?.address ?? "",
     email: initialValues?.email ?? "",
     phone: initialValues?.phone ?? "",
+    latitude: initialValues?.latitude ?? null,
+    longitude: initialValues?.longitude ?? null,
   }))
   const [password, setPassword] = useState("")
   const [submitting, setSubmitting] = useState(false)
@@ -60,12 +70,16 @@ export function CreateBusinessForm({
       address: initialValues.address !== undefined ? initialValues.address : prev.address,
       email: initialValues.email !== undefined ? initialValues.email : prev.email,
       phone: initialValues.phone !== undefined ? initialValues.phone : prev.phone,
+      latitude: initialValues.latitude !== undefined ? initialValues.latitude : prev.latitude,
+      longitude: initialValues.longitude !== undefined ? initialValues.longitude : prev.longitude,
     }))
   }, [
     initialValues?.name,
     initialValues?.address,
     initialValues?.email,
     initialValues?.phone,
+    initialValues?.latitude,
+    initialValues?.longitude,
   ])
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -73,17 +87,22 @@ export function CreateBusinessForm({
     setFormData((prev) => ({
       ...prev,
       [name]: value,
+      ...(name === "address" ? { latitude: null, longitude: null } : {}),
     }))
   }
 
-  const handlePlaceSelect = (value: { properties?: { formatted?: string } } | null) => {
-    if (value?.properties?.formatted) {
-      const formattedAddress = value.properties.formatted
-      setFormData((prev) => ({
-        ...prev,
-        address: formattedAddress,
-      }))
-    }
+  const handlePlaceSelect = (value: unknown | null) => {
+    const formatted = value && typeof value === "object" && "properties" in value
+      ? (value as { properties?: { formatted?: string } }).properties?.formatted
+      : undefined
+    if (!formatted) return
+    const ll = latLonFromGeoapifyPlace(value)
+    setFormData((prev) => ({
+      ...prev,
+      address: formatted,
+      latitude: ll?.lat ?? null,
+      longitude: ll?.lon ?? null,
+    }))
   }
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -131,6 +150,10 @@ export function CreateBusinessForm({
         email: formData.email,
         phone: formData.phone,
       }
+      if (formData.latitude != null && formData.longitude != null) {
+        payload.latitude = formData.latitude
+        payload.longitude = formData.longitude
+      }
       if (defaultPoolId != null && defaultPoolId > 0) {
         payload.pool_id = defaultPoolId
       }
@@ -158,6 +181,8 @@ export function CreateBusinessForm({
         address: "",
         email: "",
         phone: "",
+        latitude: null,
+        longitude: null,
       })
       onError(null)
       onSuccess?.()
@@ -206,6 +231,15 @@ export function CreateBusinessForm({
             countryCodes={["ar"]}
             limit={5}
             allowNonVerifiedStreet={false}
+            filterByCircle={
+              poolAddressFilterCircle
+                ? {
+                    lat: poolAddressFilterCircle.lat,
+                    lon: poolAddressFilterCircle.lon,
+                    radiusMeters: poolAddressFilterCircle.radiusMeters,
+                  }
+                : undefined
+            }
           />
         </div>
       ) : (

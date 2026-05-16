@@ -3,6 +3,7 @@ package ar.edu.itba.backend.controller;
 import ar.edu.itba.backend.dto.OrderCreateDTO;
 import ar.edu.itba.backend.dto.OrderDTO;
 import ar.edu.itba.backend.dto.OrderStatusPatchDTO;
+import ar.edu.itba.backend.dto.PersistGeocodedCoordsDTO;
 import ar.edu.itba.backend.model.Order;
 import ar.edu.itba.backend.model.OrderStatus;
 import ar.edu.itba.backend.model.mapper.OrderDTOMapper;
@@ -78,6 +79,21 @@ public class OrderController {
         return ResponseEntity.ok(
             OrderDTOMapper.map(order)
         );
+    }
+
+    @PatchMapping("/{id}/destination-coordinates")
+    public ResponseEntity<OrderDTO> persistDestinationCoordinatesIfMissing(
+        @PathVariable long id,
+        @Valid @RequestBody PersistGeocodedCoordsDTO body,
+        Authentication authentication
+    ) {
+        Order updated = orderService.persistDestinationCoordinatesIfMissing(
+            id,
+            body.latitude(),
+            body.longitude(),
+            authentication
+        );
+        return ResponseEntity.ok(OrderDTOMapper.map(updated));
     }
 
     @PatchMapping("/{id}/status")

@@ -19,8 +19,17 @@ public class RiderJpaDao {
     @PersistenceContext
     private EntityManager em;
 
-    public Optional<Rider> findById(long id){
-        return Optional.ofNullable(em.find(Rider.class, id));
+    public Optional<Rider> findById(long id) {
+        List<Rider> found = em.createQuery(
+                "SELECT DISTINCT r FROM Rider r LEFT JOIN FETCH r.pool WHERE r.id = :id",
+                Rider.class
+            )
+            .setParameter("id", id)
+            .getResultList();
+        if (found.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(found.get(0));
     }
 
     public Optional<Rider> findByAuthUserId(String authUserId) {
@@ -81,7 +90,10 @@ public class RiderJpaDao {
             SELECT r.id FROM riders r
         """);
 
-        TypedQuery<Rider> query = em.createQuery("SELECT r FROM Rider r WHERE r.id IN :idList ORDER BY r.id ASC", Rider.class);
+        TypedQuery<Rider> query = em.createQuery(
+            "SELECT DISTINCT r FROM Rider r LEFT JOIN FETCH r.pool WHERE r.id IN :idList ORDER BY r.id ASC",
+            Rider.class
+        );
 
         return DaoUtils.paginatedQuery(em, nativeQuery, query, offset, limit);
     }
@@ -91,7 +103,10 @@ public class RiderJpaDao {
             SELECT r.id FROM riders r WHERE r.available = true AND r.active = true
         """);
 
-        TypedQuery<Rider> query = em.createQuery("SELECT r FROM Rider r WHERE r.id IN :idList AND r.available = true AND r.active = true ORDER BY r.id ASC", Rider.class);
+        TypedQuery<Rider> query = em.createQuery(
+            "SELECT DISTINCT r FROM Rider r LEFT JOIN FETCH r.pool WHERE r.id IN :idList AND r.available = true AND r.active = true ORDER BY r.id ASC",
+            Rider.class
+        );
 
         return DaoUtils.paginatedQuery(em, nativeQuery, query, offset, limit);
     }

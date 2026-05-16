@@ -30,12 +30,20 @@ public class OrderService {
     private final BusinessJpaDao businessJpaDao;
     private final RiderJpaDao riderJpaDao;
     private final PaymentService paymentService;
+    private final PoolService poolService;
 
-    public OrderService(OrderJpaDao orderDao, BusinessJpaDao businessJpaDao, RiderJpaDao riderJpaDao, PaymentService paymentService) {
+    public OrderService(
+        OrderJpaDao orderDao,
+        BusinessJpaDao businessJpaDao,
+        RiderJpaDao riderJpaDao,
+        PaymentService paymentService,
+        PoolService poolService
+    ) {
         this.orderDao = orderDao;
         this.businessJpaDao = businessJpaDao;
         this.riderJpaDao = riderJpaDao;
         this.paymentService = paymentService;
+        this.poolService = poolService;
     }
 
     public List<Order> getOrders(OrderStatus status, Long businessId, Long riderId, AuthUserIds.OrderAccessFilter filter) {
@@ -75,9 +83,21 @@ public class OrderService {
             throw new IllegalArgumentException("El negocio no está activo");
         }
 
+        if (orderDTO.destinationLatitude() != null
+            && orderDTO.destinationLongitude() != null
+            && business.getPool() != null) {
+            poolService.assertCoordinatesInsidePoolGeofence(
+                business.getPool(),
+                orderDTO.destinationLatitude(),
+                orderDTO.destinationLongitude()
+            );
+        }
+
         Order order = new Order();
         order.setDescription(orderDTO.description());
         order.setDestinationAddress(orderDTO.destinationAddress());
+        order.setDestinationLatitude(orderDTO.destinationLatitude());
+        order.setDestinationLongitude(orderDTO.destinationLongitude());
         order.setStatus(OrderStatus.PENDING);
         order.setBusiness(business);
         order.setRider(null);
@@ -114,6 +134,34 @@ public class OrderService {
         Order order = orderDao.findById(id)
             .orElseThrow(NotFoundException::new);
         assertCanReadOrder(order, authentication);
+        return order;
+    }
+
+    /** Completa destino lat/lon si faltaban. Requiere usuario autenticado con mismo acceso que ver el pedido. */
+    public Order persistDestinationCoordinatesIfMissing(
+        long orderId,
+        double latitude,
+        double longitude,
+        Authentication authentication
+    ) {
+        if (authentication == null || !authentication.isAuthenticated()) {
+            throw new NotFoundException();
+        }
+        Order order = orderDao.findById(orderId).orElseThrow(NotFoundException::new);
+        assertCanReadOrder(order, authentication);
+        if (order.getDestinationLatitude() != null && order.getDestinationLongitude() != null) {
+            return order;
+        }
+        Business business = order.getBusiness();
+        if (business != null && business.getPool() != null) {
+            poolService.assertCoordinatesInsidePoolGeofence(
+                business.getPool(),
+                latitude,
+                longitude
+            );
+        }
+        order.setDestinationLatitude(latitude);
+        order.setDestinationLongitude(longitude);
         return order;
     }
 

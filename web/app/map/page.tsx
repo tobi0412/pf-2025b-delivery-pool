@@ -8,6 +8,8 @@ import { GeoapifyContext } from "@geoapify/react-geocoder-autocomplete"
 import "@geoapify/geocoder-autocomplete/styles/minimal.css"
 import { Map, type MapLocation, type Route } from "@/components/Map"
 import { apiFetch } from "@/lib/api-client"
+import { persistResolvedMapPositionIfNeeded } from "@/lib/persist-geocoded-coords"
+import { resolveMapPositionWithOptionalGeocode } from "@/lib/resolve-map-position"
 
 // Geoapify API Key - puede configurarse mediante variable de entorno
 const GEOAPIFY_API_KEY = process.env.NEXT_PUBLIC_GEOAPIFY_API_KEY || ""
@@ -36,9 +38,11 @@ interface ApiOrder {
   id: number
   description: string
   destination_address: string
+  destination_latitude?: number | null
+  destination_longitude?: number | null
   status: OrderStatus
   amount: number
-  business: { id: number; name: string; address: string }
+  business: { id: number; name: string; address: string; latitude?: number | null; longitude?: number | null }
   rider?: { id: number; name: string } | null
 }
 
@@ -89,25 +93,6 @@ function generateLocationNearReference(referencePoint: [number, number]): [numbe
   const clampedLon = Math.max(minLon, Math.min(maxLon, newLon))
   
   return [clampedLat, clampedLon]
-}
-
-// Función para geocodificar una dirección usando Geoapify
-async function geocodeAddress(address: string, apiKey: string): Promise<[number, number] | null> {
-  try {
-    const response = await fetch(
-      `https://api.geoapify.com/v1/geocode/search?text=${encodeURIComponent(address)}&apiKey=${apiKey}&limit=1`,
-    )
-    const data = await response.json()
-
-    if (data.features && data.features.length > 0) {
-      const [lon, lat] = data.features[0].geometry.coordinates
-      return [lat, lon]
-    }
-    return null
-  } catch (error) {
-    console.error("Error geocodificando dirección:", error)
-    return null
-  }
 }
 
 // Función para obtener ruta real usando la API de routing de Geoapify
@@ -229,46 +214,54 @@ export default function MapPage() {
         const ordersFromApi: ApiOrder[] = await ordRes.json()
         const ridersFromApi: ApiRider[] = await ridRes.json()
 
-        const businessLocationPromises = businessesFromApi.map(async (business) => {
-          let position: [number, number] | null = null
-          if (business.latitude != null && business.longitude != null) {
-            position = [business.latitude, business.longitude]
-          } else {
-            position = await geocodeAddress(business.address, GEOAPIFY_API_KEY)
-          }
-          if (position) {
-            return {
-              id: business.id,
-              name: business.name,
-              address: business.address,
-              position,
-              type: "business" as const,
-            } as MapLocation
-          }
-          return null
-        })
+        const businessLocations = (
+          await Promise.all(
+            businessesFromApi.map(async (business) => {
+              const resolved = await resolveMapPositionWithOptionalGeocode({
+                address: business.address,
+                latitude: business.latitude,
+                longitude: business.longitude,
+                apiKey: GEOAPIFY_API_KEY,
+              })
+              if (!resolved) return null
+              await persistResolvedMapPositionIfNeeded(base, "business", business.id, resolved)
+              return {
+                id: business.id,
+                name: business.name,
+                address: business.address,
+                position: resolved.coords,
+                type: "business" as const,
+              } as MapLocation
+            }),
+          )
+        ).filter((loc): loc is MapLocation => loc !== null)
 
-        const orderLocationPromises = ordersFromApi.map(async (order) => {
-          const position = await geocodeAddress(order.destination_address, GEOAPIFY_API_KEY)
-          if (position) {
-            return {
-              id: order.id,
-              name: `Orden #${order.id}`,
-              address: order.destination_address,
-              position,
-              type: "order" as const,
-              status: order.status,
-              description: order.description,
-              amount: order.amount,
-              businessId: order.business.id,
-              assignedRiderId: order.rider?.id,
-            } as MapLocation
-          }
-          return null
-        })
-
-        const businessLocations = (await Promise.all(businessLocationPromises)).filter((loc) => loc !== null) as MapLocation[]
-        const orderLocations = (await Promise.all(orderLocationPromises)).filter((loc) => loc !== null) as MapLocation[]
+        const orderLocations = (
+          await Promise.all(
+            ordersFromApi.map(async (order) => {
+              const resolved = await resolveMapPositionWithOptionalGeocode({
+                address: order.destination_address,
+                latitude: order.destination_latitude,
+                longitude: order.destination_longitude,
+                apiKey: GEOAPIFY_API_KEY,
+              })
+              if (!resolved) return null
+              await persistResolvedMapPositionIfNeeded(base, "order", order.id, resolved)
+              return {
+                id: order.id,
+                name: `Orden #${order.id}`,
+                address: order.destination_address,
+                position: resolved.coords,
+                type: "order" as const,
+                status: order.status,
+                description: order.description,
+                amount: order.amount,
+                businessId: order.business.id,
+                assignedRiderId: order.rider?.id,
+              } as MapLocation
+            }),
+          )
+        ).filter((loc): loc is MapLocation => loc !== null)
 
         const allReferenceLocations = [...businessLocations, ...orderLocations]
         const fallbackCenter: [number, number] = [-34.6037, -58.3816]

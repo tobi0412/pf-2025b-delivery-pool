@@ -7,6 +7,10 @@ public class BusinessDTOMapper {
 
     public static BusinessDTO map(Business business) {
         Long poolId = business.getPool() != null ? business.getPool().getId() : null;
+        var pool = business.getPool();
+        Double poolCenterLatitude = pool != null ? pool.getCenterLatitude() : null;
+        Double poolCenterLongitude = pool != null ? pool.getCenterLongitude() : null;
+        Integer poolOperationRadiusMeters = pool != null ? pool.getOperationRadiusMeters() : null;
         return new BusinessDTO(
             business.getId(),
             business.getName(),
@@ -14,7 +18,12 @@ public class BusinessDTOMapper {
             business.getEmail(),
             business.getPhone(),
             business.getActive() != null ? business.getActive() : true,
-            poolId
+            poolId,
+            business.getLatitude(),
+            business.getLongitude(),
+            poolCenterLatitude,
+            poolCenterLongitude,
+            poolOperationRadiusMeters
         );
     }
 }

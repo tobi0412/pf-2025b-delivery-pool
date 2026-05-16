@@ -4,11 +4,14 @@ import ar.edu.itba.backend.dto.BusinessCreateDTO;
 import ar.edu.itba.backend.exception.NotFoundException;
 import ar.edu.itba.backend.model.Business;
 import ar.edu.itba.backend.model.Pool;
+import ar.edu.itba.backend.model.Rider;
 import ar.edu.itba.backend.persistence.BusinessJpaDao;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
+import ar.edu.itba.backend.security.AuthUserIds;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -23,12 +26,14 @@ public class BusinessService {
     private final BusinessJpaDao businessDao;
     private final PoolJpaDao poolJpaDao;
     private final RiderJpaDao riderJpaDao;
+    private final PoolService poolService;
 
     @Autowired
-    public BusinessService(BusinessJpaDao businessDao, PoolJpaDao poolJpaDao, RiderJpaDao riderJpaDao) {
+    public BusinessService(BusinessJpaDao businessDao, PoolJpaDao poolJpaDao, RiderJpaDao riderJpaDao, PoolService poolService) {
         this.businessDao = businessDao;
         this.poolJpaDao = poolJpaDao;
         this.riderJpaDao = riderJpaDao;
+        this.poolService = poolService;
     }
 
     public List<Business> getAll() {
@@ -40,6 +45,56 @@ public class BusinessService {
             return businessDao.getAll(0, 100);
         }
         return businessDao.findByAuthUserId(authUserId.get());
+    }
+
+    /**
+     * Completa latitude/longitude si aún están vacías (p.ej. geocode en cliente). No sobreescribe coords existentes.
+     * Admin; dueño del comercio; o repartidor del mismo pool.
+     */
+    public Business persistCoordinatesIfMissing(long id, double latitude, double longitude, Authentication authentication) {
+        Business b = assertCanPersistBusinessCoordinates(id, authentication);
+        if (b.getLatitude() != null && b.getLongitude() != null) {
+            return b;
+        }
+        Pool pool = b.getPool();
+        if (pool != null) {
+            poolService.assertCoordinatesInsidePoolGeofence(pool, latitude, longitude);
+        }
+        b.setLatitude(latitude);
+        b.setLongitude(longitude);
+        return b;
+    }
+
+    private Business assertCanPersistBusinessCoordinates(long id, Authentication authentication) {
+        Business b = getById(id);
+        if (authentication == null || !authentication.isAuthenticated()) {
+            throw new NotFoundException();
+        }
+        if (AuthUserIds.hasAuthority(authentication, "ROLE_ADMIN")) {
+            return b;
+        }
+        Optional<String> subOpt = AuthUserIds.jwtSubject(authentication);
+        if (subOpt.isEmpty()) {
+            throw new NotFoundException();
+        }
+        String sub = subOpt.get();
+        if (b.getAuthUserId() != null && b.getAuthUserId().equals(sub)) {
+            return b;
+        }
+        if (AuthUserIds.hasAuthority(authentication, "ROLE_RIDER")) {
+            Rider rider = riderJpaDao.findByAuthUserId(sub).orElseThrow(NotFoundException::new);
+            if (riderSamePoolAsBusiness(rider, b)) {
+                return b;
+            }
+        }
+        throw new NotFoundException();
+    }
+
+    private static boolean riderSamePoolAsBusiness(Rider rider, Business b) {
+        if (rider.getPool() == null || b.getPool() == null) {
+            return false;
+        }
+        return rider.getPool().getId().equals(b.getPool().getId());
     }
 
     public Business getById(long id) {
@@ -81,11 +136,14 @@ public class BusinessService {
         business.setLatitude(businessDTO.latitude());
         business.setLongitude(businessDTO.longitude());
         authUserId.ifPresent(business::setAuthUserId);
+        Pool resolvedPool = null;
         if (businessDTO.poolId() != null) {
             Pool pool = poolJpaDao.findById(businessDTO.poolId())
                 .orElseThrow(() -> new NotFoundException("Pool no encontrado: " + businessDTO.poolId()));
-            business.setPool(pool);
+            poolService.assertCoordinatesInsidePoolGeofence(pool, businessDTO.latitude(), businessDTO.longitude());
+            resolvedPool = pool;
         }
+        business.setPool(resolvedPool);
 
         businessDao.create(business);
     }
@@ -95,6 +153,11 @@ public class BusinessService {
         Pool pool = business.poolId() != null
             ? poolJpaDao.findById(business.poolId()).orElseThrow(() -> new NotFoundException("Pool no encontrado: " + business.poolId()))
             : existing.getPool();
+        Double latCheck = business.latitude() != null ? business.latitude() : existing.getLatitude();
+        Double lonCheck = business.longitude() != null ? business.longitude() : existing.getLongitude();
+        if (pool != null) {
+            poolService.assertCoordinatesInsidePoolGeofence(pool, latCheck, lonCheck);
+        }
         businessDao.modify(
             existing,
             business.name(),

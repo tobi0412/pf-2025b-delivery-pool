@@ -55,7 +55,14 @@ public class OrderJpaDao {
             nativeQuery.setParameter(entry.getKey(), entry.getValue());
         }
 
-        TypedQuery<Order> query = em.createQuery("SELECT o FROM Order o WHERE o.id IN :idList ORDER BY o.id DESC", Order.class);
+        TypedQuery<Order> query = em.createQuery("""
+            SELECT DISTINCT o FROM Order o
+            LEFT JOIN FETCH o.business b
+            LEFT JOIN FETCH b.pool
+            LEFT JOIN FETCH o.rider r
+            LEFT JOIN FETCH r.pool
+            WHERE o.id IN :idList ORDER BY o.id DESC
+            """, Order.class);
 
         return DaoUtils.paginatedQuery(em, nativeQuery, query, offset, limit);
     }
@@ -69,8 +76,21 @@ public class OrderJpaDao {
         return findAll(status, null, null, null, 0, 100);
     }
 
-    public Optional<Order> findById(long id){
-        return Optional.ofNullable(em.find(Order.class, id));
+    public Optional<Order> findById(long id) {
+        List<Order> found = em.createQuery("""
+            SELECT DISTINCT o FROM Order o
+            LEFT JOIN FETCH o.business b
+            LEFT JOIN FETCH b.pool
+            LEFT JOIN FETCH o.rider r
+            LEFT JOIN FETCH r.pool
+            WHERE o.id = :id
+            """, Order.class)
+            .setParameter("id", id)
+            .getResultList();
+        if (found.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(found.get(0));
     }
 
     /**
@@ -98,10 +118,14 @@ public class OrderJpaDao {
             nativeQuery.setParameter("orderStatus", status.name());
         }
 
-        TypedQuery<Order> query = em.createQuery(
-            "SELECT o FROM Order o WHERE o.id IN :idList ORDER BY o.id DESC",
-            Order.class
-        );
+        TypedQuery<Order> query = em.createQuery("""
+            SELECT DISTINCT o FROM Order o
+            LEFT JOIN FETCH o.business b
+            LEFT JOIN FETCH b.pool
+            LEFT JOIN FETCH o.rider r
+            LEFT JOIN FETCH r.pool
+            WHERE o.id IN :idList ORDER BY o.id DESC
+            """, Order.class);
         return DaoUtils.paginatedQuery(em, nativeQuery, query, offset, limit);
     }
 

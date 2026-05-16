@@ -15,6 +15,8 @@ public final class PoolDTOMapper {
             pool.getAdminBusinessId(),
             pool.getCashLimitDefault(),
             pool.getOperationRadiusMeters(),
+            pool.getCenterLatitude(),
+            pool.getCenterLongitude(),
             pool.getActive()
         );
     }

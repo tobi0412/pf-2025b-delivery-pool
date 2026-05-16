@@ -8,6 +8,7 @@ import "@geoapify/geocoder-autocomplete/styles/minimal.css"
 import { getSupabaseBrowserClient } from "@/lib/supabase/client"
 import { readPendingBusiness, writePendingBusiness } from "@/lib/pending-business-storage"
 import { CreateBusinessForm, type BusinessFormFields } from "@/components/CreateBusinessForm"
+import { fetchPublicPoolGeo, type PoolGeoCircle } from "@/lib/public-pool-geo"
 
 const API_BASE =
   typeof window !== "undefined"
@@ -23,8 +24,19 @@ export default function RegisterCommercePage() {
   const router = useRouter()
   const [checking, setChecking] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [poolRegisterFilterCircle, setPoolRegisterFilterCircle] = useState<PoolGeoCircle | null>(null)
 
   const initialFromPending = useMemo(() => (typeof window !== "undefined" ? readPendingBusiness() : null), [])
+
+  useEffect(() => {
+    let cancelled = false
+    void fetchPublicPoolGeo(API_BASE, DEFAULT_POOL_ID).then((c) => {
+      if (!cancelled) setPoolRegisterFilterCircle(c)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   useEffect(() => {
     const sb = getSupabaseBrowserClient()
@@ -60,6 +72,9 @@ export default function RegisterCommercePage() {
           address: data.address.trim(),
           email: data.email.trim(),
           phone: data.phone.trim(),
+          ...(data.latitude != null && data.longitude != null
+            ? { latitude: data.latitude, longitude: data.longitude }
+            : {}),
         },
       }),
     })
@@ -92,6 +107,8 @@ export default function RegisterCommercePage() {
       address: data.address.trim(),
       phone: data.phone.trim(),
       email: data.email.trim(),
+      latitude: data.latitude ?? null,
+      longitude: data.longitude ?? null,
     })
     router.push(`/verify-email?email=${encodeURIComponent(data.email.trim())}`)
   }
@@ -116,6 +133,7 @@ export default function RegisterCommercePage() {
             apiBaseUrl={API_BASE}
             geoapifyApiKey={GEOAPIFY_API_KEY}
             defaultPoolId={DEFAULT_POOL_ID}
+            poolAddressFilterCircle={poolRegisterFilterCircle}
             onRegisterSubmit={onRegisterSubmit}
           />
           <p className="text-sm text-center">

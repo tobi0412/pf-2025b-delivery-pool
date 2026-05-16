@@ -24,6 +24,13 @@ public class Pool {
     @Column(name = "operation_radius_meters")
     private Integer operationRadiusMeters;
 
+    /** Centro del área operativa del pool (ancla para radio y filtros geográficos). */
+    @Column(name = "center_latitude")
+    private Double centerLatitude;
+
+    @Column(name = "center_longitude")
+    private Double centerLongitude;
+
     private Boolean active;
 
     @Column(name = "created_at")
@@ -94,6 +101,22 @@ public class Pool {
 
     public void setOperationRadiusMeters(Integer operationRadiusMeters) {
         this.operationRadiusMeters = operationRadiusMeters;
+    }
+
+    public Double getCenterLatitude() {
+        return centerLatitude;
+    }
+
+    public void setCenterLatitude(Double centerLatitude) {
+        this.centerLatitude = centerLatitude;
+    }
+
+    public Double getCenterLongitude() {
+        return centerLongitude;
+    }
+
+    public void setCenterLongitude(Double centerLongitude) {
+        this.centerLongitude = centerLongitude;
     }
 
     public Boolean getActive() {

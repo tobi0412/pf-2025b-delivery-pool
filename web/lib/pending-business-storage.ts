@@ -5,6 +5,8 @@ export type PendingBusinessPayload = {
   address: string
   phone: string
   email?: string
+  latitude?: number | null
+  longitude?: number | null
 }
 
 export function readPendingBusiness(): PendingBusinessPayload | null {

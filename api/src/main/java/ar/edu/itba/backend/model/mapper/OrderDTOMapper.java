@@ -21,6 +21,8 @@ public class OrderDTOMapper {
             order.getId(),
             order.getDescription(),
             order.getDestinationAddress(),
+            order.getDestinationLatitude(),
+            order.getDestinationLongitude(),
             order.getStatus(),
             businessDTO,
             riderDTO,

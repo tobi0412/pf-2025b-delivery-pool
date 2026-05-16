@@ -14,6 +14,12 @@ public record OrderDTO(
     
     @JsonProperty("destination_address")
     String destinationAddress,
+
+    @JsonProperty("destination_latitude")
+    Double destinationLatitude,
+
+    @JsonProperty("destination_longitude")
+    Double destinationLongitude,
     
     @JsonProperty("status")
     OrderStatus status,

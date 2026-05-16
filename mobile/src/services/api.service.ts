@@ -26,6 +26,24 @@ api.interceptors.request.use(async (config) => {
   return config;
 });
 
+/** Solo completa coords en BD si estaban vacías (backfill tras geocode en app). */
+export const ubicacionApi = {
+  persistirComercioSiFaltaban: async (
+    businessId: number,
+    latitude: number,
+    longitude: number
+  ): Promise<void> => {
+    await api.patch(`/businesses/${businessId}/coordinates`, { latitude, longitude });
+  },
+  persistirDestinoPedidoSiFaltaban: async (
+    orderId: number,
+    latitude: number,
+    longitude: number
+  ): Promise<void> => {
+    await api.patch(`/orders/${orderId}/destination-coordinates`, { latitude, longitude });
+  },
+};
+
 export const pedidosApi = {
   obtenerTodos: async (): Promise<PedidoResponse[]> => {
     const response = await api.get<PedidoResponse[]>('/orders');

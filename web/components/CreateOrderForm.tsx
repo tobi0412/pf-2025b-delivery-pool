@@ -15,11 +15,17 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { apiFetch } from "@/lib/api-client"
+import { latLonFromGeoapifyPlace } from "@/lib/geoapify-place"
+import { persistResolvedMapPositionIfNeeded } from "@/lib/persist-geocoded-coords"
+import { resolveMapPositionWithOptionalGeocode } from "@/lib/resolve-map-position"
+import type { PoolGeoCircle } from "@/lib/public-pool-geo"
 
 // Type definitions
 interface CreateOrderRequest {
   description: string
   destinationAddress: string
+  destinationLatitude?: number | null
+  destinationLongitude?: number | null
   businessId: number
   amount: number
   notes: string | null
@@ -46,6 +52,8 @@ export function CreateOrderForm({
   const [formData, setFormData] = useState<CreateOrderRequest>({
     description: "",
     destinationAddress: "",
+    destinationLatitude: null,
+    destinationLongitude: null,
     businessId: 0,
     amount: 0,
     notes: null,
@@ -56,37 +64,13 @@ export function CreateOrderForm({
   const [submitting, setSubmitting] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [businessLocation, setBusinessLocation] = useState<{ lat: number; lon: number } | null>(null)
-
-  // Función para geocodificar una dirección usando Geoapify
-  const geocodeAddress = async (address: string, apiKey: string): Promise<{ lat: number; lon: number } | null> => {
-    try {
-      const url = `https://api.geoapify.com/v1/geocode/search?text=${encodeURIComponent(address)}&apiKey=${apiKey}`
-      const response = await fetch(url)
-      
-      if (!response.ok) {
-        console.error("Error en geocodificación:", response.status)
-        return null
-      }
-      
-      const data = await response.json()
-      
-      if (data.features && data.features.length > 0) {
-        const [lon, lat] = data.features[0].geometry.coordinates
-        return { lat, lon }
-      }
-      
-      return null
-    } catch (error) {
-      console.error("Error geocodificando dirección:", error)
-      return null
-    }
-  }
-
-  // Obtener y geocodificar la dirección del business cuando cambie selectedBusinessId
+  const [poolDestinationFilter, setPoolDestinationFilter] = useState<PoolGeoCircle | null>(null)
+  // Obtener coordenadas del business (persistidas o geocode con caché) cuando cambie selectedBusinessId
   useEffect(() => {
     const fetchBusinessLocation = async () => {
       if (!selectedBusinessId || !geoapifyApiKey) {
         setBusinessLocation(null)
+        setPoolDestinationFilter(null)
         return
       }
 
@@ -95,19 +79,50 @@ export function CreateOrderForm({
         if (!response.ok) {
           console.error("Error obteniendo business:", response.status)
           setBusinessLocation(null)
+          setPoolDestinationFilter(null)
           return
         }
 
-        const business = await response.json()
-        if (business && business.address) {
-          const location = await geocodeAddress(business.address, geoapifyApiKey)
-          setBusinessLocation(location)
-        } else {
-          setBusinessLocation(null)
+        const business = (await response.json()) as {
+          address?: string
+          latitude?: number | null
+          longitude?: number | null
+          pool_center_latitude?: number | null
+          pool_center_longitude?: number | null
+          pool_operation_radius_meters?: number | null
         }
+        const pcLat = business.pool_center_latitude
+        const pcLon = business.pool_center_longitude
+        const pr = business.pool_operation_radius_meters
+        if (
+          pcLat != null &&
+          pcLon != null &&
+          pr != null &&
+          Number.isFinite(pcLat) &&
+          Number.isFinite(pcLon) &&
+          Number.isFinite(pr) &&
+          pr > 0
+        ) {
+          setPoolDestinationFilter({ lat: pcLat, lon: pcLon, radiusMeters: pr })
+        } else {
+          setPoolDestinationFilter(null)
+        }
+        const resolved = await resolveMapPositionWithOptionalGeocode({
+          address: business.address ?? "",
+          latitude: business.latitude,
+          longitude: business.longitude,
+          apiKey: geoapifyApiKey,
+        })
+        if (!resolved) {
+          setBusinessLocation(null)
+          return
+        }
+        await persistResolvedMapPositionIfNeeded(apiBaseUrl, "business", selectedBusinessId, resolved)
+        setBusinessLocation({ lat: resolved.coords[0], lon: resolved.coords[1] })
       } catch (error) {
         console.error("Error obteniendo ubicación del business:", error)
         setBusinessLocation(null)
+        setPoolDestinationFilter(null)
       }
     }
 
@@ -125,6 +140,9 @@ export function CreateOrderForm({
           : name === "notes"
             ? value || null
             : value,
+      ...(name === "destinationAddress"
+        ? { destinationLatitude: null, destinationLongitude: null }
+        : {}),
     }))
 
     // Limpiar error del campo cuando el usuario empieza a escribir
@@ -201,22 +219,25 @@ export function CreateOrderForm({
     return formats.some(format => format.test(phone))
   }
 
-  const handlePlaceSelect = (value: any) => {
-    if (value) {
-      const formattedAddress = value.properties.formatted
-      setFormData((prev) => ({
-        ...prev,
-        destinationAddress: formattedAddress,
-      }))
-      
-      // Limpiar error de dirección cuando se selecciona
-      if (fieldErrors.destinationAddress) {
-        setFieldErrors((prev) => {
-          const newErrors = { ...prev }
-          delete newErrors.destinationAddress
-          return newErrors
-        })
-      }
+  const handlePlaceSelect = (value: unknown | null) => {
+    if (!value || typeof value !== "object") return
+    const formatted =
+      "properties" in value ? (value as { properties?: { formatted?: string } }).properties?.formatted : undefined
+    if (!formatted) return
+    const ll = latLonFromGeoapifyPlace(value)
+    setFormData((prev) => ({
+      ...prev,
+      destinationAddress: formatted,
+      destinationLatitude: ll?.lat ?? null,
+      destinationLongitude: ll?.lon ?? null,
+    }))
+
+    if (fieldErrors.destinationAddress) {
+      setFieldErrors((prev) => {
+        const newErrors = { ...prev }
+        delete newErrors.destinationAddress
+        return newErrors
+      })
     }
   }
 
@@ -273,7 +294,7 @@ export function CreateOrderForm({
       setSubmitting(true)
       onError(null)
 
-      const requestBody = {
+      const requestBody: Record<string, unknown> = {
         description: formData.description,
         destinationAddress: formData.destinationAddress,
         businessId: selectedBusinessId,
@@ -282,6 +303,15 @@ export function CreateOrderForm({
         clientPhone: formData.clientPhone,
         estimatedReadyTime: formData.estimatedReadyTime || null,
         paymentMethod: formData.paymentMethod,
+      }
+      if (
+        formData.destinationLatitude != null &&
+        formData.destinationLongitude != null &&
+        Number.isFinite(formData.destinationLatitude) &&
+        Number.isFinite(formData.destinationLongitude)
+      ) {
+        requestBody.destinationLatitude = formData.destinationLatitude
+        requestBody.destinationLongitude = formData.destinationLongitude
       }
 
       console.log("[CreateOrderForm] Enviando pedido con businessId:", selectedBusinessId, "Body:", requestBody)
@@ -319,6 +349,8 @@ export function CreateOrderForm({
       setFormData({
         description: "",
         destinationAddress: "",
+        destinationLatitude: null,
+        destinationLongitude: null,
         businessId: selectedBusinessId,
         amount: 0,
         notes: null,
@@ -361,14 +393,25 @@ export function CreateOrderForm({
                 filterByCountryCode={["ar"]}
                 limit={5}
                 allowNonVerifiedStreet={false}
-                biasByCircle={
-                  businessLocation
+                filterByCircle={
+                  poolDestinationFilter
                     ? {
-                        lat: businessLocation.lat,
-                        lon: businessLocation.lon,
-                        radiusMeters: 50000, // Radio de 50km alrededor del local
+                        lat: poolDestinationFilter.lat,
+                        lon: poolDestinationFilter.lon,
+                        radiusMeters: poolDestinationFilter.radiusMeters,
                       }
                     : undefined
+                }
+                biasByCircle={
+                  poolDestinationFilter
+                    ? undefined
+                    : businessLocation
+                      ? {
+                          lat: businessLocation.lat,
+                          lon: businessLocation.lon,
+                          radiusMeters: 50000,
+                        }
+                      : undefined
                 }
               />
             </div>

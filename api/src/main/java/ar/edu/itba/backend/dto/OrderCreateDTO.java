@@ -14,6 +14,12 @@ public record OrderCreateDTO(
     @JsonProperty("destinationAddress")
     @NotBlank(message = "La dirección de destino es requerida")
     String destinationAddress,
+
+    @JsonProperty("destinationLatitude")
+    Double destinationLatitude,
+
+    @JsonProperty("destinationLongitude")
+    Double destinationLongitude,
     
     @JsonProperty("businessId")
     @NotNull(message = "El ID del negocio es requerido")

@@ -3,8 +3,10 @@ import { View, StyleSheet, ActivityIndicator, Text, Dimensions } from 'react-nat
 import MapView, { Marker, Polyline, PROVIDER_DEFAULT, Region } from 'react-native-maps';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { PedidoResponse, OrderStatus } from '../types/pedido';
-import { geocodingService, Coordinates } from '../services/geocoding.service';
+import { Coordinates, geocodingService } from '../services/geocoding.service';
 import { routeService, RouteCoordinate } from '../services/route.service';
+import { ubicacionApi } from '../services/api.service';
+import { coordinatesFromStored } from '../utils/coordinates';
 
 interface PedidoMapViewProps {
   pedido: PedidoResponse;
@@ -77,8 +79,7 @@ export default function PedidoMapView({ pedido, repartidorLocation }: PedidoMapV
     }
   }, [pedido.id, repartidorLocation]);
 
-  // Cargar coordenadas y rutas en paralelo, sin bloquear el render
-  // Siempre cargar desde cero, no depender de estado previo
+  // Cargar coordenadas y rutas en paralelo; prioriza lat/lon guardadas en API.
   useEffect(() => {
     let isMounted = true;
     let cancelled = false;
@@ -95,22 +96,55 @@ export default function PedidoMapView({ pedido, repartidorLocation }: PedidoMapV
         setError(null);
         setLoadingRoutes(true);
 
-        // Siempre geocodificar desde cero, no usar coordenadas previas
-        const [comercio, destino] = await Promise.all([
-          geocodingService.geocodeWithCache(pedido.business.address),
-          geocodingService.geocodeWithCache(pedido.destination_address)
-        ]);
+        let comercio = coordinatesFromStored(
+          pedido.business.latitude,
+          pedido.business.longitude,
+        );
+        let destino = coordinatesFromStored(
+          pedido.destination_latitude,
+          pedido.destination_longitude,
+        );
 
-        if (!isMounted || cancelled) {
+        let comercioPorGeocode = false;
+        let destinoPorGeocode = false;
+
+        if (!comercio && pedido.business.address?.trim()) {
+          const g = await geocodingService.geocodeWithCache(pedido.business.address.trim());
+          comercio = g;
+          comercioPorGeocode = !!g;
+        }
+        if (!destino && pedido.destination_address?.trim()) {
+          const g = await geocodingService.geocodeWithCache(pedido.destination_address.trim());
+          destino = g;
+          destinoPorGeocode = !!g;
+        }
+
+        if (!comercio || !destino) {
+          setError(
+            'No hay coordenadas guardadas ni se pudo geocodificar el local o el destino (sin dirección o sin red). Revisá el pedido en el servidor o la clave Geoapify.',
+          );
+          setLoadingRoutes(false);
           loadingRef.current = false;
           return;
         }
 
-        if (!comercio || !destino) {
-          setError('No se pudieron encontrar las ubicaciones');
-          setLoadingRoutes(false);
-          loadingRef.current = false;
-          return;
+        try {
+          if (comercioPorGeocode) {
+            await ubicacionApi.persistirComercioSiFaltaban(
+              pedido.business.id,
+              comercio.latitude,
+              comercio.longitude,
+            );
+          }
+          if (destinoPorGeocode) {
+            await ubicacionApi.persistirDestinoPedidoSiFaltaban(
+              pedido.id,
+              destino.latitude,
+              destino.longitude,
+            );
+          }
+        } catch (persistErr) {
+          console.warn('No se pudieron guardar coords en el servidor tras geocode:', persistErr);
         }
 
         setComercioCoords(comercio);
@@ -157,7 +191,7 @@ export default function PedidoMapView({ pedido, repartidorLocation }: PedidoMapV
       isMounted = false;
       loadingRef.current = false;
     };
-  }, [pedido.id, pedido.status, pedido.business.address, pedido.destination_address, repartidorLocation?.latitude, repartidorLocation?.longitude]);
+  }, [pedido.id, pedido.status, pedido.business.latitude, pedido.business.longitude, pedido.destination_latitude, pedido.destination_longitude, repartidorLocation?.latitude, repartidorLocation?.longitude]);
 
   const cargarMapaYRuta = async (cacheKey?: string, comercio?: Coordinates, destino?: Coordinates) => {
     try {
