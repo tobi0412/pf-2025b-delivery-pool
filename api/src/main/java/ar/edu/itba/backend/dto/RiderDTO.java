@@ -42,6 +42,9 @@ public record RiderDTO(
     @JsonProperty("longitude")
     Double longitude,
 
+    @JsonProperty("location_updated_at")
+    java.time.LocalDateTime locationUpdatedAt,
+
     @JsonProperty("pool_id")
     Long poolId,
 

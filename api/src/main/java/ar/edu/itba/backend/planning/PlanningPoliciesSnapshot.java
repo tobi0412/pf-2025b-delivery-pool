@@ -1,0 +1,21 @@
+package ar.edu.itba.backend.planning;
+
+/**
+ * Políticas copiadas desde {@link ar.edu.itba.backend.planning.config.PlanningProperties} para una corrida (§4–§8).
+ */
+public record PlanningPoliciesSnapshot(
+    double weightWait,
+    double weightProximity,
+    double weightSize,
+    int starvationMinutes,
+    double starvationBoostLambda,
+    int plannerPrefetchExtra,
+    int maxOrdersPerBusinessInBatch,
+    boolean assignRequireReadyWindow,
+    int assignInsertMaxDetourMeters,
+    int assignInsertMaxPerpendicularMeters,
+    long refillMinSecondsBetweenAssignments,
+    int refillMaxChain,
+    int refillSlaBacklogMinutes,
+    int assignedSlaSlackMinutes
+) {}

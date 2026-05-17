@@ -4,6 +4,7 @@ package ar.edu.itba.backend.model;
 import jakarta.persistence.*;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 
 @Entity
 @Table(name="riders")
@@ -34,6 +35,10 @@ public class Rider {
 
     @Column(name = "longitude")
     private Double longitude;
+
+    /** Última actualización de GPS desde la app (§6.8.5). */
+    @Column(name = "location_updated_at")
+    private LocalDateTime locationUpdatedAt;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "pool_id")
@@ -181,6 +186,14 @@ public class Rider {
 
     public void setLongitude(Double longitude) {
         this.longitude = longitude;
+    }
+
+    public LocalDateTime getLocationUpdatedAt() {
+        return locationUpdatedAt;
+    }
+
+    public void setLocationUpdatedAt(LocalDateTime locationUpdatedAt) {
+        this.locationUpdatedAt = locationUpdatedAt;
     }
 
     public Pool getPool() {

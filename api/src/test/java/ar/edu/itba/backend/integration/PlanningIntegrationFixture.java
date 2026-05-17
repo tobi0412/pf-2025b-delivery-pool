@@ -1,0 +1,156 @@
+package ar.edu.itba.backend.integration;
+
+import ar.edu.itba.backend.model.Business;
+import ar.edu.itba.backend.model.Order;
+import ar.edu.itba.backend.model.OrderStatus;
+import ar.edu.itba.backend.model.Pool;
+import ar.edu.itba.backend.model.Rider;
+import ar.edu.itba.backend.model.VehicleType;
+import ar.edu.itba.backend.persistence.BusinessJpaDao;
+import ar.edu.itba.backend.persistence.OrderJpaDao;
+import ar.edu.itba.backend.persistence.PoolJpaDao;
+import ar.edu.itba.backend.persistence.RiderJpaDao;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+
+/**
+ * Escenario mínimo con coords para planificación (sin geocoding externo).
+ */
+@Component
+public class PlanningIntegrationFixture {
+
+    public static final double POOL_LAT = -34.6037;
+    public static final double POOL_LON = -58.3816;
+
+    private final PoolJpaDao poolDao;
+    private final BusinessJpaDao businessDao;
+    private final RiderJpaDao riderDao;
+    private final OrderJpaDao orderDao;
+
+    public PlanningIntegrationFixture(
+        PoolJpaDao poolDao,
+        BusinessJpaDao businessDao,
+        RiderJpaDao riderDao,
+        OrderJpaDao orderDao
+    ) {
+        this.poolDao = poolDao;
+        this.businessDao = businessDao;
+        this.riderDao = riderDao;
+        this.orderDao = orderDao;
+    }
+
+    public record Scenario(long poolId, long businessId, long riderId, Long orderId) {}
+
+    @Transactional
+    public Scenario seedPoolWithRiderAndBusiness() {
+        return seedSingleRiderPendingOrder(POOL_LAT + 0.002, POOL_LON + 0.002, false);
+    }
+
+    @Transactional
+    public Scenario seedSingleRiderPendingOrder() {
+        return seedSingleRiderPendingOrder(POOL_LAT + 0.002, POOL_LON + 0.002, true);
+    }
+
+    @Transactional
+    public Scenario seedSingleRiderPendingOrder(double destLat, double destLon) {
+        return seedSingleRiderPendingOrder(destLat, destLon, true);
+    }
+
+    @Transactional
+    public Scenario seedSingleRiderPendingOrder(double destLat, double destLon, boolean withPendingOrder) {
+        Pool pool = new Pool();
+        pool.setName("IT Pool");
+        pool.setCenterLatitude(POOL_LAT);
+        pool.setCenterLongitude(POOL_LON);
+        pool.setOperationRadiusMeters(50_000);
+        pool.setActive(true);
+        poolDao.create(pool);
+
+        Business business = new Business("Cafe IT", "cafe@it.test", "111", "Av IT 1");
+        business.setActive(true);
+        business.setLatitude(POOL_LAT + 0.001);
+        business.setLongitude(POOL_LON + 0.001);
+        business.setPool(pool);
+        businessDao.create(business);
+        pool.setAdminBusinessId(business.getId());
+
+        Rider rider = new Rider();
+        rider.setFirstName("Ana");
+        rider.setSurname("Rider");
+        rider.setEmail("ana-rider-it@test.local");
+        rider.setPhone("222");
+        rider.setIdentification("IT-1");
+        rider.setType(VehicleType.BIKE);
+        rider.setLicensePlate("IT001");
+        rider.setAvailable(true);
+        rider.setActive(true);
+        rider.setLatitude(POOL_LAT);
+        rider.setLongitude(POOL_LON);
+        rider.setLocationUpdatedAt(LocalDateTime.now());
+        rider.setPool(pool);
+        riderDao.create(rider);
+
+        Long orderId = null;
+        if (withPendingOrder) {
+            Order order = new Order();
+            order.setDescription("Pedido IT");
+            order.setDestinationAddress("Destino IT");
+            order.setDestinationLatitude(destLat);
+            order.setDestinationLongitude(destLon);
+            order.setStatus(OrderStatus.PENDING);
+            order.setBusiness(business);
+            order.setAmount(new BigDecimal("1500"));
+            order.setCreationDate(LocalDateTime.now().minusMinutes(10));
+            order.setNotes("");
+            order.setClientPhone("333");
+            order.setPaymentMethod("CARD");
+            orderDao.create(order);
+            orderId = order.getId();
+        }
+
+        return new Scenario(pool.getId(), business.getId(), rider.getId(), orderId);
+    }
+
+    @Transactional
+    public Rider addSecondRider(long poolId, double lat, double lon) {
+        Pool pool = poolDao.findById(poolId).orElseThrow();
+        Rider rider = new Rider();
+        rider.setFirstName("Bruno");
+        rider.setSurname("Rider");
+        rider.setEmail("bruno-rider-it@test.local");
+        rider.setPhone("444");
+        rider.setIdentification("IT-2");
+        rider.setType(VehicleType.BIKE);
+        rider.setLicensePlate("IT002");
+        rider.setAvailable(true);
+        rider.setActive(true);
+        rider.setLatitude(lat);
+        rider.setLongitude(lon);
+        rider.setLocationUpdatedAt(LocalDateTime.now());
+        rider.setPool(pool);
+        riderDao.create(rider);
+        return rider;
+    }
+
+    @Transactional
+    public Order addPendingOrder(long businessId, long orderIdOffset) {
+        Business business = businessDao.findById(businessId).orElseThrow();
+        Order order = new Order();
+        order.setDescription("Pedido extra " + orderIdOffset);
+        order.setDestinationAddress("Destino extra");
+        order.setDestinationLatitude(POOL_LAT + 0.002 + orderIdOffset * 0.0001);
+        order.setDestinationLongitude(POOL_LON + 0.002);
+        order.setStatus(OrderStatus.PENDING);
+        order.setBusiness(business);
+        order.setAmount(new BigDecimal("1000"));
+        order.setCreationDate(LocalDateTime.now().minusMinutes(5 + orderIdOffset));
+        order.setNotes("");
+        order.setClientPhone("555");
+        order.setPaymentMethod("CARD");
+        orderDao.create(order);
+        return order;
+    }
+}

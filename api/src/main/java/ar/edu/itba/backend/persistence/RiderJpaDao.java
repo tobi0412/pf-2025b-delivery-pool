@@ -127,4 +127,16 @@ public class RiderJpaDao {
             .getResultList();
     }
 
+    public List<Rider> findAvailableActiveByPoolId(long poolId) {
+        return em.createQuery(
+                """
+                    SELECT DISTINCT r FROM Rider r LEFT JOIN FETCH r.pool
+                    WHERE r.pool.id = :pid AND r.available = true AND r.active = true
+                    """,
+                Rider.class
+            )
+            .setParameter("pid", poolId)
+            .getResultList();
+    }
+
 }

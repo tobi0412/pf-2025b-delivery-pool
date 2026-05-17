@@ -22,6 +22,7 @@ public class RiderDTOMapper {
             rider.getActive(),
             rider.getLatitude(),
             rider.getLongitude(),
+            rider.getLocationUpdatedAt(),
             poolId,
             rider.getCurrentCashAmount() != null ? rider.getCurrentCashAmount() : BigDecimal.ZERO,
             rider.getCashLimit() != null ? rider.getCashLimit() : new BigDecimal("500000"),

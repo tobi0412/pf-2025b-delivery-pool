@@ -7,7 +7,9 @@ import ar.edu.itba.backend.model.Rider;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
 import ar.edu.itba.backend.security.AuthUserIds;
+import ar.edu.itba.backend.event.PoolPlanningTriggerEvent;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
@@ -15,6 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Service
@@ -23,11 +26,13 @@ public class RiderService {
 
     private final RiderJpaDao riderDao;
     private final PoolJpaDao poolJpaDao;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Autowired
-    public RiderService(RiderJpaDao riderDao, PoolJpaDao poolJpaDao) {
+    public RiderService(RiderJpaDao riderDao, PoolJpaDao poolJpaDao, ApplicationEventPublisher eventPublisher) {
         this.riderDao = riderDao;
         this.poolJpaDao = poolJpaDao;
+        this.eventPublisher = eventPublisher;
     }
 
     public List<Rider> getAll() {
@@ -107,12 +112,20 @@ public class RiderService {
         assertRiderSelfOrAdmin(rider, authentication);
         rider.setLatitude(latitude);
         rider.setLongitude(longitude);
+        rider.setLocationUpdatedAt(LocalDateTime.now());
+        if (rider.getPool() != null) {
+            eventPublisher.publishEvent(new PoolPlanningTriggerEvent(rider.getPool().getId()));
+        }
     }
 
     public void updateAvailability(long id, boolean available, Authentication authentication) {
         Rider rider = getById(id);
         assertRiderSelfOrAdmin(rider, authentication);
+        boolean wasAvailable = Boolean.TRUE.equals(rider.getAvailable());
         rider.setAvailable(available);
+        if (!wasAvailable && available && rider.getPool() != null) {
+            eventPublisher.publishEvent(new PoolPlanningTriggerEvent(rider.getPool().getId()));
+        }
     }
 
     /**

@@ -5,6 +5,7 @@ import { useEffect, useState } from "react"
 import { Map as MapComponent, type MapLocation, type Route } from "@/components/Map"
 import { apiFetch } from "@/lib/api-client"
 import { persistResolvedMapPositionIfNeeded } from "@/lib/persist-geocoded-coords"
+import { fetchPoolMapContext } from "@/lib/pool-map-context"
 import { resolveMapPositionWithOptionalGeocode } from "@/lib/resolve-map-position"
 
 // Geoapify API Key - puede configurarse mediante variable de entorno
@@ -18,6 +19,7 @@ interface Business {
   address: string
   latitude?: number | null
   longitude?: number | null
+  pool_id?: number | null
 }
 
 interface Order {
@@ -52,11 +54,13 @@ interface Rider {
   active: boolean
   latitude?: number | null
   longitude?: number | null
+  pool_id?: number | null
 }
 
 interface MapViewProps {
   apiBaseUrl: string
   selectedBusinessId?: number
+  poolId?: number | null
   refreshKey?: number
 }
 
@@ -150,11 +154,12 @@ async function getRoute(from: [number, number], to: [number, number], apiKey: st
   }
 }
 
-export function MapView({ apiBaseUrl, selectedBusinessId, refreshKey }: MapViewProps) {
+export function MapView({ apiBaseUrl, selectedBusinessId, poolId, refreshKey }: MapViewProps) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [businessLocations, setBusinessLocations] = useState<MapLocation[]>([])
   const [orderLocations, setOrderLocations] = useState<MapLocation[]>([])
+  const [poolOverlayLocations, setPoolOverlayLocations] = useState<MapLocation[]>([])
   const [riderLocations, setRiderLocations] = useState<MapLocation[]>([])
   const [routes, setRoutes] = useState<Route[]>([])
   const [mapCenter, setMapCenter] = useState<[number, number]>([-34.6037, -58.3816]) // Buenos Aires por defecto
@@ -192,6 +197,45 @@ export function MapView({ apiBaseUrl, selectedBusinessId, refreshKey }: MapViewP
           throw new Error("Error fetching riders")
         }
         const ridersData: Rider[] = await ridersRes.json()
+
+        const effectivePoolId =
+          poolId ??
+          businessesData.find((b) => b.id === selectedBusinessId)?.pool_id ??
+          businessesData.find((b) => b.pool_id != null)?.pool_id ??
+          null
+
+        let overlay: MapLocation[] = []
+        if (effectivePoolId != null && effectivePoolId > 0) {
+          const ctx = await fetchPoolMapContext(apiBaseUrl, effectivePoolId)
+          if (ctx) {
+            let seq = 0
+            for (const pin of ctx.locale_pins) {
+              if (pin.is_own) continue
+              overlay.push({
+                id: -(++seq),
+                name: `Local ${pin.label}`,
+                address: "",
+                position: [pin.latitude, pin.longitude],
+                type: "poolLocale",
+                stopLabel: pin.label,
+              })
+            }
+            for (const pin of ctx.stop_pins) {
+              if (pin.is_own) continue
+              overlay.push({
+                id: -(++seq),
+                name: `Parada ${pin.label}`,
+                address: "",
+                position: [pin.latitude, pin.longitude],
+                type: "poolStop",
+                stopLabel: pin.label,
+                stopKind: pin.kind,
+                status: pin.status,
+              })
+            }
+          }
+        }
+        setPoolOverlayLocations(overlay)
 
         // API primero; si faltan coordenadas, geocode con caché local (no repetir en cada refresco).
         const businessLocations = (
@@ -246,10 +290,14 @@ export function MapView({ apiBaseUrl, selectedBusinessId, refreshKey }: MapViewP
           )
         ).filter((loc): loc is MapLocation => loc !== null)
 
-        // Crear ubicaciones de riders desde el backend (solo los que tienen latitud y longitud)
         const riderLocations: MapLocation[] = ridersData
-          .filter((rider) => rider.latitude !== null && rider.latitude !== undefined && 
-                           rider.longitude !== null && rider.longitude !== undefined)
+          .filter((rider) => {
+            if (rider.latitude == null || rider.longitude == null) return false
+            if (effectivePoolId != null && effectivePoolId > 0) {
+              return rider.pool_id === effectivePoolId
+            }
+            return true
+          })
           .map((rider) => ({
             id: rider.id,
             name: `${rider.first_name} ${rider.surname}`,
@@ -416,10 +464,15 @@ export function MapView({ apiBaseUrl, selectedBusinessId, refreshKey }: MapViewP
         setRoutes(routes)
 
         // Centrar el mapa en el promedio de las coordenadas
-        const allLocations = [...businessLocations, ...orderLocations, ...riderLocations]
-        if (allLocations.length > 0) {
-          const avgLat = allLocations.reduce((sum, loc) => sum + loc.position[0], 0) / allLocations.length
-          const avgLon = allLocations.reduce((sum, loc) => sum + loc.position[1], 0) / allLocations.length
+        const allForCenter = [
+          ...businessLocations,
+          ...orderLocations,
+          ...overlay,
+          ...riderLocations,
+        ]
+        if (allForCenter.length > 0) {
+          const avgLat = allForCenter.reduce((sum, loc) => sum + loc.position[0], 0) / allForCenter.length
+          const avgLon = allForCenter.reduce((sum, loc) => sum + loc.position[1], 0) / allForCenter.length
           setMapCenter([avgLat, avgLon])
           setMapZoom(12)
         }
@@ -434,7 +487,7 @@ export function MapView({ apiBaseUrl, selectedBusinessId, refreshKey }: MapViewP
     }
 
     initializeMap()
-  }, [apiBaseUrl, refreshKey])
+  }, [apiBaseUrl, refreshKey, poolId, selectedBusinessId])
 
   if (loading) {
     return (
@@ -458,18 +511,41 @@ export function MapView({ apiBaseUrl, selectedBusinessId, refreshKey }: MapViewP
     )
   }
 
-  const allLocations = [...businessLocations, ...orderLocations, ...riderLocations]
+  const allLocations = [
+    ...businessLocations,
+    ...orderLocations,
+    ...poolOverlayLocations,
+    ...riderLocations,
+  ]
 
   return (
-    <MapComponent
-      apiKey={GEOAPIFY_API_KEY}
-      center={mapCenter}
-      zoom={mapZoom}
-      locations={allLocations}
-      routes={routes}
-      height="600px"
-      selectedBusinessId={selectedBusinessId}
-    />
+    <div className="space-y-3">
+      <MapComponent
+        apiKey={GEOAPIFY_API_KEY}
+        center={mapCenter}
+        zoom={mapZoom}
+        locations={allLocations}
+        routes={routes}
+        height="600px"
+        selectedBusinessId={selectedBusinessId}
+      />
+      {poolOverlayLocations.length > 0 && (
+        <div className="flex flex-wrap gap-3 text-xs text-muted-foreground px-1">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="inline-block h-3 w-3 rounded-full bg-slate-500 border border-white shadow" />
+            L* = otro local del pool
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="inline-block h-3 w-3 rounded-full bg-amber-600 border border-white shadow" />
+            P* retiro
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="inline-block h-3 w-3 rounded-full bg-violet-600 border border-white shadow" />
+            P* entrega
+          </span>
+        </div>
+      )}
+    </div>
   )
 }
 

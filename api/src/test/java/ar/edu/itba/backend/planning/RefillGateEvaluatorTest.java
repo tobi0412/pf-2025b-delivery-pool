@@ -1,0 +1,121 @@
+package ar.edu.itba.backend.planning;
+
+import org.junit.jupiter.api.Test;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class RefillGateEvaluatorTest {
+
+    private final RefillGateEvaluator evaluator = new RefillGateEvaluator();
+
+    @Test
+    void allowsRefillWhenRiderHasNoActiveOrders() {
+        var agent = PlanningTestFixtures.agent(1, -34.6, -58.38, 0, true);
+        var candidate = PlanningTestFixtures.shipmentNear(99, 1, -34.601, -58.381, 5);
+        assertTrue(evaluator.evaluateRefill(
+            PlanningTestFixtures.defaultPolicies(), agent, candidate, List.of(), PlanningTestFixtures.BASE_TIME
+        ).isEmpty());
+    }
+
+    @Test
+    void rejectsRefillWhenGpsStale() {
+        var agent = new PlanningAgentSnapshot(
+            1, -34.6, -58.38, -34.6, -58.38, 1, false,
+            PlanningTestFixtures.BASE_TIME.minusMinutes(5),
+            PlanningTestFixtures.BASE_TIME.minusHours(1), 0
+        );
+        var candidate = PlanningTestFixtures.shipmentNear(99, 1, -34.601, -58.381, 5);
+        assertEquals("stale_gps", evaluator.evaluateRefill(
+            PlanningTestFixtures.defaultPolicies(), agent, candidate, List.of(), PlanningTestFixtures.BASE_TIME
+        ).orElseThrow());
+    }
+
+    @Test
+    void rejectsRefillWhenMaxChainExceeded() {
+        var policies = PlanningTestFixtures.defaultPolicies();
+        var agent = new PlanningAgentSnapshot(
+            1, -34.6, -58.38, -34.6, -58.38, 1, true,
+            PlanningTestFixtures.BASE_TIME.minusMinutes(5),
+            PlanningTestFixtures.BASE_TIME.minusHours(1),
+            policies.refillMaxChain()
+        );
+        var candidate = PlanningTestFixtures.shipmentNear(99, 1, -34.601, -58.381, 5);
+        assertEquals("refill_max_chain", evaluator.evaluateRefill(
+            policies, agent, candidate, List.of(), PlanningTestFixtures.BASE_TIME
+        ).orElseThrow());
+    }
+
+    @Test
+    void rejectsRefillWithinFrequencyCap() {
+        var policies = PlanningTestFixtures.defaultPolicies();
+        var agent = new PlanningAgentSnapshot(
+            1, -34.6, -58.38, -34.6, -58.38, 1, true,
+            PlanningTestFixtures.BASE_TIME.minusSeconds(10),
+            PlanningTestFixtures.BASE_TIME.minusHours(1), 0
+        );
+        var candidate = PlanningTestFixtures.shipmentNear(99, 1, -34.601, -58.381, 5);
+        assertEquals("refill_frequency_cap", evaluator.evaluateRefill(
+            policies, agent, candidate, List.of(), PlanningTestFixtures.BASE_TIME
+        ).orElseThrow());
+    }
+
+    @Test
+    void rejectsRefillWhenReadyWindowNotMet() {
+        var policies = new PlanningPoliciesSnapshot(
+            1.0, 0.001, 0.0, 45, 0.5, 0, 8, true,
+            600, 300, 45, 2, 25, 15
+        );
+        var agent = PlanningTestFixtures.agent(1, -34.6, -58.38, 1, true);
+        var candidate = new PlanningShipmentSnapshot(
+            99,
+            1,
+            -34.601,
+            -58.381,
+            PlanningTestFixtures.BASE_TIME.minusMinutes(5),
+            PlanningTestFixtures.BASE_TIME.plusMinutes(30),
+            -34.602,
+            -58.382,
+            null
+        );
+        assertEquals("ready_window", evaluator.evaluateRefill(
+            policies, agent, candidate, List.of(), PlanningTestFixtures.BASE_TIME
+        ).orElseThrow());
+    }
+
+    @Test
+    void rejectsRefillWhenPickupTooFarFromCorridor() {
+        var policies = PlanningTestFixtures.defaultPolicies();
+        var agent = PlanningTestFixtures.agent(1, -34.60, -58.38, 1, true);
+        var leg = PlanningTestFixtures.assignedLeg(-34.601, -58.381, -34.602, -58.382);
+        var farCandidate = PlanningTestFixtures.shipment(99, 2, -34.80, -58.60, 5, -34.81, -58.61);
+        assertEquals("detour_or_perpendicular", evaluator.evaluateRefill(
+            policies, agent, farCandidate, List.of(leg), PlanningTestFixtures.BASE_TIME
+        ).orElseThrow());
+    }
+
+    @Test
+    void acceptsRefillWhenPickupAlongCorridor() {
+        var policies = PlanningTestFixtures.defaultPolicies();
+        var agent = PlanningTestFixtures.agent(1, -34.60, -58.38, 1, true);
+        var leg = PlanningTestFixtures.assignedLeg(-34.601, -58.381, -34.605, -58.385);
+        var nearCandidate = PlanningTestFixtures.shipment(99, 2, -34.603, -58.383, 5, -34.604, -58.384);
+        assertTrue(evaluator.evaluateRefill(
+            policies, agent, nearCandidate, List.of(leg), PlanningTestFixtures.BASE_TIME
+        ).isEmpty());
+    }
+
+    @Test
+    void rejectsIncompleteActiveGeo() {
+        var agent = PlanningTestFixtures.agent(1, -34.6, -58.38, 1, true);
+        var leg = new PlanningActiveLeg(true, -34.601, -58.381, null, null, PlanningTestFixtures.BASE_TIME);
+        var candidate = PlanningTestFixtures.shipmentNear(99, 1, -34.602, -58.382, 5);
+        assertEquals("incomplete_active_geo", evaluator.evaluateRefill(
+            PlanningTestFixtures.defaultPolicies(), agent, candidate, List.of(leg), PlanningTestFixtures.BASE_TIME
+        ).orElseThrow());
+    }
+}

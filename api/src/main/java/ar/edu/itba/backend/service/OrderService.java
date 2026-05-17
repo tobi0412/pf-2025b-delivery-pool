@@ -6,11 +6,13 @@ import ar.edu.itba.backend.model.Business;
 import ar.edu.itba.backend.model.Order;
 import ar.edu.itba.backend.model.OrderStatus;
 import ar.edu.itba.backend.model.Rider;
+import ar.edu.itba.backend.event.PoolPlanningTriggerEvent;
 import ar.edu.itba.backend.persistence.BusinessJpaDao;
 import ar.edu.itba.backend.persistence.OrderJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
 import ar.edu.itba.backend.security.AuthUserIds;
 import ar.edu.itba.backend.util.GeoUtils;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 
@@ -31,19 +33,22 @@ public class OrderService {
     private final RiderJpaDao riderJpaDao;
     private final PaymentService paymentService;
     private final PoolService poolService;
+    private final ApplicationEventPublisher eventPublisher;
 
     public OrderService(
         OrderJpaDao orderDao,
         BusinessJpaDao businessJpaDao,
         RiderJpaDao riderJpaDao,
         PaymentService paymentService,
-        PoolService poolService
+        PoolService poolService,
+        ApplicationEventPublisher eventPublisher
     ) {
         this.orderDao = orderDao;
         this.businessJpaDao = businessJpaDao;
         this.riderJpaDao = riderJpaDao;
         this.paymentService = paymentService;
         this.poolService = poolService;
+        this.eventPublisher = eventPublisher;
     }
 
     public List<Order> getOrders(OrderStatus status, Long businessId, Long riderId, AuthUserIds.OrderAccessFilter filter) {
@@ -110,7 +115,11 @@ public class OrderService {
         order.setEstimatedReadyTime(orderDTO.estimatedReadyTime());
         order.setPaymentMethod(orderDTO.paymentMethod());
 
-        return orderDao.create(order);
+        Order saved = orderDao.create(order);
+        if (business.getPool() != null) {
+            eventPublisher.publishEvent(new PoolPlanningTriggerEvent(business.getPool().getId()));
+        }
+        return saved;
     }
 
     public List<Order> getPendingOrders(AuthUserIds.OrderAccessFilter filter) {
@@ -230,6 +239,20 @@ public class OrderService {
         if (newStatus == OrderStatus.DELIVERED && order.getDeliveredDate() == null) {
             order.setDeliveredDate(now);
             paymentService.applyCashCollectionOnDelivery(order, order.getRider());
+        }
+
+        if (newStatus == OrderStatus.DELIVERED) {
+            Business b = order.getBusiness();
+            if (b != null && b.getPool() != null) {
+                eventPublisher.publishEvent(new PoolPlanningTriggerEvent(b.getPool().getId()));
+            }
+        }
+
+        if (newStatus == OrderStatus.CANCELLED) {
+            Business b = order.getBusiness();
+            if (b != null && b.getPool() != null) {
+                eventPublisher.publishEvent(new PoolPlanningTriggerEvent(b.getPool().getId()));
+            }
         }
 
         return order;

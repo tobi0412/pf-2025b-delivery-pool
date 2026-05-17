@@ -12,6 +12,7 @@ import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Objects;
 import java.util.Map;
 import java.util.Optional;
 
@@ -127,6 +128,104 @@ public class OrderJpaDao {
             WHERE o.id IN :idList ORDER BY o.id DESC
             """, Order.class);
         return DaoUtils.paginatedQuery(em, nativeQuery, query, offset, limit);
+    }
+
+    public List<Order> findPendingByPoolId(long poolId, int limit) {
+        return em.createQuery("""
+                SELECT DISTINCT o FROM Order o
+                JOIN FETCH o.business b
+                LEFT JOIN FETCH b.pool
+                LEFT JOIN FETCH o.rider r
+                LEFT JOIN FETCH r.pool
+                WHERE o.status = :st AND b.pool.id = :pid
+                ORDER BY o.creationDate ASC
+                """, Order.class)
+            .setParameter("st", OrderStatus.PENDING)
+            .setParameter("pid", poolId)
+            .setMaxResults(limit)
+            .getResultList();
+    }
+
+    public List<Order> findActiveByPoolId(long poolId, int limit) {
+        return em.createQuery("""
+                SELECT DISTINCT o FROM Order o
+                JOIN FETCH o.business b
+                LEFT JOIN FETCH b.pool
+                LEFT JOIN FETCH o.rider r
+                WHERE b.pool.id = :pid AND o.status IN :sts
+                ORDER BY o.creationDate ASC, o.id ASC
+                """, Order.class)
+            .setParameter("pid", poolId)
+            .setParameter("sts", List.of(OrderStatus.PENDING, OrderStatus.ASSIGNED, OrderStatus.IN_TRAVEL))
+            .setMaxResults(limit)
+            .getResultList();
+    }
+
+    public List<Long> findDistinctPoolIdsWithPendingOrders() {
+        return em.createQuery(
+                "SELECT DISTINCT b.pool.id FROM Order o JOIN o.business b WHERE o.status = :st AND b.pool IS NOT NULL",
+                Long.class
+            )
+            .setParameter("st", OrderStatus.PENDING)
+            .getResultList()
+            .stream()
+            .filter(Objects::nonNull)
+            .toList();
+    }
+
+    public long countActiveOrdersForRider(long riderId) {
+        Long n = em.createQuery(
+                "SELECT COUNT(o) FROM Order o WHERE o.rider.id = :rid AND o.status IN :sts",
+                Long.class
+            )
+            .setParameter("rid", riderId)
+            .setParameter(
+                "sts",
+                List.of(OrderStatus.ASSIGNED, OrderStatus.IN_TRAVEL)
+            )
+            .getSingleResult();
+        return n != null ? n : 0L;
+    }
+
+    public List<Order> findActiveOrdersForRider(long riderId) {
+        return em.createQuery("""
+                SELECT DISTINCT o FROM Order o
+                LEFT JOIN FETCH o.business b
+                LEFT JOIN FETCH b.pool
+                WHERE o.rider.id = :rid AND o.status IN :sts
+                ORDER BY o.assignedDate ASC NULLS LAST, o.id ASC
+                """, Order.class)
+            .setParameter("rid", riderId)
+            .setParameter("sts", List.of(OrderStatus.ASSIGNED, OrderStatus.IN_TRAVEL))
+            .getResultList();
+    }
+
+    public LocalDateTime findLastDeliveredAtForRider(long riderId) {
+        List<LocalDateTime> rows = em.createQuery(
+                "SELECT MAX(o.deliveredDate) FROM Order o WHERE o.rider.id = :rid AND o.status = :st",
+                LocalDateTime.class
+            )
+            .setParameter("rid", riderId)
+            .setParameter("st", OrderStatus.DELIVERED)
+            .getResultList();
+        if (rows.isEmpty()) {
+            return null;
+        }
+        return rows.get(0);
+    }
+
+    public int countAssignmentsToRiderSince(long riderId, LocalDateTime since) {
+        if (since == null) {
+            return 0;
+        }
+        Long n = em.createQuery(
+                "SELECT COUNT(o) FROM Order o WHERE o.rider.id = :rid AND o.assignedDate IS NOT NULL AND o.assignedDate > :since",
+                Long.class
+            )
+            .setParameter("rid", riderId)
+            .setParameter("since", since)
+            .getSingleResult();
+        return n != null ? n.intValue() : 0;
     }
 
     public long countDeliveredInPoolBetween(long poolId, LocalDateTime start, LocalDateTime end) {

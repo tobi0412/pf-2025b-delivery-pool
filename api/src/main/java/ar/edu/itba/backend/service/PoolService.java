@@ -4,16 +4,22 @@ import ar.edu.itba.backend.dto.PoolCreateDTO;
 import ar.edu.itba.backend.dto.PoolGeoDTO;
 import ar.edu.itba.backend.dto.PoolInvitationDTO;
 import ar.edu.itba.backend.dto.PoolJoinDTO;
+import ar.edu.itba.backend.dto.PoolMapContextDTO;
+import ar.edu.itba.backend.dto.PoolMapLocalePinDTO;
+import ar.edu.itba.backend.dto.PoolMapStopPinDTO;
 import ar.edu.itba.backend.dto.PoolRosterBusinessDTO;
 import ar.edu.itba.backend.dto.PoolRosterDTO;
 import ar.edu.itba.backend.dto.PoolRosterRiderDTO;
 import ar.edu.itba.backend.exception.NotFoundException;
 import ar.edu.itba.backend.model.Business;
+import ar.edu.itba.backend.model.Order;
+import ar.edu.itba.backend.model.OrderStatus;
 import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.model.PoolInvitation;
 import ar.edu.itba.backend.model.Rider;
 import ar.edu.itba.backend.model.mapper.PoolDTOMapper;
 import ar.edu.itba.backend.persistence.BusinessJpaDao;
+import ar.edu.itba.backend.persistence.OrderJpaDao;
 import ar.edu.itba.backend.persistence.PoolInvitationJpaDao;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
@@ -27,8 +33,11 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -42,6 +51,7 @@ public class PoolService {
     private final PoolJpaDao poolJpaDao;
     private final BusinessJpaDao businessJpaDao;
     private final RiderJpaDao riderJpaDao;
+    private final OrderJpaDao orderJpaDao;
     private final PoolInvitationJpaDao poolInvitationJpaDao;
     private final PoolAuthorization poolAuthorization;
     private final GeoapifyGeocodeService geoapifyGeocodeService;
@@ -50,6 +60,7 @@ public class PoolService {
         PoolJpaDao poolJpaDao,
         BusinessJpaDao businessJpaDao,
         RiderJpaDao riderJpaDao,
+        OrderJpaDao orderJpaDao,
         PoolInvitationJpaDao poolInvitationJpaDao,
         PoolAuthorization poolAuthorization,
         GeoapifyGeocodeService geoapifyGeocodeService
@@ -57,6 +68,7 @@ public class PoolService {
         this.poolJpaDao = poolJpaDao;
         this.businessJpaDao = businessJpaDao;
         this.riderJpaDao = riderJpaDao;
+        this.orderJpaDao = orderJpaDao;
         this.poolInvitationJpaDao = poolInvitationJpaDao;
         this.poolAuthorization = poolAuthorization;
         this.geoapifyGeocodeService = geoapifyGeocodeService;
@@ -182,6 +194,80 @@ public class PoolService {
             .map(r -> new PoolRosterRiderDTO(r.getId(), riderDisplayName(r)))
             .toList();
         return new PoolRosterDTO(PoolDTOMapper.map(pool), businesses, riders);
+    }
+
+    /**
+     * Pins anónimos para el mapa del pool: locales (L*) y paradas activas (P*) sin datos sensibles.
+     */
+    public PoolMapContextDTO getPoolMapContext(long poolId, Authentication authentication) {
+        if (!poolAuthorization.canViewPoolRoster(authentication, poolId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        getPool(poolId);
+
+        Set<Long> viewerBusinessIds = new HashSet<>();
+        Optional<String> sub = AuthUserIds.jwtSubject(authentication);
+        if (sub.isPresent()) {
+            viewerBusinessIds.addAll(businessJpaDao.findIdsByAuthUserId(sub.get()));
+        }
+
+        List<PoolMapLocalePinDTO> localePins = new ArrayList<>();
+        int localeSeq = 1;
+        for (Business b : businessJpaDao.findByPoolIdOrdered(poolId)) {
+            if (b.getLatitude() == null || b.getLongitude() == null) {
+                continue;
+            }
+            boolean own = viewerBusinessIds.contains(b.getId());
+            localePins.add(
+                new PoolMapLocalePinDTO(
+                    "L" + localeSeq++,
+                    b.getLatitude(),
+                    b.getLongitude(),
+                    own
+                )
+            );
+        }
+
+        List<PoolMapStopPinDTO> stopPins = new ArrayList<>();
+        int stopSeq = 1;
+        for (Order o : orderJpaDao.findActiveByPoolId(poolId, 200)) {
+            Business b = o.getBusiness();
+            if (b == null) {
+                continue;
+            }
+            boolean own = viewerBusinessIds.contains(b.getId());
+            OrderStatus st = o.getStatus();
+
+            if (st != OrderStatus.PENDING
+                && b.getLatitude() != null
+                && b.getLongitude() != null) {
+                stopPins.add(
+                    new PoolMapStopPinDTO(
+                        "P" + stopSeq++,
+                        b.getLatitude(),
+                        b.getLongitude(),
+                        "pickup",
+                        own,
+                        st.name()
+                    )
+                );
+            }
+
+            if (o.getDestinationLatitude() != null && o.getDestinationLongitude() != null) {
+                stopPins.add(
+                    new PoolMapStopPinDTO(
+                        "P" + stopSeq++,
+                        o.getDestinationLatitude(),
+                        o.getDestinationLongitude(),
+                        "delivery",
+                        own,
+                        st.name()
+                    )
+                );
+            }
+        }
+
+        return new PoolMapContextDTO(poolId, localePins, stopPins);
     }
 
     private static String riderDisplayName(Rider r) {
