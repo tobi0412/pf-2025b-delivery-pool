@@ -201,7 +201,7 @@ Implement cooperative logic
 5. Enforce:
    - assignment only within pool
 
-6. **Auto-asignación en backend** (ver `optimizador.md` §6):
+6. **Auto-asignación en backend** (ver `documentacion/optimizador.md` §6):
    - Servicio que intente emparejar cuando en un pool hay **≥1 rider libre** (`available`, `active`, reglas cash/radio) **y** **≥1 pedido** `PENDING` del mismo pool.
    - Disparadores sugeridos: creación de pedido, rider marca disponible, pedido entregado/cancelado (libera capacidad); scheduler de respaldo por pool.
    - Integrar con pre-filtro/ranking antes del route planner cuando escale la cola.

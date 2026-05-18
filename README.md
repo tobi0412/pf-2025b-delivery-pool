@@ -18,6 +18,8 @@ La base de datos vive en **PostgreSQL (Supabase)**. Los clientes pueden usar **S
 
 Especificación detallada del dominio y decisiones: [SPEC.md](SPEC.md).
 
+**Diseño de producto (honorarios, planning, pool, liquidación):** [documentacion/guide.md](documentacion/guide.md).
+
 ---
 
 ## Stack

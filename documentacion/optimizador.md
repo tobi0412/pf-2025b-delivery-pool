@@ -2,6 +2,8 @@
 
 Documento de diseño para revisión. Objetivo: cuando haya **muchos pedidos pendientes**, no enviar el universo completo al **route planner** (ni disparar routing punto a punto para todas las combinaciones), sino aplicar una **capa de pre-filtrado y ranking** que arme **batches** priorizados y justos, y solo ese subconjunto (o esa estructura reducida) al planner.
 
+**Decisiones de producto vinculadas:** asignación **siempre automática** (`pool-operativa.md`), candidatos solo con **booking en slot actual + available** (`turnos-planificacion.md`), **refill complejo** (`pedidos-y-ventanas.md`), geocode obligatorio (`geocoding.md`). Índice: `guide.md`.
+
 ---
 
 ## 1. Contexto en DeliveryPool
@@ -144,16 +146,22 @@ Se intenta una corrida de asignación cuando, para un mismo **pool**:
 
 No hace falta que haya un solo pedido globalmente: basta **pool por pool**. Pools sin riders libres o sin pendientes no ejecutan nada.
 
-### 6.2 Qué significa “repartidor libre”
+### 6.2 Qué significa “repartidor libre” (elegible para asignación)
 
-Mínimo alineado al código actual:
+**Obligatorio (producto):**
 
-- `active == true`, `available == true`.
+- `active == true`, `available == true` (conectado / trabajando).
+- **`RiderShiftBooking` vigente** para el slot horario actual + check-in según política (`POOL_ENFORCE_SHIFT_ON_ASSIGN`).
 - `cashSettlementBlocked == false`.
-- Mismo `pool` que el pedido a asignar.
-- Reglas ya existentes en asignación: radio operativo rider↔comercio cuando hay coords, límite de efectivo para pedidos `CASH`, etc.
+- Mismo `pool` que el pedido.
+- Pedido con **coords persistidas** (`geocoding.md`).
+- Geocerca, efectivo, etc. (`OrderService.assignRider`).
 
-**Capacidad (recomendado explícitar):** definir si “libre” significa *sin ningún pedido activo* (`ASSIGNED` / `IN_TRAVEL`) o permitir **varios simultáneos** con un tope por rider. La UI histórica penalizaba **carga** (más pedidos asignados ⇒ peor score); el backend debería tener la misma política en configuración (`MAX_ACTIVE_ORDERS_PER_RIDER` o similar) para no asignar de más.
+Si la moto no está en turno o no está available → **no se le asigna** (no está trabajando).
+
+**Capacidad:** **refill complejo** con `MAX_ACTIVE_ORDERS_PER_RIDER` > 1 y reglas §6.8 (`pedidos-y-ventanas.md`). No es política “un solo pedido” en MVP.
+
+**Fase 2:** rechazar asignación si ETA nominal excede fin de slot + slack (`turnos-planificacion.md` §4).
 
 ### 6.3 Eventos que disparan el intento (preferido vs respaldo)
 
