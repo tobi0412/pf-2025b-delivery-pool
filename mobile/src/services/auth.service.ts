@@ -4,8 +4,19 @@ import { supabase } from '../lib/supabaseClient';
 import { RepartidorResponse, VehicleType } from '../types/repartidor';
 import { APP_ROLE_RIDER } from '../constants/auth-roles';
 import { isRiderAccount } from '../utils/auth-roles';
+import {
+  savePendingRegistration,
+  loadPendingRegistration,
+  clearPendingRegistration,
+} from './pending-registration';
 
 const DEFAULT_POOL_ID = Number(process.env.EXPO_PUBLIC_DEFAULT_POOL_ID || '1') || 1;
+
+/** Donde cae el link del mail de confirmación (web /auth/callback, no el login de comercio). */
+function getEmailRedirectUrl(): string | undefined {
+  const url = process.env.EXPO_PUBLIC_AUTH_REDIRECT_URL?.trim();
+  return url || undefined;
+}
 
 export type RegisterRiderInput = {
   first_name: string;
@@ -61,8 +72,12 @@ async function crearPerfilRepartidor(input: RegisterRiderInput): Promise<void> {
 export async function asegurarPerfilYVincular(
   input?: RegisterRiderInput,
 ): Promise<RepartidorResponse> {
+  const pending = input ?? (await loadPendingRegistration()) ?? undefined;
+
   try {
-    return await obtenerRepartidorActual();
+    const me = await obtenerRepartidorActual();
+    await clearPendingRegistration();
+    return me;
   } catch (meErr: unknown) {
     const meStatus = (meErr as { response?: { status?: number } })?.response?.status;
     if (meStatus !== 404) throw meErr;
@@ -70,13 +85,17 @@ export async function asegurarPerfilYVincular(
 
   try {
     await vincularCuentaRepartidor();
-    return await obtenerRepartidorActual();
+    const linked = await obtenerRepartidorActual();
+    await clearPendingRegistration();
+    return linked;
   } catch (linkErr: unknown) {
     const linkStatus = (linkErr as { response?: { status?: number } })?.response?.status;
-    if (linkStatus === 404 && input) {
-      await crearPerfilRepartidor(input);
+    if (linkStatus === 404 && pending) {
+      await crearPerfilRepartidor(pending);
       await vincularCuentaRepartidor();
-      return await obtenerRepartidorActual();
+      const created = await obtenerRepartidorActual();
+      await clearPendingRegistration();
+      return created;
     }
     throw linkErr;
   }
@@ -109,11 +128,13 @@ export async function registrarRepartidor(
     password: input.password,
     options: {
       data: { app_role: APP_ROLE_RIDER },
+      emailRedirectTo: getEmailRedirectUrl(),
     },
   });
   if (error) throw error;
 
   if (!data.session) {
+    await savePendingRegistration(input);
     return { needsEmailConfirmation: true };
   }
 

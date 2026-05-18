@@ -11,7 +11,6 @@ function isPrivateLanHost(host: string): boolean {
   );
 }
 
-/** Solo hosts LAN reales; en tunnel debuggerHost puede ser *.exp.direct (no sirve para :8080). */
 function parseLanHostFromExpo(): string | null {
   const candidates: (string | undefined)[] = [
     Constants.expoGo?.debuggerHost,
@@ -45,18 +44,14 @@ const getBackendUrl = (): string => {
     /\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(normalizedExplicit);
 
   if (__DEV__) {
-    if (!Constants.isDevice) {
-      if (Platform.OS === 'android') {
-        const url = normalizedExplicit || `http://10.0.2.2:${API_PORT}`;
-        console.log('✅ API (emulador Android):', url);
-        return url;
-      }
-      const url =
-        normalizedExplicit ||
-        getApiDevUrlFromExtra() ||
-        `http://localhost:${API_PORT}`;
-      console.log('✅ API (simulador):', url);
-      return url;
+    const fromExtra = getApiDevUrlFromExtra();
+    if (
+      fromExtra &&
+      !/\/\/(localhost|127\.0\.0\.1)/i.test(fromExtra) &&
+      (!normalizedExplicit || explicitIsLocalhost)
+    ) {
+      console.log('✅ API (LAN del Mac):', fromExtra);
+      return fromExtra;
     }
 
     if (normalizedExplicit && !explicitIsLocalhost) {
@@ -64,16 +59,21 @@ const getBackendUrl = (): string => {
       return normalizedExplicit;
     }
 
-    const fromExtra = getApiDevUrlFromExtra();
-    if (fromExtra && !/\/\/(localhost|127\.0\.0\.1)/i.test(fromExtra)) {
-      console.log('✅ API (LAN del Mac vía app.config):', fromExtra);
-      return fromExtra;
+    if (!Constants.isDevice) {
+      if (Platform.OS === 'android') {
+        const url = `http://10.0.2.2:${API_PORT}`;
+        console.log('✅ API (emulador Android):', url);
+        return url;
+      }
+      const url = `http://localhost:${API_PORT}`;
+      console.log('✅ API (simulador / web):', url);
+      return url;
     }
 
     const lanHost = parseLanHostFromExpo();
     if (lanHost) {
       const url = `http://${lanHost}:${API_PORT}`;
-      console.log('✅ API (auto debuggerHost):', url);
+      console.log('✅ API (debuggerHost):', url);
       return url;
     }
   }
@@ -83,8 +83,7 @@ const getBackendUrl = (): string => {
   }
 
   throw new Error(
-    'No se pudo resolver la URL del API. Levantá el backend en :8080 y reiniciá Metro (npm start). ' +
-      'Opcional: EXPO_PUBLIC_API_URL=http://TU_IP:8080 en mobile/.env',
+    'No se pudo resolver la URL del API. Levantá el backend en :8080 y reiniciá Metro (npm start).',
   );
 };
 

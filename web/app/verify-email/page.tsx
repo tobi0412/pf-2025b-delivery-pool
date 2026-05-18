@@ -51,8 +51,10 @@ function VerifyEmailInner() {
       <ol className="list-decimal pl-5 text-sm text-muted-foreground space-y-2 mb-6">
         <li>Revisá la bandeja de entrada y spam.</li>
         <li>Hacé clic en el enlace de confirmación.</li>
-        <li>Iniciá sesión en el panel.</li>
-        <li>Si registraste el comercio antes de confirmar, al entrar completamos el alta automáticamente.</li>
+        <li>Deberías ver la página <strong>/auth/callback</strong> (no el login de comercio).</li>
+        <li><strong>Comercio:</strong> iniciá sesión en el panel web.</li>
+        <li><strong>Repartidor (app móvil):</strong> volvé a Expo Go e iniciá sesión ahí; no uses el login web.</li>
+        <li>Si registraste el comercio antes de confirmar, al entrar en la web completamos el alta automáticamente.</li>
       </ol>
 
       <div className="space-y-2 mb-4">

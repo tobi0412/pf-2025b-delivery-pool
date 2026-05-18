@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../contexts/AuthContext';
+import { formatAppError } from '../utils/errors';
 
 type Props = {
   onIrARegistro: () => void;
@@ -33,8 +34,7 @@ export default function LoginScreen({ onIrARegistro }: Props) {
       setLoading(true);
       await iniciarSesion(email.trim(), password);
     } catch (error) {
-      const msg = error instanceof Error ? error.message : 'No se pudo iniciar sesión';
-      Alert.alert('Error', msg);
+      Alert.alert('No se pudo iniciar sesión', formatAppError(error));
     } finally {
       setLoading(false);
     }

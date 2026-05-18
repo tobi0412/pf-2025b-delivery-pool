@@ -14,6 +14,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../contexts/AuthContext';
 import { VehicleType } from '../types/repartidor';
+import { formatAppError } from '../utils/errors';
 
 type Props = {
   onIrALogin: () => void;
@@ -45,11 +46,11 @@ export default function RegisterScreen({ onIrALogin }: Props) {
       !phone.trim() ||
       !identification.trim() ||
       !licensePlate.trim() ||
-      password.length < 6
+      password.length < 8
     ) {
       Alert.alert(
         'Datos incompletos',
-        'Completá todos los campos. La contraseña debe tener al menos 6 caracteres.',
+        'Completá todos los campos. La contraseña debe tener al menos 8 caracteres.',
       );
       return;
     }
@@ -70,7 +71,7 @@ export default function RegisterScreen({ onIrALogin }: Props) {
       if (needsEmailConfirmation) {
         Alert.alert(
           'Confirmá tu email',
-          'Te enviamos un correo de verificación. Después de confirmar, iniciá sesión.',
+          `Enviamos un enlace a ${email.trim()}.\n\nDespués de confirmar, volvé a la app e iniciá sesión con la misma contraseña. Tu perfil de repartidor se completará al entrar.`,
           [{ text: 'Ir a login', onPress: onIrALogin }],
         );
         return;
@@ -78,8 +79,7 @@ export default function RegisterScreen({ onIrALogin }: Props) {
 
       Alert.alert('Listo', 'Tu cuenta de repartidor fue creada.');
     } catch (error) {
-      const msg = error instanceof Error ? error.message : 'No se pudo registrar';
-      Alert.alert('Error', msg);
+      Alert.alert('No se pudo registrar', formatAppError(error));
     } finally {
       setLoading(false);
     }
@@ -156,7 +156,7 @@ export default function RegisterScreen({ onIrALogin }: Props) {
 
           <TextInput
             style={styles.input}
-            placeholder="Contraseña (mín. 6)"
+            placeholder="Contraseña (mín. 8)"
             value={password}
             onChangeText={setPassword}
             secureTextEntry
