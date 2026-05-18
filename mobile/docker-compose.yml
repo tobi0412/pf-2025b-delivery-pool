@@ -17,13 +17,14 @@ services:
     environment:
       - NODE_ENV=development
       - EXPO_DEVTOOLS_LISTEN_ADDRESS=0.0.0.0
-      - REACT_NATIVE_PACKAGER_HOSTNAME=0.0.0.0
-      # Sin esto, Expo carga .env automáticamente; con dotenv en app.config.js igual tenemos la key en extra.
+      # IP Wi‑Fi del Mac (ifconfig en0). Obligatoria si EXPO_MODE=lan. Ignorada en tunnel.
+      - EXPO_PACKAGER_HOSTNAME=${EXPO_PACKAGER_HOSTNAME:-}
+      - REACT_NATIVE_PACKAGER_HOSTNAME=${EXPO_PACKAGER_HOSTNAME:-}
       - EXPO_NO_DOTENV=1
       - EXPO_NO_TELEMETRY=1
       - EXPO_NO_DOCTOR=1
-      # Cambiar a "lan" si prefieres usar la red local (más rápido pero requiere misma WiFi)
-      - EXPO_MODE=tunnel
+      # tunnel = QR exp.host (recomendado en Docker). lan = exp://TU_IP:8081 (misma Wi‑Fi)
+      - EXPO_MODE=${EXPO_MODE:-tunnel}
       # URL del backend API - se obtiene de la variable de entorno del sistema
       - EXPO_PUBLIC_API_URL=${EXPO_PUBLIC_API_URL:-}
       # Geoapify (misma variable que en web). Metro inyecta EXPO_PUBLIC_*; se copia desde NEXT_PUBLIC del host.

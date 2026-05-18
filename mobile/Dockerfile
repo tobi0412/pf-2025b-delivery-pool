@@ -1,12 +1,10 @@
-# Usar imagen base de Node.js LTS
-FROM node:20-alpine
+# Imagen base Node LTS (Debian slim: evita gcc/g++ de Alpine ~1GB y fallos I/O al extraer)
+FROM node:20-bookworm-slim
 
-# Instalar dependencias del sistema necesarias para Expo
-RUN apk add --no-cache \
-    git \
-    python3 \
-    make \
-    g++
+# Solo git: Expo/Metro no compilan nativos en build; npm usa binarios prebuilt de RN
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
 
 # Establecer directorio de trabajo
 WORKDIR /app
@@ -37,14 +35,13 @@ RUN mkdir -p assets && \
 # Exponer el puerto por defecto de Expo
 EXPOSE 8081
 
-# Variables de entorno para Expo
 ENV EXPO_DEVTOOLS_LISTEN_ADDRESS=0.0.0.0
-ENV REACT_NATIVE_PACKAGER_HOSTNAME=0.0.0.0
 ENV EXPO_MODE=tunnel
 ENV EXPO_NO_TELEMETRY=1
 ENV EXPO_NO_DOCTOR=1
 
-# Comando para iniciar Expo (evalúa EXPO_MODE en tiempo de ejecución)
-# Usa --no-dev para evitar modo desarrollo interactivo
-CMD sh -c 'if [ "$EXPO_MODE" = "lan" ]; then echo "Starting Expo in LAN mode..."; npx expo start --lan; else echo "Starting Expo in Tunnel mode..."; npx expo start --tunnel; fi'
+COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 

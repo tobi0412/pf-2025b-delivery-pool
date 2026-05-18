@@ -25,6 +25,8 @@ import { Coordinates } from '../services/geocoding.service';
 
 export default function PedidosScreen() {
   const { repartidor, cerrarSesion, recargarRepartidor } = useAuth();
+  const enPoolCooperativo =
+    repartidor?.pool_id != null && repartidor.pool_id !== undefined;
   const recargarRepartidorRef = useRef(recargarRepartidor);
   const [pedidos, setPedidos] = useState<PedidoResponse[]>([]);
   const [loading, setLoading] = useState(true);
@@ -351,7 +353,15 @@ export default function PedidosScreen() {
       </View>
 
       {/* Botones de acción */}
-      {item.status === OrderStatus.PENDING && (
+      {item.status === OrderStatus.PENDING && enPoolCooperativo && (
+        <View style={styles.poolAutoAssignBanner}>
+          <Ionicons name="information-circle-outline" size={18} color="#1d4ed8" />
+          <Text style={styles.poolAutoAssignText}>
+            El pool asignará este pedido automáticamente cuando haya un repartidor en turno.
+          </Text>
+        </View>
+      )}
+      {item.status === OrderStatus.PENDING && !enPoolCooperativo && (
         <TouchableOpacity
           style={styles.aceptarBtn}
           onPress={() => aceptarPedido(item.id)}
@@ -870,6 +880,23 @@ const styles = StyleSheet.create({
     color: 'white',
     fontSize: 14,
     fontWeight: '600',
+  },
+  poolAutoAssignBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    marginTop: 8,
+    padding: 10,
+    backgroundColor: '#eff6ff',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#bfdbfe',
+  },
+  poolAutoAssignText: {
+    flex: 1,
+    fontSize: 13,
+    color: '#1e40af',
+    lineHeight: 18,
   },
   emptyState: {
     alignItems: 'center',

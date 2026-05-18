@@ -1,12 +1,17 @@
+import { useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { StyleSheet, View, ActivityIndicator, Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from '../src/contexts/AuthContext';
-import SelectRepartidorScreen from '../src/screens/SelectRepartidorScreen';
+import LoginScreen from '../src/screens/LoginScreen';
+import RegisterScreen from '../src/screens/RegisterScreen';
 import PedidosScreen from '../src/screens/PedidosScreen';
 
+type AuthScreen = 'login' | 'register';
+
 function AppContent() {
-  const { repartidor, loading } = useAuth();
+  const { session, repartidor, loading } = useAuth();
+  const [authScreen, setAuthScreen] = useState<AuthScreen>('login');
 
   if (loading) {
     return (
@@ -17,8 +22,11 @@ function AppContent() {
     );
   }
 
-  if (!repartidor) {
-    return <SelectRepartidorScreen />;
+  if (!session || !repartidor) {
+    if (authScreen === 'register') {
+      return <RegisterScreen onIrALogin={() => setAuthScreen('login')} />;
+    }
+    return <LoginScreen onIrARegistro={() => setAuthScreen('register')} />;
   }
 
   return <PedidosScreen />;
@@ -54,4 +62,3 @@ const styles = StyleSheet.create({
     color: '#666',
   },
 });
-

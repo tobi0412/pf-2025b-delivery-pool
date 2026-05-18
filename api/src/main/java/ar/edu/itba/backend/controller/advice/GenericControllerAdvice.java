@@ -1,5 +1,6 @@
 package ar.edu.itba.backend.controller.advice;
 
+import ar.edu.itba.backend.exception.ConflictException;
 import ar.edu.itba.backend.exception.NotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -23,6 +24,17 @@ public class GenericControllerAdvice {
             ex.getMessage() != null ? ex.getMessage() : "Not Found"
         );
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(error);
+    }
+
+    @ExceptionHandler(ConflictException.class)
+    public ResponseEntity<ErrorResponse> handleConflict(ConflictException ex) {
+        ErrorResponse error = new ErrorResponse(
+            LocalDateTime.now(),
+            HttpStatus.CONFLICT.value(),
+            "Conflict",
+            ex.getMessage() != null ? ex.getMessage() : "Conflict"
+        );
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(error);
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

@@ -61,6 +61,9 @@ public class PlanningProperties {
     /** §8 POOL_STRICT — si true, no se mezclan riders/pedidos fuera del mismo pool (ya garantizado por corrida). */
     private boolean poolStrict = true;
 
+    /** Spec 001: si false, ni ROLE_ADMIN puede asignar manual en pools con auto-assign. */
+    private boolean poolAllowAdminManualAssign = true;
+
     public PlanningPoliciesSnapshot toPoliciesSnapshot() {
         return new PlanningPoliciesSnapshot(
             weightWait,
@@ -310,5 +313,13 @@ public class PlanningProperties {
 
     public void setPoolStrict(boolean poolStrict) {
         this.poolStrict = poolStrict;
+    }
+
+    public boolean isPoolAllowAdminManualAssign() {
+        return poolAllowAdminManualAssign;
+    }
+
+    public void setPoolAllowAdminManualAssign(boolean poolAllowAdminManualAssign) {
+        this.poolAllowAdminManualAssign = poolAllowAdminManualAssign;
     }
 }

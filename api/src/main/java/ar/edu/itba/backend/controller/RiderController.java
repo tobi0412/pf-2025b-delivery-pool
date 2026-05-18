@@ -53,6 +53,13 @@ public class RiderController {
         return ResponseEntity.ok(response);
     }
 
+    @GetMapping("/me")
+    public ResponseEntity<RiderDTO> getMe(Authentication authentication) {
+        String sub = AuthUserIds.jwtSubject(authentication)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        return ResponseEntity.ok(RiderDTOMapper.map(riderService.getByAuthUserId(sub)));
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<RiderDTO> getById(
         @PathVariable long id

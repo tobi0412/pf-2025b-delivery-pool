@@ -6,6 +6,7 @@ import { PedidoResponse, OrderStatus, OrderStatusType, pedidoAmount } from '../t
 import { pedidosApi } from '../services/api.service';
 import { subscribeDeliveryPool } from '../services/supabase-realtime.service';
 import { repartidorApi } from '../services/repartidor.service';
+import { useAuth } from '../contexts/AuthContext';
 
 // TODO: Esto debería venir de un sistema de autenticación/almacenamiento local
 // Por ahora se usa un ID hardcodeado para desarrollo
@@ -18,6 +19,9 @@ interface CashSummary {
 }
 
 const HomeScreen = () => {
+  const { repartidor: repartidorAuth } = useAuth();
+  const enPoolCooperativo =
+    repartidorAuth?.pool_id != null && repartidorAuth.pool_id !== undefined;
   const [isAvailable, setIsAvailable] = useState(false);
   const [currentView, setCurrentView] = useState<'dashboard' | 'orderDetail'>('dashboard');
   const [activeOrder, setActiveOrder] = useState<PedidoResponse | null>(null);
@@ -262,7 +266,9 @@ const HomeScreen = () => {
         {isAvailable ? (
           currentPendingOrder ? (
             <View style={styles.card}>
-              <Text style={styles.cardTitle}>Nuevo Pedido Asignado</Text>
+              <Text style={styles.cardTitle}>
+                {enPoolCooperativo ? 'Pedido pendiente (pool)' : 'Nuevo Pedido Asignado'}
+              </Text>
               <View style={styles.infoRow}>
                 <LineIcon name="lni-store" size={20} color="#0D47A1" style={styles.icon} />
                 <Text style={styles.infoText}>{currentPendingOrder.business.name}</Text>
@@ -275,20 +281,26 @@ const HomeScreen = () => {
                 <LineIcon name="lni-map-marker" size={16} color="#0D47A1" style={styles.icon} />
                 <Text style={styles.infoSubtext}>{currentPendingOrder.destination_address}</Text>
               </View>
-              <View style={styles.buttonRow}>
-                <TouchableOpacity
-                  style={[styles.button, styles.rejectButton]}
-                  onPress={() => handleOrderAction(currentPendingOrder.id, 'reject')}
-                >
-                  <Text style={styles.buttonText}>Rechazar</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.button, styles.acceptButton]}
-                  onPress={() => handleOrderAction(currentPendingOrder.id, 'accept')}
-                >
-                  <Text style={styles.acceptButtonText}>Aceptar</Text>
-                </TouchableOpacity>
-              </View>
+              {enPoolCooperativo ? (
+                <Text style={styles.poolHint}>
+                  La asignación es automática; no podés aceptar ni rechazar pedidos del pool.
+                </Text>
+              ) : (
+                <View style={styles.buttonRow}>
+                  <TouchableOpacity
+                    style={[styles.button, styles.rejectButton]}
+                    onPress={() => handleOrderAction(currentPendingOrder.id, 'reject')}
+                  >
+                    <Text style={styles.buttonText}>Rechazar</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.button, styles.acceptButton]}
+                    onPress={() => handleOrderAction(currentPendingOrder.id, 'accept')}
+                  >
+                    <Text style={styles.acceptButtonText}>Aceptar</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
             </View>
           ) : (
             <View style={[styles.card, styles.emptyCard]}>
@@ -656,6 +668,13 @@ const styles = StyleSheet.create({
     color: '#111827',
     fontWeight: 'bold',
     fontSize: 16,
+  },
+  poolHint: {
+    marginTop: 16,
+    fontSize: 14,
+    color: '#1e40af',
+    textAlign: 'center',
+    lineHeight: 20,
   },
   emptyCard: {
     alignItems: 'center',

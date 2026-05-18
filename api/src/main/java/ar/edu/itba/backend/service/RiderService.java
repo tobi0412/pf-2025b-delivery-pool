@@ -48,6 +48,11 @@ public class RiderService {
             .orElseThrow(NotFoundException::new);
     }
 
+    public Rider getByAuthUserId(String authUserId) {
+        return riderDao.findByAuthUserId(authUserId)
+            .orElseThrow(NotFoundException::new);
+    }
+
     public Rider create(RiderCreateDTO riderDTO) {
         var rider = new Rider(
             null,

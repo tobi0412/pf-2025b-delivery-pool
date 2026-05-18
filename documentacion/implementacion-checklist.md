@@ -11,7 +11,7 @@ Estado del código frente a cada `.md` en `documentacion/` (revisión **mayo 202
 | Documento | Estado global | % aprox. |
 |-----------|---------------|----------|
 | [guide.md](./guide.md) | — | Índice |
-| [pool-operativa.md](./pool-operativa.md) | 🟡 | ~45 % |
+| [pool-operativa.md](./pool-operativa.md) | 🟡 | ~85 % (spec 001) |
 | [optimizador.md](./optimizador.md) | 🟡 | ~70 % |
 | [turnos-planificacion.md](./turnos-planificacion.md) | ❌ | ~5 % |
 | [honorario.md](./honorario.md) | ❌ | ~15 % |
@@ -41,10 +41,10 @@ Estado del código frente a cada `.md` en `documentacion/` (revisión **mayo 202
 |------|--------|--------|
 | Asignación automática en backend | ✅ | `PoolAutoAssignmentService`, eventos, debounce, scheduler |
 | Sin botón “Asignar pedidos” en web | ✅ | No encontrado en `web/` |
-| Comercio **no** asigna manual | ❌ | `POST /api/orders/{id}/assign/{riderId}` sigue habilitado para comercio (`OrderService.assertBusinessCanAssign`) |
-| Rider puede **ver** `PENDING` | ✅ | Mobile lista pendientes |
-| Rider **no** toma pedidos (pool) | 🟡 | UI “Aceptar” + `asignarRepartidor`; con JWT el rider recibe 404 en assign — legacy roto/activo según auth |
-| Sin rechazo discrecional | 🟡 | `HomeScreen` rechazo solo UI; sin API reject |
+| Comercio **no** asigna manual | ✅ | `ConflictException` 409 si pool + auto-assign (`OrderService.assertManualAssignPermitted`) |
+| Rider puede **ver** `PENDING` | ✅ | Mobile lista pendientes + banner pool |
+| Rider **no** toma pedidos (pool) | ✅ | 409 en API; sin botón Aceptar si `pool_id` |
+| Sin rechazo discrecional | ✅ | Sin Rechazar/Aceptar en `HomeScreen` si pool |
 | Reassign automático N4–N6 | ❌ | No hay job ni `POST .../reassign` |
 | Filtro booking + slot | ❌ | Solo `available` + `active` en `findAvailableActiveByPoolId` |
 

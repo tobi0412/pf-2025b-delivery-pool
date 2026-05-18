@@ -1,7 +1,9 @@
 package ar.edu.itba.backend.service;
 
 import ar.edu.itba.backend.dto.OrderCreateDTO;
+import ar.edu.itba.backend.exception.ConflictException;
 import ar.edu.itba.backend.exception.NotFoundException;
+import ar.edu.itba.backend.planning.config.PlanningProperties;
 import ar.edu.itba.backend.model.Business;
 import ar.edu.itba.backend.model.Order;
 import ar.edu.itba.backend.model.OrderStatus;
@@ -34,6 +36,7 @@ public class OrderService {
     private final PaymentService paymentService;
     private final PoolService poolService;
     private final ApplicationEventPublisher eventPublisher;
+    private final PlanningProperties planningProperties;
 
     public OrderService(
         OrderJpaDao orderDao,
@@ -41,7 +44,8 @@ public class OrderService {
         RiderJpaDao riderJpaDao,
         PaymentService paymentService,
         PoolService poolService,
-        ApplicationEventPublisher eventPublisher
+        ApplicationEventPublisher eventPublisher,
+        PlanningProperties planningProperties
     ) {
         this.orderDao = orderDao;
         this.businessJpaDao = businessJpaDao;
@@ -49,6 +53,7 @@ public class OrderService {
         this.paymentService = paymentService;
         this.poolService = poolService;
         this.eventPublisher = eventPublisher;
+        this.planningProperties = planningProperties;
     }
 
     public List<Order> getOrders(OrderStatus status, Long businessId, Long riderId, AuthUserIds.OrderAccessFilter filter) {
@@ -306,6 +311,7 @@ public class OrderService {
     @Transactional
     public Order assignRider(long orderId, long riderId, Authentication authentication) {
         Order order = orderDao.findById(orderId).orElseThrow(NotFoundException::new);
+        assertManualAssignPermitted(order, authentication);
         assertBusinessCanAssign(order, authentication);
         if (order.getStatus() != OrderStatus.PENDING) {
             throw new IllegalArgumentException("Solo se pueden asignar riders a pedidos PENDING");
@@ -364,6 +370,37 @@ public class OrderService {
         if (d > pool.getOperationRadiusMeters()) {
             throw new IllegalArgumentException(
                 "El rider está fuera del radio operativo del pool (" + pool.getOperationRadiusMeters() + " m)"
+            );
+        }
+    }
+
+    /**
+     * Pools con auto-assign: sin asignación manual por comercio ni rider (spec 001 / pool-operativa.md).
+     */
+    private void assertManualAssignPermitted(Order order, Authentication authentication) {
+        if (authentication == null || !authentication.isAuthenticated()) {
+            return;
+        }
+        if (AuthUserIds.hasAuthority(authentication, "ROLE_RIDER")) {
+            throw new ConflictException(
+                "Los repartidores del pool no pueden tomar pedidos manualmente; la asignación es automática."
+            );
+        }
+        Business business = order.getBusiness();
+        if (business == null || business.getPool() == null || !planningProperties.isAutoAssignEnabled()) {
+            return;
+        }
+        if (AuthUserIds.hasAuthority(authentication, "ROLE_ADMIN")) {
+            if (!planningProperties.isPoolAllowAdminManualAssign()) {
+                throw new ConflictException(
+                    "Asignación manual deshabilitada para pools con asignación automática."
+                );
+            }
+            return;
+        }
+        if (AuthUserIds.hasAuthority(authentication, "ROLE_BUSINESS")) {
+            throw new ConflictException(
+                "Este pedido pertenece a un pool con asignación automática; use la planificación del sistema."
             );
         }
     }

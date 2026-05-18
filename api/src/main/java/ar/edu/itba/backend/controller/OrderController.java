@@ -109,6 +109,11 @@ public class OrderController {
         );
     }
 
+    /**
+     * Asignación manual. En pools con {@code app.planning.auto-assign-enabled=true} solo
+     * {@code ROLE_ADMIN} puede usarla (si {@code pool-allow-admin-manual-assign=true}).
+     * Comercios y riders reciben 409 — ver spec 001.
+     */
     @PostMapping("/{id}/assign/{riderId}")
     public ResponseEntity<OrderDTO> assignRider(
         @PathVariable Long id,

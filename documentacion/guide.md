@@ -8,10 +8,11 @@
 
 ## Cómo leer esto
 
-1. **Producto y reglas de negocio** → empezar por `pool-operativa.md` y `dinero-liquidacion.md`.
-2. **Implementar asignación / planning** → `optimizador.md` + `turnos-planificacion.md`.
-3. **Implementar honorarios / liquidación** → `honorario.md` + `dinero-liquidacion.md`.
-4. **Mobile / auth / realtime** → `auth-roles.md`, `realtime.md`, `notificaciones.md`.
+1. **Implementar en orden** → [`specs/README.md`](../specs/README.md) (specs **001–016**, un commit cada uno).
+2. **Producto y reglas de negocio** → `pool-operativa.md` y `dinero-liquidacion.md`.
+3. **Implementar asignación / planning** → `optimizador.md` + `turnos-planificacion.md`.
+4. **Implementar honorarios / liquidación** → `honorario.md` + `dinero-liquidacion.md`.
+5. **Mobile / auth / realtime** → `auth-roles.md`, `realtime.md`, `notificaciones.md`.
 
 ---
 
@@ -96,19 +97,15 @@ Estado detallado archivo por archivo: **[implementacion-checklist.md](./implemen
 
 ## Orden sugerido de implementación
 
+Ver **[`specs/README.md`](../specs/README.md)** — specs **001 a 016** (un commit funcional cada uno).
+
 ```mermaid
 flowchart LR
-  A[Slots + bookings] --> B[Filtro planning por slot]
-  B --> C[Incidencias + reassign]
-  C --> D[HonorarioService + close]
-  D --> E[Realtime + push]
+  A[001 operativa] --> B[002-004 turnos]
+  B --> C[005-007 geo incidencias]
+  C --> D[008-012 honorarios]
+  D --> E[013-016 polish]
 ```
-
-1. `PoolShiftSlot` + `RiderShiftBooking` + join UI  
-2. Planning solo candidatos en turno (`turnos-planificacion.md`)  
-3. Incidencias + quitar self-assign mobile  
-4. `HonorarioService` + snapshot liquidación  
-5. Realtime + notificaciones  
 
 ---
 
