@@ -29,6 +29,7 @@ import {
   Store,
   UserCircle2,
   UsersRound,
+  Clock,
 } from "lucide-react"
 
 const API_BASE =
@@ -43,6 +44,37 @@ type BusinessRow = {
   name: string
   address: string
   pool_id: number | null
+}
+
+type ShiftSlotRow = {
+  id: number
+  pool_id: number
+  day_of_week: string | null
+  local_date: string | null
+  start_time: string
+  end_time: string
+  label: string | null
+  max_motorcycles: number
+  active: boolean
+}
+
+const DAY_OPTIONS = [
+  { value: "MONDAY", label: "Lunes" },
+  { value: "TUESDAY", label: "Martes" },
+  { value: "WEDNESDAY", label: "Miércoles" },
+  { value: "THURSDAY", label: "Jueves" },
+  { value: "FRIDAY", label: "Viernes" },
+  { value: "SATURDAY", label: "Sábado" },
+  { value: "SUNDAY", label: "Domingo" },
+] as const
+
+function dayLabel(day: string | null): string {
+  if (!day) return "—"
+  return DAY_OPTIONS.find((d) => d.value === day)?.label ?? day
+}
+
+function formatTime(t: string): string {
+  return t?.length >= 5 ? t.slice(0, 5) : t
 }
 
 type PoolRosterApi = {
@@ -70,7 +102,21 @@ export default function PoolsPage() {
   const [error, setError] = useState<string | null>(null)
   const [businesses, setBusinesses] = useState<BusinessRow[]>([])
   const [rosters, setRosters] = useState<Record<number, PoolRosterApi>>({})
+  const [shiftSlots, setShiftSlots] = useState<Record<number, ShiftSlotRow[]>>({})
   const [busy, setBusy] = useState(false)
+
+  const [slotFormByPool, setSlotFormByPool] = useState<
+    Record<
+      number,
+      {
+        day: string
+        start: string
+        end: string
+        label: string
+        max: string
+      }
+    >
+  >({})
 
   const [createOpen, setCreateOpen] = useState(false)
   const [createName, setCreateName] = useState("")
@@ -114,15 +160,19 @@ export default function PoolsPage() {
     setBusinesses(list)
 
     const rosterMap: Record<number, PoolRosterApi> = {}
+    const slotsMap: Record<number, ShiftSlotRow[]> = {}
     const seen = new Set<number>()
     for (const b of list) {
       if (b.pool_id && !seen.has(b.pool_id)) {
         seen.add(b.pool_id)
         const rr = await authFetch(`/api/pools/${b.pool_id}/roster`)
         if (rr.ok) rosterMap[b.pool_id] = await rr.json()
+        const sr = await authFetch(`/api/pools/${b.pool_id}/shift-slots`)
+        if (sr.ok) slotsMap[b.pool_id] = await sr.json()
       }
     }
     setRosters(rosterMap)
+    setShiftSlots(slotsMap)
     setLoading(false)
   }, [authFetch, router])
 
@@ -214,6 +264,83 @@ export default function PoolsPage() {
     const choice = leaveBizChoiceByPool[poolId]
     if (typeof choice === "number" && mine.includes(choice)) return choice
     return null
+  }
+
+  const defaultSlotForm = () => ({
+    day: "MONDAY",
+    start: "12:00",
+    end: "14:00",
+    label: "",
+    max: "2",
+  })
+
+  const slotFormFor = (poolId: number) => slotFormByPool[poolId] ?? defaultSlotForm()
+
+  const loadShiftSlots = async (poolId: number) => {
+    const sr = await authFetch(`/api/pools/${poolId}/shift-slots`)
+    if (sr.ok) {
+      const rows: ShiftSlotRow[] = await sr.json()
+      setShiftSlots((prev) => ({ ...prev, [poolId]: rows }))
+    }
+  }
+
+  const handleCreateShiftSlot = async (poolId: number) => {
+    const form = slotFormFor(poolId)
+    if (!form.start || !form.end) {
+      setError("Horario de inicio y fin obligatorios.")
+      return
+    }
+    const max = Number(form.max)
+    if (!Number.isFinite(max) || max < 1) {
+      setError("Cupo de motos debe ser al menos 1.")
+      return
+    }
+    setBusy(true)
+    setError(null)
+    try {
+      const res = await authFetch(`/api/pools/${poolId}/shift-slots`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          day_of_week: form.day,
+          start_time: form.start.length === 5 ? `${form.start}:00` : form.start,
+          end_time: form.end.length === 5 ? `${form.end}:00` : form.end,
+          label: form.label.trim() || null,
+          max_motorcycles: max,
+          active: true,
+        }),
+      })
+      if (!res.ok) {
+        setError(await res.text())
+        return
+      }
+      await loadShiftSlots(poolId)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleToggleSlotActive = async (slot: ShiftSlotRow) => {
+    setBusy(true)
+    setError(null)
+    try {
+      const res = await authFetch(`/api/shift-slots/${slot.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ active: !slot.active }),
+      })
+      if (!res.ok) {
+        setError(await res.text())
+        return
+      }
+      await loadShiftSlots(slot.pool_id)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error")
+    } finally {
+      setBusy(false)
+    }
   }
 
   const handleLeavePool = async (poolId: number) => {
@@ -590,6 +717,146 @@ export default function PoolsPage() {
                         </ul>
                       )}
                     </div>
+                  </div>
+
+                  <div className="border-t px-5 py-4 space-y-3">
+                    <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+                      <Clock className="h-4 w-4 text-muted-foreground" />
+                      Franjas de turno
+                    </div>
+                    <Separator />
+                    {(shiftSlots[pid] ?? []).length === 0 ? (
+                      <p className="text-sm text-muted-foreground">
+                        Sin franjas cargadas{isAdminHere ? " — creá la primera abajo." : "."}
+                      </p>
+                    ) : (
+                      <ul className="space-y-2">
+                        {(shiftSlots[pid] ?? []).map((slot) => (
+                          <li
+                            key={slot.id}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/50 px-3 py-2 text-sm"
+                          >
+                            <span>
+                              {slot.local_date
+                                ? new Date(slot.local_date + "T12:00:00").toLocaleDateString("es-AR")
+                                : dayLabel(slot.day_of_week)}{" "}
+                              {formatTime(slot.start_time)}–{formatTime(slot.end_time)}
+                              {slot.label ? (
+                                <span className="text-muted-foreground"> · {slot.label}</span>
+                              ) : null}
+                              <span className="text-muted-foreground"> · cupo {slot.max_motorcycles}</span>
+                            </span>
+                            <span className="flex items-center gap-2 shrink-0">
+                              {!slot.active && (
+                                <Badge variant="secondary" className="text-[10px] font-normal">
+                                  Inactivo
+                                </Badge>
+                              )}
+                              {isAdminHere && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={busy}
+                                  onClick={() => void handleToggleSlotActive(slot)}
+                                >
+                                  {slot.active ? "Desactivar" : "Activar"}
+                                </Button>
+                              )}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {isAdminHere && (
+                      <div className="rounded-lg border bg-muted/20 p-3 space-y-3">
+                        <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                          Nueva franja (plantilla semanal)
+                        </p>
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <div className="space-y-1">
+                            <Label className="text-xs">Día</Label>
+                            <select
+                              className="flex h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+                              value={slotFormFor(pid).day}
+                              onChange={(e) =>
+                                setSlotFormByPool((prev) => ({
+                                  ...prev,
+                                  [pid]: { ...slotFormFor(pid), day: e.target.value },
+                                }))
+                              }
+                            >
+                              {DAY_OPTIONS.map((d) => (
+                                <option key={d.value} value={d.value}>
+                                  {d.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div className="space-y-1">
+                            <Label className="text-xs">Etiqueta (opcional)</Label>
+                            <Input
+                              value={slotFormFor(pid).label}
+                              onChange={(e) =>
+                                setSlotFormByPool((prev) => ({
+                                  ...prev,
+                                  [pid]: { ...slotFormFor(pid), label: e.target.value },
+                                }))
+                              }
+                              placeholder="Ej. Almuerzo"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <Label className="text-xs">Desde</Label>
+                            <Input
+                              type="time"
+                              value={slotFormFor(pid).start}
+                              onChange={(e) =>
+                                setSlotFormByPool((prev) => ({
+                                  ...prev,
+                                  [pid]: { ...slotFormFor(pid), start: e.target.value },
+                                }))
+                              }
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <Label className="text-xs">Hasta</Label>
+                            <Input
+                              type="time"
+                              value={slotFormFor(pid).end}
+                              onChange={(e) =>
+                                setSlotFormByPool((prev) => ({
+                                  ...prev,
+                                  [pid]: { ...slotFormFor(pid), end: e.target.value },
+                                }))
+                              }
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <Label className="text-xs">Cupo motos</Label>
+                            <Input
+                              type="number"
+                              min={1}
+                              value={slotFormFor(pid).max}
+                              onChange={(e) =>
+                                setSlotFormByPool((prev) => ({
+                                  ...prev,
+                                  [pid]: { ...slotFormFor(pid), max: e.target.value },
+                                }))
+                              }
+                            />
+                          </div>
+                        </div>
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => void handleCreateShiftSlot(pid)}
+                        >
+                          Agregar franja
+                        </Button>
+                      </div>
+                    )}
                   </div>
 
                   {invite && (

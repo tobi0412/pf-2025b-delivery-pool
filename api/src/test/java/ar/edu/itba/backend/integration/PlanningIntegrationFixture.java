@@ -76,6 +76,7 @@ public class PlanningIntegrationFixture {
         business.setPool(pool);
         businessDao.create(business);
         pool.setAdminBusinessId(business.getId());
+        poolDao.merge(pool);
 
         Rider rider = new Rider();
         rider.setFirstName("Ana");

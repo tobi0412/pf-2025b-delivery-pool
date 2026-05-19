@@ -22,6 +22,10 @@ public final class AuthUserIds {
         if (authentication.getPrincipal() instanceof Jwt jwt) {
             return Optional.ofNullable(jwt.getSubject());
         }
+        Object principal = authentication.getPrincipal();
+        if (principal instanceof String s && !s.isBlank() && !"anonymousUser".equals(s)) {
+            return Optional.of(s);
+        }
         return Optional.empty();
     }
 
