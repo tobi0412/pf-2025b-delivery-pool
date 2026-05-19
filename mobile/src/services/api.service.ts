@@ -45,21 +45,13 @@ export const ubicacionApi = {
 };
 
 export const pedidosApi = {
-  obtenerTodos: async (): Promise<PedidoResponse[]> => {
-    const response = await api.get<PedidoResponse[]>('/orders');
-    return response.data;
-  },
-
-  obtenerPendientes: async (): Promise<PedidoResponse[]> => {
-    const response = await api.get<PedidoResponse[]>('/orders/pending');
-    return response.data;
-  },
-
-  obtenerPorRepartidor: async (riderId: number): Promise<PedidoResponse[]> => {
+  obtenerActivosPorRepartidor: async (riderId: number): Promise<PedidoResponse[]> => {
     const response = await api.get<PedidoResponse[]>('/orders', {
       params: { riderId },
     });
-    return response.data;
+    return response.data.filter(
+      (p) => p.status === 'ASSIGNED' || p.status === 'IN_TRAVEL'
+    );
   },
 
   obtenerPorId: async (pedidoId: number): Promise<PedidoResponse> => {
@@ -67,22 +59,7 @@ export const pedidosApi = {
     return response.data;
   },
 
-  /**
-   * Asigna un repartidor a un pedido PENDING (POST /api/orders/{id}/assign/{riderId}).
-   */
-  asignarRepartidor: async (
-    pedidoId: number,
-    riderId: number
-  ): Promise<PedidoResponse> => {
-    const response = await api.post<PedidoResponse>(
-      `/orders/${pedidoId}/assign/${riderId}`
-    );
-    return response.data;
-  },
-
-  /**
-   * Actualiza solo el estado (PATCH /api/orders/{id}/status), cuerpo = enum JSON.
-   */
+  /** PATCH /api/orders/{id}/status */
   actualizarEstado: async (
     pedidoId: number,
     status: OrderStatusType

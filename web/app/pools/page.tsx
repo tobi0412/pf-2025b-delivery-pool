@@ -33,6 +33,8 @@ import {
 } from "lucide-react"
 import PoolLiquidationsSection from "@/components/PoolLiquidationsSection"
 import PoolIncidentsSection from "@/components/PoolIncidentsSection"
+import PoolHonorarioConfigSection from "@/components/PoolHonorarioConfigSection"
+import PoolComplianceSection from "@/components/PoolComplianceSection"
 
 const API_BASE =
   typeof window !== "undefined"
@@ -60,6 +62,8 @@ type ShiftBookingRow = {
   slot_label: string | null
   status: string
   late_cancel: boolean
+  checked_in_at?: string | null
+  checked_out_at?: string | null
 }
 
 type ShiftSlotRow = {
@@ -955,6 +959,7 @@ export default function PoolsPage() {
                             <Badge variant={b.status === "BOOKED" ? "default" : "secondary"}>
                               {b.status}
                               {b.late_cancel ? " (tarde)" : ""}
+                              {b.checked_in_at ? " · check-in ✓" : ""}
                             </Badge>
                           </li>
                         ))}
@@ -1012,6 +1017,10 @@ export default function PoolsPage() {
                     </div>
                   )}
 
+                  {isAdminHere && (
+                    <PoolHonorarioConfigSection poolId={pid} isAdmin={!!isAdminHere} authFetch={authFetch} />
+                  )}
+
                   <PoolLiquidationsSection
                     poolId={pid}
                     isAdmin={!!isAdminHere}
@@ -1021,6 +1030,10 @@ export default function PoolsPage() {
 
                   {isAdminHere && (
                     <PoolIncidentsSection poolId={pid} authFetch={authFetch} />
+                  )}
+
+                  {isAdminHere && (
+                    <PoolComplianceSection poolId={pid} authFetch={authFetch} />
                   )}
                 </section>
               )

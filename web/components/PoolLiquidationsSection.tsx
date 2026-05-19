@@ -93,6 +93,10 @@ export default function PoolLiquidationsSection({ poolId, isAdmin, myBusinessIds
   const [error, setError] = useState<string | null>(null)
   const [periodStart, setPeriodStart] = useState("")
   const [periodEnd, setPeriodEnd] = useState("")
+  const [adjRiderId, setAdjRiderId] = useState("")
+  const [adjAmount, setAdjAmount] = useState("")
+  const [adjNotes, setAdjNotes] = useState("")
+  const [rosterRiders, setRosterRiders] = useState<{ id: number; name: string }[]>([])
 
   const loadList = useCallback(async () => {
     const res = await authFetch(`/api/liquidations/pool/${poolId}`)
@@ -119,7 +123,17 @@ export default function PoolLiquidationsSection({ poolId, isAdmin, myBusinessIds
 
   useEffect(() => {
     void loadList()
-  }, [loadList])
+    if (isAdmin) {
+      void authFetch(`/api/pools/${poolId}/roster`).then(async (res) => {
+        if (res.ok) {
+          const data = await res.json()
+          setRosterRiders(
+            (data.riders ?? []).map((r: { id: number; name: string }) => ({ id: r.id, name: r.name }))
+          )
+        }
+      })
+    }
+  }, [authFetch, isAdmin, loadList, poolId])
 
   useEffect(() => {
     if (selectedId != null) {
@@ -177,6 +191,39 @@ export default function PoolLiquidationsSection({ poolId, isAdmin, myBusinessIds
       }
       await loadList()
       await loadDetail(selectedId)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleCreateAdjustment = async () => {
+    if (!adjRiderId || !adjAmount) {
+      setError("Indicá rider y monto del ajuste.")
+      return
+    }
+    setBusy(true)
+    setError(null)
+    try {
+      const res = await authFetch(`/api/pools/${poolId}/honorario-adjustments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          rider_id: Number(adjRiderId),
+          type: "PENALTY",
+          code: "MANUAL_PENALTY",
+          amount: Number.parseFloat(adjAmount),
+          notes: adjNotes || null,
+        }),
+      })
+      if (!res.ok) {
+        setError(await res.text())
+        return
+      }
+      setAdjAmount("")
+      setAdjNotes("")
+      if (selectedId != null) await loadDetail(selectedId)
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error")
     } finally {
@@ -314,6 +361,40 @@ export default function PoolLiquidationsSection({ poolId, isAdmin, myBusinessIds
                       </ul>
                     </div>
                   )}
+
+                  <div className="rounded-lg border bg-muted/20 p-3 space-y-2">
+                    <p className="text-xs font-medium text-muted-foreground uppercase">Ajuste manual</p>
+                    <div className="grid gap-2 sm:grid-cols-3">
+                      <select
+                        className="h-9 rounded-md border border-input bg-background px-2 text-sm"
+                        value={adjRiderId}
+                        onChange={(e) => setAdjRiderId(e.target.value)}
+                      >
+                        <option value="">Rider…</option>
+                        {rosterRiders.map((r) => (
+                          <option key={r.id} value={r.id}>
+                            {r.name}
+                          </option>
+                        ))}
+                      </select>
+                      <Input
+                        type="number"
+                        min={0}
+                        step="100"
+                        placeholder="Monto ARS"
+                        value={adjAmount}
+                        onChange={(e) => setAdjAmount(e.target.value)}
+                      />
+                      <Input
+                        placeholder="Notas (opcional)"
+                        value={adjNotes}
+                        onChange={(e) => setAdjNotes(e.target.value)}
+                      />
+                    </div>
+                    <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void handleCreateAdjustment()}>
+                      Registrar penalización manual
+                    </Button>
+                  </div>
 
                   <p className="text-xs text-muted-foreground">
                     Costo total pool: {formatMoney(honorarios.costo_total_pool)}

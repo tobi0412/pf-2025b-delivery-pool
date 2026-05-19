@@ -36,7 +36,6 @@ interface AuthContextType {
   registrar: (input: RegisterRiderInput) => Promise<{ needsEmailConfirmation: boolean }>;
   cerrarSesion: () => Promise<void>;
   recargarRepartidor: () => Promise<void>;
-  seleccionarRepartidor: (perfil: RepartidorResponse) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -159,12 +158,16 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   const recargarRepartidor = async () => {
     if (!repartidor) return;
-    const actual = await repartidorApi.obtenerPorId(repartidor.id);
-    setRepartidor({ ...actual });
-  };
-
-  const seleccionarRepartidor = async (perfil: RepartidorResponse) => {
-    setRepartidor(perfil);
+    const [actual, cash] = await Promise.all([
+      repartidorApi.obtenerPorId(repartidor.id),
+      repartidorApi.obtenerSaldoEfectivo(repartidor.id),
+    ]);
+    setRepartidor({
+      ...actual,
+      current_cash_amount: Number(cash.current_cash_amount),
+      cash_limit: Number(cash.cash_limit),
+      cash_settlement_blocked: cash.cash_settlement_blocked,
+    });
   };
 
   return (
@@ -177,7 +180,6 @@ export function AuthProvider({ children }: AuthProviderProps) {
         registrar: handleRegistrar,
         cerrarSesion,
         recargarRepartidor,
-        seleccionarRepartidor,
       }}
     >
       {children}

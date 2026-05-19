@@ -349,7 +349,7 @@ export function CreateOrderForm({
       const created = (await response.json()) as { geocode_failed?: boolean; id?: number }
       if (created.geocode_failed) {
         setGeocodePendingMessage(
-          "Pedido creado con ubicación pendiente. No entrará en asignación automática hasta resolver la geolocalización (reintentar desde el detalle del pedido)."
+          "Pedido creado con ubicación pendiente. El sistema reintentará la geolocalización automáticamente."
         )
       } else {
         setGeocodePendingMessage(null)

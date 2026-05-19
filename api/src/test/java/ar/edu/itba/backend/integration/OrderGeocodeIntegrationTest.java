@@ -110,4 +110,47 @@ class OrderGeocodeIntegrationTest {
         var updated = orderDao.findById(order.getId()).orElseThrow();
         assertEquals(OrderStatus.PENDING, updated.getStatus());
     }
+
+    @Test
+    void pendingGeocodeRetryResolvesAndEntersPlanning() {
+        var scenario = fixture.seedPoolWithRiderAndBusiness();
+        when(geoapifyGeocodeService.isConfigured()).thenReturn(true);
+        when(geoapifyGeocodeService.geocodeFirstLatLon(anyString()))
+            .thenReturn(Optional.empty())
+            .thenReturn(Optional.of(new double[] {
+                PlanningIntegrationFixture.POOL_LAT + 0.002,
+                PlanningIntegrationFixture.POOL_LON + 0.002
+            }));
+
+        var order = orderService.createOrder(
+            new OrderCreateDTO(
+                "Pedido sin geo inicial",
+                "Dirección inválida xyz",
+                null,
+                null,
+                scenario.businessId(),
+                new BigDecimal("1500"),
+                "",
+                "111",
+                null,
+                "CARD"
+            ),
+            null
+        );
+        entityManager.flush();
+
+        assertTrue(Boolean.TRUE.equals(order.getGeocodeFailed()));
+
+        int resolved = orderService.retryPendingGeocodeCandidates();
+        entityManager.flush();
+
+        assertEquals(1, resolved);
+        var updated = orderDao.findById(order.getId()).orElseThrow();
+        assertNotNull(updated.getDestinationLatitude());
+        assertFalse(Boolean.TRUE.equals(updated.getGeocodeFailed()));
+
+        autoAssignment.assignForPool(scenario.poolId());
+        updated = orderDao.findById(order.getId()).orElseThrow();
+        assertEquals(OrderStatus.ASSIGNED, updated.getStatus());
+    }
 }

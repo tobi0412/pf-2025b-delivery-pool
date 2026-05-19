@@ -22,25 +22,9 @@ function riderToUpdateBody(r: RepartidorResponse) {
 }
 
 export const repartidorApi = {
-  obtenerTodos: async (): Promise<RepartidorResponse[]> => {
-    const response = await api.get<RepartidorResponse[]>('/riders');
-    return response.data;
-  },
-
-  obtenerDisponibles: async (): Promise<RepartidorResponse[]> => {
-    const response = await api.get<RepartidorResponse[]>('/riders/available');
-    return response.data;
-  },
-
   obtenerPorId: async (id: number): Promise<RepartidorResponse> => {
     const response = await api.get<RepartidorResponse>(`/riders/${id}`);
     return response.data;
-  },
-
-  marcarDisponible: async (id: number): Promise<RepartidorResponse> => {
-    const current = await repartidorApi.obtenerPorId(id);
-    await api.put(`/riders/${id}`, riderToUpdateBody({ ...current, available: true }));
-    return repartidorApi.obtenerPorId(id);
   },
 
   marcarNoDisponible: async (id: number): Promise<void> => {
@@ -48,10 +32,8 @@ export const repartidorApi = {
     await api.put(`/riders/${id}`, riderToUpdateBody({ ...current, available: false }));
   },
 
-  /** PATCH /api/riders/{id}/availability */
-  patchAvailability: async (id: number, available: boolean): Promise<RepartidorResponse> => {
-    const response = await api.patch<RepartidorResponse>(`/riders/${id}/availability`, { available });
-    return response.data;
+  actualizarUbicacion: async (id: number, latitude: number, longitude: number): Promise<void> => {
+    await api.patch(`/riders/${id}/location`, { latitude, longitude });
   },
 
   obtenerSaldoEfectivo: async (

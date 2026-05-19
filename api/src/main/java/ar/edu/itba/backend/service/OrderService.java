@@ -22,6 +22,7 @@ import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -137,24 +138,47 @@ public class OrderService {
     }
 
     /**
-     * Reintento manual de geocode (spec 005).
+     * Reintento manual de geocode (spec 005) — soporte vía API, no expuesto en UI.
      */
     public Order retryGeocode(long orderId, Authentication authentication) {
         Order order = orderDao.findById(orderId).orElseThrow(NotFoundException::new);
         assertCanReadOrder(order, authentication);
-        if (order.getDestinationLatitude() != null && order.getDestinationLongitude() != null
-            && !Boolean.TRUE.equals(order.getGeocodeFailed())) {
-            return order;
-        }
-        order.setGeocodeFailed(false);
-        geocodeDestinationIfNeeded(order, order.getBusiness());
-        if (order.getDestinationLatitude() != null && order.getDestinationLongitude() != null) {
-            order.setGeocodeFailed(false);
-        }
-        if (order.getBusiness() != null && order.getBusiness().getPool() != null && isEligibleForPlanning(order)) {
+        retryGeocodeInternal(order);
+        if (isEligibleForPlanning(order) && order.getBusiness() != null && order.getBusiness().getPool() != null) {
             eventPublisher.publishEvent(new PoolPlanningTriggerEvent(order.getBusiness().getPool().getId()));
         }
         return order;
+    }
+
+    /**
+     * Reintenta geocode de pedidos PENDING con coords pendientes (job de respaldo spec 005).
+     */
+    public int retryPendingGeocodeCandidates() {
+        List<Order> candidates = orderDao.findPendingGeocodeRetryCandidates(50);
+        Set<Long> poolIds = new HashSet<>();
+        int resolved = 0;
+        for (Order order : candidates) {
+            if (retryGeocodeInternal(order)) {
+                resolved++;
+                if (order.getBusiness() != null && order.getBusiness().getPool() != null) {
+                    poolIds.add(order.getBusiness().getPool().getId());
+                }
+            }
+        }
+        for (Long poolId : poolIds) {
+            eventPublisher.publishEvent(new PoolPlanningTriggerEvent(poolId));
+        }
+        return resolved;
+    }
+
+    private boolean retryGeocodeInternal(Order order) {
+        if (order.getDestinationLatitude() != null && order.getDestinationLongitude() != null
+            && !Boolean.TRUE.equals(order.getGeocodeFailed())) {
+            return false;
+        }
+        order.setGeocodeFailed(false);
+        geocodeDestinationIfNeeded(order, order.getBusiness());
+        return isEligibleForPlanning(order);
     }
 
     private void geocodeDestinationIfNeeded(Order order, Business business) {

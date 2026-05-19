@@ -551,7 +551,7 @@ export default function MapPage() {
                                 </span>
                               </div>
                             )}
-                            <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
                               {order.status && (
                                 <span className={`inline-block px-2 py-1 rounded-full text-xs font-bold ${getStatusColor(order.status)}`}>
                                   {order.status}

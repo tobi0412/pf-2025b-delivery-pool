@@ -149,6 +149,26 @@ public class OrderJpaDao {
             .getResultList();
     }
 
+    public List<Order> findPendingGeocodeRetryCandidates(int limit) {
+        return em.createQuery("""
+                SELECT DISTINCT o FROM Order o
+                JOIN FETCH o.business b
+                LEFT JOIN FETCH b.pool
+                WHERE o.status = :st
+                  AND o.destinationAddress IS NOT NULL
+                  AND TRIM(o.destinationAddress) <> ''
+                  AND (
+                    o.geocodeFailed = true
+                    OR o.destinationLatitude IS NULL
+                    OR o.destinationLongitude IS NULL
+                  )
+                ORDER BY o.creationDate ASC
+                """, Order.class)
+            .setParameter("st", OrderStatus.PENDING)
+            .setMaxResults(limit)
+            .getResultList();
+    }
+
     public List<Order> findActiveByPoolId(long poolId, int limit) {
         return em.createQuery("""
                 SELECT DISTINCT o FROM Order o

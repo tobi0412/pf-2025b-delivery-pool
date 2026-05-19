@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef, useMemo } from 'react';
 import {
   View,
   Text,
@@ -13,23 +13,24 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { MaterialCommunityIcons, Ionicons } from '@expo/vector-icons';
-import { PedidoResponse, OrderStatus, pedidoAmount } from '../types/pedido';
+import { PedidoResponse, OrderStatus, pedidoAmount, BusinessInfo } from '../types/pedido';
 import { pedidosApi } from '../services/api.service';
 import { subscribeDeliveryPool } from '../services/supabase-realtime.service';
-import { efectivoService } from '../services/efectivo.service';
 import { repartidorApi } from '../services/repartidor.service';
 import { useAuth } from '../contexts/AuthContext';
+import { riderCashAmount, riderCashLimit } from '../types/repartidor';
 import PedidoMapView from '../components/PedidoMapView';
-import ModalActualizarEfectivo from '../components/ModalActualizarEfectivo';
+import ModalLiquidarEfectivo from '../components/ModalLiquidarEfectivo';
 import { locationService } from '../services/location.service';
 import { Coordinates } from '../services/geocoding.service';
 
 export default function PedidosScreen() {
   const router = useRouter();
   const { repartidor, cerrarSesion, recargarRepartidor } = useAuth();
-  const enPoolCooperativo =
-    repartidor?.pool_id != null && repartidor.pool_id !== undefined;
+  const enPool = repartidor?.pool_id != null;
   const recargarRepartidorRef = useRef(recargarRepartidor);
+  const lastLocationSyncRef = useRef(0);
+  const repartidorIdRef = useRef<number | null>(null);
   const [pedidos, setPedidos] = useState<PedidoResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [connected, setConnected] = useState(false);
@@ -43,6 +44,10 @@ export default function PedidosScreen() {
   useEffect(() => {
     recargarRepartidorRef.current = recargarRepartidor;
   }, [recargarRepartidor]);
+
+  useEffect(() => {
+    repartidorIdRef.current = repartidor?.id ?? null;
+  }, [repartidor?.id]);
 
   // Iniciar seguimiento de ubicación cuando se monta el componente
   useEffect(() => {
@@ -58,14 +63,26 @@ export default function PedidosScreen() {
         const ubicacionInicial = await locationService.getCurrentLocation();
         if (mounted && ubicacionInicial) {
           setRepartidorLocation(ubicacionInicial);
-          console.log('📍 Ubicación inicial obtenida:', ubicacionInicial);
+          const riderId = repartidorIdRef.current;
+          if (riderId) {
+            void repartidorApi
+              .actualizarUbicacion(riderId, ubicacionInicial.latitude, ubicacionInicial.longitude)
+              .catch((err) => console.warn('No se pudo sincronizar ubicación inicial:', err));
+          }
         }
 
         // Iniciar seguimiento continuo
         const subscription = await locationService.watchPosition((coords) => {
           if (mounted) {
             setRepartidorLocation(coords);
-            console.log('📍 Ubicación actualizada:', coords);
+            const now = Date.now();
+            const riderId = repartidorIdRef.current;
+            if (riderId && now - lastLocationSyncRef.current >= 15000) {
+              lastLocationSyncRef.current = now;
+              void repartidorApi
+                .actualizarUbicacion(riderId, coords.latitude, coords.longitude)
+                .catch((err) => console.warn('No se pudo sincronizar ubicación:', err));
+            }
           }
         });
 
@@ -89,10 +106,13 @@ export default function PedidosScreen() {
         locationSubscriptionRef.current = null;
       }
     };
-  }, []);
+  }, [repartidor?.id]);
 
   useEffect(() => {
     if (repartidor) {
+      void recargarRepartidor().catch((err) =>
+        console.error('Error cargando saldo de efectivo:', err)
+      );
       cargarPedidos();
     }
 
@@ -113,22 +133,11 @@ export default function PedidosScreen() {
 
   const cargarPedidos = async () => {
     if (!repartidor) return;
-    
+
     try {
       setLoading(true);
-      // Cargar pedidos pendientes y pedidos asignados al repartidor
-      const [pedidosPendientes, pedidosAsignados] = await Promise.all([
-        pedidosApi.obtenerPendientes(),
-        pedidosApi.obtenerPorRepartidor(repartidor.id)
-      ]);
-      
-      // Combinar ambos tipos de pedidos
-      const todosLosPedidos = [...pedidosPendientes, ...pedidosAsignados];
-      // Eliminar duplicados por ID
-      const pedidosUnicos = todosLosPedidos.filter((pedido, index, self) =>
-        index === self.findIndex((p) => p.id === pedido.id)
-      );
-      setPedidos(pedidosUnicos);
+      const activos = await pedidosApi.obtenerActivosPorRepartidor(repartidor.id);
+      setPedidos(activos);
     } catch (error) {
       console.error('Error al cargar pedidos:', error);
     } finally {
@@ -136,25 +145,13 @@ export default function PedidosScreen() {
     }
   };
 
-  const aceptarPedido = async (pedidoId: number) => {
-    if (!repartidor) return;
-    
-    try {
-      const pedidoActualizado = await pedidosApi.asignarRepartidor(
-        pedidoId,
-        repartidor.id
-      );
-      // Recargar pedidos para actualizar la lista
-      await cargarPedidos();
-      
-      // Abrir automáticamente el mapa con el pedido aceptado
-      // La ubicación ya está disponible desde el seguimiento continuo
-      setPedidoSeleccionado(pedidoActualizado);
-      setMostrarMapa(true);
-    } catch (error) {
-      console.error('Error al aceptar pedido:', error);
+  const comerciosParaLiquidacion = useMemo(() => {
+    const map = new Map<number, BusinessInfo>();
+    for (const p of pedidos) {
+      if (p.business) map.set(p.business.id, p.business);
     }
-  };
+    return [...map.values()];
+  }, [pedidos]);
 
   const iniciarEntrega = async (pedidoId: number) => {
     if (!repartidor) return;
@@ -258,29 +255,23 @@ export default function PedidosScreen() {
 
   const handleCerrarSesion = () => {
     Alert.alert(
-      'Cambiar de repartidor',
-      '¿Deseas cambiar de cuenta?',
+      'Cerrar sesión',
+      '¿Querés salir de tu cuenta?',
       [
         { text: 'Cancelar', style: 'cancel' },
         {
-          text: 'Cambiar',
-          onPress: async () => {
-            await cerrarSesion();
+          text: 'Salir',
+          style: 'destructive',
+          onPress: () => {
+            void cerrarSesion();
           },
         },
       ]
     );
   };
 
-  const handleActualizarEfectivo = () => {
+  const handleLiquidarEfectivo = () => {
     setMostrarModalEfectivo(true);
-  };
-
-  const confirmarActualizarEfectivo = async (monto: number) => {
-    if (!repartidor) return;
-
-    await efectivoService.actualizarEfectivo(repartidor.id, monto);
-    await recargarRepartidor();
   };
 
   const verMapa = async (pedido: PedidoResponse) => {
@@ -389,23 +380,6 @@ export default function PedidosScreen() {
       </View>
 
       {/* Botones de acción */}
-      {item.status === OrderStatus.PENDING && enPoolCooperativo && (
-        <View style={styles.poolAutoAssignBanner}>
-          <Ionicons name="information-circle-outline" size={18} color="#1d4ed8" />
-          <Text style={styles.poolAutoAssignText}>
-            El pool asignará este pedido automáticamente cuando haya un repartidor en turno.
-          </Text>
-        </View>
-      )}
-      {item.status === OrderStatus.PENDING && !enPoolCooperativo && (
-        <TouchableOpacity
-          style={styles.aceptarBtn}
-          onPress={() => aceptarPedido(item.id)}
-        >
-          <Text style={styles.aceptarBtnText}>Aceptar Pedido</Text>
-        </TouchableOpacity>
-      )}
-
       {item.status === OrderStatus.ASSIGNED && (
         <View style={styles.accionesContainer}>
           <TouchableOpacity
@@ -421,6 +395,15 @@ export default function PedidosScreen() {
             <Text style={styles.iniciarBtnText}>Iniciar Entrega</Text>
           </TouchableOpacity>
         </View>
+      )}
+
+      {(item.status === OrderStatus.IN_TRAVEL || item.status === OrderStatus.ASSIGNED) && (
+        <TouchableOpacity
+          style={styles.incidenciaBtn}
+          onPress={() => reportarIncidencia(item.id)}
+        >
+          <Text style={styles.incidenciaBtnText}>Reportar incidencia</Text>
+        </TouchableOpacity>
       )}
 
       {item.status === OrderStatus.IN_TRAVEL && (
@@ -439,12 +422,6 @@ export default function PedidosScreen() {
               <Text style={styles.completarBtnText}>Marcar como Entregado</Text>
             </TouchableOpacity>
           </View>
-          <TouchableOpacity
-            style={styles.incidenciaBtn}
-            onPress={() => reportarIncidencia(item.id)}
-          >
-            <Text style={styles.incidenciaBtnText}>Reportar incidencia</Text>
-          </TouchableOpacity>
         </View>
       )}
     </View>
@@ -481,18 +458,27 @@ export default function PedidosScreen() {
           <View style={styles.cashInfo}>
             <Text style={styles.cashLabel}>Efectivo en Mano</Text>
             <Text style={styles.cashAmount}>
-              ${(repartidor?.efectivoEnMano ?? 0).toFixed(2)} / ${(repartidor?.topeEfectivo ?? 0).toFixed(2)}
+              ${riderCashAmount(repartidor).toFixed(2)} / ${riderCashLimit(repartidor).toFixed(2)}
             </Text>
           </View>
           <TouchableOpacity
             style={styles.updateCashBtn}
-            onPress={handleActualizarEfectivo}
+            onPress={handleLiquidarEfectivo}
           >
-            <Text style={styles.updateCashBtnText}>Actualizar</Text>
+            <Text style={styles.updateCashBtnText}>Liquidar</Text>
           </TouchableOpacity>
         </View>
 
-        {enPoolCooperativo && (
+        {!enPool && (
+          <View style={styles.poolBanner}>
+            <Ionicons name="information-circle-outline" size={18} color="#b45309" />
+            <Text style={styles.poolBannerText}>
+              Unite a un pool con el link de invitación para recibir pedidos automáticamente.
+            </Text>
+          </View>
+        )}
+
+        {enPool && (
           <TouchableOpacity
             style={styles.turnosBtn}
             onPress={() => router.push('/mis-turnos')}
@@ -502,7 +488,7 @@ export default function PedidosScreen() {
           </TouchableOpacity>
         )}
 
-        {/* Info del vehículo y botón cambiar */}
+        {/* Info del vehículo y cerrar sesión */}
         <View style={styles.vehicleRow}>
           <View style={styles.vehicleInfo}>
             <MaterialCommunityIcons name="motorbike" size={16} color="#6b7280" />
@@ -514,7 +500,7 @@ export default function PedidosScreen() {
             style={styles.changeButton}
             onPress={handleCerrarSesion}
           >
-            <Text style={styles.changeButtonText}>Cambiar Repartidor</Text>
+            <Text style={styles.changeButtonText}>Cerrar sesión</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -532,16 +518,7 @@ export default function PedidosScreen() {
       </View>
 
       <FlatList
-        data={pedidos.filter(
-          (p) => {
-            // Mostrar pedidos pendientes o pedidos asignados a este repartidor
-            const esPendiente = p.status === OrderStatus.PENDING;
-            const esAsignado = (p.status === OrderStatus.ASSIGNED || 
-                               p.status === OrderStatus.IN_TRAVEL) &&
-                               p.rider?.id === repartidor?.id;
-            return esPendiente || esAsignado;
-          }
-        )}
+        data={pedidos}
         renderItem={renderPedido}
         keyExtractor={(item) => item.id.toString()}
         contentContainerStyle={styles.listContent}
@@ -554,7 +531,9 @@ export default function PedidosScreen() {
               No hay pedidos activos
             </Text>
             <Text style={styles.emptySubtext}>
-              Los nuevos pedidos aparecerán aquí
+              {enPool
+                ? 'Reservá un turno y hacé check-in para recibir asignaciones automáticas'
+                : 'Unite a un pool con tu link de invitación'}
             </Text>
           </View>
         }
@@ -711,11 +690,12 @@ export default function PedidosScreen() {
       </Modal>
 
       {/* Modal para Actualizar Efectivo */}
-      <ModalActualizarEfectivo
+      <ModalLiquidarEfectivo
         visible={mostrarModalEfectivo}
         repartidor={repartidor}
+        businesses={comerciosParaLiquidacion}
         onClose={() => setMostrarModalEfectivo(false)}
-        onActualizar={confirmarActualizarEfectivo}
+        onLiquidado={recargarRepartidor}
       />
     </SafeAreaView>
   );
@@ -817,6 +797,23 @@ const styles = StyleSheet.create({
     color: '#667eea',
     fontSize: 14,
     fontWeight: '600',
+  },
+  poolBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    backgroundColor: '#fffbeb',
+    borderRadius: 10,
+    padding: 12,
+    marginTop: 10,
+    borderWidth: 1,
+    borderColor: '#fde68a',
+  },
+  poolBannerText: {
+    flex: 1,
+    fontSize: 13,
+    color: '#92400e',
+    lineHeight: 18,
   },
   vehicleRow: {
     flexDirection: 'row',
@@ -938,35 +935,6 @@ const styles = StyleSheet.create({
   detalleText: {
     fontSize: 14,
     color: '#4b5563',
-  },
-  aceptarBtn: {
-    backgroundColor: '#3b82f6',
-    paddingVertical: 12,
-    borderRadius: 8,
-    marginTop: 8,
-    alignItems: 'center',
-  },
-  aceptarBtnText: {
-    color: 'white',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  poolAutoAssignBanner: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
-    marginTop: 8,
-    padding: 10,
-    backgroundColor: '#eff6ff',
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#bfdbfe',
-  },
-  poolAutoAssignText: {
-    flex: 1,
-    fontSize: 13,
-    color: '#1e40af',
-    lineHeight: 18,
   },
   emptyState: {
     alignItems: 'center',

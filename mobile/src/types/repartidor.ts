@@ -1,10 +1,7 @@
 /** VehicleType en backend. */
 export type VehicleType = 'BIKE' | 'MOTORCYCLE' | 'CAR';
 
-/**
- * Forma JSON de RiderDTO en la API (snake_case).
- * La API actual no incluye efectivo; los campos opcionales son solo para UI local.
- */
+/** Forma JSON de RiderDTO en la API (snake_case). */
 export interface RepartidorResponse {
   id: number;
   first_name: string;
@@ -19,13 +16,19 @@ export interface RepartidorResponse {
   latitude: number | null;
   longitude: number | null;
   pool_id?: number | null;
-  current_cash_amount?: number;
-  cash_limit?: number;
+  current_cash_amount?: number | null;
+  cash_limit?: number | null;
   cash_settlement_blocked?: boolean;
-  efectivoEnMano?: number;
-  topeEfectivo?: number;
 }
 
 export function repartidorNombreCompleto(r: RepartidorResponse): string {
   return `${r.first_name} ${r.surname}`.trim();
+}
+
+export function riderCashAmount(r: RepartidorResponse | null | undefined): number {
+  return Number(r?.current_cash_amount ?? 0);
+}
+
+export function riderCashLimit(r: RepartidorResponse | null | undefined): number {
+  return Number(r?.cash_limit ?? 0);
 }
