@@ -56,6 +56,9 @@ public class Order {
     @Column(name = "cancelled_date")
     private LocalDateTime cancelledDate;
 
+    /** true si el geocode al crear falló; excluido de planning hasta retry (spec 005). */
+    @Column(name = "geocode_failed")
+    private Boolean geocodeFailed;
 
     public Order(){
     }
@@ -220,5 +223,13 @@ public class Order {
 
     public void setCancelledDate(LocalDateTime cancelledDate) {
         this.cancelledDate = cancelledDate;
+    }
+
+    public Boolean getGeocodeFailed() {
+        return geocodeFailed;
+    }
+
+    public void setGeocodeFailed(Boolean geocodeFailed) {
+        this.geocodeFailed = geocodeFailed;
     }
 }

@@ -11,6 +11,7 @@ import {
   ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
 import { MaterialCommunityIcons, Ionicons } from '@expo/vector-icons';
 import { PedidoResponse, OrderStatus, pedidoAmount } from '../types/pedido';
 import { pedidosApi } from '../services/api.service';
@@ -24,6 +25,7 @@ import { locationService } from '../services/location.service';
 import { Coordinates } from '../services/geocoding.service';
 
 export default function PedidosScreen() {
+  const router = useRouter();
   const { repartidor, cerrarSesion, recargarRepartidor } = useAuth();
   const enPoolCooperativo =
     repartidor?.pool_id != null && repartidor.pool_id !== undefined;
@@ -176,6 +178,40 @@ export default function PedidosScreen() {
     } catch (error) {
       console.error('Error al iniciar entrega:', error);
     }
+  };
+
+  const reportarIncidencia = (pedidoId: number) => {
+    const opciones = [
+      { code: 'CLIENT_ABSENT', label: 'Cliente ausente' },
+      { code: 'WRONG_ADDRESS', label: 'Dirección incorrecta' },
+      { code: 'MERCHANT_CLOSED', label: 'Comercio cerrado' },
+      { code: 'ORDER_DAMAGED', label: 'Pedido dañado' },
+      { code: 'RIDER_EMERGENCY', label: 'Emergencia del rider' },
+    ];
+    Alert.alert(
+      'Reportar incidencia',
+      'Seleccioná el motivo. El pedido se cancelará sin penalización.',
+      [
+        ...opciones.map((o) => ({
+          text: o.label,
+          onPress: () => {
+            void (async () => {
+              try {
+                await pedidosApi.reportarIncidencia(pedidoId, o.code);
+                await cargarPedidos();
+                if (pedidoSeleccionado?.id === pedidoId) {
+                  setMostrarMapa(false);
+                  setPedidoSeleccionado(null);
+                }
+              } catch (e) {
+                Alert.alert('Error', e instanceof Error ? e.message : 'No se pudo reportar la incidencia');
+              }
+            })();
+          },
+        })),
+        { text: 'Cancelar', style: 'cancel' },
+      ]
+    );
   };
 
   const completarEntrega = async (pedidoId: number) => {
@@ -333,10 +369,10 @@ export default function PedidosScreen() {
       </View>
 
       {/* Cliente (si existe en notas) */}
-      {item.notas && (
+      {item.notes && (
         <View style={styles.infoRow}>
           <Ionicons name="person" size={16} color="#6b7280" />
-          <Text style={styles.infoText}>{item.notas}</Text>
+          <Text style={styles.infoText}>{item.notes}</Text>
         </View>
       )}
 
@@ -388,18 +424,26 @@ export default function PedidosScreen() {
       )}
 
       {item.status === OrderStatus.IN_TRAVEL && (
-        <View style={styles.accionesContainer}>
+        <View style={styles.accionesWrapper}>
+          <View style={styles.accionesContainer}>
+            <TouchableOpacity
+              style={styles.mapaBtnSecondary}
+              onPress={() => verMapa(item)}
+            >
+              <Text style={styles.mapaBtnSecondaryText}>Ver Ruta</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.completarBtn}
+              onPress={() => completarEntrega(item.id)}
+            >
+              <Text style={styles.completarBtnText}>Marcar como Entregado</Text>
+            </TouchableOpacity>
+          </View>
           <TouchableOpacity
-            style={styles.mapaBtnSecondary}
-            onPress={() => verMapa(item)}
+            style={styles.incidenciaBtn}
+            onPress={() => reportarIncidencia(item.id)}
           >
-            <Text style={styles.mapaBtnSecondaryText}>Ver Ruta</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.completarBtn}
-            onPress={() => completarEntrega(item.id)}
-          >
-            <Text style={styles.completarBtnText}>Marcar como Entregado</Text>
+            <Text style={styles.incidenciaBtnText}>Reportar incidencia</Text>
           </TouchableOpacity>
         </View>
       )}
@@ -447,6 +491,16 @@ export default function PedidosScreen() {
             <Text style={styles.updateCashBtnText}>Actualizar</Text>
           </TouchableOpacity>
         </View>
+
+        {enPoolCooperativo && (
+          <TouchableOpacity
+            style={styles.turnosBtn}
+            onPress={() => router.push('/mis-turnos')}
+          >
+            <MaterialCommunityIcons name="calendar-clock" size={18} color="#667eea" />
+            <Text style={styles.turnosBtnText}>Mis turnos</Text>
+          </TouchableOpacity>
+        )}
 
         {/* Info del vehículo y botón cambiar */}
         <View style={styles.vehicleRow}>
@@ -593,11 +647,11 @@ export default function PedidosScreen() {
                       <Text style={styles.locationAddress}>
                         {pedidoSeleccionado.destination_address}
                       </Text>
-                      {pedidoSeleccionado.notas && (
+                      {pedidoSeleccionado.notes && (
                         <View style={styles.locationNotesContainer}>
                           <Ionicons name="chatbubble-outline" size={12} color="#9ca3af" />
                           <Text style={styles.locationNotes}>
-                            {pedidoSeleccionado.notas}
+                            {pedidoSeleccionado.notes}
                           </Text>
                         </View>
                       )}
@@ -745,6 +799,22 @@ const styles = StyleSheet.create({
   },
   updateCashBtnText: {
     color: 'white',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  turnosBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 10,
+    alignSelf: 'flex-start',
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    backgroundColor: '#eef2ff',
+    borderRadius: 8,
+  },
+  turnosBtnText: {
+    color: '#667eea',
     fontSize: 14,
     fontWeight: '600',
   },
@@ -915,6 +985,23 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 8,
     marginTop: 8,
+  },
+  accionesWrapper: {
+    marginTop: 8,
+    gap: 8,
+  },
+  incidenciaBtn: {
+    backgroundColor: '#fef3c7',
+    paddingVertical: 10,
+    borderRadius: 8,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#f59e0b',
+  },
+  incidenciaBtnText: {
+    color: '#92400e',
+    fontSize: 14,
+    fontWeight: '600',
   },
   mapaBtnSecondary: {
     flex: 1,

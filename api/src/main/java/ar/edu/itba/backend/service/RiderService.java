@@ -1,9 +1,14 @@
 package ar.edu.itba.backend.service;
 
 import ar.edu.itba.backend.dto.RiderCreateDTO;
+import ar.edu.itba.backend.dto.RiderJoinPoolDTO;
+import ar.edu.itba.backend.exception.ConflictException;
 import ar.edu.itba.backend.exception.NotFoundException;
 import ar.edu.itba.backend.model.Pool;
+import ar.edu.itba.backend.model.PoolInvitation;
+import ar.edu.itba.backend.model.PoolInviteeType;
 import ar.edu.itba.backend.model.Rider;
+import ar.edu.itba.backend.persistence.PoolInvitationJpaDao;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
 import ar.edu.itba.backend.security.AuthUserIds;
@@ -26,12 +31,22 @@ public class RiderService {
 
     private final RiderJpaDao riderDao;
     private final PoolJpaDao poolJpaDao;
+    private final PoolInvitationJpaDao poolInvitationJpaDao;
+    private final RiderShiftBookingService riderShiftBookingService;
     private final ApplicationEventPublisher eventPublisher;
 
     @Autowired
-    public RiderService(RiderJpaDao riderDao, PoolJpaDao poolJpaDao, ApplicationEventPublisher eventPublisher) {
+    public RiderService(
+        RiderJpaDao riderDao,
+        PoolJpaDao poolJpaDao,
+        PoolInvitationJpaDao poolInvitationJpaDao,
+        RiderShiftBookingService riderShiftBookingService,
+        ApplicationEventPublisher eventPublisher
+    ) {
         this.riderDao = riderDao;
         this.poolJpaDao = poolJpaDao;
+        this.poolInvitationJpaDao = poolInvitationJpaDao;
+        this.riderShiftBookingService = riderShiftBookingService;
         this.eventPublisher = eventPublisher;
     }
 
@@ -54,6 +69,15 @@ public class RiderService {
     }
 
     public Rider create(RiderCreateDTO riderDTO) {
+        String email = riderDTO.email() != null ? riderDTO.email().trim() : "";
+        if (!email.isEmpty()) {
+            List<Rider> existing = riderDao.findByEmailIgnoreCase(email);
+            if (!existing.isEmpty()) {
+                throw new ConflictException(
+                    "Ya existe un repartidor con ese email. Iniciá sesión para vincular tu cuenta; no crees otro perfil."
+                );
+            }
+        }
         var rider = new Rider(
             null,
             riderDTO.firstName(),
@@ -136,22 +160,75 @@ public class RiderService {
     /**
      * Vincula el JWT actual al rider cuyo email coincide y aún no tiene auth_user_id (SPEC §16.3).
      */
+    public void joinPool(RiderJoinPoolDTO dto, Authentication authentication) {
+        String sub = AuthUserIds.jwtSubject(authentication).orElseThrow();
+        Rider rider = riderDao.findByAuthUserId(sub).orElseThrow(NotFoundException::new);
+        PoolInvitation inv = poolInvitationJpaDao.findByToken(dto.invitationToken().trim())
+            .orElseThrow(NotFoundException::new);
+        if (inv.getInviteeType() != PoolInviteeType.RIDER) {
+            throw new IllegalArgumentException("Esta invitación es para comercios; usá el panel web.");
+        }
+        if (inv.getConsumedAt() != null) {
+            throw new IllegalArgumentException("Esta invitación ya fue usada");
+        }
+        if (inv.getExpiresAt().isBefore(LocalDateTime.now())) {
+            throw new IllegalArgumentException("La invitación venció");
+        }
+        Pool target = inv.getPool();
+        if (rider.getPool() != null && rider.getPool().getId().equals(target.getId())) {
+            throw new IllegalArgumentException("Ya estás en este pool");
+        }
+        if (rider.getPool() != null) {
+            throw new IllegalArgumentException("Ya pertenecés a otro pool; salí antes de unirte a otro.");
+        }
+        riderShiftBookingService.bookAllForJoin(rider, target, dto.bookingRequests());
+        PoolTermsAcceptance.requireAndRecordRider(target, rider, dto.termsVersion(), dto.termsAccepted());
+        rider.setPool(target);
+        inv.setConsumedAt(LocalDateTime.now());
+        poolInvitationJpaDao.merge(inv);
+    }
+
+    public void updatePushToken(String authUserId, String expoPushToken) {
+        Rider rider = riderDao.findByAuthUserId(authUserId).orElseThrow(NotFoundException::new);
+        rider.setExpoPushToken(expoPushToken != null ? expoPushToken.trim() : null);
+    }
+
     public void linkAccountByEmail(String authUserId, String email) {
         if (email == null || email.isBlank()) {
             throw new IllegalArgumentException("Email requerido en el token");
         }
-        List<Rider> candidates = riderDao.findByEmailIgnoreCaseUnlinked(email.trim());
-        if (candidates.isEmpty()) {
-            throw new NotFoundException();
+        String normalizedEmail = email.trim();
+        var alreadyLinked = riderDao.findByAuthUserId(authUserId);
+        if (alreadyLinked.isPresent()) {
+            return;
         }
-        if (candidates.size() > 1) {
-            throw new ResponseStatusException(
-                HttpStatus.CONFLICT,
-                "Varios riders sin vincular comparten el mismo email; contactá al administrador"
+
+        List<Rider> byEmail = riderDao.findByEmailIgnoreCase(normalizedEmail);
+        boolean linkedToCurrent = byEmail.stream().anyMatch(r -> authUserId.equals(r.getAuthUserId()));
+        if (linkedToCurrent) {
+            return;
+        }
+
+        List<Rider> unlinked = byEmail.stream().filter(r -> r.getAuthUserId() == null).toList();
+        if (unlinked.size() > 1) {
+            Rider oldest = unlinked.stream()
+                .min(java.util.Comparator.comparing(Rider::getId))
+                .orElseThrow();
+            oldest.setAuthUserId(authUserId);
+            return;
+        }
+        if (unlinked.size() == 1) {
+            unlinked.get(0).setAuthUserId(authUserId);
+            return;
+        }
+
+        if (!byEmail.isEmpty()) {
+            throw new ConflictException(
+                "Este email ya está vinculado a otra cuenta. Iniciá sesión con esa cuenta o contactá al administrador."
             );
         }
-        Rider r = candidates.get(0);
-        r.setAuthUserId(authUserId);
+
+        throw new NotFoundException();
     }
 
     private void assertRiderSelfOrAdmin(Rider rider, Authentication authentication) {

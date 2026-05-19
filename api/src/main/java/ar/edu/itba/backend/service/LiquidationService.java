@@ -1,13 +1,17 @@
 package ar.edu.itba.backend.service;
 
+import ar.edu.itba.backend.dto.BusinessCostosDTO;
+import ar.edu.itba.backend.dto.HonorarioPreviewDTO;
 import ar.edu.itba.backend.dto.LiquidationCreateDTO;
 import ar.edu.itba.backend.dto.LiquidationDTO;
 import ar.edu.itba.backend.dto.LiquidationSummaryDTO;
 import ar.edu.itba.backend.exception.NotFoundException;
+import ar.edu.itba.backend.model.HonorarioSnapshot;
 import ar.edu.itba.backend.model.Liquidation;
 import ar.edu.itba.backend.model.LiquidationStatus;
 import ar.edu.itba.backend.model.PaymentType;
 import ar.edu.itba.backend.model.Pool;
+import ar.edu.itba.backend.persistence.BusinessJpaDao;
 import ar.edu.itba.backend.persistence.LiquidationJpaDao;
 import ar.edu.itba.backend.persistence.OrderJpaDao;
 import ar.edu.itba.backend.persistence.PaymentJpaDao;
@@ -27,17 +31,26 @@ public class LiquidationService {
     private final PoolJpaDao poolJpaDao;
     private final OrderJpaDao orderJpaDao;
     private final PaymentJpaDao paymentJpaDao;
+    private final HonorarioService honorarioService;
+    private final EmailService emailService;
+    private final BusinessJpaDao businessJpaDao;
 
     public LiquidationService(
         LiquidationJpaDao liquidationJpaDao,
         PoolJpaDao poolJpaDao,
         OrderJpaDao orderJpaDao,
-        PaymentJpaDao paymentJpaDao
+        PaymentJpaDao paymentJpaDao,
+        HonorarioService honorarioService,
+        EmailService emailService,
+        BusinessJpaDao businessJpaDao
     ) {
         this.liquidationJpaDao = liquidationJpaDao;
         this.poolJpaDao = poolJpaDao;
         this.orderJpaDao = orderJpaDao;
         this.paymentJpaDao = paymentJpaDao;
+        this.honorarioService = honorarioService;
+        this.emailService = emailService;
+        this.businessJpaDao = businessJpaDao;
     }
 
     public LiquidationDTO create(LiquidationCreateDTO dto) {
@@ -83,14 +96,75 @@ public class LiquidationService {
         return new LiquidationSummaryDTO(l.getId(), poolId, delivered, collected, settled);
     }
 
+    @Transactional(readOnly = true)
+    public HonorarioPreviewDTO honorarios(long liquidationId) {
+        Liquidation l = liquidationJpaDao.findById(liquidationId).orElseThrow(NotFoundException::new);
+        if (l.getStatus() == LiquidationStatus.CLOSED && l.getHonorarioSnapshot() != null) {
+            return HonorarioPreviewDTO.fromSnapshot(l.getHonorarioSnapshot(), false);
+        }
+        HonorarioSnapshot snapshot = honorarioService.compute(
+            l.getPool().getId(),
+            l.getPeriodStart(),
+            l.getPeriodEnd(),
+            l.getId()
+        );
+        return HonorarioPreviewDTO.fromSnapshot(snapshot, true);
+    }
+
+    @Transactional(readOnly = true)
+    public BusinessCostosDTO costosComercio(long liquidationId) {
+        HonorarioPreviewDTO honorarios = honorarios(liquidationId);
+        HonorarioSnapshot snapshot = new HonorarioSnapshot(
+            honorarios.poolId(),
+            honorarios.liquidationId(),
+            honorarios.periodStart(),
+            honorarios.periodEnd(),
+            honorarios.costoTotalPool(),
+            honorarios.equalShareRatio(),
+            honorarios.reconciliationOk(),
+            honorarios.hourPolicy(),
+            honorarios.dynamicFallback(),
+            honorarios.riders(),
+            honorarios.businesses(),
+            honorarios.adjustments()
+        );
+        return BusinessCostosDTO.fromSnapshot(snapshot);
+    }
+
     public LiquidationDTO close(long id) {
         Liquidation l = liquidationJpaDao.findById(id).orElseThrow(NotFoundException::new);
         if (l.getStatus() == LiquidationStatus.CLOSED) {
             return toDto(l);
         }
+        HonorarioSnapshot snapshot = honorarioService.compute(
+            l.getPool().getId(),
+            l.getPeriodStart(),
+            l.getPeriodEnd(),
+            l.getId()
+        );
+        l.setHonorarioSnapshot(snapshot);
         l.setStatus(LiquidationStatus.CLOSED);
         l.setClosedAt(LocalDateTime.now());
+        liquidationJpaDao.merge(l);
+        notifyLiquidationClosed(l);
         return toDto(l);
+    }
+
+    private void notifyLiquidationClosed(Liquidation l) {
+        Pool pool = l.getPool();
+        if (pool == null || pool.getAdminBusinessId() == null) {
+            return;
+        }
+        businessJpaDao.findById(pool.getAdminBusinessId())
+            .map(b -> b.getEmail())
+            .filter(e -> e != null && !e.isBlank())
+            .ifPresent(email -> emailService.sendLiquidationClosed(
+                email,
+                l.getId(),
+                pool.getName(),
+                l.getPeriodStart(),
+                l.getPeriodEnd()
+            ));
     }
 
     private LiquidationDTO toDto(Liquidation l) {

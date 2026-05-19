@@ -1,0 +1,61 @@
+package ar.edu.itba.backend.service;
+
+import ar.edu.itba.backend.dto.RiderComplianceEventDTO;
+import ar.edu.itba.backend.model.ComplianceEventCode;
+import ar.edu.itba.backend.model.Order;
+import ar.edu.itba.backend.model.Pool;
+import ar.edu.itba.backend.model.Rider;
+import ar.edu.itba.backend.model.RiderComplianceEvent;
+import ar.edu.itba.backend.persistence.RiderComplianceEventJpaDao;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+
+/**
+ * Registro de faltas para escalamiento admin (spec 014).
+ * Escalamiento documentado: 1.ª aviso (evento), 2.ª penalización (012), 3.ª suspensión manual.
+ */
+@Service
+@Transactional
+public class RiderComplianceService {
+
+    private final RiderComplianceEventJpaDao eventDao;
+
+    public RiderComplianceService(RiderComplianceEventJpaDao eventDao) {
+        this.eventDao = eventDao;
+    }
+
+    public void recordShiftNoShow(Rider rider, Pool pool, long bookingId) {
+        record(rider, pool, ComplianceEventCode.SHIFT_NO_SHOW, "{\"booking_id\":" + bookingId + "}");
+    }
+
+    public void recordShiftLateCancel(Rider rider, Pool pool, long bookingId) {
+        record(rider, pool, ComplianceEventCode.SHIFT_LATE_CANCEL, "{\"booking_id\":" + bookingId + "}");
+    }
+
+    public void recordOrderAbandoned(Rider rider, Pool pool, Order order) {
+        record(
+            rider,
+            pool,
+            ComplianceEventCode.ORDER_ABANDONED,
+            "{\"order_id\":" + order.getId() + "}"
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public List<RiderComplianceEventDTO> listByPool(long poolId, int limit) {
+        return eventDao.findByPoolId(poolId, limit).stream()
+            .map(RiderComplianceEventDTO::from)
+            .toList();
+    }
+
+    private void record(Rider rider, Pool pool, ComplianceEventCode code, String metadataJson) {
+        RiderComplianceEvent event = new RiderComplianceEvent();
+        event.setRider(rider);
+        event.setPool(pool);
+        event.setCode(code);
+        event.setMetadataJson(metadataJson);
+        eventDao.save(event);
+    }
+}

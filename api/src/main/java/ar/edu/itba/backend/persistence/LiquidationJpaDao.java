@@ -23,6 +23,10 @@ public class LiquidationJpaDao {
         return Optional.ofNullable(em.find(Liquidation.class, id));
     }
 
+    public Liquidation merge(Liquidation liquidation) {
+        return em.merge(liquidation);
+    }
+
     public List<Liquidation> findByPoolId(long poolId, int limit) {
         return em.createQuery(
                 "SELECT l FROM Liquidation l WHERE l.pool.id = :pid ORDER BY l.periodStart DESC",

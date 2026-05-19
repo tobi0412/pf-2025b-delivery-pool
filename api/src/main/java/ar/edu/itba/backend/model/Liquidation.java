@@ -1,6 +1,8 @@
 package ar.edu.itba.backend.model;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
 
@@ -31,6 +33,10 @@ public class Liquidation {
 
     @Column(name = "closed_at")
     private LocalDateTime closedAt;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "honorario_snapshot", columnDefinition = "jsonb")
+    private HonorarioSnapshot honorarioSnapshot;
 
     @PrePersist
     void onCreate() {
@@ -94,5 +100,13 @@ public class Liquidation {
 
     public void setClosedAt(LocalDateTime closedAt) {
         this.closedAt = closedAt;
+    }
+
+    public HonorarioSnapshot getHonorarioSnapshot() {
+        return honorarioSnapshot;
+    }
+
+    public void setHonorarioSnapshot(HonorarioSnapshot honorarioSnapshot) {
+        this.honorarioSnapshot = honorarioSnapshot;
     }
 }

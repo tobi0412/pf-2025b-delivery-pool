@@ -12,6 +12,7 @@ import ar.edu.itba.backend.planning.PlanningResult;
 import ar.edu.itba.backend.planning.PlanningRunStats;
 import ar.edu.itba.backend.planning.TravelCostsEstimator;
 import ar.edu.itba.backend.planning.config.PlanningProperties;
+import ar.edu.itba.backend.shifts.config.ShiftsProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -27,6 +28,7 @@ public class PoolAutoAssignmentService {
     private static final Logger log = LoggerFactory.getLogger(PoolAutoAssignmentService.class);
 
     private final PlanningProperties props;
+    private final ShiftsProperties shiftsProperties;
     private final OrderJpaDao orderDao;
     private final RiderJpaDao riderDao;
     private final OrderService orderService;
@@ -35,9 +37,11 @@ public class PoolAutoAssignmentService {
     private final PoolPlanningContextBuilder contextBuilder;
     private final PoolAssignmentLock poolAssignmentLock;
     private final PlanningMetricsService planningMetricsService;
+    private final RiderAssignmentEligibilityService riderEligibilityService;
 
     public PoolAutoAssignmentService(
         PlanningProperties props,
+        ShiftsProperties shiftsProperties,
         OrderJpaDao orderDao,
         RiderJpaDao riderDao,
         OrderService orderService,
@@ -45,9 +49,11 @@ public class PoolAutoAssignmentService {
         PickupDeliveryOptimizer optimizer,
         PoolPlanningContextBuilder contextBuilder,
         PoolAssignmentLock poolAssignmentLock,
-        PlanningMetricsService planningMetricsService
+        PlanningMetricsService planningMetricsService,
+        RiderAssignmentEligibilityService riderEligibilityService
     ) {
         this.props = props;
+        this.shiftsProperties = shiftsProperties;
         this.orderDao = orderDao;
         this.riderDao = riderDao;
         this.orderService = orderService;
@@ -56,6 +62,7 @@ public class PoolAutoAssignmentService {
         this.contextBuilder = contextBuilder;
         this.poolAssignmentLock = poolAssignmentLock;
         this.planningMetricsService = planningMetricsService;
+        this.riderEligibilityService = riderEligibilityService;
     }
 
     /**
@@ -75,7 +82,7 @@ public class PoolAutoAssignmentService {
                 return;
             }
 
-            List<Rider> riders = riderDao.findAvailableActiveByPoolId(poolId);
+            List<Rider> riders = riderEligibilityService.findEligibleForAssignment(poolId, LocalDateTime.now());
             PoolPlanningContextBuilder.PlanningContext ctx = contextBuilder.build(pendingOrders, riders);
             if (ctx.agents().isEmpty() || ctx.shipments().isEmpty()) {
                 log.debug("planning_skip pool={} agents={} shipments={}", poolId, ctx.agents().size(), ctx.shipments().size());
@@ -93,7 +100,7 @@ public class PoolAutoAssignmentService {
                 true,
                 ctx.activePlansByRiderId(),
                 LocalDateTime.now(),
-                props.toPoliciesSnapshot(),
+                props.toPoliciesSnapshot(shiftsProperties.getEndSlackMinutes()),
                 poolId
             );
 

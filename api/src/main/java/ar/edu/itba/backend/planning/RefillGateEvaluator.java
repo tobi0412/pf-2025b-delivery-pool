@@ -18,6 +18,48 @@ public class RefillGateEvaluator {
 
     private static final Logger log = LoggerFactory.getLogger(RefillGateEvaluator.class);
 
+    /** ~29 km/h urbano para ETA nominal de fin de ruta. */
+    private static final double NOMINAL_SPEED_METERS_PER_SECOND = 8.0;
+
+    /**
+     * Gates comunes a assign inicial y refill: ventana ready y fin de slot (spec 013).
+     */
+    public Optional<String> evaluateAssignment(
+        PlanningPoliciesSnapshot policies,
+        PlanningAgentSnapshot agent,
+        PlanningShipmentSnapshot candidate,
+        List<PlanningActiveLeg> activeLegs,
+        LocalDateTime now
+    ) {
+        if (policies.assignRequireReadyWindow()
+            && candidate.estimatedReadyTime() != null
+            && candidate.estimatedReadyTime().isAfter(now)) {
+            log.info(
+                "planning_reject order={} rider={} reason=not_ready_yet ready_at={}",
+                candidate.orderId(),
+                agent.riderId(),
+                candidate.estimatedReadyTime()
+            );
+            return Optional.of("not_ready_yet");
+        }
+
+        if (agent.slotEndAt() != null) {
+            LocalDateTime deadline = agent.slotEndAt().plusMinutes(policies.shiftEndSlackMinutes());
+            LocalDateTime etaFin = estimateRouteFinishAt(agent, candidate, activeLegs, now);
+            if (etaFin.isAfter(deadline)) {
+                log.info(
+                    "planning_reject order={} rider={} reason=shift_end_exceeded eta_fin={} slot_end={}",
+                    candidate.orderId(),
+                    agent.riderId(),
+                    etaFin,
+                    deadline
+                );
+                return Optional.of("shift_end_exceeded");
+            }
+        }
+        return Optional.empty();
+    }
+
     public Optional<String> evaluateRefill(
         PlanningPoliciesSnapshot policies,
         PlanningAgentSnapshot agent,
@@ -27,6 +69,10 @@ public class RefillGateEvaluator {
     ) {
         if (agent.activeOrderCount() < 1) {
             return Optional.empty();
+        }
+        Optional<String> assignmentReject = evaluateAssignment(policies, agent, candidate, activeLegs, now);
+        if (assignmentReject.isPresent()) {
+            return assignmentReject;
         }
         if (!agent.gpsFreshForDynamicRefill()) {
             return Optional.of("stale_gps");
@@ -45,11 +91,6 @@ public class RefillGateEvaluator {
             if (minsSinceDeliver >= policies.refillSlaBacklogMinutes()) {
                 return Optional.of("sla_backlog_block_refill");
             }
-        }
-        if (policies.assignRequireReadyWindow()
-            && candidate.estimatedReadyTime() != null
-            && candidate.estimatedReadyTime().isAfter(now)) {
-            return Optional.of("ready_window");
         }
 
         List<PlanningActiveLeg> legs = activeLegs != null ? activeLegs : List.of();
@@ -118,5 +159,26 @@ public class RefillGateEvaluator {
             Math.round(perp)
         );
         return Optional.of("detour_or_perpendicular");
+    }
+
+    private static LocalDateTime estimateRouteFinishAt(
+        PlanningAgentSnapshot agent,
+        PlanningShipmentSnapshot candidate,
+        List<PlanningActiveLeg> activeLegs,
+        LocalDateTime now
+    ) {
+        List<double[]> nodes = NominalRouteHaversine.nominalNodesFromLegs(
+            agent.gpsLatitude(),
+            agent.gpsLongitude(),
+            activeLegs != null ? activeLegs : List.of()
+        );
+        nodes = new ArrayList<>(nodes);
+        nodes.add(new double[] { candidate.pickupLatitude(), candidate.pickupLongitude() });
+        if (candidate.destinationLatitude() != null && candidate.destinationLongitude() != null) {
+            nodes.add(new double[] { candidate.destinationLatitude(), candidate.destinationLongitude() });
+        }
+        double meters = NominalRouteHaversine.chainDistanceMeters(nodes);
+        long seconds = (long) Math.ceil(meters / NOMINAL_SPEED_METERS_PER_SECOND);
+        return now.plusSeconds(Math.max(seconds, 0));
     }
 }

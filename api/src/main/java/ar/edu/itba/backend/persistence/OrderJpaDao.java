@@ -138,6 +138,9 @@ public class OrderJpaDao {
                 LEFT JOIN FETCH o.rider r
                 LEFT JOIN FETCH r.pool
                 WHERE o.status = :st AND b.pool.id = :pid
+                  AND (o.geocodeFailed IS NULL OR o.geocodeFailed = false)
+                  AND o.destinationLatitude IS NOT NULL
+                  AND o.destinationLongitude IS NOT NULL
                 ORDER BY o.creationDate ASC
                 """, Order.class)
             .setParameter("st", OrderStatus.PENDING)
@@ -226,6 +229,47 @@ public class OrderJpaDao {
             .setParameter("since", since)
             .getSingleResult();
         return n != null ? n.intValue() : 0;
+    }
+
+    /**
+     * Pedidos ASSIGNED cuya fecha de asignación es anterior al umbral (spec 007).
+     */
+    public List<Order> findStaleAssigned(LocalDateTime assignedBefore) {
+        return em.createQuery("""
+                SELECT DISTINCT o FROM Order o
+                JOIN FETCH o.business b
+                LEFT JOIN FETCH b.pool
+                LEFT JOIN FETCH o.rider
+                WHERE o.status = :st
+                  AND o.assignedDate IS NOT NULL
+                  AND o.assignedDate < :before
+                ORDER BY o.assignedDate ASC
+                """, Order.class)
+            .setParameter("st", OrderStatus.ASSIGNED)
+            .setParameter("before", assignedBefore)
+            .getResultList();
+    }
+
+    public List<Object[]> countDeliveredByBusinessInPoolBetween(
+        long poolId,
+        LocalDateTime start,
+        LocalDateTime end
+    ) {
+        return em.createQuery(
+                """
+                SELECT b.id, COUNT(o) FROM Order o JOIN o.business b
+                WHERE o.status = :st AND b.pool.id = :pid
+                  AND o.deliveredDate IS NOT NULL
+                  AND o.deliveredDate >= :start AND o.deliveredDate <= :end
+                GROUP BY b.id
+                """,
+                Object[].class
+            )
+            .setParameter("st", OrderStatus.DELIVERED)
+            .setParameter("pid", poolId)
+            .setParameter("start", start)
+            .setParameter("end", end)
+            .getResultList();
     }
 
     public long countDeliveredInPoolBetween(long poolId, LocalDateTime start, LocalDateTime end) {

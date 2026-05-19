@@ -2,7 +2,7 @@
 
 Plataforma para que varios comercios compartan un **pool** de repartidores: creación y seguimiento de pedidos, asignación, manejo de efectivo y actualizaciones en tiempo real. Incluye **API Spring Boot**, **panel web (Next.js)** y **app móvil (Expo)**.
 
-La base de datos vive en **PostgreSQL (Supabase)**. Los clientes pueden usar **Supabase Realtime** para refrescos en vivo además del **WebSocket STOMP** del backend.
+La base de datos vive en **PostgreSQL (Supabase)**. Los clientes usan **Supabase Realtime** para refrescos en vivo. El **WebSocket STOMP** del backend está **deprecado** (solo legacy en web hasta migración completa).
 
 ---
 
@@ -27,8 +27,8 @@ Especificación detallada del dominio y decisiones: [SPEC.md](SPEC.md).
 | Capa | Tecnología |
 |------|------------|
 | API | Spring Boot 3.5, Java 21, JPA/Hibernate, PostgreSQL (JDBC) |
-| Web | Next.js 16, React 19, TypeScript, Leaflet, `@supabase/supabase-js`, STOMP |
-| Mobile | Expo 54, React Native, TypeScript, Supabase, STOMP |
+| Web | Next.js 16, React 19, TypeScript, Leaflet, `@supabase/supabase-js` (STOMP legacy) |
+| Mobile | Expo 54, React Native, TypeScript, Supabase Realtime, Expo Push |
 | BD / auth / realtime | Supabase (Postgres + JWT + Realtime) |
 | Contenedores | Docker (API en `api/docker-compose.yml`; mobile opcional con `mobile/docker-compose.yml`) |
 
@@ -140,7 +140,7 @@ Con JWT activo, las rutas `/api/**` requieren Bearer token emitido por Supabase.
 
 ## Tiempo real
 
-- **WebSocket (STOMP)**: `ws://localhost:8080/ws` (SockJS/STOMP según configuración del cliente; el front ya usa STOMP).
+- **WebSocket (STOMP, deprecado)**: `ws://localhost:8080/ws` — no usar en mobile; web en migración a Supabase Realtime.
 - **Supabase Realtime**: suscripciones desde web y mobile (`supabase-realtime` / hooks) para eventos sobre datos sincronizados con Postgres; la **lógica de negocio** sigue en la API Spring.
 
 ---

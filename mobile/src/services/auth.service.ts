@@ -90,15 +90,30 @@ export async function asegurarPerfilYVincular(
     return linked;
   } catch (linkErr: unknown) {
     const linkStatus = (linkErr as { response?: { status?: number } })?.response?.status;
+    if (linkStatus === 409) {
+      throw linkErr;
+    }
     if (linkStatus === 404 && pending) {
-      await crearPerfilRepartidor(pending);
+      try {
+        await crearPerfilRepartidor(pending);
+      } catch (createErr: unknown) {
+        const createStatus = (createErr as { response?: { status?: number } })?.response?.status;
+        if (createStatus === 409) {
+          // Perfil ya existe (re-registro): vincular, no crear otro.
+        } else {
+          throw createErr;
+        }
+      }
       await vincularCuentaRepartidor();
       const created = await obtenerRepartidorActual();
       await clearPendingRegistration();
       return created;
     }
-    throw linkErr;
   }
+
+  throw new Error(
+    'No se encontró tu perfil de repartidor. Si ya te registraste antes, usá «Iniciar sesión».',
+  );
 }
 
 export async function iniciarSesion(
@@ -131,7 +146,14 @@ export async function registrarRepartidor(
       emailRedirectTo: getEmailRedirectUrl(),
     },
   });
-  if (error) throw error;
+  if (error) {
+    if (error.code === 'user_already_exists' || /already registered/i.test(error.message)) {
+      throw new Error(
+        'Ese email ya está registrado. Usá «Iniciar sesión» para entrar con tu cuenta existente.',
+      );
+    }
+    throw error;
+  }
 
   if (!data.session) {
     await savePendingRegistration(input);

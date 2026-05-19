@@ -16,5 +16,6 @@ public record PlanningAgentSnapshot(
     boolean gpsFreshForDynamicRefill,
     LocalDateTime lastAssignmentAt,
     LocalDateTime lastDeliveredAt,
-    int refillAssignmentsSinceLastDelivered
+    int refillAssignmentsSinceLastDelivered,
+    LocalDateTime slotEndAt
 ) {}

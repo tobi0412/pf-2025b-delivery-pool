@@ -1,0 +1,123 @@
+package ar.edu.itba.backend.service;
+
+import ar.edu.itba.backend.model.Order;
+import ar.edu.itba.backend.model.Pool;
+import ar.edu.itba.backend.model.PoolInviteeType;
+import ar.edu.itba.backend.model.Rider;
+import ar.edu.itba.backend.model.RiderShiftBooking;
+import ar.edu.itba.backend.notifications.ExpoPushClient;
+import ar.edu.itba.backend.notifications.ExpoPushClient.ExpoPushMessage;
+import ar.edu.itba.backend.notifications.config.NotificationProperties;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+@Service
+public class NotificationService {
+
+    private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
+
+    private final ExpoPushClient expoPushClient;
+    private final NotificationProperties properties;
+
+    public NotificationService(ExpoPushClient expoPushClient, NotificationProperties properties) {
+        this.expoPushClient = expoPushClient;
+        this.properties = properties;
+    }
+
+    public void notifyOrderAssigned(Rider rider, Order order) {
+        if (rider == null || order == null) {
+            return;
+        }
+        String token = rider.getExpoPushToken();
+        if (token == null || token.isBlank()) {
+            log.debug("assign push omitido: rider {} sin expo_push_token", rider.getId());
+            return;
+        }
+        String businessName = order.getBusiness() != null ? order.getBusiness().getName() : "comercio";
+        expoPushClient.sendMessages(List.of(
+            new ExpoPushMessage(
+                token.trim(),
+                "Nuevo pedido asignado",
+                "Pedido #" + order.getId() + " de " + businessName,
+                Map.of("type", "ORDER_ASSIGNED", "order_id", order.getId())
+            )
+        ));
+    }
+
+    public void notifyShiftCheckInReminder(Rider rider, RiderShiftBooking booking) {
+        if (rider == null || booking == null) {
+            return;
+        }
+        String token = rider.getExpoPushToken();
+        if (token == null || token.isBlank()) {
+            return;
+        }
+        String slotLabel = booking.getSlot() != null && booking.getSlot().getLabel() != null
+            ? booking.getSlot().getLabel()
+            : "tu turno";
+        expoPushClient.sendMessages(List.of(
+            new ExpoPushMessage(
+                token.trim(),
+                "Recordatorio de turno",
+                "Check-in en 15 min para " + slotLabel + " (" + booking.getServiceDate() + ")",
+                pushData("SHIFT_CHECK_IN_REMINDER", booking.getId())
+            )
+        ));
+    }
+
+    public void notifyShiftNoShow(Rider rider, RiderShiftBooking booking) {
+        if (rider == null || booking == null) {
+            return;
+        }
+        String token = rider.getExpoPushToken();
+        if (token == null || token.isBlank()) {
+            log.debug("no-show push omitido: rider {} sin expo_push_token", rider.getId());
+            return;
+        }
+        expoPushClient.sendMessages(List.of(
+            new ExpoPushMessage(
+                token.trim(),
+                "No-show en turno",
+                "No registraste check-in a tiempo para el turno del " + booking.getServiceDate(),
+                pushData("SHIFT_NO_SHOW", booking.getId())
+            )
+        ));
+    }
+
+    private static Map<String, Object> pushData(String type, Long bookingId) {
+        Map<String, Object> data = new HashMap<>();
+        data.put("type", type);
+        if (bookingId != null) {
+            data.put("booking_id", bookingId);
+        }
+        return Map.copyOf(data);
+    }
+
+    public String buildPoolInvitationJoinUrl(String token, PoolInviteeType inviteeType) {
+        String t = token != null ? token.trim() : "";
+        if (inviteeType == PoolInviteeType.RIDER) {
+            String base = properties.getRiderJoinBaseUrl();
+            if (base.contains("?")) {
+                return base + "&token=" + t;
+            }
+            return base + "?token=" + t;
+        }
+        String web = properties.getWebBaseUrl().replaceAll("/$", "");
+        return web + "/pools/join?token=" + t;
+    }
+
+    public void notifyPoolInvitationCreated(Pool pool, String token, PoolInviteeType inviteeType) {
+        // Push no aplica hasta que el rider tenga token; el email lo envía EmailService.
+        log.debug(
+            "invitation_created pool={} type={} join_url={}",
+            pool != null ? pool.getId() : null,
+            inviteeType,
+            buildPoolInvitationJoinUrl(token, inviteeType)
+        );
+    }
+}

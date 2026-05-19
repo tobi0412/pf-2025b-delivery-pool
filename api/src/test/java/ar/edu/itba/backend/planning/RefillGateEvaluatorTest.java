@@ -27,7 +27,7 @@ class RefillGateEvaluatorTest {
         var agent = new PlanningAgentSnapshot(
             1, -34.6, -58.38, -34.6, -58.38, 1, false,
             PlanningTestFixtures.BASE_TIME.minusMinutes(5),
-            PlanningTestFixtures.BASE_TIME.minusHours(1), 0
+            PlanningTestFixtures.BASE_TIME.minusHours(1), 0, null
         );
         var candidate = PlanningTestFixtures.shipmentNear(99, 1, -34.601, -58.381, 5);
         assertEquals("stale_gps", evaluator.evaluateRefill(
@@ -42,7 +42,7 @@ class RefillGateEvaluatorTest {
             1, -34.6, -58.38, -34.6, -58.38, 1, true,
             PlanningTestFixtures.BASE_TIME.minusMinutes(5),
             PlanningTestFixtures.BASE_TIME.minusHours(1),
-            policies.refillMaxChain()
+            policies.refillMaxChain(), null
         );
         var candidate = PlanningTestFixtures.shipmentNear(99, 1, -34.601, -58.381, 5);
         assertEquals("refill_max_chain", evaluator.evaluateRefill(
@@ -56,7 +56,7 @@ class RefillGateEvaluatorTest {
         var agent = new PlanningAgentSnapshot(
             1, -34.6, -58.38, -34.6, -58.38, 1, true,
             PlanningTestFixtures.BASE_TIME.minusSeconds(10),
-            PlanningTestFixtures.BASE_TIME.minusHours(1), 0
+            PlanningTestFixtures.BASE_TIME.minusHours(1), 0, null
         );
         var candidate = PlanningTestFixtures.shipmentNear(99, 1, -34.601, -58.381, 5);
         assertEquals("refill_frequency_cap", evaluator.evaluateRefill(
@@ -68,7 +68,7 @@ class RefillGateEvaluatorTest {
     void rejectsRefillWhenReadyWindowNotMet() {
         var policies = new PlanningPoliciesSnapshot(
             1.0, 0.001, 0.0, 45, 0.5, 0, 8, true,
-            600, 300, 45, 2, 25, 15
+            600, 300, 45, 2, 25, 15, 15
         );
         var agent = PlanningTestFixtures.agent(1, -34.6, -58.38, 1, true);
         var candidate = new PlanningShipmentSnapshot(
@@ -82,7 +82,46 @@ class RefillGateEvaluatorTest {
             -58.382,
             null
         );
-        assertEquals("ready_window", evaluator.evaluateRefill(
+        assertEquals("not_ready_yet", evaluator.evaluateRefill(
+            policies, agent, candidate, List.of(), PlanningTestFixtures.BASE_TIME
+        ).orElseThrow());
+    }
+
+    @Test
+    void rejectsAssignmentWhenShiftEndWouldBeExceeded() {
+        var policies = PlanningTestFixtures.defaultPolicies();
+        var agent = new PlanningAgentSnapshot(
+            1, -34.6, -58.38, -34.6, -58.38, 0, true,
+            null,
+            PlanningTestFixtures.BASE_TIME.minusHours(1),
+            0,
+            PlanningTestFixtures.BASE_TIME.plusMinutes(5)
+        );
+        var farCandidate = PlanningTestFixtures.shipment(99, 2, -34.80, -58.60, 5, -34.81, -58.61);
+        assertEquals("shift_end_exceeded", evaluator.evaluateAssignment(
+            policies, agent, farCandidate, List.of(), PlanningTestFixtures.BASE_TIME
+        ).orElseThrow());
+    }
+
+    @Test
+    void rejectsAssignmentWhenNotReadyYet() {
+        var policies = new PlanningPoliciesSnapshot(
+            1.0, 0.001, 0.0, 45, 0.5, 0, 8, true,
+            600, 300, 45, 2, 25, 15, 15
+        );
+        var agent = PlanningTestFixtures.agent(1, -34.6, -58.38, 0, true);
+        var candidate = new PlanningShipmentSnapshot(
+            99,
+            1,
+            -34.601,
+            -58.381,
+            PlanningTestFixtures.BASE_TIME.minusMinutes(5),
+            PlanningTestFixtures.BASE_TIME.plusHours(2),
+            -34.602,
+            -58.382,
+            null
+        );
+        assertEquals("not_ready_yet", evaluator.evaluateAssignment(
             policies, agent, candidate, List.of(), PlanningTestFixtures.BASE_TIME
         ).orElseThrow());
     }

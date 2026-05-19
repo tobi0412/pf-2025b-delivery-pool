@@ -102,6 +102,14 @@ export const pedidosApi = {
       throw error;
     }
   },
+
+  reportarIncidencia: async (
+    pedidoId: number,
+    code: string,
+    notes?: string
+  ): Promise<void> => {
+    await api.post(`/orders/${pedidoId}/incidents`, { code, notes: notes ?? '' });
+  },
 };
 
 export default api;

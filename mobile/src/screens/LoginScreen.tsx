@@ -14,6 +14,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../contexts/AuthContext';
 import { formatAppError } from '../utils/errors';
+import { API_CONFIG } from '../config/api.config';
 
 type Props = {
   onIrARegistro: () => void;
@@ -52,6 +53,14 @@ export default function LoginScreen({ onIrARegistro }: Props) {
         >
           <Text style={styles.title}>DeliveryPool</Text>
           <Text style={styles.subtitle}>Iniciá sesión como repartidor</Text>
+
+          {__DEV__ ? (
+            <Text style={styles.devApiHint} selectable>
+              API dev: {API_CONFIG.BASE_URL}
+              {'\n'}
+              iPhone: misma Wi‑Fi que el Mac · Ajustes → Expo Go → Red local ON
+            </Text>
+          ) : null}
 
           <TextInput
             style={styles.input}
@@ -110,6 +119,17 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 8,
     marginBottom: 32,
+  },
+  devApiHint: {
+    fontSize: 12,
+    color: '#555',
+    backgroundColor: '#fff3cd',
+    borderWidth: 1,
+    borderColor: '#ffc107',
+    borderRadius: 8,
+    padding: 10,
+    marginBottom: 16,
+    lineHeight: 17,
   },
   input: {
     backgroundColor: '#fff',

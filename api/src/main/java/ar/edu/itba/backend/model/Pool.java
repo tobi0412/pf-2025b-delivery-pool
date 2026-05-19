@@ -33,6 +33,33 @@ public class Pool {
 
     private Boolean active;
 
+    /** Tarifa horaria única del pool (ARS/h). Spec 008. */
+    @Column(name = "hourly_rate", precision = 14, scale = 2)
+    private BigDecimal hourlyRate;
+
+    /** α — fracción del costo repartida en partes iguales entre comercios (0–1). Spec 008. */
+    @Column(name = "cost_equal_share_ratio", precision = 5, scale = 4)
+    private BigDecimal costEqualShareRatio;
+
+    /** Versión del reglamento que deben aceptar al join (spec 014). */
+    @Column(name = "terms_version", length = 32)
+    private String termsVersion;
+
+    @Column(name = "terms_text", columnDefinition = "TEXT")
+    private String termsText;
+
+    @Column(name = "shift_no_show_penalty_amount", precision = 14, scale = 2)
+    private BigDecimal shiftNoShowPenaltyAmount;
+
+    @Column(name = "shift_late_cancel_penalty_amount", precision = 14, scale = 2)
+    private BigDecimal shiftLateCancelPenaltyAmount;
+
+    @Column(name = "order_abandoned_penalty_amount", precision = 14, scale = 2)
+    private BigDecimal orderAbandonedPenaltyAmount;
+
+    @Column(name = "penalize_order_abandoned")
+    private Boolean penalizeOrderAbandoned;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 
@@ -55,6 +82,27 @@ public class Pool {
         }
         if (operationRadiusMeters == null) {
             operationRadiusMeters = 50_000;
+        }
+        if (costEqualShareRatio == null) {
+            costEqualShareRatio = new BigDecimal("0.5000");
+        }
+        if (hourlyRate == null) {
+            hourlyRate = BigDecimal.ZERO;
+        }
+        if (termsVersion == null) {
+            termsVersion = "1";
+        }
+        if (shiftNoShowPenaltyAmount == null) {
+            shiftNoShowPenaltyAmount = BigDecimal.ZERO;
+        }
+        if (shiftLateCancelPenaltyAmount == null) {
+            shiftLateCancelPenaltyAmount = BigDecimal.ZERO;
+        }
+        if (orderAbandonedPenaltyAmount == null) {
+            orderAbandonedPenaltyAmount = BigDecimal.ZERO;
+        }
+        if (penalizeOrderAbandoned == null) {
+            penalizeOrderAbandoned = false;
         }
     }
 
@@ -125,6 +173,70 @@ public class Pool {
 
     public void setActive(Boolean active) {
         this.active = active;
+    }
+
+    public BigDecimal getHourlyRate() {
+        return hourlyRate;
+    }
+
+    public void setHourlyRate(BigDecimal hourlyRate) {
+        this.hourlyRate = hourlyRate;
+    }
+
+    public BigDecimal getCostEqualShareRatio() {
+        return costEqualShareRatio;
+    }
+
+    public void setCostEqualShareRatio(BigDecimal costEqualShareRatio) {
+        this.costEqualShareRatio = costEqualShareRatio;
+    }
+
+    public String getTermsVersion() {
+        return termsVersion;
+    }
+
+    public void setTermsVersion(String termsVersion) {
+        this.termsVersion = termsVersion;
+    }
+
+    public String getTermsText() {
+        return termsText;
+    }
+
+    public void setTermsText(String termsText) {
+        this.termsText = termsText;
+    }
+
+    public BigDecimal getShiftNoShowPenaltyAmount() {
+        return shiftNoShowPenaltyAmount;
+    }
+
+    public void setShiftNoShowPenaltyAmount(BigDecimal shiftNoShowPenaltyAmount) {
+        this.shiftNoShowPenaltyAmount = shiftNoShowPenaltyAmount;
+    }
+
+    public BigDecimal getShiftLateCancelPenaltyAmount() {
+        return shiftLateCancelPenaltyAmount;
+    }
+
+    public void setShiftLateCancelPenaltyAmount(BigDecimal shiftLateCancelPenaltyAmount) {
+        this.shiftLateCancelPenaltyAmount = shiftLateCancelPenaltyAmount;
+    }
+
+    public BigDecimal getOrderAbandonedPenaltyAmount() {
+        return orderAbandonedPenaltyAmount;
+    }
+
+    public void setOrderAbandonedPenaltyAmount(BigDecimal orderAbandonedPenaltyAmount) {
+        this.orderAbandonedPenaltyAmount = orderAbandonedPenaltyAmount;
+    }
+
+    public Boolean getPenalizeOrderAbandoned() {
+        return penalizeOrderAbandoned;
+    }
+
+    public void setPenalizeOrderAbandoned(Boolean penalizeOrderAbandoned) {
+        this.penalizeOrderAbandoned = penalizeOrderAbandoned;
     }
 
     public LocalDateTime getCreatedAt() {

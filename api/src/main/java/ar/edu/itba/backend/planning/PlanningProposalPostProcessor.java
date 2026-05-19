@@ -83,6 +83,23 @@ public class PlanningProposalPostProcessor {
                     );
                     continue;
                 }
+            } else {
+                Optional<String> assignReject = refillGateEvaluator.evaluateAssignment(
+                    policies,
+                    agent,
+                    shipment,
+                    List.of(),
+                    now
+                );
+                if (assignReject.isPresent()) {
+                    log.info(
+                        "planning_reject order={} rider={} reason={}",
+                        p.orderId(),
+                        p.riderId(),
+                        assignReject.get()
+                    );
+                    continue;
+                }
             }
 
             accepted.add(p);

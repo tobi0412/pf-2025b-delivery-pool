@@ -18,6 +18,7 @@ public class Rider {
     @Column(name = "first_name")
     private String firstName;
     private String surname;
+    @Column(unique = true)
     private String email;
     private String phone;
     private String identification;
@@ -56,6 +57,16 @@ public class Rider {
     /** Supabase auth.users.id vinculado al repartidor (SPEC §16.3). */
     @Column(name = "auth_user_id", length = 64)
     private String authUserId;
+
+    @Column(name = "terms_accepted_at")
+    private LocalDateTime termsAcceptedAt;
+
+    @Column(name = "terms_version_accepted", length = 32)
+    private String termsVersionAccepted;
+
+    /** Token Expo Push (spec 016); nullable — assign no falla si falta. */
+    @Column(name = "expo_push_token", length = 512)
+    private String expoPushToken;
 
     @PrePersist
     void prePersist() {
@@ -234,6 +245,30 @@ public class Rider {
 
     public void setAuthUserId(String authUserId) {
         this.authUserId = authUserId;
+    }
+
+    public LocalDateTime getTermsAcceptedAt() {
+        return termsAcceptedAt;
+    }
+
+    public void setTermsAcceptedAt(LocalDateTime termsAcceptedAt) {
+        this.termsAcceptedAt = termsAcceptedAt;
+    }
+
+    public String getTermsVersionAccepted() {
+        return termsVersionAccepted;
+    }
+
+    public void setTermsVersionAccepted(String termsVersionAccepted) {
+        this.termsVersionAccepted = termsVersionAccepted;
+    }
+
+    public String getExpoPushToken() {
+        return expoPushToken;
+    }
+
+    public void setExpoPushToken(String expoPushToken) {
+        this.expoPushToken = expoPushToken;
     }
 }
 

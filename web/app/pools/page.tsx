@@ -31,6 +31,8 @@ import {
   UsersRound,
   Clock,
 } from "lucide-react"
+import PoolLiquidationsSection from "@/components/PoolLiquidationsSection"
+import PoolIncidentsSection from "@/components/PoolIncidentsSection"
 
 const API_BASE =
   typeof window !== "undefined"
@@ -44,6 +46,20 @@ type BusinessRow = {
   name: string
   address: string
   pool_id: number | null
+}
+
+type ShiftBookingRow = {
+  id: number
+  rider_id: number
+  rider_name: string
+  pool_id: number
+  slot_id: number
+  service_date: string
+  start_time: string
+  end_time: string
+  slot_label: string | null
+  status: string
+  late_cancel: boolean
 }
 
 type ShiftSlotRow = {
@@ -103,6 +119,7 @@ export default function PoolsPage() {
   const [businesses, setBusinesses] = useState<BusinessRow[]>([])
   const [rosters, setRosters] = useState<Record<number, PoolRosterApi>>({})
   const [shiftSlots, setShiftSlots] = useState<Record<number, ShiftSlotRow[]>>({})
+  const [shiftBookings, setShiftBookings] = useState<Record<number, ShiftBookingRow[]>>({})
   const [busy, setBusy] = useState(false)
 
   const [slotFormByPool, setSlotFormByPool] = useState<
@@ -123,7 +140,12 @@ export default function PoolsPage() {
   const [createRadius, setCreateRadius] = useState("50000")
   const [createAdminBizId, setCreateAdminBizId] = useState<number | "">("")
 
-  const [inviteByPool, setInviteByPool] = useState<Record<number, { token: string; expires_at: string } | null>>({})
+  const [inviteByPool, setInviteByPool] = useState<
+    Record<number, { token: string; expires_at: string; invitee_type: string } | null>
+  >({})
+  const [riderInviteByPool, setRiderInviteByPool] = useState<
+    Record<number, { token: string; expires_at: string } | null>
+  >({})
   const [leaveBizChoiceByPool, setLeaveBizChoiceByPool] = useState<Record<number, number | "">>({})
 
   const authFetch = useCallback((path: string, init?: RequestInit) => apiFetch(path, init, { baseUrl: API_BASE }), [])
@@ -161,6 +183,7 @@ export default function PoolsPage() {
 
     const rosterMap: Record<number, PoolRosterApi> = {}
     const slotsMap: Record<number, ShiftSlotRow[]> = {}
+    const bookingsMap: Record<number, ShiftBookingRow[]> = {}
     const seen = new Set<number>()
     for (const b of list) {
       if (b.pool_id && !seen.has(b.pool_id)) {
@@ -169,10 +192,13 @@ export default function PoolsPage() {
         if (rr.ok) rosterMap[b.pool_id] = await rr.json()
         const sr = await authFetch(`/api/pools/${b.pool_id}/shift-slots`)
         if (sr.ok) slotsMap[b.pool_id] = await sr.json()
+        const br = await authFetch(`/api/pools/${b.pool_id}/shift-bookings`)
+        if (br.ok) bookingsMap[b.pool_id] = await br.json()
       }
     }
     setRosters(rosterMap)
     setShiftSlots(slotsMap)
+    setShiftBookings(bookingsMap)
     setLoading(false)
   }, [authFetch, router])
 
@@ -240,8 +266,39 @@ export default function PoolsPage() {
         setError(await res.text())
         return
       }
-      const data: { token: string; pool_id: number; expires_at: string } = await res.json()
-      setInviteByPool((prev) => ({ ...prev, [poolId]: { token: data.token, expires_at: data.expires_at } }))
+      const data: { token: string; pool_id: number; expires_at: string; invitee_type: string } =
+        await res.json()
+      setInviteByPool((prev) => ({
+        ...prev,
+        [poolId]: {
+          token: data.token,
+          expires_at: data.expires_at,
+          invitee_type: data.invitee_type ?? "BUSINESS",
+        },
+      }))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleGenerateRiderInvite = async (poolId: number) => {
+    setBusy(true)
+    setError(null)
+    try {
+      const res = await authFetch(`/api/pools/${poolId}/invitations?invitee_type=RIDER`, {
+        method: "POST",
+      })
+      if (!res.ok) {
+        setError(await res.text())
+        return
+      }
+      const data: { token: string; expires_at: string } = await res.json()
+      setRiderInviteByPool((prev) => ({
+        ...prev,
+        [poolId]: { token: data.token, expires_at: data.expires_at },
+      }))
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error")
     } finally {
@@ -251,6 +308,11 @@ export default function PoolsPage() {
 
   const copyInviteLink = (token: string) => {
     const url = `${typeof window !== "undefined" ? window.location.origin : ""}/pools/join?token=${token}`
+    void navigator.clipboard.writeText(url)
+  }
+
+  const copyRiderInviteLink = (poolId: number, token: string) => {
+    const url = `deliverypool://join-pool?poolId=${poolId}&token=${encodeURIComponent(token)}`
     void navigator.clipboard.writeText(url)
   }
 
@@ -545,6 +607,7 @@ export default function PoolsPage() {
                 mine.some((b) => b.id === roster.pool.admin_business_id)
 
               const invite = inviteByPool[pid]
+              const riderInvite = riderInviteByPool[pid]
               const bizCount = roster?.businesses.length ?? 0
               const riderCount = roster?.riders.length ?? 0
 
@@ -613,16 +676,28 @@ export default function PoolsPage() {
                     </div>
                     <div className="flex flex-wrap gap-2 shrink-0">
                       {isAdminHere && (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          className="gap-2"
-                          disabled={busy}
-                          onClick={() => void handleGenerateInvite(pid)}
-                        >
-                          <Link2 className="h-4 w-4" />
-                          Generar invitación
-                        </Button>
+                        <>
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            className="gap-2"
+                            disabled={busy}
+                            onClick={() => void handleGenerateInvite(pid)}
+                          >
+                            <Link2 className="h-4 w-4" />
+                            Invitar comercio
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="gap-2"
+                            disabled={busy}
+                            onClick={() => void handleGenerateRiderInvite(pid)}
+                          >
+                            <UserCircle2 className="h-4 w-4" />
+                            Invitar repartidor
+                          </Button>
+                        </>
                       )}
                       {puedeSalir && (
                         <>
@@ -859,10 +934,38 @@ export default function PoolsPage() {
                     )}
                   </div>
 
+                  <div className="border-t px-5 py-4 space-y-3">
+                    <p className="text-sm font-medium text-foreground">Reservas de turnos</p>
+                    <Separator />
+                    {(shiftBookings[pid] ?? []).length === 0 ? (
+                      <p className="text-sm text-muted-foreground">Sin reservas registradas.</p>
+                    ) : (
+                      <ul className="space-y-2 max-h-48 overflow-y-auto">
+                        {(shiftBookings[pid] ?? []).map((b) => (
+                          <li
+                            key={b.id}
+                            className="rounded-lg bg-muted/50 px-3 py-2 text-sm flex flex-wrap justify-between gap-2"
+                          >
+                            <span>
+                              <span className="font-medium">{b.rider_name}</span>
+                              {" · "}
+                              {new Date(b.service_date + "T12:00:00").toLocaleDateString("es-AR")}{" "}
+                              {formatTime(b.start_time)}–{formatTime(b.end_time)}
+                            </span>
+                            <Badge variant={b.status === "BOOKED" ? "default" : "secondary"}>
+                              {b.status}
+                              {b.late_cancel ? " (tarde)" : ""}
+                            </Badge>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+
                   {invite && (
                     <div className="border-t bg-muted/20 px-5 py-4 space-y-3">
                       <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                        Invitación generada
+                        Invitación comercio
                       </p>
                       <div className="rounded-lg border bg-background p-3 space-y-2 text-sm">
                         <code className="block text-xs break-all text-muted-foreground">{invite.token}</code>
@@ -881,6 +984,43 @@ export default function PoolsPage() {
                         </Button>
                       </div>
                     </div>
+                  )}
+
+                  {riderInvite && (
+                    <div className="border-t bg-muted/20 px-5 py-4 space-y-3">
+                      <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                        Invitación repartidor (app móvil)
+                      </p>
+                      <div className="rounded-lg border bg-background p-3 space-y-2 text-sm">
+                        <code className="block text-xs break-all text-muted-foreground">
+                          {riderInvite.token}
+                        </code>
+                        <p className="text-xs text-muted-foreground">
+                          Vence: {new Date(riderInvite.expires_at).toLocaleString("es-AR")}
+                        </p>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="gap-2"
+                          onClick={() => copyRiderInviteLink(pid, riderInvite.token)}
+                        >
+                          <Copy className="h-4 w-4" />
+                          Copiar deep link móvil
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+
+                  <PoolLiquidationsSection
+                    poolId={pid}
+                    isAdmin={!!isAdminHere}
+                    myBusinessIds={myIds}
+                    authFetch={authFetch}
+                  />
+
+                  {isAdminHere && (
+                    <PoolIncidentsSection poolId={pid} authFetch={authFetch} />
                   )}
                 </section>
               )

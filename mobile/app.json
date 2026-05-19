@@ -20,7 +20,8 @@
       "infoPlist": {
         "NSAppTransportSecurity": {
           "NSAllowsLocalNetworking": true
-        }
+        },
+        "NSLocalNetworkUsageDescription": "DeliveryPool necesita acceder al servidor de desarrollo en tu red Wi‑Fi local para cargar pedidos y tu perfil de repartidor."
       }
     },
     "android": {
@@ -43,7 +44,8 @@
         {
           "locationAlwaysAndWhenInUsePermission": "Permitir que $(PRODUCT_NAME) use tu ubicación para asignar pedidos."
         }
-      ]
+      ],
+      "expo-notifications"
     ],
     "extra": {
       "apiUrl": ""

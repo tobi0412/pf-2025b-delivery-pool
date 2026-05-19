@@ -46,7 +46,10 @@ public record OrderDTO(
     LocalDateTime estimatedReadyTime,
     
     @JsonProperty("payment_method")
-    String paymentMethod
+    String paymentMethod,
+
+    @JsonProperty("geocode_failed")
+    Boolean geocodeFailed
 ) {
     // DTO interno para Rider (solo id y name)
     public record RiderDTO(

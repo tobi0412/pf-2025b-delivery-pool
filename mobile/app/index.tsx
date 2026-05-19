@@ -1,17 +1,45 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { StyleSheet, View, ActivityIndicator, Text } from 'react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { AuthProvider, useAuth } from '../src/contexts/AuthContext';
+import * as Linking from 'expo-linking';
+import { useRouter } from 'expo-router';
+import { useAuth } from '../src/contexts/AuthContext';
 import LoginScreen from '../src/screens/LoginScreen';
 import RegisterScreen from '../src/screens/RegisterScreen';
 import PedidosScreen from '../src/screens/PedidosScreen';
 
 type AuthScreen = 'login' | 'register';
 
+function parseJoinPoolUrl(url: string): { poolId: string; token: string } | null {
+  const parsed = Linking.parse(url);
+  const token = parsed.queryParams?.token;
+  const poolId = parsed.queryParams?.poolId ?? parsed.queryParams?.pool_id;
+  if (typeof token === 'string' && token && (typeof poolId === 'string' || typeof poolId === 'number')) {
+    return { poolId: String(poolId), token };
+  }
+  return null;
+}
+
 function AppContent() {
+  const router = useRouter();
   const { session, repartidor, loading } = useAuth();
   const [authScreen, setAuthScreen] = useState<AuthScreen>('login');
+
+  useEffect(() => {
+    if (!session || !repartidor) return;
+
+    const goJoin = (url: string | null) => {
+      if (!url) return;
+      const parsed = parseJoinPoolUrl(url);
+      if (parsed) {
+        router.push(`/join-pool?poolId=${parsed.poolId}&token=${encodeURIComponent(parsed.token)}`);
+      }
+    };
+
+    void Linking.getInitialURL().then(goJoin);
+    const sub = Linking.addEventListener('url', (e) => goJoin(e.url));
+    return () => sub.remove();
+  }, [session, repartidor, router]);
 
   if (loading) {
     return (
@@ -34,14 +62,10 @@ function AppContent() {
 
 export default function Index() {
   return (
-    <SafeAreaProvider>
-      <AuthProvider>
-        <View style={styles.container}>
-          <AppContent />
-          <StatusBar style="light" />
-        </View>
-      </AuthProvider>
-    </SafeAreaProvider>
+    <View style={styles.container}>
+      <AppContent />
+      <StatusBar style="light" />
+    </View>
   );
 }
 

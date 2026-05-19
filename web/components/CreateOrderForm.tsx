@@ -63,6 +63,7 @@ export function CreateOrderForm({
   })
   const [submitting, setSubmitting] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  const [geocodePendingMessage, setGeocodePendingMessage] = useState<string | null>(null)
   const [businessLocation, setBusinessLocation] = useState<{ lat: number; lon: number } | null>(null)
   const [poolDestinationFilter, setPoolDestinationFilter] = useState<PoolGeoCircle | null>(null)
   // Obtener coordenadas del business (persistidas o geocode con caché) cuando cambie selectedBusinessId
@@ -345,6 +346,15 @@ export function CreateOrderForm({
         throw new Error(errorMessage)
       }
 
+      const created = (await response.json()) as { geocode_failed?: boolean; id?: number }
+      if (created.geocode_failed) {
+        setGeocodePendingMessage(
+          "Pedido creado con ubicación pendiente. No entrará en asignación automática hasta resolver la geolocalización (reintentar desde el detalle del pedido)."
+        )
+      } else {
+        setGeocodePendingMessage(null)
+      }
+
       // Reset form (keep selected business)
       setFormData({
         description: "",
@@ -377,6 +387,11 @@ export function CreateOrderForm({
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-4">
+        {geocodePendingMessage && (
+          <div className="rounded-lg border border-amber-500/50 bg-amber-500/10 px-4 py-3 text-sm text-amber-900 dark:text-amber-100">
+            {geocodePendingMessage}
+          </div>
+        )}
         {/* Destination Address */}
         <div>
           <label htmlFor="destinationAddress" className="block text-sm font-bold text-foreground mb-2">

@@ -84,7 +84,7 @@ function AuthCallbackInner() {
           <Button asChild variant="ghost">
             <Link href="/login">Ir a login web</Link>
           </Button>
-        </motionlessActions>
+        </div>
       )}
     </Card>
   )

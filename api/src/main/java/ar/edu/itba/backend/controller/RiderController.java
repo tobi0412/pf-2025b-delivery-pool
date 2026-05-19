@@ -1,6 +1,10 @@
 package ar.edu.itba.backend.controller;
 
 import ar.edu.itba.backend.dto.RiderAvailabilityDTO;
+import ar.edu.itba.backend.dto.RiderJoinPoolDTO;
+import ar.edu.itba.backend.dto.RiderPushTokenPatchDTO;
+import ar.edu.itba.backend.dto.RiderShiftBookingDTO;
+import ar.edu.itba.backend.service.RiderShiftBookingService;
 import ar.edu.itba.backend.dto.RiderCashBalanceDTO;
 import ar.edu.itba.backend.dto.RiderCreateDTO;
 import ar.edu.itba.backend.dto.RiderDTO;
@@ -25,10 +29,12 @@ import java.util.List;
 public class RiderController {
 
     private final RiderService riderService;
+    private final RiderShiftBookingService riderShiftBookingService;
 
     @Autowired
-    public RiderController(RiderService riderService){
+    public RiderController(RiderService riderService, RiderShiftBookingService riderShiftBookingService) {
         this.riderService = riderService;
+        this.riderShiftBookingService = riderShiftBookingService;
     }
 
     @GetMapping
@@ -73,13 +79,19 @@ public class RiderController {
 
     @PostMapping
     public ResponseEntity<RiderDTO> create(
-        @RequestBody RiderCreateDTO rider
-    ){
+        @RequestBody RiderCreateDTO rider,
+        Authentication authentication
+    ) {
+        String jwtEmail = AuthUserIds.jwtEmail(authentication)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        if (rider.email() == null || !jwtEmail.equalsIgnoreCase(rider.email().trim())) {
+            throw new ResponseStatusException(
+                HttpStatus.FORBIDDEN,
+                "Solo podés crear un perfil de repartidor con el email de tu sesión"
+            );
+        }
         var created = riderService.create(rider);
-
-        return ResponseEntity.ok(
-            RiderDTOMapper.map(created)
-        );
+        return ResponseEntity.ok(RiderDTOMapper.map(created));
     }
 
     @PutMapping("/{id}")
@@ -111,6 +123,34 @@ public class RiderController {
     ) {
         riderService.updateAvailability(id, body.available(), authentication);
         return ResponseEntity.ok(RiderDTOMapper.map(riderService.getById(id)));
+    }
+
+    @PatchMapping("/me/push-token")
+    public ResponseEntity<Void> updatePushToken(
+        @Valid @RequestBody RiderPushTokenPatchDTO body,
+        Authentication authentication
+    ) {
+        String sub = AuthUserIds.jwtSubject(authentication)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        riderService.updatePushToken(sub, body.expoPushToken());
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/me/shift-bookings")
+    public ResponseEntity<List<RiderShiftBookingDTO>> myShiftBookings(Authentication authentication) {
+        String sub = AuthUserIds.jwtSubject(authentication)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        var rider = riderService.getByAuthUserId(sub);
+        return ResponseEntity.ok(riderShiftBookingService.listUpcomingForRider(rider.getId()));
+    }
+
+    @PostMapping("/me/join-pool")
+    public ResponseEntity<Void> joinPool(
+        @Valid @RequestBody RiderJoinPoolDTO dto,
+        Authentication authentication
+    ) {
+        riderService.joinPool(dto, authentication);
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/link-account")

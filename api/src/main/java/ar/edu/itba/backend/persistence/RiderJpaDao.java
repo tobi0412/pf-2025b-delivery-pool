@@ -57,6 +57,18 @@ public class RiderJpaDao {
             .getResultList();
     }
 
+    public List<Rider> findByEmailIgnoreCase(String email) {
+        if (email == null || email.isBlank()) {
+            return List.of();
+        }
+        return em.createQuery(
+                "SELECT r FROM Rider r LEFT JOIN FETCH r.pool WHERE LOWER(r.email) = LOWER(:em)",
+                Rider.class
+            )
+            .setParameter("em", email.trim())
+            .getResultList();
+    }
+
     public void create(Rider rider){
         em.persist(rider);
     }

@@ -35,6 +35,7 @@ final class PlanningTestFixtures {
             45,
             2,
             25,
+            15,
             15
         );
     }
@@ -56,7 +57,8 @@ final class PlanningTestFixtures {
             gpsFresh,
             activeOrders > 0 ? BASE_TIME.minusMinutes(10) : null,
             BASE_TIME.minusHours(2),
-            activeOrders
+            activeOrders,
+            null
         );
     }
 

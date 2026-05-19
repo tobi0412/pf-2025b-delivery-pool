@@ -17,5 +17,6 @@ public record PlanningPoliciesSnapshot(
     long refillMinSecondsBetweenAssignments,
     int refillMaxChain,
     int refillSlaBacklogMinutes,
-    int assignedSlaSlackMinutes
+    int assignedSlaSlackMinutes,
+    int shiftEndSlackMinutes
 ) {}

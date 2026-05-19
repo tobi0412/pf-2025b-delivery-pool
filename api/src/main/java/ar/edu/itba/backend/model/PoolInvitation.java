@@ -28,9 +28,16 @@ public class PoolInvitation {
     @Column(name = "consumed_at")
     private LocalDateTime consumedAt;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "invitee_type", nullable = false, length = 16)
+    private PoolInviteeType inviteeType;
+
     @PrePersist
     void onCreate() {
         createdAt = LocalDateTime.now();
+        if (inviteeType == null) {
+            inviteeType = PoolInviteeType.BUSINESS;
+        }
     }
 
     public Long getId() {
@@ -79,5 +86,13 @@ public class PoolInvitation {
 
     public void setConsumedAt(LocalDateTime consumedAt) {
         this.consumedAt = consumedAt;
+    }
+
+    public PoolInviteeType getInviteeType() {
+        return inviteeType;
+    }
+
+    public void setInviteeType(PoolInviteeType inviteeType) {
+        this.inviteeType = inviteeType;
     }
 }

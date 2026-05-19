@@ -1,4 +1,5 @@
 import type { AuthError } from '@supabase/supabase-js';
+import { formatDevApiConnectionHint, isAxiosNetworkError } from './dev-api-hint';
 
 /** Mensaje legible para errores de Supabase Auth o Axios. */
 export function formatAppError(error: unknown): string {
@@ -39,9 +40,16 @@ export function formatAppError(error: unknown): string {
     if (axiosErr.response.status === 404) {
       return 'No se encontró el recurso en el servidor. ¿Está levantada la API?';
     }
-    if (axiosErr.message === 'Network Error') {
-      return 'No se pudo conectar al servidor. Misma Wi‑Fi que la PC y API en el puerto 8080.';
+    if (axiosErr.response.status === 409) {
+      return apiMsg ?? 'Ese email ya tiene un perfil de repartidor. Usá «Iniciar sesión».';
     }
+    if (axiosErr.message === 'Network Error') {
+      return formatDevApiConnectionHint();
+    }
+  }
+
+  if (isAxiosNetworkError(error)) {
+    return formatDevApiConnectionHint();
   }
 
   if (error instanceof Error) return error.message;

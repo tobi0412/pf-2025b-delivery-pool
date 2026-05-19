@@ -1,20 +1,27 @@
 package ar.edu.itba.backend.controller;
 
 import ar.edu.itba.backend.dto.PoolCreateDTO;
+import ar.edu.itba.backend.dto.PoolHonorarioPatchDTO;
 import ar.edu.itba.backend.dto.PoolDTO;
 import ar.edu.itba.backend.dto.PoolMapContextDTO;
+import ar.edu.itba.backend.dto.PoolJoinPreviewDTO;
 import ar.edu.itba.backend.dto.PoolRosterDTO;
+import ar.edu.itba.backend.dto.PoolTermsDTO;
 import ar.edu.itba.backend.dto.PoolInvitationDTO;
 import ar.edu.itba.backend.model.Pool;
+import ar.edu.itba.backend.model.PoolInviteeType;
 import ar.edu.itba.backend.model.mapper.PoolDTOMapper;
 import ar.edu.itba.backend.service.PoolAutoAssignmentService;
 import ar.edu.itba.backend.service.PoolService;
+import ar.edu.itba.backend.service.OrderIncidentService;
 import jakarta.validation.Valid;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 @RestController
@@ -23,10 +30,16 @@ public class PoolController {
 
     private final PoolService poolService;
     private final PoolAutoAssignmentService poolAutoAssignmentService;
+    private final OrderIncidentService orderIncidentService;
 
-    public PoolController(PoolService poolService, PoolAutoAssignmentService poolAutoAssignmentService) {
+    public PoolController(
+        PoolService poolService,
+        PoolAutoAssignmentService poolAutoAssignmentService,
+        OrderIncidentService orderIncidentService
+    ) {
         this.poolService = poolService;
         this.poolAutoAssignmentService = poolAutoAssignmentService;
+        this.orderIncidentService = orderIncidentService;
     }
 
     @GetMapping
@@ -46,6 +59,20 @@ public class PoolController {
         return ResponseEntity.ok(poolService.getPoolRoster(id));
     }
 
+    @GetMapping("/join-preview")
+    public ResponseEntity<PoolJoinPreviewDTO> joinPreview(@RequestParam String token) {
+        return ResponseEntity.ok(poolService.joinPreview(token));
+    }
+
+    @GetMapping("/{id}/terms")
+    @PreAuthorize("@poolAuthz.canViewPoolTerms(authentication, #id, #invitationToken)")
+    public ResponseEntity<PoolTermsDTO> terms(
+        @PathVariable long id,
+        @RequestParam(name = "invitation_token", required = false) String invitationToken
+    ) {
+        return ResponseEntity.ok(poolService.getTerms(id));
+    }
+
     @GetMapping("/{id}/map-context")
     @PreAuthorize("@poolAuthz.canViewPoolRoster(authentication, #id)")
     public ResponseEntity<PoolMapContextDTO> mapContext(@PathVariable long id, Authentication authentication) {
@@ -61,14 +88,35 @@ public class PoolController {
 
     @PreAuthorize("@poolAuthz.canManagePoolMembership(authentication, #id)")
     @PostMapping("/{id}/invitations")
-    public ResponseEntity<PoolInvitationDTO> createInvitation(@PathVariable long id, Authentication authentication) {
-        return ResponseEntity.ok(poolService.createInvitation(id, authentication));
+    public ResponseEntity<PoolInvitationDTO> createInvitation(
+        @PathVariable long id,
+        @RequestParam(name = "invitee_type", defaultValue = "BUSINESS") String inviteeType,
+        @RequestParam(name = "recipient_email", required = false) String recipientEmail,
+        Authentication authentication
+    ) {
+        PoolInviteeType type;
+        try {
+            type = PoolInviteeType.valueOf(inviteeType.trim().toUpperCase());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("invitee_type debe ser BUSINESS o RIDER");
+        }
+        return ResponseEntity.ok(poolService.createInvitation(id, type, recipientEmail, authentication));
     }
 
     @PreAuthorize("@poolAuthz.canUpdatePool(authentication, #id)")
     @PutMapping("/{id}")
     public ResponseEntity<PoolDTO> update(@PathVariable long id, @RequestBody PoolCreateDTO dto) {
         Pool updated = poolService.updatePool(id, dto);
+        return ResponseEntity.ok(PoolDTOMapper.map(updated));
+    }
+
+    @PreAuthorize("@poolAuthz.canUpdatePool(authentication, #id)")
+    @PatchMapping("/{id}")
+    public ResponseEntity<PoolDTO> patchHonorario(
+        @PathVariable long id,
+        @RequestBody PoolHonorarioPatchDTO dto
+    ) {
+        Pool updated = poolService.patchHonorarioConfig(id, dto);
         return ResponseEntity.ok(PoolDTOMapper.map(updated));
     }
 
@@ -107,5 +155,16 @@ public class PoolController {
         poolService.getPool(id);
         poolAutoAssignmentService.assignForPool(id);
         return ResponseEntity.accepted().build();
+    }
+
+    @GetMapping("/{id}/incidents")
+    @PreAuthorize("@poolAuthz.canViewPoolRoster(authentication, #id)")
+    public ResponseEntity<List<ar.edu.itba.backend.dto.OrderIncidentDTO>> listIncidents(
+        @PathVariable long id,
+        @RequestParam(name = "period_start") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime periodStart,
+        @RequestParam(name = "period_end") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime periodEnd,
+        Authentication authentication
+    ) {
+        return ResponseEntity.ok(orderIncidentService.listByPool(id, periodStart, periodEnd, authentication));
     }
 }

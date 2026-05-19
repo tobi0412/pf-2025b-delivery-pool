@@ -64,7 +64,10 @@ public class PlanningProperties {
     /** Spec 001: si false, ni ROLE_ADMIN puede asignar manual en pools con auto-assign. */
     private boolean poolAllowAdminManualAssign = true;
 
-    public PlanningPoliciesSnapshot toPoliciesSnapshot() {
+    /** Spec 007: minutos en ASSIGNED sin IN_TRAVEL antes de volver a PENDING. */
+    private int assignedStaleMinutes = 20;
+
+    public PlanningPoliciesSnapshot toPoliciesSnapshot(int shiftEndSlackMinutes) {
         return new PlanningPoliciesSnapshot(
             weightWait,
             weightProximity,
@@ -79,7 +82,8 @@ public class PlanningProperties {
             refillMinSecondsBetweenAssignments,
             refillMaxChain,
             refillSlaBacklogMinutes,
-            assignedSlaSlackMinutes
+            assignedSlaSlackMinutes,
+            shiftEndSlackMinutes
         );
     }
 
@@ -321,5 +325,13 @@ public class PlanningProperties {
 
     public void setPoolAllowAdminManualAssign(boolean poolAllowAdminManualAssign) {
         this.poolAllowAdminManualAssign = poolAllowAdminManualAssign;
+    }
+
+    public int getAssignedStaleMinutes() {
+        return assignedStaleMinutes;
+    }
+
+    public void setAssignedStaleMinutes(int assignedStaleMinutes) {
+        this.assignedStaleMinutes = assignedStaleMinutes;
     }
 }

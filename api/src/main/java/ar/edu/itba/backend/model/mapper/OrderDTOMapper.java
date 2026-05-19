@@ -31,7 +31,8 @@ public class OrderDTOMapper {
             order.getNotes(),
             order.getClientPhone(),
             order.getEstimatedReadyTime(),
-            order.getPaymentMethod()
+            order.getPaymentMethod(),
+            order.getGeocodeFailed()
         );
     }
 }

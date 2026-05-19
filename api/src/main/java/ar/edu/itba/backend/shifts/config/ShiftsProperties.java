@@ -18,6 +18,21 @@ public class ShiftsProperties {
      */
     private boolean enforceShiftOnAssign = false;
 
+    /** Antelación mínima para cancelar sin marcar late_cancel (horas). */
+    private int cancelNoticeHours = 24;
+
+    /** Si true, permite cancelar dentro de la ventana registrando SHIFT_LATE_CANCEL. */
+    private boolean allowLateCancel = true;
+
+    /** Minutos antes del inicio del slot en que se permite check-in (spec 004). */
+    private int checkInWindowMinutesBeforeStart = 15;
+
+    /** Gracia tras inicio de slot antes de marcar NO_SHOW (spec 004). */
+    private int noShowGraceMinutes = 10;
+
+    /** Slack al fin del slot para gates de planning (spec 013). */
+    private int endSlackMinutes = 15;
+
     public int getDefaultSlotDurationMinutes() {
         return defaultSlotDurationMinutes;
     }
@@ -32,5 +47,45 @@ public class ShiftsProperties {
 
     public void setEnforceShiftOnAssign(boolean enforceShiftOnAssign) {
         this.enforceShiftOnAssign = enforceShiftOnAssign;
+    }
+
+    public int getCancelNoticeHours() {
+        return cancelNoticeHours;
+    }
+
+    public void setCancelNoticeHours(int cancelNoticeHours) {
+        this.cancelNoticeHours = cancelNoticeHours;
+    }
+
+    public boolean isAllowLateCancel() {
+        return allowLateCancel;
+    }
+
+    public void setAllowLateCancel(boolean allowLateCancel) {
+        this.allowLateCancel = allowLateCancel;
+    }
+
+    public int getCheckInWindowMinutesBeforeStart() {
+        return checkInWindowMinutesBeforeStart;
+    }
+
+    public void setCheckInWindowMinutesBeforeStart(int checkInWindowMinutesBeforeStart) {
+        this.checkInWindowMinutesBeforeStart = checkInWindowMinutesBeforeStart;
+    }
+
+    public int getNoShowGraceMinutes() {
+        return noShowGraceMinutes;
+    }
+
+    public void setNoShowGraceMinutes(int noShowGraceMinutes) {
+        this.noShowGraceMinutes = noShowGraceMinutes;
+    }
+
+    public int getEndSlackMinutes() {
+        return endSlackMinutes;
+    }
+
+    public void setEndSlackMinutes(int endSlackMinutes) {
+        this.endSlackMinutes = endSlackMinutes;
     }
 }

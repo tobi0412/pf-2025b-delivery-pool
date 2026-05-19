@@ -64,7 +64,7 @@ class PlanningBatchRankerTest {
     void respectsMaxOrdersPerBusinessInBatch() {
         var policies = new PlanningPoliciesSnapshot(
             1.0, 0.001, 0.0, 45, 0.5, 0, 2,
-            false, 600, 300, 45, 2, 25, 15
+            false, 600, 300, 45, 2, 25, 15, 15
         );
         var shipments = IntStream.range(0, 20)
             .mapToObj(i -> PlanningTestFixtures.shipmentNear(i + 1, 999, -34.6 + i * 0.001, -58.38, i))

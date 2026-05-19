@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Checkbox } from "@/components/ui/checkbox"
 import { ArrowLeft } from "lucide-react"
 
 const API_BASE =
@@ -21,6 +22,8 @@ const API_BASE =
 
 type BusinessRow = { id: number; name: string; pool_id: number | null }
 
+type PoolTerms = { pool_id: number; terms_version: string; terms_text: string | null }
+
 function JoinPoolInner() {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -30,6 +33,8 @@ function JoinPoolInner() {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [checking, setChecking] = useState(true)
+  const [terms, setTerms] = useState<PoolTerms | null>(null)
+  const [termsAccepted, setTermsAccepted] = useState(false)
 
   const authFetch = useCallback((path: string, init?: RequestInit) => apiFetch(path, init, { baseUrl: API_BASE }), [])
 
@@ -37,6 +42,22 @@ function JoinPoolInner() {
     const t = searchParams.get("token")
     if (t) setToken(t)
   }, [searchParams])
+
+  useEffect(() => {
+    if (!token.trim()) return
+    const loadTerms = async () => {
+      const res = await authFetch(`/api/pools/join-preview?token=${encodeURIComponent(token.trim())}`)
+      if (res.ok) {
+        const preview: PoolTerms & { pool_name?: string } = await res.json()
+        setTerms({
+          pool_id: preview.pool_id,
+          terms_version: preview.terms_version,
+          terms_text: preview.terms_text,
+        })
+      }
+    }
+    void loadTerms()
+  }, [authFetch, token])
 
   useEffect(() => {
     const run = async () => {
@@ -66,11 +87,24 @@ function JoinPoolInner() {
       setError("Pegá el token de la invitación.")
       return
     }
+    if (terms?.terms_version && !termsAccepted) {
+      setError("Debés aceptar el reglamento del pool.")
+      return
+    }
     setBusy(true)
     setError(null)
     try {
-      const body: { token: string; business_id?: number } = { token: token.trim() }
+      const body: {
+        token: string
+        business_id?: number
+        terms_version?: string
+        terms_accepted?: boolean
+      } = { token: token.trim() }
       if (businessId) body.business_id = Number(businessId)
+      if (terms?.terms_version) {
+        body.terms_version = terms.terms_version
+        body.terms_accepted = true
+      }
       const res = await authFetch("/api/businesses/me/join-pool", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -132,6 +166,17 @@ function JoinPoolInner() {
                 ))}
               </select>
             </div>
+          )}
+          {terms?.terms_text && (
+            <div className="space-y-2 max-h-48 overflow-y-auto rounded-md border p-3 text-xs whitespace-pre-wrap">
+              {terms.terms_text}
+            </div>
+          )}
+          {terms?.terms_version && (
+            <label className="flex items-start gap-2 text-sm cursor-pointer">
+              <Checkbox checked={termsAccepted} onCheckedChange={(v) => setTermsAccepted(v === true)} />
+              <span>Acepto el reglamento del pool (versión {terms.terms_version})</span>
+            </label>
           )}
           <Button className="w-full" onClick={() => void submit()} disabled={busy}>
             Unirse al pool

@@ -14,6 +14,10 @@ public record PoolCreateDTO(
     @JsonProperty("operation_radius_meters")
     Integer operationRadiusMeters,
     @JsonProperty("active")
-    Boolean active
+    Boolean active,
+    @JsonProperty("hourly_rate")
+    BigDecimal hourlyRate,
+    @JsonProperty("cost_equal_share_ratio")
+    BigDecimal costEqualShareRatio
 ) {
 }

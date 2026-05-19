@@ -17,7 +17,9 @@ public final class PoolDTOMapper {
             pool.getOperationRadiusMeters(),
             pool.getCenterLatitude(),
             pool.getCenterLongitude(),
-            pool.getActive()
+            pool.getActive(),
+            pool.getHourlyRate(),
+            pool.getCostEqualShareRatio()
         );
     }
 }

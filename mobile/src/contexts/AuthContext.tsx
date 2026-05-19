@@ -5,7 +5,9 @@ import React, {
   useEffect,
   ReactNode,
   useCallback,
+  useRef,
 } from 'react';
+import axios from 'axios';
 import type { Session } from '@supabase/supabase-js';
 import { RepartidorResponse } from '../types/repartidor';
 import { repartidorApi } from '../services/repartidor.service';
@@ -20,6 +22,11 @@ import {
 } from '../services/auth.service';
 import { isRiderAccount } from '../utils/auth-roles';
 import { supabase } from '../lib/supabaseClient';
+import {
+  formatDevApiConnectionHint,
+  isAxiosNetworkError,
+} from '../utils/dev-api-hint';
+import { registerRiderPushToken } from '../services/push-notification.service';
 
 interface AuthContextType {
   session: Session | null;
@@ -29,6 +36,7 @@ interface AuthContextType {
   registrar: (input: RegisterRiderInput) => Promise<{ needsEmailConfirmation: boolean }>;
   cerrarSesion: () => Promise<void>;
   recargarRepartidor: () => Promise<void>;
+  seleccionarRepartidor: (perfil: RepartidorResponse) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -41,6 +49,19 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [session, setSession] = useState<Session | null>(null);
   const [repartidor, setRepartidor] = useState<RepartidorResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const perfilLoadRef = useRef<Promise<void> | null>(null);
+
+  const logPerfilError = (err: unknown) => {
+    if (isAxiosNetworkError(err)) {
+      console.error('Error cargando repartidor:', formatDevApiConnectionHint());
+      return;
+    }
+    if (axios.isAxiosError(err) && err.response?.data) {
+      console.error('Error cargando repartidor:', err.response.status, err.response.data);
+      return;
+    }
+    console.error('Error cargando repartidor:', err);
+  };
 
   const cargarRepartidorSesion = useCallback(async (activeSession: Session | null) => {
     if (!activeSession?.user) {
@@ -51,54 +72,49 @@ export function AuthProvider({ children }: AuthProviderProps) {
       setRepartidor(null);
       return;
     }
-    const perfil = await asegurarPerfilYVincular();
-    setRepartidor(perfil);
+    if (perfilLoadRef.current) {
+      await perfilLoadRef.current;
+      return;
+    }
+    perfilLoadRef.current = (async () => {
+      const perfil = await asegurarPerfilYVincular();
+      setRepartidor(perfil);
+    })();
+    try {
+      await perfilLoadRef.current;
+    } finally {
+      perfilLoadRef.current = null;
+    }
   }, []);
 
   useEffect(() => {
     let mounted = true;
 
-    const init = async () => {
-      try {
-        if (!supabase) {
-          setSession(null);
-          setRepartidor(null);
-          return;
-        }
-        const current = await obtenerSesionActual();
-        if (!mounted) return;
-        setSession(current);
-        if (current?.user && isRiderAccount(current.user)) {
-          await cargarRepartidorSesion(current);
-        } else {
-          setRepartidor(null);
-        }
-      } catch (error) {
-        console.error('Error restaurando sesión:', error);
-        setRepartidor(null);
-      } finally {
-        if (mounted) setLoading(false);
-      }
-    };
-
-    void init();
-
     if (!supabase) {
+      setSession(null);
+      setRepartidor(null);
+      setLoading(false);
       return () => {
         mounted = false;
       };
     }
 
     const { unsubscribe } = onAuthStateChange((nextSession) => {
+      if (!mounted) return;
       setSession(nextSession);
       if (!nextSession?.user || !isRiderAccount(nextSession.user)) {
         setRepartidor(null);
+        setLoading(false);
         return;
       }
-      void cargarRepartidorSesion(nextSession).catch((err) => {
-        console.error('Error cargando repartidor:', err);
-        setRepartidor(null);
-      });
+      void cargarRepartidorSesion(nextSession)
+        .catch((err) => {
+          logPerfilError(err);
+          setRepartidor(null);
+        })
+        .finally(() => {
+          if (mounted) setLoading(false);
+        });
     });
 
     return () => {
@@ -111,6 +127,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
     const { session: newSession, repartidor: perfil } = await iniciarSesion(email, password);
     setSession(newSession);
     setRepartidor(perfil);
+    try {
+      await registerRiderPushToken();
+    } catch (err) {
+      console.warn('No se pudo registrar push token:', err);
+    }
   };
 
   const handleRegistrar = async (input: RegisterRiderInput) => {
@@ -142,6 +163,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
     setRepartidor({ ...actual });
   };
 
+  const seleccionarRepartidor = async (perfil: RepartidorResponse) => {
+    setRepartidor(perfil);
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -152,6 +177,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         registrar: handleRegistrar,
         cerrarSesion,
         recargarRepartidor,
+        seleccionarRepartidor,
       }}
     >
       {children}

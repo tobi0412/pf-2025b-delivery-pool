@@ -1,0 +1,110 @@
+import axios from 'axios';
+import { API_CONFIG } from '../config/api.config';
+import { supabase } from '../lib/supabaseClient';
+
+const api = axios.create({
+  baseURL: API_CONFIG.API_BASE_URL,
+  timeout: API_CONFIG.TIMEOUT,
+  headers: { 'Content-Type': 'application/json' },
+});
+
+api.interceptors.request.use(async (config) => {
+  if (supabase) {
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+  }
+  return config;
+});
+
+export type ShiftSlotAvailability = {
+  slot_id: number;
+  pool_id: number;
+  service_date: string;
+  day_of_week: string | null;
+  start_time: string;
+  end_time: string;
+  label: string | null;
+  max_motorcycles: number;
+  booked_count: number;
+  spots_remaining: number;
+};
+
+export type RiderShiftBooking = {
+  id: number;
+  rider_id: number;
+  rider_name: string;
+  pool_id: number;
+  slot_id: number;
+  service_date: string;
+  start_time: string;
+  end_time: string;
+  slot_label: string | null;
+  status: string;
+  late_cancel: boolean;
+  checked_in_at?: string | null;
+  checked_out_at?: string | null;
+};
+
+export const shiftApi = {
+  availability: async (
+    poolId: number,
+    from: string,
+    to: string,
+    invitationToken?: string
+  ): Promise<ShiftSlotAvailability[]> => {
+    const params: Record<string, string> = { from, to };
+    if (invitationToken) {
+      params.invitation_token = invitationToken;
+    }
+    const { data } = await api.get<ShiftSlotAvailability[]>(
+      `/pools/${poolId}/shift-slots/availability`,
+      { params }
+    );
+    return data;
+  },
+
+  joinPool: async (
+    invitationToken: string,
+    bookingRequests: { slot_id: number; service_date: string }[],
+    terms?: { terms_version: string; terms_accepted: boolean }
+  ): Promise<void> => {
+    await api.post('/riders/me/join-pool', {
+      invitation_token: invitationToken,
+      booking_requests: bookingRequests,
+      terms_version: terms?.terms_version,
+      terms_accepted: terms?.terms_accepted,
+    });
+  },
+
+  poolTerms: async (
+    poolId: number,
+    invitationToken: string
+  ): Promise<{ pool_id: number; terms_version: string; terms_text: string | null }> => {
+    const { data } = await api.get(`/pools/${poolId}/terms`, {
+      params: { invitation_token: invitationToken },
+    });
+    return data;
+  },
+
+  myBookings: async (): Promise<RiderShiftBooking[]> => {
+    const { data } = await api.get<RiderShiftBooking[]>('/riders/me/shift-bookings');
+    return data;
+  },
+
+  cancelBooking: async (bookingId: number): Promise<void> => {
+    await api.delete(`/shift-bookings/${bookingId}`);
+  },
+
+  checkIn: async (bookingId: number): Promise<RiderShiftBooking> => {
+    const { data } = await api.post<RiderShiftBooking>(`/shift-bookings/${bookingId}/check-in`);
+    return data;
+  },
+
+  checkOut: async (bookingId: number): Promise<RiderShiftBooking> => {
+    const { data } = await api.post<RiderShiftBooking>(`/shift-bookings/${bookingId}/check-out`);
+    return data;
+  },
+};

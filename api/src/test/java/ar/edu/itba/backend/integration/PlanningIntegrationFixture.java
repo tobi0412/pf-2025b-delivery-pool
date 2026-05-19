@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Escenario mínimo con coords para planificación (sin geocoding externo).
@@ -24,6 +25,8 @@ public class PlanningIntegrationFixture {
 
     public static final double POOL_LAT = -34.6037;
     public static final double POOL_LON = -58.3816;
+
+    private static final AtomicLong SEQ = new AtomicLong();
 
     private final PoolJpaDao poolDao;
     private final BusinessJpaDao businessDao;
@@ -61,15 +64,16 @@ public class PlanningIntegrationFixture {
 
     @Transactional
     public Scenario seedSingleRiderPendingOrder(double destLat, double destLon, boolean withPendingOrder) {
+        long n = SEQ.incrementAndGet();
         Pool pool = new Pool();
-        pool.setName("IT Pool");
+        pool.setName("IT Pool " + n);
         pool.setCenterLatitude(POOL_LAT);
         pool.setCenterLongitude(POOL_LON);
         pool.setOperationRadiusMeters(50_000);
         pool.setActive(true);
         poolDao.create(pool);
 
-        Business business = new Business("Cafe IT", "cafe@it.test", "111", "Av IT 1");
+        Business business = new Business("Cafe IT " + n, "cafe-it-" + n + "@test.local", "111", "Av IT 1");
         business.setActive(true);
         business.setLatitude(POOL_LAT + 0.001);
         business.setLongitude(POOL_LON + 0.001);
@@ -81,7 +85,7 @@ public class PlanningIntegrationFixture {
         Rider rider = new Rider();
         rider.setFirstName("Ana");
         rider.setSurname("Rider");
-        rider.setEmail("ana-rider-it@test.local");
+        rider.setEmail("ana-rider-it-" + n + "@test.local");
         rider.setPhone("222");
         rider.setIdentification("IT-1");
         rider.setType(VehicleType.BIKE);
@@ -117,11 +121,12 @@ public class PlanningIntegrationFixture {
 
     @Transactional
     public Rider addSecondRider(long poolId, double lat, double lon) {
+        long n = SEQ.incrementAndGet();
         Pool pool = poolDao.findById(poolId).orElseThrow();
         Rider rider = new Rider();
         rider.setFirstName("Bruno");
         rider.setSurname("Rider");
-        rider.setEmail("bruno-rider-it@test.local");
+        rider.setEmail("bruno-rider-it-" + n + "@test.local");
         rider.setPhone("444");
         rider.setIdentification("IT-2");
         rider.setType(VehicleType.BIKE);

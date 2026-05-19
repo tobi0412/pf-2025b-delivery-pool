@@ -5,11 +5,13 @@ import ar.edu.itba.backend.model.Order;
 import ar.edu.itba.backend.model.OrderStatus;
 import ar.edu.itba.backend.model.Rider;
 import ar.edu.itba.backend.persistence.OrderJpaDao;
+import ar.edu.itba.backend.persistence.RiderShiftBookingJpaDao;
 import ar.edu.itba.backend.planning.PlanningActiveLeg;
 import ar.edu.itba.backend.planning.PlanningAgentSnapshot;
 import ar.edu.itba.backend.planning.PlanningShipmentSnapshot;
 import ar.edu.itba.backend.planning.RiderPlanningCoordinates;
 import ar.edu.itba.backend.planning.config.PlanningProperties;
+import ar.edu.itba.backend.shifts.config.ShiftsProperties;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
@@ -23,17 +25,23 @@ import java.util.Optional;
 public class PoolPlanningContextBuilder {
 
     private final PlanningProperties props;
+    private final ShiftsProperties shiftsProperties;
     private final PlanningCoordinatesHydrationService coordinatesHydration;
     private final OrderJpaDao orderJpaDao;
+    private final RiderShiftBookingJpaDao bookingJpaDao;
 
     public PoolPlanningContextBuilder(
         PlanningProperties props,
+        ShiftsProperties shiftsProperties,
         PlanningCoordinatesHydrationService coordinatesHydration,
-        OrderJpaDao orderJpaDao
+        OrderJpaDao orderJpaDao,
+        RiderShiftBookingJpaDao bookingJpaDao
     ) {
         this.props = props;
+        this.shiftsProperties = shiftsProperties;
         this.coordinatesHydration = coordinatesHydration;
         this.orderJpaDao = orderJpaDao;
+        this.bookingJpaDao = bookingJpaDao;
     }
 
     public record PlanningContext(
@@ -45,6 +53,22 @@ public class PoolPlanningContextBuilder {
     public PlanningContext build(List<Order> pendingOrders, List<Rider> riders) {
         hydrateBusinesses(pendingOrders);
         hydrateOrderDestinations(pendingOrders);
+
+        LocalDateTime now = LocalDateTime.now();
+        java.util.Map<Long, java.time.LocalDateTime> slotEndByRider = java.util.Map.of();
+        if (shiftsProperties.isEnforceShiftOnAssign() && !riders.isEmpty()) {
+            Long poolId = riders.getFirst().getPool() != null ? riders.getFirst().getPool().getId() : null;
+            if (poolId != null) {
+                slotEndByRider = new java.util.HashMap<>();
+                for (var booking : bookingJpaDao.findCheckedInActiveForPool(poolId, now)) {
+                    var slot = booking.getSlot();
+                    slotEndByRider.put(
+                        booking.getRider().getId(),
+                        LocalDateTime.of(booking.getServiceDate(), slot.getEndTime())
+                    );
+                }
+            }
+        }
 
         List<PlanningAgentSnapshot> agents = new ArrayList<>();
         Map<Long, List<PlanningActiveLeg>> activePlans = new HashMap<>();
@@ -104,7 +128,8 @@ public class PoolPlanningContextBuilder {
                     ),
                     lastAssign,
                     lastDelivered,
-                    refillSinceDelivered
+                    refillSinceDelivered,
+                    slotEndByRider.get(r.getId())
                 )
             );
         }

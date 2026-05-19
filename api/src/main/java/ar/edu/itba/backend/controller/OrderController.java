@@ -2,12 +2,16 @@ package ar.edu.itba.backend.controller;
 
 import ar.edu.itba.backend.dto.OrderCreateDTO;
 import ar.edu.itba.backend.dto.OrderDTO;
+import ar.edu.itba.backend.dto.OrderIncidentCreateDTO;
+import ar.edu.itba.backend.dto.OrderIncidentDTO;
 import ar.edu.itba.backend.dto.OrderStatusPatchDTO;
 import ar.edu.itba.backend.dto.PersistGeocodedCoordsDTO;
 import ar.edu.itba.backend.model.Order;
 import ar.edu.itba.backend.model.OrderStatus;
 import ar.edu.itba.backend.model.mapper.OrderDTOMapper;
 import ar.edu.itba.backend.service.AuthService;
+import ar.edu.itba.backend.service.OrderIncidentService;
+import ar.edu.itba.backend.service.OrderReassignService;
 import ar.edu.itba.backend.service.OrderService;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,11 +26,20 @@ public class OrderController {
 
     private final OrderService orderService;
     private final AuthService authService;
+    private final OrderIncidentService orderIncidentService;
+    private final OrderReassignService orderReassignService;
 
     @Autowired
-    public OrderController(OrderService orderService, AuthService authService) {
+    public OrderController(
+        OrderService orderService,
+        AuthService authService,
+        OrderIncidentService orderIncidentService,
+        OrderReassignService orderReassignService
+    ) {
         this.orderService = orderService;
         this.authService = authService;
+        this.orderIncidentService = orderIncidentService;
+        this.orderReassignService = orderReassignService;
     }
 
     @GetMapping
@@ -125,6 +138,32 @@ public class OrderController {
         return ResponseEntity.ok(
             OrderDTOMapper.map(assigned)
         );
+    }
+
+    @PostMapping("/{id}/retry-geocode")
+    public ResponseEntity<OrderDTO> retryGeocode(
+        @PathVariable long id,
+        Authentication authentication
+    ) {
+        return ResponseEntity.ok(OrderDTOMapper.map(orderService.retryGeocode(id, authentication)));
+    }
+
+    @PostMapping("/{id}/incidents")
+    public ResponseEntity<OrderIncidentDTO> reportIncident(
+        @PathVariable long id,
+        @Valid @RequestBody OrderIncidentCreateDTO body,
+        Authentication authentication
+    ) {
+        return ResponseEntity.ok(orderIncidentService.reportIncident(id, body, authentication));
+    }
+
+    @PostMapping("/{id}/reassign")
+    public ResponseEntity<OrderDTO> reassign(
+        @PathVariable long id,
+        Authentication authentication
+    ) {
+        Order reassigned = orderReassignService.reassignOrder(id, authentication);
+        return ResponseEntity.ok(OrderDTOMapper.map(reassigned));
     }
 
 }

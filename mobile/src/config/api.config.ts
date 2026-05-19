@@ -44,6 +44,13 @@ const getBackendUrl = (): string => {
     /\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(normalizedExplicit);
 
   if (__DEV__) {
+    if (normalizedExplicit && !explicitIsLocalhost) {
+      console.log('✅ API (EXPO_PUBLIC_API_URL):', normalizedExplicit);
+      return normalizedExplicit;
+    }
+
+    // IP LAN del Mac (app.config.js al arrancar Metro). Prioridad sobre 127.0.0.1:
+    // en Expo Go, Constants.isDevice a veces es false en iPhone físico y rompía con localhost.
     const fromExtra = getApiDevUrlFromExtra();
     if (
       fromExtra &&
@@ -54,26 +61,22 @@ const getBackendUrl = (): string => {
       return fromExtra;
     }
 
-    if (normalizedExplicit && !explicitIsLocalhost) {
-      console.log('✅ API (EXPO_PUBLIC_API_URL):', normalizedExplicit);
-      return normalizedExplicit;
+    const lanHost = parseLanHostFromExpo();
+    if (lanHost) {
+      const url = `http://${lanHost}:${API_PORT}`;
+      console.log('✅ API (debuggerHost):', url);
+      return url;
     }
 
+    // Simulador / web en el mismo Mac (solo si no hubo IP LAN arriba).
     if (!Constants.isDevice) {
       if (Platform.OS === 'android') {
         const url = `http://10.0.2.2:${API_PORT}`;
         console.log('✅ API (emulador Android):', url);
         return url;
       }
-      const url = `http://localhost:${API_PORT}`;
-      console.log('✅ API (simulador / web):', url);
-      return url;
-    }
-
-    const lanHost = parseLanHostFromExpo();
-    if (lanHost) {
-      const url = `http://${lanHost}:${API_PORT}`;
-      console.log('✅ API (debuggerHost):', url);
+      const url = `http://127.0.0.1:${API_PORT}`;
+      console.log('✅ API (simulador iOS / web):', url);
       return url;
     }
   }
@@ -92,7 +95,6 @@ const baseUrl = getBackendUrl();
 export const API_CONFIG = {
   BASE_URL: baseUrl,
   API_BASE_URL: `${baseUrl}/api`,
-  WS_URL: `${baseUrl}/ws`,
   TIMEOUT: 10000,
 };
 
@@ -100,6 +102,5 @@ if (__DEV__) {
   console.log('🔗 API Config:', {
     BASE_URL: API_CONFIG.BASE_URL,
     API_BASE_URL: API_CONFIG.API_BASE_URL,
-    WS_URL: API_CONFIG.WS_URL,
   });
 }

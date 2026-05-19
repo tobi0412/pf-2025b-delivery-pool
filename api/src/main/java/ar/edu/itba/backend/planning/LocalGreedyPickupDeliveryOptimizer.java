@@ -64,7 +64,8 @@ public class LocalGreedyPickupDeliveryOptimizer {
             boolean gpsFresh,
             LocalDateTime lastAssignmentAt,
             LocalDateTime lastDeliveredAt,
-            int refillSinceDelivered
+            int refillSinceDelivered,
+            LocalDateTime slotEndAt
         ) {}
 
         List<Mut> mutAgents = new ArrayList<>();
@@ -80,7 +81,8 @@ public class LocalGreedyPickupDeliveryOptimizer {
                     a.gpsFreshForDynamicRefill(),
                     a.lastAssignmentAt(),
                     a.lastDeliveredAt(),
-                    a.refillAssignmentsSinceLastDelivered()
+                    a.refillAssignmentsSinceLastDelivered(),
+                    a.slotEndAt()
                 )
             );
         }
@@ -124,7 +126,8 @@ public class LocalGreedyPickupDeliveryOptimizer {
                     agent.gpsFresh,
                     agent.lastAssignmentAt,
                     agent.lastDeliveredAt,
-                    agent.refillSinceDelivered
+                    agent.refillSinceDelivered,
+                    agent.slotEndAt
                 );
 
                 if (agent.active > 0) {
@@ -138,6 +141,20 @@ public class LocalGreedyPickupDeliveryOptimizer {
                     if (refillReject.isPresent()) {
                         if (bestIdx < 0) {
                             bestRejectReason = refillReject.get();
+                        }
+                        continue;
+                    }
+                } else {
+                    Optional<String> assignReject = refillGateEvaluator.evaluateAssignment(
+                        policies,
+                        agentSnap,
+                        shipment,
+                        List.of(),
+                        now
+                    );
+                    if (assignReject.isPresent()) {
+                        if (bestIdx < 0) {
+                            bestRejectReason = assignReject.get();
                         }
                         continue;
                     }
@@ -186,7 +203,8 @@ public class LocalGreedyPickupDeliveryOptimizer {
                     chosen.gpsFresh,
                     now,
                     chosen.lastDeliveredAt,
-                    chosen.active > 0 ? chosen.refillSinceDelivered + 1 : 0
+                    chosen.active > 0 ? chosen.refillSinceDelivered + 1 : 0,
+                    chosen.slotEndAt
                 )
             );
         }

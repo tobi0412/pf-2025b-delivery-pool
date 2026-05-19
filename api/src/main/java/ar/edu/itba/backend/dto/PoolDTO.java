@@ -20,6 +20,10 @@ public record PoolDTO(
     @JsonProperty("center_longitude")
     Double centerLongitude,
     @JsonProperty("active")
-    Boolean active
+    Boolean active,
+    @JsonProperty("hourly_rate")
+    BigDecimal hourlyRate,
+    @JsonProperty("cost_equal_share_ratio")
+    BigDecimal costEqualShareRatio
 ) {
 }

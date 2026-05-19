@@ -1,6 +1,7 @@
 package ar.edu.itba.backend.service;
 
 import ar.edu.itba.backend.dto.PoolCreateDTO;
+import ar.edu.itba.backend.dto.PoolHonorarioPatchDTO;
 import ar.edu.itba.backend.dto.PoolGeoDTO;
 import ar.edu.itba.backend.dto.PoolInvitationDTO;
 import ar.edu.itba.backend.dto.PoolJoinDTO;
@@ -9,6 +10,8 @@ import ar.edu.itba.backend.dto.PoolMapLocalePinDTO;
 import ar.edu.itba.backend.dto.PoolMapStopPinDTO;
 import ar.edu.itba.backend.dto.PoolRosterBusinessDTO;
 import ar.edu.itba.backend.dto.PoolRosterDTO;
+import ar.edu.itba.backend.dto.PoolJoinPreviewDTO;
+import ar.edu.itba.backend.dto.PoolTermsDTO;
 import ar.edu.itba.backend.dto.PoolRosterRiderDTO;
 import ar.edu.itba.backend.exception.NotFoundException;
 import ar.edu.itba.backend.model.Business;
@@ -16,6 +19,7 @@ import ar.edu.itba.backend.model.Order;
 import ar.edu.itba.backend.model.OrderStatus;
 import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.model.PoolInvitation;
+import ar.edu.itba.backend.model.PoolInviteeType;
 import ar.edu.itba.backend.model.Rider;
 import ar.edu.itba.backend.model.mapper.PoolDTOMapper;
 import ar.edu.itba.backend.persistence.BusinessJpaDao;
@@ -32,6 +36,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -55,6 +60,8 @@ public class PoolService {
     private final PoolInvitationJpaDao poolInvitationJpaDao;
     private final PoolAuthorization poolAuthorization;
     private final GeoapifyGeocodeService geoapifyGeocodeService;
+    private final EmailService emailService;
+    private final NotificationService notificationService;
 
     public PoolService(
         PoolJpaDao poolJpaDao,
@@ -63,7 +70,9 @@ public class PoolService {
         OrderJpaDao orderJpaDao,
         PoolInvitationJpaDao poolInvitationJpaDao,
         PoolAuthorization poolAuthorization,
-        GeoapifyGeocodeService geoapifyGeocodeService
+        GeoapifyGeocodeService geoapifyGeocodeService,
+        EmailService emailService,
+        NotificationService notificationService
     ) {
         this.poolJpaDao = poolJpaDao;
         this.businessJpaDao = businessJpaDao;
@@ -72,6 +81,8 @@ public class PoolService {
         this.poolInvitationJpaDao = poolInvitationJpaDao;
         this.poolAuthorization = poolAuthorization;
         this.geoapifyGeocodeService = geoapifyGeocodeService;
+        this.emailService = emailService;
+        this.notificationService = notificationService;
     }
 
     public List<Pool> listPools() {
@@ -80,6 +91,31 @@ public class PoolService {
 
     public Pool getPool(long id) {
         return poolJpaDao.findById(id).orElseThrow(NotFoundException::new);
+    }
+
+    @Transactional(readOnly = true)
+    public PoolTermsDTO getTerms(long id) {
+        Pool pool = getPool(id);
+        return new PoolTermsDTO(pool.getId(), pool.getTermsVersion(), pool.getTermsText());
+    }
+
+    @Transactional(readOnly = true)
+    public PoolJoinPreviewDTO joinPreview(String token) {
+        PoolInvitation inv = poolInvitationJpaDao.findByToken(token.trim()).orElseThrow(NotFoundException::new);
+        if (inv.getConsumedAt() != null) {
+            throw new IllegalArgumentException("Esta invitación ya fue usada");
+        }
+        if (inv.getExpiresAt().isBefore(LocalDateTime.now())) {
+            throw new IllegalArgumentException("La invitación venció");
+        }
+        Pool pool = inv.getPool();
+        return new PoolJoinPreviewDTO(
+            pool.getId(),
+            pool.getName(),
+            inv.getInviteeType().name(),
+            pool.getTermsVersion(),
+            pool.getTermsText()
+        );
     }
 
     /**
@@ -322,22 +358,41 @@ public class PoolService {
         }
     }
 
-    public PoolInvitationDTO createInvitation(long poolId, Authentication authentication) {
+    public PoolInvitationDTO createInvitation(
+        long poolId,
+        PoolInviteeType inviteeType,
+        String recipientEmail,
+        Authentication authentication
+    ) {
         if (!poolAuthorization.canManagePoolMembership(authentication, poolId)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
         Pool pool = getPool(poolId);
+        PoolInviteeType type = inviteeType != null ? inviteeType : PoolInviteeType.BUSINESS;
         PoolInvitation inv = new PoolInvitation();
         inv.setToken(UUID.randomUUID().toString().replace("-", ""));
         inv.setPool(pool);
         inv.setExpiresAt(LocalDateTime.now().plusDays(INVITE_VALID_DAYS));
+        inv.setInviteeType(type);
         poolInvitationJpaDao.save(inv);
-        return new PoolInvitationDTO(inv.getToken(), pool.getId(), inv.getExpiresAt());
+        notificationService.notifyPoolInvitationCreated(pool, inv.getToken(), type);
+        if (recipientEmail != null && !recipientEmail.isBlank()) {
+            emailService.sendPoolInvitation(recipientEmail, pool, inv.getToken(), type);
+        }
+        return new PoolInvitationDTO(
+            inv.getToken(),
+            pool.getId(),
+            inv.getExpiresAt(),
+            inv.getInviteeType().name()
+        );
     }
 
     public void joinPool(PoolJoinDTO dto, Authentication authentication) {
         String sub = AuthUserIds.jwtSubject(authentication).orElseThrow();
         PoolInvitation inv = poolInvitationJpaDao.findByToken(dto.token().trim()).orElseThrow(NotFoundException::new);
+        if (inv.getInviteeType() == PoolInviteeType.RIDER) {
+            throw new IllegalArgumentException("Esta invitación es para repartidores; usá la app móvil.");
+        }
         if (inv.getConsumedAt() != null) {
             throw new IllegalArgumentException("Esta invitación ya fue usada");
         }
@@ -356,6 +411,7 @@ public class PoolService {
             );
         }
         assertCoordinatesInsidePoolGeofence(target, b.getLatitude(), b.getLongitude());
+        PoolTermsAcceptance.requireAndRecordBusiness(target, b, dto.termsVersion(), dto.termsAccepted());
         b.setPool(target);
         inv.setConsumedAt(LocalDateTime.now());
         poolInvitationJpaDao.merge(inv);
@@ -379,6 +435,24 @@ public class PoolService {
         return list.get(0);
     }
 
+    public Pool patchHonorarioConfig(long id, PoolHonorarioPatchDTO dto) {
+        Pool pool = getPool(id);
+        if (dto.hourlyRate() != null) {
+            if (dto.hourlyRate().compareTo(BigDecimal.ZERO) < 0) {
+                throw new IllegalArgumentException("hourly_rate debe ser >= 0");
+            }
+            pool.setHourlyRate(dto.hourlyRate());
+        }
+        if (dto.costEqualShareRatio() != null) {
+            BigDecimal alpha = dto.costEqualShareRatio();
+            if (alpha.compareTo(BigDecimal.ZERO) < 0 || alpha.compareTo(BigDecimal.ONE) > 0) {
+                throw new IllegalArgumentException("cost_equal_share_ratio debe estar entre 0 y 1");
+            }
+            pool.setCostEqualShareRatio(alpha);
+        }
+        return pool;
+    }
+
     public Pool updatePool(long id, PoolCreateDTO dto) {
         Pool pool = getPool(id);
         if (dto.name() != null) {
@@ -395,6 +469,19 @@ public class PoolService {
         }
         if (dto.active() != null) {
             pool.setActive(dto.active());
+        }
+        if (dto.hourlyRate() != null) {
+            if (dto.hourlyRate().signum() < 0) {
+                throw new IllegalArgumentException("hourly_rate debe ser >= 0");
+            }
+            pool.setHourlyRate(dto.hourlyRate());
+        }
+        if (dto.costEqualShareRatio() != null) {
+            BigDecimal alpha = dto.costEqualShareRatio();
+            if (alpha.compareTo(BigDecimal.ZERO) < 0 || alpha.compareTo(BigDecimal.ONE) > 0) {
+                throw new IllegalArgumentException("cost_equal_share_ratio debe estar en [0, 1]");
+            }
+            pool.setCostEqualShareRatio(alpha);
         }
         return pool;
     }

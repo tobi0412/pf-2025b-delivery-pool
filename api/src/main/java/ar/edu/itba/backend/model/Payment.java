@@ -45,11 +45,15 @@ public class Payment {
 
     @PrePersist
     void onCreate() {
-        createdAt = LocalDateTime.now();
+        if (createdAt == null) {
+            createdAt = LocalDateTime.now();
+        }
         if (status == null) {
             status = PaymentStatus.CONFIRMED;
         }
-        confirmedAt = LocalDateTime.now();
+        if (confirmedAt == null) {
+            confirmedAt = LocalDateTime.now();
+        }
     }
 
     public Long getId() {
@@ -110,6 +114,10 @@ public class Payment {
 
     public LocalDateTime getCreatedAt() {
         return createdAt;
+    }
+
+    public void setCreatedAt(LocalDateTime createdAt) {
+        this.createdAt = createdAt;
     }
 
     public LocalDateTime getConfirmedAt() {

@@ -12,7 +12,7 @@ Dominio principal:
 - Negocios (`businesses`) crean pedidos.
 - Riders (`riders`) aceptan y entregan pedidos.
 - Pedidos (`orders`) evolucionan por estados (`PENDING`, `ASSIGNED`, `IN_TRAVEL`, `DELIVERED`, `CANCELLED`).
-- Actualizaciones en tiempo real por STOMP sobre `/topic/pedidos`.
+- Actualizaciones en tiempo real: **Supabase Realtime** (preferido). STOMP `/topic/pedidos` está **deprecado**.
 
 ---
 

@@ -29,6 +29,12 @@ public class Business{
     @Column(name = "auth_user_id", length = 64)
     private String authUserId;
 
+    @Column(name = "terms_accepted_at")
+    private java.time.LocalDateTime termsAcceptedAt;
+
+    @Column(name = "terms_version_accepted", length = 32)
+    private String termsVersionAccepted;
+
 
     public Business() {
     }
@@ -124,6 +130,22 @@ public class Business{
 
     public void setAuthUserId(String authUserId) {
         this.authUserId = authUserId;
+    }
+
+    public java.time.LocalDateTime getTermsAcceptedAt() {
+        return termsAcceptedAt;
+    }
+
+    public void setTermsAcceptedAt(java.time.LocalDateTime termsAcceptedAt) {
+        this.termsAcceptedAt = termsAcceptedAt;
+    }
+
+    public String getTermsVersionAccepted() {
+        return termsVersionAccepted;
+    }
+
+    public void setTermsVersionAccepted(String termsVersionAccepted) {
+        this.termsVersionAccepted = termsVersionAccepted;
     }
 }
 

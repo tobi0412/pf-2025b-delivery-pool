@@ -37,6 +37,8 @@ public class OrderService {
     private final PoolService poolService;
     private final ApplicationEventPublisher eventPublisher;
     private final PlanningProperties planningProperties;
+    private final GeoapifyGeocodeService geoapifyGeocodeService;
+    private final NotificationService notificationService;
 
     public OrderService(
         OrderJpaDao orderDao,
@@ -45,7 +47,9 @@ public class OrderService {
         PaymentService paymentService,
         PoolService poolService,
         ApplicationEventPublisher eventPublisher,
-        PlanningProperties planningProperties
+        PlanningProperties planningProperties,
+        GeoapifyGeocodeService geoapifyGeocodeService,
+        NotificationService notificationService
     ) {
         this.orderDao = orderDao;
         this.businessJpaDao = businessJpaDao;
@@ -54,6 +58,8 @@ public class OrderService {
         this.poolService = poolService;
         this.eventPublisher = eventPublisher;
         this.planningProperties = planningProperties;
+        this.geoapifyGeocodeService = geoapifyGeocodeService;
+        this.notificationService = notificationService;
     }
 
     public List<Order> getOrders(OrderStatus status, Long businessId, Long riderId, AuthUserIds.OrderAccessFilter filter) {
@@ -119,12 +125,73 @@ public class OrderService {
         order.setClientPhone(orderDTO.clientPhone());
         order.setEstimatedReadyTime(orderDTO.estimatedReadyTime());
         order.setPaymentMethod(orderDTO.paymentMethod());
+        order.setGeocodeFailed(false);
+
+        geocodeDestinationIfNeeded(order, business);
 
         Order saved = orderDao.create(order);
-        if (business.getPool() != null) {
+        if (business.getPool() != null && isEligibleForPlanning(saved)) {
             eventPublisher.publishEvent(new PoolPlanningTriggerEvent(business.getPool().getId()));
         }
         return saved;
+    }
+
+    /**
+     * Reintento manual de geocode (spec 005).
+     */
+    public Order retryGeocode(long orderId, Authentication authentication) {
+        Order order = orderDao.findById(orderId).orElseThrow(NotFoundException::new);
+        assertCanReadOrder(order, authentication);
+        if (order.getDestinationLatitude() != null && order.getDestinationLongitude() != null
+            && !Boolean.TRUE.equals(order.getGeocodeFailed())) {
+            return order;
+        }
+        order.setGeocodeFailed(false);
+        geocodeDestinationIfNeeded(order, order.getBusiness());
+        if (order.getDestinationLatitude() != null && order.getDestinationLongitude() != null) {
+            order.setGeocodeFailed(false);
+        }
+        if (order.getBusiness() != null && order.getBusiness().getPool() != null && isEligibleForPlanning(order)) {
+            eventPublisher.publishEvent(new PoolPlanningTriggerEvent(order.getBusiness().getPool().getId()));
+        }
+        return order;
+    }
+
+    private void geocodeDestinationIfNeeded(Order order, Business business) {
+        if (order.getDestinationLatitude() != null && order.getDestinationLongitude() != null) {
+            return;
+        }
+        String address = order.getDestinationAddress();
+        if (address == null || address.isBlank()) {
+            return;
+        }
+        if (!geoapifyGeocodeService.isConfigured()) {
+            order.setGeocodeFailed(true);
+            return;
+        }
+        var resolved = geoapifyGeocodeService.geocodeFirstLatLon(address);
+        if (resolved.isEmpty()) {
+            order.setGeocodeFailed(true);
+            return;
+        }
+        double[] ll = resolved.get();
+        if (business.getPool() != null) {
+            try {
+                poolService.assertCoordinatesInsidePoolGeofence(business.getPool(), ll[0], ll[1]);
+            } catch (IllegalArgumentException ex) {
+                order.setGeocodeFailed(true);
+                return;
+            }
+        }
+        order.setDestinationLatitude(ll[0]);
+        order.setDestinationLongitude(ll[1]);
+        order.setGeocodeFailed(false);
+    }
+
+    private static boolean isEligibleForPlanning(Order order) {
+        return order.getDestinationLatitude() != null
+            && order.getDestinationLongitude() != null
+            && !Boolean.TRUE.equals(order.getGeocodeFailed());
     }
 
     public List<Order> getPendingOrders(AuthUserIds.OrderAccessFilter filter) {
@@ -349,6 +416,7 @@ public class OrderService {
         order.setStatus(OrderStatus.ASSIGNED);
         order.setAssignedDate(LocalDateTime.now());
 
+        notificationService.notifyOrderAssigned(rider, order);
         return order;
     }
 

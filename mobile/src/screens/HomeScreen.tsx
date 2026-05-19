@@ -426,10 +426,10 @@ const HomeScreen = () => {
                 </View>
               ))}
             </View>
-            {activeOrder.notas && (
+            {activeOrder.notes && (
               <View style={styles.detailSection}>
                 <Text style={styles.detailLabel}>Notas:</Text>
-                <Text style={styles.detailValue}>{activeOrder.notas}</Text>
+                <Text style={styles.detailValue}>{activeOrder.notes}</Text>
               </View>
             )}
             <View style={styles.totalRow}>

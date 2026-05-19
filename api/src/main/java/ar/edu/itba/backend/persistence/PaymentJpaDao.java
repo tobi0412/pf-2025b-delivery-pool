@@ -57,4 +57,28 @@ public class PaymentJpaDao {
             .setMaxResults(limit)
             .getResultList();
     }
+
+    public BigDecimal sumAmountByRiderAndTypeInPeriod(
+        PaymentType type,
+        long riderId,
+        long poolId,
+        LocalDateTime periodStart,
+        LocalDateTime periodEnd
+    ) {
+        BigDecimal v = em.createQuery(
+                """
+                SELECT COALESCE(SUM(p.amount), 0) FROM Payment p JOIN p.business b
+                WHERE p.type = :t AND p.rider.id = :rid AND b.pool.id = :pid
+                  AND p.createdAt >= :start AND p.createdAt <= :end
+                """,
+                BigDecimal.class
+            )
+            .setParameter("t", type)
+            .setParameter("rid", riderId)
+            .setParameter("pid", poolId)
+            .setParameter("start", periodStart)
+            .setParameter("end", periodEnd)
+            .getSingleResult();
+        return v != null ? v : BigDecimal.ZERO;
+    }
 }

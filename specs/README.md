@@ -1,5 +1,7 @@
 # Specs de implementación — DeliveryPool
 
+**Resumen para el equipo:** [`resumen-spec.md`](./resumen-spec.md) (estado global y flujos clave).
+
 Cada archivo `NNN-*.md` es **una corrida / commit** que debe dejar el sistema **funcional** (API levanta, tests existentes pasan, flujos previos siguen operando).
 
 Al completar **001 → 016** (en orden) se cubre la documentación en [`documentacion/`](../documentacion/). Ver mapa abajo.
@@ -9,8 +11,8 @@ Al completar **001 → 016** (en orden) se cubre la documentación en [`document
 | # | Spec | Documentación principal |
 |---|------|-------------------------|
 | 001 ✅ | [pool-operativa-asignacion-automatica](./001-pool-operativa-asignacion-automatica.md) | `pool-operativa.md` |
-| 002 | [turnos-slots-catalogo](./002-turnos-slots-catalogo.md) | `turnos-planificacion.md`, `gobierno-pool.md` |
-| 003 | [turnos-reservas-y-join-rider](./003-turnos-reservas-y-join-rider.md) | `turnos-planificacion.md`, `auth-roles.md`, `gobierno-pool.md` |
+| 002 ✅ | [turnos-slots-catalogo](./002-turnos-slots-catalogo.md) | `turnos-planificacion.md`, `gobierno-pool.md` |
+| 003 ✅ | [turnos-reservas-y-join-rider](./003-turnos-reservas-y-join-rider.md) | `turnos-planificacion.md`, `auth-roles.md`, `gobierno-pool.md` |
 | 004 | [turnos-checkin-y-filtro-planning](./004-turnos-checkin-y-filtro-planning.md) | `turnos-planificacion.md`, `optimizador.md`, `pool-operativa.md` |
 | 005 | [geocoding-al-crear-pedido](./005-geocoding-al-crear-pedido.md) | `geocoding.md` |
 | 006 | [incidencias-y-cancelacion](./006-incidencias-y-cancelacion.md) | `excepciones-pedido.md`, `pool-operativa.md` |
@@ -30,7 +32,7 @@ Al completar **001 → 016** (en orden) se cubre la documentación en [`document
 1. **No saltar números** salvo que un spec esté explícitamente marcado como opcional (ninguno lo está hoy).
 2. Cada spec incluye **verificación mínima** (comandos o checklist manual).
 3. Si un ítem de `documentacion/` no aparece en la tabla, está cubierto dentro de un spec listado (p. ej. `optimizador.md` base ya en repo → completado en 004 y 013).
-4. Tras cada spec, actualizar [`documentacion/implementacion-checklist.md`](../documentacion/implementacion-checklist.md).
+4. Tras cada spec, actualizar [`checklist.md`](./checklist.md) y [`documentacion/implementacion-checklist.md`](../documentacion/implementacion-checklist.md).
 
 ## Cobertura de `documentacion/`
 

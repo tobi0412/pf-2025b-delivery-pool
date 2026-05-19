@@ -95,7 +95,8 @@ class LocalGreedyPickupDeliveryOptimizerTest {
             1, -34.6, -58.38, -34.6, -58.38, 1, false,
             PlanningTestFixtures.BASE_TIME.minusMinutes(30),
             PlanningTestFixtures.BASE_TIME.minusHours(1),
-            0
+            0,
+            null
         );
         var idle = PlanningTestFixtures.agent(2, -34.601, -58.381, 0, true);
         var shipment = PlanningTestFixtures.shipmentNear(10, 1, -34.602, -58.382, 5);
