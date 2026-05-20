@@ -234,7 +234,7 @@ export default function PoolLiquidationsSection({ poolId, isAdmin, myBusinessIds
   const selected = liquidations.find((l) => l.id === selectedId)
 
   return (
-    <div className="border-t px-5 py-4 space-y-4">
+    <div className="border-t px-5 py-4 space-y-4" data-testid="liquidation-section">
       <div className="flex items-center gap-2 text-sm font-medium text-foreground">
         <Receipt className="h-4 w-4 text-muted-foreground" />
         Liquidaciones y costos del servicio
@@ -290,7 +290,11 @@ export default function PoolLiquidationsSection({ poolId, isAdmin, myBusinessIds
               </p>
 
               {honorarios.preview && (
-                <Alert variant="default" className="border-amber-500/40 bg-amber-500/5">
+                <Alert
+                  variant="default"
+                  className="border-amber-500/40 bg-amber-500/5"
+                  data-testid="liquidation-preview-banner"
+                >
                   <AlertTriangle className="h-4 w-4 text-amber-600" />
                   <AlertDescription className="text-amber-900 dark:text-amber-100">
                     Valores provisorios — preview sin cerrar. Pueden cambiar hasta que confirmes el cierre.
@@ -312,7 +316,7 @@ export default function PoolLiquidationsSection({ poolId, isAdmin, myBusinessIds
                 </div>
               )}
 
-              <div>
+              <div data-testid="liquidation-business-costs">
                 <p className="text-sm font-medium mb-2">
                   {isAdmin ? "Costos por comercio" : "Tu costo del servicio"}
                 </p>
@@ -332,7 +336,7 @@ export default function PoolLiquidationsSection({ poolId, isAdmin, myBusinessIds
 
               {isAdmin && (
                 <>
-                  <div>
+                  <div data-testid="liquidation-rider-honorarios">
                     <p className="text-sm font-medium mb-2">Honorarios por repartidor</p>
                     <ul className="space-y-2">
                       {honorarios.riders.map((r) => (

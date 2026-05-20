@@ -47,7 +47,7 @@ Este documento cruza cada requerimiento del informe con lo implementado en el re
 |-------------|--------|--------|
 | Auto-asignación en pool | ✅ | `PoolAutoAssignmentService`, tests planning |
 | Sin asignación manual comercio | ✅ | 409 en pool con auto-assign |
-| 3.3 Sin rider disponible | 🟡 | Comportamiento implícito (pedido queda `PENDING`); sin test dedicado “3.3” |
+| 3.3 Sin rider disponible | ✅ | Pedido `READY` sin asignar si no hay riders o están no disponibles; `PoolNoRiderAvailableIntegrationTest` |
 | Filtro por turno / check-in | ✅ | Spec 004 |
 
 ---
@@ -93,6 +93,7 @@ Este documento cruza cada requerimiento del informe con lo implementado en el re
 | T-B20 redondeo 3 comercios | ✅ | mismo archivo |
 | T-B48 reassign y \(n_b\) | ✅ | entrega cuenta para el comercio; rider final en pedido |
 | Penalizaciones / ajustes | ✅ | Spec 012 |
+| 7.2 UI distribución al cierre | ✅ | Web `PoolLiquidationsSection`; API `LiquidationClosedDistributionIntegrationTest`; E2E `web/e2e/liquidacion-distribucion.spec.ts` |
 
 ---
 
@@ -107,8 +108,11 @@ Este documento cruza cada requerimiento del informe con lo implementado en el re
 | Honorario informe | `HonorarioReq71IntegrationTest`, `HonorarioInformeBoundaryIntegrationTest` |
 | Validación pedido | `OrderValidationIntegrationTest` |
 | Pool CRUD | `PoolCrudIntegrationTest` |
+| Sin rider (REQ 3.3) | `PoolNoRiderAvailableIntegrationTest` |
+| Distribución al cierre (REQ 7.2) | `LiquidationClosedDistributionIntegrationTest` |
+| UI liquidación cerrada (REQ 7.2) | `web/e2e/liquidacion-distribucion.spec.ts` (`npm run test:e2e` en `web/`) |
 
-Verificación: `cd api && mvn test`.
+Verificación: `cd api && mvn test`; `cd web && npm run test:e2e`.
 
 ---
 

@@ -47,6 +47,9 @@ public class PlanningIntegrationFixture {
 
     public record Scenario(long poolId, long businessId, long riderId, Long orderId) {}
 
+    /** Pool + comercio + pedido READY, sin repartidores en el pool (REQ 3.3). */
+    public record PoolOrderScenario(long poolId, long businessId, long orderId) {}
+
     @Transactional
     public Scenario seedPoolWithRiderAndBusiness() {
         return seedSingleRiderPendingOrder(POOL_LAT + 0.002, POOL_LON + 0.002, false);
@@ -139,6 +142,43 @@ public class PlanningIntegrationFixture {
         rider.setPool(pool);
         riderDao.create(rider);
         return rider;
+    }
+
+    @Transactional
+    public PoolOrderScenario seedPoolWithReadyOrderNoRiders() {
+        long n = SEQ.incrementAndGet();
+        Pool pool = new Pool();
+        pool.setName("IT Pool solo pedido " + n);
+        pool.setCenterLatitude(POOL_LAT);
+        pool.setCenterLongitude(POOL_LON);
+        pool.setOperationRadiusMeters(50_000);
+        pool.setActive(true);
+        poolDao.create(pool);
+
+        Business business = new Business("Solo IT " + n, "solo-it-" + n + "@test.local", "111", "Av IT 1");
+        business.setActive(true);
+        business.setLatitude(POOL_LAT + 0.001);
+        business.setLongitude(POOL_LON + 0.001);
+        business.setPool(pool);
+        businessDao.create(business);
+        pool.setAdminBusinessId(business.getId());
+        poolDao.merge(pool);
+
+        Order order = new Order();
+        order.setDescription("Pedido sin rider");
+        order.setDestinationAddress("Destino IT");
+        order.setDestinationLatitude(POOL_LAT + 0.002);
+        order.setDestinationLongitude(POOL_LON + 0.002);
+        order.setStatus(OrderStatus.READY);
+        order.setBusiness(business);
+        order.setAmount(new BigDecimal("1500"));
+        order.setCreationDate(LocalDateTime.now().minusMinutes(10));
+        order.setNotes("");
+        order.setClientPhone("333");
+        order.setPaymentMethod("CARD");
+        orderDao.create(order);
+
+        return new PoolOrderScenario(pool.getId(), business.getId(), order.getId());
     }
 
     @Transactional
