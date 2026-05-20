@@ -57,6 +57,19 @@ export function formatOrderDate(iso: string): string {
   })
 }
 
+export const ACTIVE_ORDER_STATUSES: OrderStatus[] = [
+  "PENDING",
+  "READY",
+  "ASSIGNED",
+  "IN_TRAVEL",
+]
+
+export const ORDER_STATUSES: OrderStatus[] = [
+  ...ACTIVE_ORDER_STATUSES,
+  "DELIVERED",
+  "CANCELLED",
+]
+
 export const HISTORY_ORDER_STATUSES: OrderStatus[] = ["DELIVERED", "CANCELLED"]
 
 export function isHistoryOrder(status: OrderStatus): boolean {

@@ -67,12 +67,16 @@ public class OrderController {
         @RequestParam(required = false) Long riderId,
         @RequestParam(defaultValue = "0") int page,
         @RequestParam(defaultValue = "20") int size,
+        @RequestParam(defaultValue = "creation_date") String sortBy,
+        @RequestParam(defaultValue = "desc") String sortDir,
         Authentication authentication
     ) {
         var filter = authService.buildOrderAccessFilter(authentication);
         var statusList = OrderService.parseStatusesParam(statuses);
         return ResponseEntity.ok(
-            orderService.getOrdersPage(status, statusList, businessId, riderId, filter, page, size)
+            orderService.getOrdersPage(
+                status, statusList, businessId, riderId, filter, page, size, sortBy, sortDir
+            )
         );
     }
 

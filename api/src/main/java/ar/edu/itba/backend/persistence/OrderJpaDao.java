@@ -82,12 +82,29 @@ public class OrderJpaDao {
         int offset,
         int limit
     ) {
+        return findAll(status, statuses, businessId, riderId, restrictBusinessIds, offset, limit, "creation_date", "desc");
+    }
+
+    public List<Order> findAll(
+        OrderStatus status,
+        List<OrderStatus> statuses,
+        Long businessId,
+        Long riderId,
+        Collection<Long> restrictBusinessIds,
+        int offset,
+        int limit,
+        String sortBy,
+        String sortDir
+    ) {
+        String orderClause = buildOrderClause(sortBy, sortDir);
+        String jpqlOrderClause = buildJpqlOrderClause(sortBy, sortDir);
+
         StringBuilder nativeQueryStr = new StringBuilder();
         Map<String, Object> params = new HashMap<>();
 
         nativeQueryStr.append("SELECT o.id FROM orders o ");
         prepareSearchParams(nativeQueryStr, params, status, statuses, businessId, riderId, restrictBusinessIds);
-        nativeQueryStr.append(" ORDER BY o.creation_date DESC, o.id DESC ");
+        nativeQueryStr.append(" ORDER BY ").append(orderClause);
 
         Query nativeQuery = em.createNativeQuery(nativeQueryStr.toString());
         for (Map.Entry<String, Object> entry : params.entrySet()) {
@@ -100,10 +117,30 @@ public class OrderJpaDao {
             LEFT JOIN FETCH b.pool
             LEFT JOIN FETCH o.rider r
             LEFT JOIN FETCH r.pool
-            WHERE o.id IN :idList ORDER BY o.creationDate DESC, o.id DESC
-            """, Order.class);
+            WHERE o.id IN :idList ORDER BY """
+            + jpqlOrderClause, Order.class);
 
         return DaoUtils.paginatedQuery(em, nativeQuery, query, offset, limit);
+    }
+
+    private static String buildOrderClause(String sortBy, String sortDir) {
+        String column = "amount".equalsIgnoreCase(normalizeSortBy(sortBy)) ? "o.amount" : "o.creation_date";
+        String direction = "asc".equalsIgnoreCase(normalizeSortDir(sortDir)) ? "ASC" : "DESC";
+        return column + " " + direction + ", o.id " + direction;
+    }
+
+    private static String buildJpqlOrderClause(String sortBy, String sortDir) {
+        String field = "amount".equalsIgnoreCase(normalizeSortBy(sortBy)) ? "o.amount" : "o.creationDate";
+        String direction = "asc".equalsIgnoreCase(normalizeSortDir(sortDir)) ? "ASC" : "DESC";
+        return field + " " + direction + ", o.id " + direction;
+    }
+
+    private static String normalizeSortBy(String sortBy) {
+        return sortBy == null || sortBy.isBlank() ? "creation_date" : sortBy.trim().toLowerCase();
+    }
+
+    private static String normalizeSortDir(String sortDir) {
+        return sortDir == null || sortDir.isBlank() ? "desc" : sortDir.trim().toLowerCase();
     }
 
     public Order create(Order order){

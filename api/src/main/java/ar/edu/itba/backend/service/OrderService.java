@@ -95,7 +95,9 @@ public class OrderService {
         Long riderId,
         AuthUserIds.OrderAccessFilter filter,
         int page,
-        int size
+        int size,
+        String sortBy,
+        String sortDir
     ) {
         if (page < 0) {
             throw new IllegalArgumentException("page debe ser >= 0.");
@@ -118,10 +120,14 @@ public class OrderService {
                     return emptyPage(page, pageSize);
                 }
                 total = orderDao.countOrders(status, statuses, null, riderId, restrict);
-                orders = orderDao.findAll(status, statuses, null, riderId, restrict, offset, pageSize);
+                orders = orderDao.findAll(
+                    status, statuses, null, riderId, restrict, offset, pageSize, sortBy, sortDir
+                );
             } else {
                 total = orderDao.countOrders(status, statuses, businessId, riderId, null);
-                orders = orderDao.findAll(status, statuses, businessId, riderId, null, offset, pageSize);
+                orders = orderDao.findAll(
+                    status, statuses, businessId, riderId, null, offset, pageSize, sortBy, sortDir
+                );
             }
         }
 
