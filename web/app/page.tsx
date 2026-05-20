@@ -499,7 +499,7 @@ export default function DeliveryPoolPanel() {
                 <div className="text-center py-8">
                   <p className="text-muted-foreground text-lg">
                     {businesses.length > 1
-                      ? "Elegí un comercio en la barra superior (cuenta de prueba)."
+                      ? "No hay comercio activo (cuenta de prueba)."
                       : "No hay datos del comercio. Probá recargar la página."}
                   </p>
                 </div>
@@ -533,7 +533,7 @@ export default function DeliveryPoolPanel() {
                     <div className="text-center py-12">
                       <p className="text-muted-foreground text-lg">
                         {businesses.length > 1
-                          ? "Elegí un comercio en la barra superior para ver los pedidos."
+                          ? "No hay comercio activo para ver los pedidos."
                           : "No hay datos del comercio para mostrar pedidos."}
                       </p>
                     </div>

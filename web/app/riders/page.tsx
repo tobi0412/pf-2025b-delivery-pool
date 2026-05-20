@@ -2,10 +2,11 @@
 
 import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
-import { Bike, Plus, ArrowLeft, RefreshCw, CheckCircle2, XCircle, MapPin } from "lucide-react"
+import { Bike, Plus, RefreshCw, CheckCircle2, XCircle, MapPin } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
+import { CommerceAppScreen } from "@/components/CommerceAppScreen"
 import {
   Dialog,
   DialogContent,
@@ -175,30 +176,19 @@ export default function RidersPage() {
   }
 
   return (
-    <main className="min-h-screen bg-gradient-to-br from-background via-muted to-background p-4 md:p-8">
-      <div className="max-w-6xl mx-auto">
-        {/* Header */}
+    <CommerceAppScreen mainClassName="p-4 md:p-8">
+      <div className="mx-auto max-w-6xl">
         <div className="mb-8">
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-4">
-              <Button
-                variant="outline"
-                onClick={() => router.push("/")}
-                className="flex items-center gap-2"
-              >
-                <ArrowLeft className="h-4 w-4" />
-                Volver
-              </Button>
-              <Button
-                variant="outline"
-                onClick={loadRiders}
-                disabled={loading}
-                className="flex items-center gap-2"
-              >
-                <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-                Actualizar
-              </Button>
-            </div>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <Button
+              variant="outline"
+              onClick={loadRiders}
+              disabled={loading}
+              className="flex items-center gap-2"
+            >
+              <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+              Actualizar
+            </Button>
             <Button
               onClick={() => router.push("/riders/create")}
               className="flex items-center gap-2"
@@ -432,6 +422,6 @@ export default function RidersPage() {
           </>
         )}
       </div>
-    </main>
+    </CommerceAppScreen>
   )
 }

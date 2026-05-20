@@ -3,7 +3,6 @@
 import Link from "next/link"
 import { Truck } from "lucide-react"
 import { CommerceAppNav } from "@/components/CommerceAppNav"
-import { CommerceBusinessSelector } from "@/components/CommerceBusinessSelector"
 import { UserAccountMenu } from "@/components/UserAccountMenu"
 
 type BusinessOption = {
@@ -23,7 +22,6 @@ export function CommerceAppHeader({
   email,
   businesses,
   selectedBusinessId = 0,
-  onBusinessChange,
   onSignOut,
 }: CommerceAppHeaderProps) {
   const commerceName =
@@ -48,11 +46,6 @@ export function CommerceAppHeader({
           </Link>
 
           <nav className="flex min-w-0 shrink items-center gap-0.5 sm:gap-1">
-            <CommerceBusinessSelector
-              businesses={businesses}
-              selectedBusinessId={selectedBusinessId}
-              onBusinessChange={onBusinessChange}
-            />
             <CommerceAppNav />
             <UserAccountMenu
               email={email}

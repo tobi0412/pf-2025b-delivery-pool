@@ -4,6 +4,7 @@ import type React from "react"
 import { useEffect, useState } from "react"
 import { MapPin, Navigation, Store, Package, Bike, Phone, Clock, CreditCard } from "lucide-react"
 import { Card } from "@/components/ui/card"
+import { CommerceAppScreen } from "@/components/CommerceAppScreen"
 import { GeoapifyContext } from "@geoapify/react-geocoder-autocomplete"
 import "@geoapify/geocoder-autocomplete/styles/minimal.css"
 import { Map, type MapLocation, type Route } from "@/components/Map"
@@ -410,23 +411,24 @@ export default function MapPage() {
   if (loading) {
     return (
       <GeoapifyContext apiKey={GEOAPIFY_API_KEY}>
-        <div className="flex items-center justify-center h-screen">
-          <div className="text-center">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
-            <p className="text-muted-foreground">Cargando mapa...</p>
+        <CommerceAppScreen loadingMessage="Cargando mapa…" mainClassName="p-4 md:p-8">
+          <div className="flex items-center justify-center py-24">
+            <div className="text-center">
+              <div className="mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-b-2 border-primary" />
+              <p className="text-muted-foreground">Preparando mapa…</p>
+            </div>
           </div>
-        </div>
+        </CommerceAppScreen>
       </GeoapifyContext>
     )
   }
 
   return (
     <GeoapifyContext apiKey={GEOAPIFY_API_KEY}>
-      <main className="min-h-screen bg-gradient-to-br from-background via-muted to-background p-4 md:p-8">
-        <div className="max-w-7xl mx-auto">
-          {/* Header */}
+      <CommerceAppScreen mainClassName="p-4 md:p-8">
+        <div className="mx-auto max-w-7xl">
           <div className="mb-8">
-            <div className="flex items-center gap-3 mb-2">
+            <div className="mb-2 flex items-center gap-3">
               <div className="p-3 bg-primary rounded-lg shadow-lg">
                 <Navigation className="h-8 w-8 text-primary-foreground" />
               </div>
@@ -645,7 +647,7 @@ export default function MapPage() {
             )}
           </Card>
         </div>
-      </main>
+      </CommerceAppScreen>
     </GeoapifyContext>
   )
 }

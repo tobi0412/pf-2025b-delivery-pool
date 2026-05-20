@@ -2,9 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
 import {
-  ArrowLeft,
   Building2,
   Mail,
   MapPin,
@@ -12,21 +10,14 @@ import {
   Store,
   UsersRound,
 } from "lucide-react"
-import { getSupabaseBrowserClient } from "@/lib/supabase/client"
-import { apiFetch } from "@/lib/api-client"
-import { isRiderAccount } from "@/lib/auth-roles"
+import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import { Separator } from "@/components/ui/separator"
-import { CommerceAppNav } from "@/components/CommerceAppNav"
-import { UserAccountMenu } from "@/components/UserAccountMenu"
-
-const API_BASE =
-  typeof window !== "undefined"
-    ? (window as unknown as { __DELIVERY_API_BASE_URL?: string }).__DELIVERY_API_BASE_URL ||
-      process.env.NEXT_PUBLIC_API_URL ||
-      "http://localhost:8080"
-    : "http://localhost:8080"
+import { CommerceAppHeader } from "@/components/CommerceAppHeader"
+import { PageHeader } from "@/components/PageHeader"
+import { useCommerceAppShell } from "@/lib/use-commerce-app-shell"
+import { useSafeBack } from "@/lib/use-safe-back"
 
 type BusinessApi = {
   id: number
@@ -38,195 +29,211 @@ type BusinessApi = {
   pool_id: number | null
 }
 
-export default function ProfilePage() {
-  const router = useRouter()
-  const [loading, setLoading] = useState(true)
-  const [userEmail, setUserEmail] = useState<string | null>(null)
-  const [businesses, setBusinesses] = useState<BusinessApi[]>([])
-
-  const authFetch = useCallback((path: string, init?: RequestInit) => apiFetch(path, init, { baseUrl: API_BASE }), [])
-
-  const handleSignOut = async () => {
-    const sb = getSupabaseBrowserClient()
-    if (!sb) return
-    await sb.auth.signOut()
-    router.replace("/login")
+function initialsFromLabel(name: string | undefined | null, email: string | undefined | null): string {
+  if (name?.trim()) {
+    const parts = name.trim().split(/\s+/).filter(Boolean)
+    if (parts.length >= 2) {
+      return (parts[0][0] + parts[1][0]).toUpperCase().slice(0, 2)
+    }
+    return name.trim().slice(0, 2).toUpperCase()
   }
+  if (!email) return "?"
+  const local = email.split("@")[0] ?? email
+  const cleaned = local.replace(/[^a-zA-Z0-9]/g, " ").trim()
+  const parts = cleaned.split(/\s+/).filter(Boolean)
+  if (parts.length >= 2) {
+    return (parts[0][0] + parts[1][0]).toUpperCase().slice(0, 2)
+  }
+  return local.slice(0, 2).toUpperCase()
+}
+
+function InfoRow({
+  icon: Icon,
+  label,
+  value,
+}: {
+  icon: typeof Mail
+  label: string
+  value: string
+}) {
+  return (
+    <div className="flex gap-3 text-sm">
+      <Icon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+      <div className="min-w-0 flex-1">
+        <p className="text-xs text-muted-foreground">{label}</p>
+        <p className="break-words font-medium text-foreground">{value}</p>
+      </div>
+    </div>
+  )
+}
+
+export default function ProfilePage() {
+  const goBack = useSafeBack("/")
+  const {
+    loading: shellLoading,
+    userEmail,
+    businesses: shellBusinesses,
+    selectedBusinessId,
+    setSelectedBusinessId,
+    handleSignOut,
+    authFetch,
+  } = useCommerceAppShell()
+
+  const [businesses, setBusinesses] = useState<BusinessApi[]>([])
+  const [detailLoading, setDetailLoading] = useState(true)
+
+  const loadBusinesses = useCallback(async () => {
+    setDetailLoading(true)
+    const res = await authFetch("/api/businesses")
+    if (res.ok) {
+      const list: BusinessApi[] = await res.json()
+      setBusinesses(Array.isArray(list) ? list : [])
+    }
+    setDetailLoading(false)
+  }, [authFetch])
 
   useEffect(() => {
-    const run = async () => {
-      const sb = getSupabaseBrowserClient()
-      if (!sb) {
-        setLoading(false)
-        return
-      }
-      const { data } = await sb.auth.getSession()
-      if (!data.session) {
-        router.replace("/login")
-        return
-      }
-      if (isRiderAccount(data.session.user)) {
-        router.replace("/")
-        return
-      }
-      setUserEmail(data.session.user.email ?? null)
+    if (shellLoading) return
+    void loadBusinesses()
+  }, [shellLoading, loadBusinesses])
 
-      const res = await authFetch("/api/businesses")
-      if (res.ok) {
-        const list: BusinessApi[] = await res.json()
-        setBusinesses(Array.isArray(list) ? list : [])
-      }
-      setLoading(false)
-    }
-    void run()
-  }, [authFetch, router])
-
-  const commerceLabel =
+  const displayName =
     businesses.length === 1
       ? businesses[0].name
-      : businesses.length > 1
-        ? `${businesses.length} comercios`
-        : null
+      : shellBusinesses.find((b) => b.id === selectedBusinessId)?.name ??
+        businesses[0]?.name
 
-  if (loading) {
+  const initials = initialsFromLabel(displayName, userEmail)
+
+  if (shellLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-muted/30">
-        <p className="text-muted-foreground text-sm">Cargando perfil…</p>
+      <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-background via-muted to-background">
+        <p className="text-sm text-muted-foreground">Cargando perfil…</p>
       </div>
     )
   }
 
   return (
-    <main className="min-h-screen bg-muted/40">
-      <div className="mx-auto max-w-lg px-4 py-8 pb-16 space-y-6">
-        <header className="flex flex-wrap items-center justify-between gap-3">
-          <Button variant="ghost" size="sm" className="-ml-2 gap-2 text-muted-foreground" asChild>
-            <Link href="/">
-              <ArrowLeft className="h-4 w-4" />
-              Panel
-            </Link>
-          </Button>
-          <nav className="flex items-center gap-1">
-            <CommerceAppNav />
-            <UserAccountMenu email={userEmail} commerceName={commerceLabel} onSignOut={handleSignOut} />
-          </nav>
-        </header>
+    <div className="min-h-screen bg-gradient-to-br from-background via-muted to-background">
+      <CommerceAppHeader
+        email={userEmail}
+        businesses={shellBusinesses}
+        selectedBusinessId={selectedBusinessId}
+        onBusinessChange={setSelectedBusinessId}
+        onSignOut={handleSignOut}
+      />
 
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-            <Store className="h-5 w-5" />
-          </div>
-          <div>
-            <h1 className="text-xl font-semibold tracking-tight">Tu perfil</h1>
-            <p className="text-sm text-muted-foreground">
-              La cuenta de acceso es la del comercio: mismo usuario que gestiona pedidos y datos del local.
-            </p>
-          </div>
-        </div>
+      <main className="mx-auto max-w-2xl space-y-6 px-4 py-6 pb-16 md:px-8">
+        <PageHeader
+          title="Mi perfil"
+          description="Tu cuenta de acceso y los datos del comercio registrados en DeliveryPool."
+          onBack={goBack}
+        />
 
-        <Card className="overflow-hidden border shadow-sm">
-          <div className="border-b bg-muted/40 px-5 py-4">
-            <div className="flex items-center gap-2 text-sm font-medium">
-              <Mail className="h-4 w-4 text-muted-foreground" />
-              Cuenta de acceso
+        <Card className="overflow-hidden border-2 border-muted/60 shadow-xl">
+          <div className="flex flex-col gap-4 p-6 sm:flex-row sm:items-center">
+            <Avatar className="h-16 w-16 border-2 border-border shadow-md">
+              <AvatarFallback className="bg-primary text-lg font-bold text-primary-foreground">
+                {initials}
+              </AvatarFallback>
+            </Avatar>
+            <div className="min-w-0 flex-1 space-y-1">
+              <p className="truncate text-lg font-bold text-foreground">
+                {displayName ?? "Tu comercio"}
+              </p>
+              <p className="flex items-center gap-2 break-all text-sm text-muted-foreground">
+                <Mail className="h-4 w-4 shrink-0" />
+                {userEmail ?? "—"}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Cuenta de comercio · mismo usuario para pedidos y configuración del local.
+              </p>
             </div>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Correo con el que iniciás sesión (Supabase).
-            </p>
-          </div>
-          <div className="px-5 py-4">
-            <p className="break-all text-sm font-medium text-foreground">{userEmail ?? "—"}</p>
           </div>
         </Card>
 
-        <Card className="overflow-hidden border shadow-sm">
-          <div className="border-b bg-muted/40 px-5 py-4">
-            <div className="flex items-center gap-2 text-sm font-medium">
-              <Building2 className="h-4 w-4 text-muted-foreground" />
-              Datos del comercio
+        <div className="space-y-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <Building2 className="h-5 w-5 text-primary" />
+              <h2 className="text-lg font-bold text-foreground">Datos del comercio</h2>
             </div>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Información registrada en DeliveryPool para tu negocio.
-            </p>
+            <div className="mt-2 h-1 w-12 rounded-full bg-gradient-to-r from-secondary to-primary" />
           </div>
 
-          <div className="divide-y">
-            {businesses.length === 0 ? (
-              <div className="px-5 py-8 text-center text-sm text-muted-foreground">
-                Todavía no hay un comercio cargado.{" "}
-                <Link href="/" className="font-medium text-primary underline underline-offset-2">
-                  Ir al panel para completar el alta
-                </Link>
-                .
+          {detailLoading ? (
+            <Card className="border-2 border-muted/60 p-8 text-center shadow-lg">
+              <p className="text-sm text-muted-foreground">Cargando datos…</p>
+            </Card>
+          ) : businesses.length === 0 ? (
+            <Card className="border-2 border-primary/20 bg-card p-10 text-center shadow-xl">
+              <Store className="mx-auto h-10 w-10 text-muted-foreground/70" />
+              <p className="mt-3 font-bold text-foreground">Todavía no hay un comercio cargado</p>
+              <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">
+                Completá el alta para empezar a crear pedidos y usar el mapa.
+              </p>
+              <div className="mt-5 flex flex-wrap justify-center gap-2">
+                <Button variant="outline" className="font-semibold shadow-md" asChild>
+                  <Link href="/">Ir al panel</Link>
+                </Button>
               </div>
-            ) : (
-              businesses.map((b, idx) => (
-                <div key={b.id} className="space-y-4 px-5 py-5">
-                  {businesses.length > 1 && (
-                    <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                      Comercio {idx + 1}
-                    </p>
-                  )}
-                  <div className="space-y-1">
-                    <p className="text-xs text-muted-foreground">Nombre</p>
-                    <p className="font-semibold text-foreground">{b.name || "—"}</p>
-                  </div>
-                  <Separator />
-                  <div className="flex gap-2 text-sm">
-                    <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-                    <div>
-                      <p className="text-xs text-muted-foreground">Dirección</p>
-                      <p className="text-foreground">{b.address || "—"}</p>
+            </Card>
+          ) : (
+            <div className="space-y-4">
+              {businesses.map((b, idx) => (
+                <Card
+                  key={b.id}
+                  className="space-y-4 border-2 border-muted/60 p-5 shadow-lg"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      {businesses.length > 1 ? (
+                        <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                          Comercio {idx + 1}
+                        </p>
+                      ) : null}
+                      <p className="truncate text-base font-bold text-foreground">
+                        {b.name || "—"}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <Badge variant={b.active === false ? "secondary" : "default"}>
+                        {b.active === false ? "Inactivo" : "Activo"}
+                      </Badge>
+                      {b.pool_id != null ? (
+                        <Badge variant="outline" className="gap-1 border-primary/30">
+                          <UsersRound className="h-3 w-3" />
+                          En pool
+                        </Badge>
+                      ) : null}
                     </div>
                   </div>
-                  {(b.phone || b.email) && (
-                    <>
-                      <Separator />
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        {b.phone ? (
-                          <div className="flex gap-2 text-sm">
-                            <Phone className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-                            <div>
-                              <p className="text-xs text-muted-foreground">Teléfono</p>
-                              <p className="text-foreground">{b.phone}</p>
-                            </div>
-                          </div>
-                        ) : null}
-                        {b.email ? (
-                          <div className="flex gap-2 text-sm">
-                            <Mail className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-                            <div className="min-w-0">
-                              <p className="text-xs text-muted-foreground">Correo del comercio</p>
-                              <p className="break-all text-foreground">{b.email}</p>
-                            </div>
-                          </div>
-                        ) : null}
-                      </div>
-                    </>
-                  )}
-                  <Separator />
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                    <span className="text-muted-foreground">
-                      Estado:{" "}
-                      <span className="font-medium text-foreground">
-                        {b.active === false ? "Inactivo" : "Activo"}
-                      </span>
-                    </span>
-                    {b.pool_id != null ? (
-                      <Button variant="outline" size="sm" className="gap-2" asChild>
-                        <Link href="/pools">
-                          <UsersRound className="h-4 w-4" />
-                          Cooperativa (pool)
-                        </Link>
-                      </Button>
+
+                  <div className="space-y-3 rounded-lg border border-border/60 bg-muted/20 p-4">
+                    <InfoRow icon={MapPin} label="Dirección" value={b.address || "—"} />
+                    {b.phone ? (
+                      <InfoRow icon={Phone} label="Teléfono" value={b.phone} />
+                    ) : null}
+                    {b.email ? (
+                      <InfoRow icon={Mail} label="Correo del comercio" value={b.email} />
                     ) : null}
                   </div>
-                </div>
-              ))
-            )}
-          </div>
-        </Card>
-      </div>
-    </main>
+
+                  {b.pool_id != null ? (
+                    <Button variant="outline" size="sm" className="gap-2 font-semibold shadow-sm" asChild>
+                      <Link href="/pools">
+                        <UsersRound className="h-4 w-4" />
+                        Ver cooperativa
+                      </Link>
+                    </Button>
+                  ) : null}
+                </Card>
+              ))}
+
+            </div>
+          )}
+        </div>
+      </main>
+    </div>
   )
 }
