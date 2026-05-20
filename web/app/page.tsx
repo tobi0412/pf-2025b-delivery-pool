@@ -5,7 +5,7 @@ import { useState, useEffect, useCallback, useMemo } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { useDeliveryRealtime } from "@/hooks/use-delivery-realtime"
-import { AlertCircle, Truck, MapPin, Store, Package, Map as MapIcon, Phone, Clock, CreditCard, Users, XCircle } from "lucide-react"
+import { AlertCircle, Truck, MapPin, Store, Package, Map as MapIcon, Phone, Clock, CreditCard, XCircle } from "lucide-react"
 import { Card } from "@/components/ui/card"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import {
@@ -31,6 +31,7 @@ import { readPendingBusiness, clearPendingBusiness } from "@/lib/pending-busines
 import { isRiderAccount } from "@/lib/auth-roles"
 import type { User } from "@supabase/supabase-js"
 import { UserAccountMenu } from "@/components/UserAccountMenu"
+import { CommerceAppNav } from "@/components/CommerceAppNav"
 
 // Type definitions - consistent with backend
 interface Business {
@@ -536,12 +537,7 @@ export default function DeliveryPoolPanel() {
               </Link>
 
               <nav className="flex shrink-0 items-center gap-1 sm:gap-2">
-                <Button variant="ghost" size="sm" className="gap-2 text-muted-foreground hover:text-foreground" asChild>
-                  <Link href="/pools">
-                    <Users className="h-4 w-4 shrink-0" />
-                    Pools
-                  </Link>
-                </Button>
+                <CommerceAppNav />
                 <UserAccountMenu
                   email={user.email}
                   commerceName={

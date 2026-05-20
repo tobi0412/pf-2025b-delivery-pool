@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { LogOut, ChevronDown, UserCircle } from "lucide-react"
+import { LogOut, ChevronDown, UserCircle, History } from "lucide-react"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import {
@@ -70,6 +70,12 @@ export function UserAccountMenu({
           <Link href="/profile">
             <UserCircle className="h-4 w-4" />
             Mi perfil
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem className="gap-2 cursor-pointer" asChild>
+          <Link href="/orders/history">
+            <History className="h-4 w-4" />
+            Historial de pedidos
           </Link>
         </DropdownMenuItem>
         <DropdownMenuSeparator />

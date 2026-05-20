@@ -35,6 +35,8 @@ import PoolLiquidationsSection from "@/components/PoolLiquidationsSection"
 import PoolPayoutSection from "@/components/PoolPayoutSection"
 import PoolShiftSlotsList from "@/components/PoolShiftSlotsList"
 import PoolConfigSummarySection from "@/components/PoolConfigSummarySection"
+import { CommerceAppNav } from "@/components/CommerceAppNav"
+import { UserAccountMenu } from "@/components/UserAccountMenu"
 import type { ShiftSlotRow } from "@/lib/pool-shift-slot-utils"
 
 const API_BASE =
@@ -92,6 +94,7 @@ export default function PoolsPage() {
   const router = useRouter()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [userEmail, setUserEmail] = useState<string | null>(null)
   const [businesses, setBusinesses] = useState<BusinessRow[]>([])
   const [rosters, setRosters] = useState<Record<number, PoolRosterApi>>({})
   const [shiftSlots, setShiftSlots] = useState<Record<number, ShiftSlotRow[]>>({})
@@ -115,6 +118,20 @@ export default function PoolsPage() {
 
   const businessesSansPool = useMemo(() => businesses.filter((b) => !b.pool_id), [businesses])
 
+  const handleSignOut = async () => {
+    const sb = getSupabaseBrowserClient()
+    if (!sb) return
+    await sb.auth.signOut()
+    router.replace("/login")
+  }
+
+  const commerceLabel =
+    businesses.length === 1
+      ? businesses[0].name
+      : businesses.length > 1
+        ? `${businesses.length} comercios`
+        : null
+
   const poolIds = useMemo(() => {
     const s = new Set<number>()
     for (const b of businesses) {
@@ -135,6 +152,7 @@ export default function PoolsPage() {
       router.replace("/")
       return
     }
+    setUserEmail(data.session.user.email ?? null)
     const res = await authFetch("/api/businesses")
     if (!res.ok) {
       setError(await res.text())
@@ -369,9 +387,35 @@ export default function PoolsPage() {
   }
 
   return (
-    <main className="min-h-screen bg-muted/40">
-      <div className="mx-auto max-w-3xl px-4 py-8 pb-16 space-y-8">
-        <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+    <div className="min-h-screen bg-muted/40">
+      <header className="sticky top-0 z-40 border-b bg-background/90 backdrop-blur-md">
+        <div className="mx-auto max-w-3xl px-4 py-3 md:px-8">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Link href="/pools" className="flex min-w-0 items-center gap-3 hover:opacity-90">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
+                <UsersRound className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <p className="truncate text-base font-semibold tracking-tight">Cooperativa</p>
+                {commerceLabel ? (
+                  <p className="truncate text-xs text-muted-foreground">{commerceLabel}</p>
+                ) : null}
+              </div>
+            </Link>
+            <nav className="flex shrink-0 items-center gap-1">
+              <CommerceAppNav />
+              <UserAccountMenu
+                email={userEmail}
+                commerceName={commerceLabel}
+                onSignOut={handleSignOut}
+              />
+            </nav>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-3xl px-4 py-6 pb-16 md:px-8 space-y-8">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="space-y-1">
             <Button variant="ghost" size="sm" className="-ml-2 gap-2 text-muted-foreground w-fit" asChild>
               <Link href="/">
@@ -379,16 +423,11 @@ export default function PoolsPage() {
                 Volver al panel
               </Link>
             </Button>
-            <div className="flex items-center gap-3 pt-1">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-                <UsersRound className="h-5 w-5" />
-              </div>
-              <div>
-                <h1 className="text-2xl font-semibold tracking-tight text-foreground">Cooperativa de reparto</h1>
-                <p className="text-sm text-muted-foreground max-w-md">
-                  Compartí pool con otros comercios solo por invitación. Un comercio = un pool a la vez.
-                </p>
-              </div>
+            <div className="pt-1">
+              <h1 className="text-2xl font-semibold tracking-tight text-foreground">Cooperativa de reparto</h1>
+              <p className="text-sm text-muted-foreground max-w-md">
+                Compartí pool con otros comercios solo por invitación. Un comercio = un pool a la vez.
+              </p>
             </div>
           </div>
           <div className="flex flex-wrap gap-2 shrink-0">
@@ -478,7 +517,7 @@ export default function PoolsPage() {
               </DialogContent>
             </Dialog>
           </div>
-        </header>
+        </div>
 
         {error && (
           <div className="rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm text-destructive">
@@ -849,7 +888,7 @@ export default function PoolsPage() {
             crear otro pool con el botón &quot;Nuevo pool&quot;.
           </p>
         )}
-      </div>
-    </main>
+      </main>
+    </div>
   )
 }

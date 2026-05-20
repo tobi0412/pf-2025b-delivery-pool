@@ -18,6 +18,7 @@ import { isRiderAccount } from "@/lib/auth-roles"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
+import { CommerceAppNav } from "@/components/CommerceAppNav"
 import { UserAccountMenu } from "@/components/UserAccountMenu"
 
 const API_BASE =
@@ -105,7 +106,10 @@ export default function ProfilePage() {
               Panel
             </Link>
           </Button>
-          <UserAccountMenu email={userEmail} commerceName={commerceLabel} onSignOut={handleSignOut} />
+          <nav className="flex items-center gap-1">
+            <CommerceAppNav />
+            <UserAccountMenu email={userEmail} commerceName={commerceLabel} onSignOut={handleSignOut} />
+          </nav>
         </header>
 
         <div className="flex items-center gap-3">

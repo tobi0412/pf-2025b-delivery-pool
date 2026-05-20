@@ -2,6 +2,7 @@ package ar.edu.itba.backend.controller;
 
 import ar.edu.itba.backend.dto.OrderCreateDTO;
 import ar.edu.itba.backend.dto.OrderDTO;
+import ar.edu.itba.backend.dto.OrderPageDTO;
 import ar.edu.itba.backend.dto.OrderIncidentCreateDTO;
 import ar.edu.itba.backend.dto.OrderIncidentDTO;
 import ar.edu.itba.backend.dto.OrderStatusPatchDTO;
@@ -56,6 +57,23 @@ public class OrderController {
             .map(OrderDTOMapper::map)
             .toList();
         return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/page")
+    public ResponseEntity<OrderPageDTO> getOrdersPage(
+        @RequestParam(required = false) OrderStatus status,
+        @RequestParam(required = false) String statuses,
+        @RequestParam(required = false) Long businessId,
+        @RequestParam(required = false) Long riderId,
+        @RequestParam(defaultValue = "0") int page,
+        @RequestParam(defaultValue = "20") int size,
+        Authentication authentication
+    ) {
+        var filter = authService.buildOrderAccessFilter(authentication);
+        var statusList = OrderService.parseStatusesParam(statuses);
+        return ResponseEntity.ok(
+            orderService.getOrdersPage(status, statusList, businessId, riderId, filter, page, size)
+        );
     }
 
     @PostMapping

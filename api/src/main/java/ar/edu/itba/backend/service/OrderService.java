@@ -1,6 +1,9 @@
 package ar.edu.itba.backend.service;
 
 import ar.edu.itba.backend.dto.OrderCreateDTO;
+import ar.edu.itba.backend.dto.OrderDTO;
+import ar.edu.itba.backend.dto.OrderPageDTO;
+import ar.edu.itba.backend.model.mapper.OrderDTOMapper;
 import ar.edu.itba.backend.exception.ConflictException;
 import ar.edu.itba.backend.exception.NotFoundException;
 import ar.edu.itba.backend.planning.config.PlanningProperties;
@@ -24,6 +27,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.EnumSet;
 import java.util.HashSet;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -76,9 +80,73 @@ public class OrderService {
             if (restrict.isEmpty()) {
                 return List.of();
             }
-            return orderDao.findAll(status, null, riderId, restrict, 0, 100);
+            return orderDao.findAll(status, null, null, riderId, restrict, 0, 100);
         }
-        return orderDao.findAll(status, businessId, riderId, null, 0, 100);
+        return orderDao.findAll(status, null, businessId, riderId, null, 0, 100);
+    }
+
+    private static final int MAX_PAGE_SIZE = 50;
+
+    @Transactional
+    public OrderPageDTO getOrdersPage(
+        OrderStatus status,
+        List<OrderStatus> statuses,
+        Long businessId,
+        Long riderId,
+        AuthUserIds.OrderAccessFilter filter,
+        int page,
+        int size
+    ) {
+        if (page < 0) {
+            throw new IllegalArgumentException("page debe ser >= 0.");
+        }
+        int pageSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
+        int offset = page * pageSize;
+
+        long total;
+        List<Order> orders;
+        if (filter.actingRiderId() != null) {
+            if (filter.actingRiderId() == -1L) {
+                return emptyPage(page, pageSize);
+            }
+            total = 0;
+            orders = orderDao.findForRiderScope(status, filter.actingRiderId(), filter.actingRiderPoolId(), offset, pageSize);
+        } else {
+            List<Long> restrict = filter.restrictBusinessIds();
+            if (restrict != null) {
+                if (restrict.isEmpty()) {
+                    return emptyPage(page, pageSize);
+                }
+                total = orderDao.countOrders(status, statuses, null, riderId, restrict);
+                orders = orderDao.findAll(status, statuses, null, riderId, restrict, offset, pageSize);
+            } else {
+                total = orderDao.countOrders(status, statuses, businessId, riderId, null);
+                orders = orderDao.findAll(status, statuses, businessId, riderId, null, offset, pageSize);
+            }
+        }
+
+        int totalPages = total == 0 ? 0 : (int) Math.ceil((double) total / pageSize);
+        List<OrderDTO> content = orders.stream().map(OrderDTOMapper::map).toList();
+        return new OrderPageDTO(content, total, page, pageSize, totalPages);
+    }
+
+    private static OrderPageDTO emptyPage(int page, int size) {
+        return new OrderPageDTO(List.of(), 0, page, size, 0);
+    }
+
+    public static List<OrderStatus> parseStatusesParam(String statusesParam) {
+        if (statusesParam == null || statusesParam.isBlank()) {
+            return null;
+        }
+        List<OrderStatus> parsed = new ArrayList<>();
+        for (String part : statusesParam.split(",")) {
+            String trimmed = part.trim();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            parsed.add(OrderStatus.valueOf(trimmed));
+        }
+        return parsed.isEmpty() ? null : parsed;
     }
 
     @Transactional
@@ -301,7 +369,7 @@ public class OrderService {
             if (restrict.isEmpty()) {
                 return List.of();
             }
-            return orderDao.findAll(OrderStatus.READY, null, null, restrict, 0, 100);
+            return orderDao.findAll(OrderStatus.READY, null, null, null, restrict, 0, 100);
         }
         return orderDao.findByStatus(OrderStatus.READY);
     }
