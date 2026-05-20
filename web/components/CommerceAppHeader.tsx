@@ -30,7 +30,7 @@ export function CommerceAppHeader({
       : businesses.find((b) => b.id === selectedBusinessId)?.name
 
   return (
-    <header className="sticky top-0 z-1100 border-b border-border/60 bg-background/85 backdrop-blur-md supports-[backdrop-filter]:bg-background/70 shadow-sm shadow-black/5">
+    <header className="sticky top-0 z-1100 shrink-0 border-b border-border/60 bg-background/85 backdrop-blur-md supports-[backdrop-filter]:bg-background/70 shadow-sm shadow-black/5">
       <div className="mx-auto max-w-7xl px-4 md:px-8">
         <div className="flex min-h-14 items-center justify-between gap-3 py-2 sm:gap-4">
           <Link

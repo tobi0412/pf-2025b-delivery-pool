@@ -8,6 +8,7 @@ import { persistResolvedMapPositionIfNeeded } from "@/lib/persist-geocoded-coord
 import { fetchPoolMapContext } from "@/lib/pool-map-context"
 import { isOrderVisibleOnMap } from "@/lib/order-map-visibility"
 import { resolveMapPositionWithOptionalGeocode } from "@/lib/resolve-map-position"
+import { cn } from "@/lib/utils"
 
 // Geoapify API Key - puede configurarse mediante variable de entorno
 const GEOAPIFY_API_KEY = process.env.NEXT_PUBLIC_GEOAPIFY_API_KEY || ""
@@ -63,6 +64,7 @@ interface MapViewProps {
   selectedBusinessId?: number
   poolId?: number | null
   refreshKey?: number
+  fillContainer?: boolean
 }
 
 // Función para asignar un color único a cada rider
@@ -155,7 +157,13 @@ async function getRoute(from: [number, number], to: [number, number], apiKey: st
   }
 }
 
-export function MapView({ apiBaseUrl, selectedBusinessId, poolId, refreshKey }: MapViewProps) {
+export function MapView({
+  apiBaseUrl,
+  selectedBusinessId,
+  poolId,
+  refreshKey,
+  fillContainer = false,
+}: MapViewProps) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [businessLocations, setBusinessLocations] = useState<MapLocation[]>([])
@@ -492,9 +500,11 @@ export function MapView({ apiBaseUrl, selectedBusinessId, poolId, refreshKey }: 
     initializeMap()
   }, [apiBaseUrl, refreshKey, poolId, selectedBusinessId])
 
+  const stateHeightClass = fillContainer ? "h-full min-h-[12rem]" : "h-[600px]"
+
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-[600px] bg-muted/20 rounded-lg">
+      <div className={cn("flex items-center justify-center bg-muted/20 rounded-lg", stateHeightClass)}>
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
           <p className="text-muted-foreground">Cargando mapa...</p>
@@ -505,7 +515,7 @@ export function MapView({ apiBaseUrl, selectedBusinessId, poolId, refreshKey }: 
 
   if (error) {
     return (
-      <div className="flex items-center justify-center h-[600px] bg-muted/20 rounded-lg">
+      <div className={cn("flex items-center justify-center bg-muted/20 rounded-lg", stateHeightClass)}>
         <div className="text-center p-8">
           <p className="text-destructive font-semibold mb-2">Error</p>
           <p className="text-muted-foreground text-sm">{error}</p>
@@ -521,6 +531,44 @@ export function MapView({ apiBaseUrl, selectedBusinessId, poolId, refreshKey }: 
     ...riderLocations,
   ]
 
+  const legend =
+    poolOverlayLocations.length > 0 ? (
+      <div className="flex shrink-0 flex-wrap gap-3 px-1 pt-2 text-xs text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block h-3 w-3 rounded-full bg-slate-500 border border-white shadow" />
+          L* = otro local del pool
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block h-3 w-3 rounded-full bg-amber-600 border border-white shadow" />
+          P* retiro
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block h-3 w-3 rounded-full bg-violet-600 border border-white shadow" />
+          P* entrega
+        </span>
+      </div>
+    ) : null
+
+  if (fillContainer) {
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        <div className="min-h-0 flex-1">
+          <MapComponent
+            apiKey={GEOAPIFY_API_KEY}
+            center={mapCenter}
+            zoom={mapZoom}
+            locations={allLocations}
+            routes={routes}
+            height="100%"
+            className="h-full"
+            selectedBusinessId={selectedBusinessId}
+          />
+        </div>
+        {legend}
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-3">
       <MapComponent
@@ -532,22 +580,7 @@ export function MapView({ apiBaseUrl, selectedBusinessId, poolId, refreshKey }: 
         height="600px"
         selectedBusinessId={selectedBusinessId}
       />
-      {poolOverlayLocations.length > 0 && (
-        <div className="flex flex-wrap gap-3 text-xs text-muted-foreground px-1">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="inline-block h-3 w-3 rounded-full bg-slate-500 border border-white shadow" />
-            L* = otro local del pool
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="inline-block h-3 w-3 rounded-full bg-amber-600 border border-white shadow" />
-            P* retiro
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="inline-block h-3 w-3 rounded-full bg-violet-600 border border-white shadow" />
-            P* entrega
-          </span>
-        </div>
-      )}
+      {legend}
     </div>
   )
 }

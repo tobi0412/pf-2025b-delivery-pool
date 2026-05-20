@@ -41,6 +41,7 @@ interface CreateOrderFormProps {
   apiBaseUrl: string
   geoapifyApiKey: string
   onSuccess?: () => void
+  embedded?: boolean
 }
 
 export function CreateOrderForm({
@@ -49,6 +50,7 @@ export function CreateOrderForm({
   apiBaseUrl,
   geoapifyApiKey,
   onSuccess,
+  embedded = false,
 }: CreateOrderFormProps) {
   const [formData, setFormData] = useState<CreateOrderRequest>({
     description: "",
@@ -380,24 +382,18 @@ export function CreateOrderForm({
     }
   }
 
-  return (
-    <Card className="p-6 border-2 border-primary/20 shadow-xl bg-card hover:shadow-2xl transition-shadow">
-      <div className="mb-6">
-        <h2 className="text-2xl font-bold text-foreground">Cargar Nuevo</h2>
-        <div className="h-1 w-16 bg-gradient-to-r from-primary to-accent rounded-full mt-2"></div>
-      </div>
-
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {geocodePendingMessage && (
-          <div className="rounded-lg border border-amber-500/50 bg-amber-500/10 px-4 py-3 text-sm text-amber-900 dark:text-amber-100">
-            {geocodePendingMessage}
-          </div>
-        )}
-        {/* Destination Address */}
-        <div>
-          <label htmlFor="destinationAddress" className="block text-sm font-bold text-foreground mb-2">
-            Dirección de Destino *
-          </label>
+  const formContent = (
+    <form onSubmit={handleSubmit} className={embedded ? "space-y-3" : "space-y-4"}>
+      {geocodePendingMessage && (
+        <div className="rounded-lg border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-sm text-amber-900 dark:text-amber-100">
+          {geocodePendingMessage}
+        </div>
+      )}
+      {/* Destination Address */}
+      <div>
+        <label htmlFor="destinationAddress" className={embedded ? "mb-1.5 block text-sm font-medium text-foreground" : "block text-sm font-bold text-foreground mb-2"}>
+          Dirección de Destino *
+        </label>
           {geoapifyApiKey ? (
             <div className="geoapify-autocomplete-wrapper">
               <GeoapifyGeocoderAutocomplete
@@ -462,63 +458,118 @@ export function CreateOrderForm({
           )}
         </div>
 
-        {/* Payment Method */}
-        <div>
-          <label htmlFor="paymentMethod" className="block text-sm font-bold text-foreground mb-2">
-            Método de Pago *
-          </label>
-          <Select
-            value={formData.paymentMethod}
-            onValueChange={(value) => handleSelectChange("paymentMethod", value as "CASH" | "TRANSFER")}
-          >
-            <SelectTrigger
-              className={`w-full border-2 focus:ring-2 transition-all ${
-                fieldErrors.paymentMethod
-                  ? "border-destructive focus:ring-destructive focus:border-destructive"
-                  : "border-primary/30 focus:ring-primary focus:border-transparent"
-              }`}
-            >
-              <SelectValue placeholder="Seleccionar método de pago" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="CASH">Efectivo</SelectItem>
-              <SelectItem value="TRANSFER">Transferencia</SelectItem>
-            </SelectContent>
-          </Select>
-          {fieldErrors.paymentMethod && (
-            <p className="text-sm text-destructive mt-1">{fieldErrors.paymentMethod}</p>
-          )}
-        </div>
-
-        {/* Amount */}
-        <div>
-          <label htmlFor="amount" className="block text-sm font-bold text-foreground mb-2">
-            Monto *
-          </label>
-          <Input
-            id="amount"
-            name="amount"
-            type="number"
-            step="0.01"
-            min="0"
-            value={formData.amount}
-            onChange={handleInputChange}
-            required
-            placeholder="0.00"
-            className={`border-2 rounded-lg focus:ring-2 transition-all ${
-              fieldErrors.amount
-                ? "border-destructive focus:ring-destructive focus:border-destructive"
-                : "border-primary/30 focus:ring-primary focus:border-transparent"
-            }`}
-          />
-          {fieldErrors.amount && (
-            <p className="text-sm text-destructive mt-1">{fieldErrors.amount}</p>
-          )}
-        </div>
+        {/* Payment Method + Amount */}
+        {embedded ? (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="paymentMethod" className="mb-1.5 block text-sm font-medium text-foreground">
+                Método de Pago *
+              </label>
+              <Select
+                value={formData.paymentMethod}
+                onValueChange={(value) => handleSelectChange("paymentMethod", value as "CASH" | "TRANSFER")}
+              >
+                <SelectTrigger
+                  className={`w-full border-2 focus:ring-2 transition-all ${
+                    fieldErrors.paymentMethod
+                      ? "border-destructive focus:ring-destructive focus:border-destructive"
+                      : "border-primary/30 focus:ring-primary focus:border-transparent"
+                  }`}
+                >
+                  <SelectValue placeholder="Seleccionar método de pago" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="CASH">Efectivo</SelectItem>
+                  <SelectItem value="TRANSFER">Transferencia</SelectItem>
+                </SelectContent>
+              </Select>
+              {fieldErrors.paymentMethod && (
+                <p className="text-sm text-destructive mt-1">{fieldErrors.paymentMethod}</p>
+              )}
+            </div>
+            <div>
+              <label htmlFor="amount" className="mb-1.5 block text-sm font-medium text-foreground">
+                Monto *
+              </label>
+              <Input
+                id="amount"
+                name="amount"
+                type="number"
+                step="0.01"
+                min="0"
+                value={formData.amount}
+                onChange={handleInputChange}
+                required
+                placeholder="0.00"
+                className={`border-2 rounded-lg focus:ring-2 transition-all ${
+                  fieldErrors.amount
+                    ? "border-destructive focus:ring-destructive focus:border-destructive"
+                    : "border-primary/30 focus:ring-primary focus:border-transparent"
+                }`}
+              />
+              {fieldErrors.amount && (
+                <p className="text-sm text-destructive mt-1">{fieldErrors.amount}</p>
+              )}
+            </div>
+          </div>
+        ) : (
+          <>
+            <div>
+              <label htmlFor="paymentMethod" className="block text-sm font-bold text-foreground mb-2">
+                Método de Pago *
+              </label>
+              <Select
+                value={formData.paymentMethod}
+                onValueChange={(value) => handleSelectChange("paymentMethod", value as "CASH" | "TRANSFER")}
+              >
+                <SelectTrigger
+                  className={`w-full border-2 focus:ring-2 transition-all ${
+                    fieldErrors.paymentMethod
+                      ? "border-destructive focus:ring-destructive focus:border-destructive"
+                      : "border-primary/30 focus:ring-primary focus:border-transparent"
+                  }`}
+                >
+                  <SelectValue placeholder="Seleccionar método de pago" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="CASH">Efectivo</SelectItem>
+                  <SelectItem value="TRANSFER">Transferencia</SelectItem>
+                </SelectContent>
+              </Select>
+              {fieldErrors.paymentMethod && (
+                <p className="text-sm text-destructive mt-1">{fieldErrors.paymentMethod}</p>
+              )}
+            </div>
+            <div>
+              <label htmlFor="amount" className="block text-sm font-bold text-foreground mb-2">
+                Monto *
+              </label>
+              <Input
+                id="amount"
+                name="amount"
+                type="number"
+                step="0.01"
+                min="0"
+                value={formData.amount}
+                onChange={handleInputChange}
+                required
+                placeholder="0.00"
+                className={`border-2 rounded-lg focus:ring-2 transition-all ${
+                  fieldErrors.amount
+                    ? "border-destructive focus:ring-destructive focus:border-destructive"
+                    : "border-primary/30 focus:ring-primary focus:border-transparent"
+                }`}
+              />
+              {fieldErrors.amount && (
+                <p className="text-sm text-destructive mt-1">{fieldErrors.amount}</p>
+              )}
+            </div>
+          </>
+        )}
 
         {/* Client Phone */}
         <div>
-          <label htmlFor="clientPhone" className="block text-sm font-bold text-foreground mb-2">
+          <label htmlFor="clientPhone" className={embedded ? "mb-1.5 block text-sm font-medium text-foreground" : "block text-sm font-bold text-foreground mb-2"}>
             Teléfono del Cliente *
           </label>
           <Input
@@ -537,7 +588,7 @@ export function CreateOrderForm({
           />
           {fieldErrors.clientPhone ? (
             <p className="text-sm text-destructive mt-1">{fieldErrors.clientPhone}</p>
-          ) : (
+          ) : embedded ? null : (
             <p className="text-xs text-muted-foreground mt-1">
               Formatos válidos: +54 9 11 1234-5678, 11 1234-5678, 1112345678
             </p>
@@ -546,7 +597,7 @@ export function CreateOrderForm({
 
         {/* Description */}
         <div>
-          <label htmlFor="description" className="block text-sm font-bold text-foreground mb-2">
+          <label htmlFor="description" className={embedded ? "mb-1.5 block text-sm font-medium text-foreground" : "block text-sm font-bold text-foreground mb-2"}>
             Descripción *
           </label>
           <textarea
@@ -555,7 +606,7 @@ export function CreateOrderForm({
             value={formData.description}
             onChange={handleInputChange}
             required
-            rows={3}
+            rows={embedded ? 2 : 3}
             placeholder="Describe el pedido..."
             className={`w-full px-4 py-3 border-2 rounded-lg bg-card text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 transition-all ${
               fieldErrors.description
@@ -570,7 +621,7 @@ export function CreateOrderForm({
 
         {/* Estimated Ready Time */}
         <div>
-          <label htmlFor="estimatedReadyTime" className="block text-sm font-bold text-foreground mb-2">
+          <label htmlFor="estimatedReadyTime" className={embedded ? "mb-1.5 block text-sm font-medium text-foreground" : "block text-sm font-bold text-foreground mb-2"}>
             Hora Estimada de Preparación
           </label>
           <Input
@@ -585,7 +636,7 @@ export function CreateOrderForm({
 
         {/* Notes */}
         <div>
-          <label htmlFor="notes" className="block text-sm font-bold text-foreground mb-2">
+          <label htmlFor="notes" className={embedded ? "mb-1.5 block text-sm font-medium text-foreground" : "block text-sm font-bold text-foreground mb-2"}>
             Notas
           </label>
           <textarea
@@ -593,7 +644,7 @@ export function CreateOrderForm({
             name="notes"
             value={formData.notes || ""}
             onChange={handleInputChange}
-            rows={2}
+            rows={embedded ? 2 : 2}
             placeholder="Notas adicionales (opcional)..."
             className="w-full px-4 py-3 border-2 border-primary/30 rounded-lg bg-card text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
           />
@@ -603,7 +654,7 @@ export function CreateOrderForm({
         <Button
           type="submit"
           disabled={submitting}
-          className="w-full mt-6 bg-primary hover:bg-primary/90 text-primary-foreground font-bold py-3 rounded-lg shadow-lg hover:shadow-xl transition-all"
+          className={`w-full bg-primary hover:bg-primary/90 text-primary-foreground font-bold rounded-lg shadow-lg hover:shadow-xl transition-all ${embedded ? "mt-2 py-2.5" : "mt-6 py-3"}`}
         >
           {submitting ? (
             <>
@@ -618,6 +669,19 @@ export function CreateOrderForm({
           )}
         </Button>
       </form>
+  )
+
+  if (embedded) {
+    return formContent
+  }
+
+  return (
+    <Card className="p-6 border-2 border-primary/20 shadow-xl bg-card hover:shadow-2xl transition-shadow">
+      <div className="mb-6">
+        <h2 className="text-2xl font-bold text-foreground">Cargar Nuevo</h2>
+        <div className="h-1 w-16 bg-gradient-to-r from-primary to-accent rounded-full mt-2"></div>
+      </div>
+      {formContent}
     </Card>
   )
 }

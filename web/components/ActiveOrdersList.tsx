@@ -1,0 +1,181 @@
+"use client"
+
+import {
+  AlertCircle,
+  Clock,
+  CreditCard,
+  MapPin,
+  Phone,
+  Truck,
+  XCircle,
+} from "lucide-react"
+import { Button } from "@/components/ui/button"
+import {
+  formatOrderCurrency,
+  getStatusBadgeColor,
+  getStatusLabel,
+  type OrderStatus,
+} from "@/lib/order-display"
+import type { ActiveOrder } from "@/lib/active-order"
+import { cn } from "@/lib/utils"
+
+const SECTIONS: {
+  id: string
+  title: string
+  statuses: OrderStatus[]
+}[] = [
+  { id: "pending", title: "Requiere atención", statuses: ["PENDING"] },
+  { id: "ready", title: "Listos y asignados", statuses: ["READY", "ASSIGNED"] },
+  { id: "travel", title: "En camino", statuses: ["IN_TRAVEL"] },
+]
+
+function canCancelOrder(status: OrderStatus): boolean {
+  return status === "PENDING" || status === "READY" || status === "ASSIGNED"
+}
+
+function OrderMeta({
+  icon: Icon,
+  children,
+}: {
+  icon: typeof MapPin
+  children: React.ReactNode
+}) {
+  return (
+    <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+      <Icon className="h-3.5 w-3.5 shrink-0 opacity-70" />
+      {children}
+    </span>
+  )
+}
+
+function OrderCard({
+  order,
+  showBusiness,
+  onMarkReady,
+  onCancelOrder,
+}: {
+  order: ActiveOrder
+  showBusiness: boolean
+  onMarkReady: (id: number) => void
+  onCancelOrder: (order: ActiveOrder) => void
+}) {
+  return (
+    <article className="rounded-xl border border-border/70 bg-card/80 p-4 shadow-sm transition-colors hover:border-primary/25 hover:bg-muted/20">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0 flex-1 space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs tabular-nums text-muted-foreground">#{order.id}</span>
+            <span
+              className={cn(
+                "inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold",
+                getStatusBadgeColor(order.status),
+              )}
+            >
+              {getStatusLabel(order.status)}
+            </span>
+          </div>
+
+          <h3 className="text-base font-semibold leading-snug text-foreground">{order.description}</h3>
+
+          <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+            <OrderMeta icon={MapPin}>{order.destination_address}</OrderMeta>
+            {showBusiness ? <OrderMeta icon={Truck}>{order.business.name}</OrderMeta> : null}
+            {order.client_phone ? <OrderMeta icon={Phone}>{order.client_phone}</OrderMeta> : null}
+            {order.payment_method ? (
+              <OrderMeta icon={CreditCard}>{order.payment_method}</OrderMeta>
+            ) : null}
+            {order.estimated_ready_time ? (
+              <OrderMeta icon={Clock}>
+                {new Date(order.estimated_ready_time).toLocaleString("es-AR", {
+                  day: "numeric",
+                  month: "short",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+              </OrderMeta>
+            ) : null}
+          </div>
+
+          {order.notes ? (
+            <p className="text-xs leading-relaxed text-muted-foreground">{order.notes}</p>
+          ) : null}
+        </div>
+
+        <div className="flex shrink-0 flex-row items-center gap-3 sm:flex-col sm:items-end">
+          <p className="text-lg font-bold tabular-nums text-primary">
+            {formatOrderCurrency(order.amount)}
+          </p>
+          <div className="flex flex-wrap gap-2 sm:justify-end">
+            {order.status === "PENDING" ? (
+              <Button type="button" size="sm" onClick={() => onMarkReady(order.id)}>
+                Marcar listo
+              </Button>
+            ) : null}
+            {canCancelOrder(order.status) ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="text-destructive border-destructive/40 hover:bg-destructive/10 hover:text-destructive"
+                onClick={() => onCancelOrder(order)}
+              >
+                <XCircle className="mr-1 h-3.5 w-3.5" />
+                Cancelar
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      </div>
+    </article>
+  )
+}
+
+type ActiveOrdersListProps = {
+  orders: ActiveOrder[]
+  showBusiness?: boolean
+  onMarkReady: (orderId: number) => void
+  onCancelOrder: (order: ActiveOrder) => void
+}
+
+export function ActiveOrdersList({
+  orders,
+  showBusiness = false,
+  onMarkReady,
+  onCancelOrder,
+}: ActiveOrdersListProps) {
+  const sections = SECTIONS.map((section) => ({
+    ...section,
+    items: orders.filter((o) => section.statuses.includes(o.status)),
+  })).filter((s) => s.items.length > 0)
+
+  return (
+    <div className="space-y-6">
+      {sections.map((section) => (
+        <section key={section.id}>
+          <div className="mb-3 flex items-center gap-2">
+            {section.id === "pending" ? (
+              <AlertCircle className="h-4 w-4 text-primary" />
+            ) : (
+              <Truck className="h-4 w-4 text-primary" />
+            )}
+            <h3 className="text-sm font-semibold text-foreground">
+              {section.title}
+              <span className="ml-1.5 font-normal text-muted-foreground">({section.items.length})</span>
+            </h3>
+          </div>
+          <div className="space-y-2.5">
+            {section.items.map((order) => (
+              <OrderCard
+                key={order.id}
+                order={order}
+                showBusiness={showBusiness}
+                onMarkReady={onMarkReady}
+                onCancelOrder={onCancelOrder}
+              />
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
+  )
+}

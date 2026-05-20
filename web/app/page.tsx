@@ -4,9 +4,7 @@ import type React from "react"
 import { useState, useEffect, useCallback, useMemo } from "react"
 import { useRouter } from "next/navigation"
 import { useDeliveryRealtime } from "@/hooks/use-delivery-realtime"
-import { AlertCircle, MapPin, Store, Package, Map as MapIcon, Phone, Clock, CreditCard, XCircle } from "lucide-react"
-import { Card } from "@/components/ui/card"
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
+import { AlertCircle } from "lucide-react"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -19,47 +17,19 @@ import {
 } from "@/components/ui/alert-dialog"
 import { GeoapifyContext } from "@geoapify/react-geocoder-autocomplete"
 import "@geoapify/geocoder-autocomplete/styles/minimal.css"
-import { CreateOrderForm } from "@/components/CreateOrderForm"
 import { CreateBusinessForm, type BusinessFormFields } from "@/components/CreateBusinessForm"
-import { MapView } from "@/components/MapView"
-import { Button } from "@/components/ui/button"
 import { getSupabaseBrowserClient } from "@/lib/supabase/client"
 import { apiFetch } from "@/lib/api-client"
 import { fetchPublicPoolGeo, type PoolGeoCircle } from "@/lib/public-pool-geo"
 import { readPendingBusiness, clearPendingBusiness } from "@/lib/pending-business-storage"
 import { isRiderAccount } from "@/lib/auth-roles"
+import type { ActiveOrder, ActiveOrderBusiness } from "@/lib/active-order"
+import { isActiveOrderStatus } from "@/lib/active-order"
 import type { User } from "@supabase/supabase-js"
 import { CommerceAppHeader } from "@/components/CommerceAppHeader"
-
-// Type definitions - consistent with backend
-interface Business {
-  id: number
-  name: string
-  address: string
-  latitude?: number | null
-  longitude?: number | null
-  pool_id?: number | null
-}
-
-type OrderStatus = "PENDING" | "READY" | "ASSIGNED" | "IN_TRAVEL" | "DELIVERED" | "CANCELLED"
-
-interface Order {
-  id: number
-  description: string
-  destination_address: string
-  destination_latitude?: number | null
-  destination_longitude?: number | null
-  status: OrderStatus
-  business: Business
-  rider: { id: number; name: string } | null
-  amount: number
-  creation_date: string
-  notes: string | null
-  client_phone?: string
-  estimated_ready_time?: string | null
-  payment_method?: string
-}
-
+import { CommerceContextBar } from "@/components/CommerceContextBar"
+import { CreateOrderSheet } from "@/components/CreateOrderSheet"
+import { OperationsDashboard } from "@/components/OperationsDashboard"
 
 const API_CONFIG = {
   baseUrl:
@@ -79,15 +49,15 @@ export default function DeliveryPoolPanel() {
   const router = useRouter()
   const [user, setUser] = useState<User | null>(null)
   const [sessionLoading, setSessionLoading] = useState(true)
-  const [businesses, setBusinesses] = useState<Business[]>([])
-  const [activeOrders, setActiveOrders] = useState<Order[]>([])
+  const [businesses, setBusinesses] = useState<ActiveOrderBusiness[]>([])
+  const [activeOrders, setActiveOrders] = useState<ActiveOrder[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [selectedBusinessId, setSelectedBusinessId] = useState<number>(0)
   const [mapRefreshKey, setMapRefreshKey] = useState(0)
-  const [activeTab, setActiveTab] = useState<string>("orders")
+  const [createOrderOpen, setCreateOrderOpen] = useState(false)
   const [poolOnboardingFilterCircle, setPoolOnboardingFilterCircle] = useState<PoolGeoCircle | null>(null)
-  const [orderToCancel, setOrderToCancel] = useState<Order | null>(null)
+  const [orderToCancel, setOrderToCancel] = useState<ActiveOrder | null>(null)
   const [cancellingOrder, setCancellingOrder] = useState(false)
 
   useEffect(() => {
@@ -119,9 +89,18 @@ export default function DeliveryPoolPanel() {
   }, [user?.email])
 
   // Filter active orders by selected business
-  const activeOrdersFiltered = selectedBusinessId > 0
-    ? activeOrders.filter((order) => order.business.id === selectedBusinessId)
-    : []
+  const activeOrdersFiltered =
+    selectedBusinessId > 0
+      ? activeOrders.filter((order) => order.business.id === selectedBusinessId)
+      : []
+
+  const selectedPoolId =
+    businesses.find((b) => b.id === selectedBusinessId)?.pool_id ?? null
+
+  const parseActiveOrders = (ordersData: unknown): ActiveOrder[] => {
+    if (!Array.isArray(ordersData)) return []
+    return ordersData.filter((o: ActiveOrder) => isActiveOrderStatus(o.status))
+  }
 
   useEffect(() => {
     const sb = getSupabaseBrowserClient()
@@ -215,16 +194,7 @@ export default function DeliveryPoolPanel() {
         if (!ordersRes.ok) throw new Error("Error fetching orders")
         const ordersData = await ordersRes.json()
 
-        const activeOrdersData = Array.isArray(ordersData)
-          ? ordersData.filter(
-              (o: Order) =>
-                o.status === "PENDING" ||
-                o.status === "READY" ||
-                o.status === "ASSIGNED" ||
-                o.status === "IN_TRAVEL"
-            )
-          : []
-        setActiveOrders(activeOrdersData)
+        setActiveOrders(parseActiveOrders(ordersData))
 
         if (businessesData.length > 0) {
           setSelectedBusinessId(businessesData[0].id)
@@ -249,16 +219,7 @@ export default function DeliveryPoolPanel() {
       const ordersRes = await authApiFetch("/api/orders")
       if (!ordersRes.ok) return
       const ordersData = await ordersRes.json()
-      const activeOrdersData = Array.isArray(ordersData)
-        ? ordersData.filter(
-            (o: Order) =>
-              o.status === "PENDING" ||
-              o.status === "READY" ||
-              o.status === "ASSIGNED" ||
-              o.status === "IN_TRAVEL"
-          )
-        : []
-      setActiveOrders(activeOrdersData)
+      setActiveOrders(parseActiveOrders(ordersData))
       setMapRefreshKey((k) => k + 1)
     } catch (e) {
       console.error("[DeliveryPool] refetch orders:", e)
@@ -275,48 +236,6 @@ export default function DeliveryPoolPanel() {
     const sb = getSupabaseBrowserClient()
     if (!sb) return
     await sb.auth.signOut()
-  }
-
-  const getStatusBadgeColor = (status: OrderStatus) => {
-    switch (status) {
-      case "PENDING":
-        return "bg-yellow-400/20 text-yellow-700 dark:bg-yellow-500/20 dark:text-yellow-300 border border-yellow-300/50"
-      case "READY":
-        return "bg-orange-400/20 text-orange-800 dark:bg-orange-500/20 dark:text-orange-200 border border-orange-300/50"
-      case "ASSIGNED":
-        return "bg-blue-400/20 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300 border border-blue-300/50"
-      case "IN_TRAVEL":
-        return "bg-green-400/20 text-green-700 dark:bg-green-500/20 dark:text-green-300 border border-green-300/50"
-      default:
-        return "bg-gray-400/20 text-gray-700 dark:bg-gray-500/20 dark:text-gray-300 border border-gray-300/50"
-    }
-  }
-
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat("es-AR", {
-      style: "currency",
-      currency: "ARS",
-    }).format(amount)
-  }
-
-  const canCancelOrder = (status: OrderStatus) =>
-    status === "PENDING" || status === "READY" || status === "ASSIGNED"
-
-  const getStatusLabel = (status: OrderStatus) => {
-    switch (status) {
-      case "PENDING":
-        return "En preparación"
-      case "READY":
-        return "Listo"
-      case "ASSIGNED":
-        return "Asignado"
-      case "IN_TRAVEL":
-        return "En camino"
-      case "DELIVERED":
-        return "Entregado"
-      case "CANCELLED":
-        return "Cancelado"
-    }
   }
 
   const handleMarkReady = async (orderId: number) => {
@@ -426,23 +345,13 @@ export default function DeliveryPoolPanel() {
                 try {
                   const r = await authApiFetch("/api/businesses")
                   if (!r.ok) return
-                  const d: Business[] = await r.json()
+                  const d: ActiveOrderBusiness[] = await r.json()
                   setBusinesses(d)
                   if (d.length > 0) {
                     setSelectedBusinessId(d[0].id)
                     const ordersRes = await authApiFetch("/api/orders")
                     if (ordersRes.ok) {
-                      const ordersData = await ordersRes.json()
-                      const activeOrdersData = Array.isArray(ordersData)
-                        ? ordersData.filter(
-                            (o: Order) =>
-                              o.status === "PENDING" ||
-                o.status === "READY" ||
-                o.status === "ASSIGNED" ||
-                o.status === "IN_TRAVEL"
-                          )
-                        : []
-                      setActiveOrders(activeOrdersData)
+                      setActiveOrders(parseActiveOrders(await ordersRes.json()))
                     }
                   }
                 } catch (e) {
@@ -459,7 +368,7 @@ export default function DeliveryPoolPanel() {
 
   return (
     <GeoapifyContext apiKey={GEOAPIFY_API_KEY}>
-      <div className="min-h-screen bg-gradient-to-br from-background via-muted to-background">
+      <div className="min-h-screen bg-gradient-to-br from-background via-muted to-background lg:flex lg:h-dvh lg:flex-col lg:overflow-hidden">
         <CommerceAppHeader
           email={user.email}
           businesses={businesses}
@@ -468,191 +377,53 @@ export default function DeliveryPoolPanel() {
           onSignOut={handleSignOut}
         />
 
-        <main className="mx-auto max-w-7xl px-4 pb-10 pt-6 md:px-8">
-        {/* Error Alert */}
-        {error && (
-          <div className="mb-6 p-4 bg-destructive/10 text-destructive border border-destructive/20 rounded-lg flex items-start gap-3 backdrop-blur-sm">
-            <AlertCircle className="h-5 w-5 flex-shrink-0 mt-0.5" />
-            <div>
-              <p className="font-semibold">Error</p>
-              <p className="text-sm">{error}</p>
+        <CommerceContextBar
+          businesses={businesses}
+          selectedBusinessId={selectedBusinessId}
+          onBusinessChange={handleBusinessChange}
+          onCreateOrder={() => setCreateOrderOpen(true)}
+        />
+
+        <main className="mx-auto w-full max-w-7xl px-4 py-4 pb-10 md:px-8 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-hidden lg:pb-4">
+          {error ? (
+            <div className="mb-3 flex shrink-0 items-start gap-3 rounded-lg border border-destructive/25 bg-destructive/10 p-4 text-destructive backdrop-blur-sm">
+              <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
+              <div>
+                <p className="font-semibold">Error</p>
+                <p className="text-sm">{error}</p>
+              </div>
             </div>
+          ) : null}
+
+          <div className="lg:min-h-0 lg:flex-1">
+          <OperationsDashboard
+            orders={activeOrdersFiltered}
+            selectedBusinessId={selectedBusinessId}
+            hasMultipleBusinesses={businesses.length > 1}
+            poolId={selectedPoolId}
+            apiBaseUrl={API_CONFIG.baseUrl}
+            mapRefreshKey={mapRefreshKey}
+            onMarkReady={(id) => void handleMarkReady(id)}
+            onCancelOrder={setOrderToCancel}
+            onCreateOrder={() => setCreateOrderOpen(true)}
+          />
           </div>
-        )}
+        </main>
 
-        {/* Main Layout */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Left Column: Form */}
-          <div className="lg:col-span-1">
-            {selectedBusinessId > 0 ? (
-              <CreateOrderForm
-                selectedBusinessId={selectedBusinessId}
-                onError={setError}
-                apiBaseUrl={API_CONFIG.baseUrl}
-                geoapifyApiKey={GEOAPIFY_API_KEY}
-                onSuccess={() => {
-                  void refetchActiveOrders()
-                }}
-              />
-            ) : (
-              <Card className="p-6 border-2 border-primary/20 shadow-xl bg-card">
-                <div className="text-center py-8">
-                  <p className="text-muted-foreground text-lg">
-                    {businesses.length > 1
-                      ? "No hay comercio activo (cuenta de prueba)."
-                      : "No hay datos del comercio. Probá recargar la página."}
-                  </p>
-                </div>
-              </Card>
-            )}
-          </div>
+        <CreateOrderSheet
+          open={createOrderOpen}
+          onOpenChange={setCreateOrderOpen}
+          selectedBusinessId={selectedBusinessId}
+          apiBaseUrl={API_CONFIG.baseUrl}
+          geoapifyApiKey={GEOAPIFY_API_KEY}
+          onError={setError}
+          onSuccess={() => void refetchActiveOrders()}
+        />
 
-          {/* Right Column: Tabs (Pedidos Activos / Mapa) */}
-          <div className="lg:col-span-2">
-            <Card className="p-6 border-2 border-secondary/20 shadow-xl bg-card">
-              <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-                <TabsList className="mb-6">
-                  <TabsTrigger value="orders" className="flex items-center gap-2">
-                    <Package className="h-4 w-4" />
-                    Pedidos Activos
-                  </TabsTrigger>
-                  <TabsTrigger value="map" className="flex items-center gap-2">
-                    <MapIcon className="h-4 w-4" />
-                    Mapa
-                  </TabsTrigger>
-                </TabsList>
-
-                {/* Tab: Pedidos Activos */}
-                <TabsContent value="orders" className="mt-0">
-                  <div className="mb-6">
-                    <h2 className="text-2xl font-bold text-foreground">Pedidos Activos</h2>
-                    <div className="h-1 w-16 bg-gradient-to-r from-secondary to-primary rounded-full mt-2"></div>
-                  </div>
-
-                  {selectedBusinessId === 0 ? (
-                    <div className="text-center py-12">
-                      <p className="text-muted-foreground text-lg">
-                        {businesses.length > 1
-                          ? "No hay comercio activo para ver los pedidos."
-                          : "No hay datos del comercio para mostrar pedidos."}
-                      </p>
-                    </div>
-                  ) : activeOrdersFiltered.length === 0 ? (
-                    <div className="text-center py-12">
-                      <p className="text-muted-foreground text-lg">No hay pedidos activos para este comercio</p>
-                    </div>
-                  ) : (
-                    <div className="space-y-3">
-                      {activeOrdersFiltered.map((order) => (
-                        <div
-                          key={order.id}
-                          className="border-2 border-muted/60 rounded-lg p-4 hover:border-primary/50 hover:bg-muted/30 transition-all shadow-md hover:shadow-lg"
-                        >
-                          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-                            <div className="flex-1 min-w-0">
-                              <h3 className="font-bold text-foreground text-lg truncate">{order.description}</h3>
-                              <div className="flex items-center gap-2 text-sm text-muted-foreground mt-2">
-                                <MapPin className="h-4 w-4 text-accent" />
-                                <p>{order.destination_address}</p>
-                              </div>
-                              <div className="flex items-center gap-2 text-sm text-muted-foreground mt-1">
-                                <Store className="h-4 w-4 text-primary" />
-                                <p>{order.business.name}</p>
-                              </div>
-                              {order.client_phone && (
-                                <div className="flex items-center gap-2 text-sm text-muted-foreground mt-1">
-                                  <Phone className="h-4 w-4 text-blue-500" />
-                                  <p>{order.client_phone}</p>
-                                </div>
-                              )}
-                              {order.payment_method && (
-                                <div className="flex items-center gap-2 text-sm text-muted-foreground mt-1">
-                                  <CreditCard className="h-4 w-4 text-green-500" />
-                                  <p className="font-semibold">{order.payment_method}</p>
-                                </div>
-                              )}
-                              {order.estimated_ready_time && (
-                                <div className="flex items-center gap-2 text-sm text-muted-foreground mt-1">
-                                  <Clock className="h-4 w-4 text-orange-500" />
-                                  <p>
-                                    Listo estimado: {new Date(order.estimated_ready_time).toLocaleString('es-AR', {
-                                      year: 'numeric',
-                                      month: 'short',
-                                      day: 'numeric',
-                                      hour: '2-digit',
-                                      minute: '2-digit'
-                                    })}
-                                  </p>
-                                </div>
-                              )}
-                            </div>
-
-                            <div className="flex flex-col sm:items-end gap-3">
-                              <span
-                                className={`inline-block px-4 py-2 rounded-full text-xs font-bold shadow-md transition-all ${getStatusBadgeColor(
-                                  order.status,
-                                )}`}
-                              >
-                                {getStatusLabel(order.status)}
-                              </span>
-                              <p className="font-bold text-lg text-primary">
-                                {formatCurrency(order.amount)}
-                              </p>
-                              {order.status === "PENDING" && (
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  onClick={() => void handleMarkReady(order.id)}
-                                >
-                                  Marcar listo
-                                </Button>
-                              )}
-                              {canCancelOrder(order.status) && (
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  size="sm"
-                                  className="text-destructive border-destructive/40 hover:bg-destructive/10 hover:text-destructive"
-                                  onClick={() => setOrderToCancel(order)}
-                                >
-                                  <XCircle className="h-4 w-4 mr-1.5" />
-                                  Cancelar pedido
-                                </Button>
-                              )}
-                            </div>
-                          </div>
-
-                          {order.notes && (
-                            <p className="text-xs text-muted-foreground mt-3 pt-3 border-t-2 border-muted/40">
-                              <span className="font-bold">Notas:</span> {order.notes}
-                            </p>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </TabsContent>
-
-                {/* Tab: Mapa */}
-                <TabsContent value="map" className="mt-0">
-                  <div className="mb-6">
-                    <h2 className="text-2xl font-bold text-foreground">Mapa de Pedidos</h2>
-                    <div className="h-1 w-16 bg-gradient-to-r from-secondary to-primary rounded-full mt-2"></div>
-                  </div>
-                  <MapView
-                    apiBaseUrl={API_CONFIG.baseUrl}
-                    selectedBusinessId={selectedBusinessId}
-                    poolId={businesses.find((b) => b.id === selectedBusinessId)?.pool_id ?? null}
-                    refreshKey={mapRefreshKey}
-                  />
-                </TabsContent>
-              </Tabs>
-            </Card>
-          </div>
-        </div>
-      </main>
-
-      <AlertDialog open={orderToCancel != null} onOpenChange={(open) => !open && !cancellingOrder && setOrderToCancel(null)}>
+        <AlertDialog
+          open={orderToCancel != null}
+          onOpenChange={(open) => !open && !cancellingOrder && setOrderToCancel(null)}
+        >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>¿Cancelar este pedido?</AlertDialogTitle>
