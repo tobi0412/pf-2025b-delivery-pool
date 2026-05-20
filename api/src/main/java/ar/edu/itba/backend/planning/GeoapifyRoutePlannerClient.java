@@ -12,7 +12,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 import java.net.URI;
+import ar.edu.itba.backend.time.EstimatedReadyTimeUtc;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -226,7 +228,11 @@ public class GeoapifyRoutePlannerClient {
         if (!policies.assignRequireReadyWindow() || s.estimatedReadyTime() == null) {
             return null;
         }
-        long start = Duration.between(now, s.estimatedReadyTime()).getSeconds();
+        Instant eta = EstimatedReadyTimeUtc.toInstant(s.estimatedReadyTime());
+        if (eta == null) {
+            return null;
+        }
+        long start = Duration.between(Instant.now(), eta).getSeconds();
         if (start < 0) {
             start = 0;
         }

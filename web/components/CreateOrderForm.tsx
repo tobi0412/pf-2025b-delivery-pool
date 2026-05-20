@@ -15,6 +15,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { apiFetch } from "@/lib/api-client"
+import { localDatetimeInputToUtcIso } from "@/lib/datetime-utc"
 import { latLonFromGeoapifyPlace } from "@/lib/geoapify-place"
 import { persistResolvedMapPositionIfNeeded } from "@/lib/persist-geocoded-coords"
 import { resolveMapPositionWithOptionalGeocode } from "@/lib/resolve-map-position"
@@ -302,7 +303,7 @@ export function CreateOrderForm({
         amount: formData.amount,
         notes: formData.notes && formData.notes.trim() !== "" ? formData.notes : null,
         clientPhone: formData.clientPhone,
-        estimatedReadyTime: formData.estimatedReadyTime || null,
+        estimatedReadyTime: localDatetimeInputToUtcIso(formData.estimatedReadyTime),
         paymentMethod: formData.paymentMethod,
       }
       if (

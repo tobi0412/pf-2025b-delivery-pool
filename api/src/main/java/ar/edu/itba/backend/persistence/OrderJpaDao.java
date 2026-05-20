@@ -8,6 +8,7 @@ import jakarta.persistence.Query;
 import jakarta.persistence.TypedQuery;
 import org.springframework.stereotype.Repository;
 
+import ar.edu.itba.backend.time.EstimatedReadyTimeUtc;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.HashMap;
@@ -151,21 +152,21 @@ public class OrderJpaDao {
 
     /** PENDING con hora estimada vencida (o sin estimación) para promover a READY. */
     public List<Order> findPendingDueForReadyPromotion(int limit) {
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime nowUtc = EstimatedReadyTimeUtc.nowStored();
         return em.createQuery("""
                 SELECT DISTINCT o FROM Order o
                 JOIN FETCH o.business b
                 LEFT JOIN FETCH b.pool
                 WHERE o.status = :st
                   AND o.estimatedReadyTime IS NOT NULL
-                  AND o.estimatedReadyTime <= :now
+                  AND o.estimatedReadyTime <= :nowUtc
                   AND (o.geocodeFailed IS NULL OR o.geocodeFailed = false)
                   AND o.destinationLatitude IS NOT NULL
                   AND o.destinationLongitude IS NOT NULL
                 ORDER BY o.creationDate ASC
                 """, Order.class)
             .setParameter("st", OrderStatus.PENDING)
-            .setParameter("now", now)
+            .setParameter("nowUtc", nowUtc)
             .setMaxResults(limit)
             .getResultList();
     }

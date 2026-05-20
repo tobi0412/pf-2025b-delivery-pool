@@ -55,7 +55,7 @@ class PoolPlanningDebouncerIntegrationTest {
                     new BigDecimal("2000"),
                     "",
                     "600",
-                    LocalDateTime.now().minusMinutes(1),
+                    java.time.Instant.now().minusSeconds(60),
                     "CARD"
                 ),
                 null

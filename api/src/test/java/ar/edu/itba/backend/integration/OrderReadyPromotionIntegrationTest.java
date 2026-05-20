@@ -12,6 +12,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
+import ar.edu.itba.backend.time.EstimatedReadyTimeUtc;
 import java.time.LocalDateTime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -46,7 +47,7 @@ class OrderReadyPromotionIntegrationTest {
         );
         Order order = orderDao.findById(scenario.orderId()).orElseThrow();
         order.setStatus(OrderStatus.PENDING);
-        order.setEstimatedReadyTime(LocalDateTime.now().minusMinutes(1));
+        order.setEstimatedReadyTime(EstimatedReadyTimeUtc.nowStored().minusMinutes(1));
         entityManager.flush();
 
         readyPromotionScheduler.promoteDueOrders();

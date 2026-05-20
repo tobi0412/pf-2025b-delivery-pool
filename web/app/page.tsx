@@ -579,10 +579,7 @@ export default function DeliveryPoolPanel() {
                 apiBaseUrl={API_CONFIG.baseUrl}
                 geoapifyApiKey={GEOAPIFY_API_KEY}
                 onSuccess={() => {
-                  // Actualizar el mapa si está abierto
-                  if (activeTab === "map") {
-                    setMapRefreshKey(prev => prev + 1)
-                  }
+                  void refetchActiveOrders()
                 }}
               />
             ) : (

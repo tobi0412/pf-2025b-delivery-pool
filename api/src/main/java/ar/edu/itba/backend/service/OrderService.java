@@ -9,6 +9,7 @@ import ar.edu.itba.backend.model.Order;
 import ar.edu.itba.backend.model.OrderStatus;
 import ar.edu.itba.backend.model.Rider;
 import ar.edu.itba.backend.event.PoolPlanningTriggerEvent;
+import ar.edu.itba.backend.time.EstimatedReadyTimeUtc;
 import ar.edu.itba.backend.persistence.BusinessJpaDao;
 import ar.edu.itba.backend.persistence.OrderJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
@@ -124,7 +125,7 @@ public class OrderService {
         order.setDeliveredDate(null);
         order.setNotes(orderDTO.notes() != null ? orderDTO.notes() : "");
         order.setClientPhone(orderDTO.clientPhone());
-        order.setEstimatedReadyTime(orderDTO.estimatedReadyTime());
+        order.setEstimatedReadyTime(EstimatedReadyTimeUtc.toStored(orderDTO.estimatedReadyTime()));
         order.setPaymentMethod(orderDTO.paymentMethod());
         order.setGeocodeFailed(false);
 
@@ -172,8 +173,7 @@ public class OrderService {
     }
 
     private void maybePromoteToReadyOnCreate(Order order) {
-        LocalDateTime eta = order.getEstimatedReadyTime();
-        if (eta != null && !eta.isAfter(LocalDateTime.now()) && isEligibleForPlanning(order)) {
+        if (EstimatedReadyTimeUtc.isDue(order.getEstimatedReadyTime()) && isEligibleForPlanning(order)) {
             promoteToReady(order);
         }
     }
