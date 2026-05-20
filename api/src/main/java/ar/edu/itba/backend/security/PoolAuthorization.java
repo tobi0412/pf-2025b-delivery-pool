@@ -113,6 +113,21 @@ public class PoolAuthorization {
             .isPresent();
     }
 
+    /** CBU / datos de cobro: miembros comercio, admin del pool o rider del pool. */
+    public boolean canViewPoolPayoutInfo(Authentication authentication, long poolId) {
+        if (canViewPoolRoster(authentication, poolId)) {
+            return true;
+        }
+        return isRiderInPool(authentication, poolId);
+    }
+
+    public boolean isPoolAdmin(Authentication authentication, long poolId) {
+        if (isAdmin(authentication)) {
+            return true;
+        }
+        return isPoolOwner(authentication, poolId);
+    }
+
     /** Ver roster: administradores globales o cualquier comercio miembro del pool. */
     public boolean canViewPoolRoster(Authentication authentication, long poolId) {
         if (isAdmin(authentication)) {

@@ -5,6 +5,7 @@ import ar.edu.itba.backend.dto.PoolHonorarioPatchDTO;
 import ar.edu.itba.backend.dto.PoolDTO;
 import ar.edu.itba.backend.dto.PoolMapContextDTO;
 import ar.edu.itba.backend.dto.PoolJoinPreviewDTO;
+import ar.edu.itba.backend.dto.PoolPayoutInfoDTO;
 import ar.edu.itba.backend.dto.PoolRosterDTO;
 import ar.edu.itba.backend.dto.PoolTermsDTO;
 import ar.edu.itba.backend.dto.PoolInvitationDTO;
@@ -57,6 +58,12 @@ public class PoolController {
     @PreAuthorize("@poolAuthz.canViewPoolRoster(authentication, #id)")
     public ResponseEntity<PoolRosterDTO> roster(@PathVariable long id) {
         return ResponseEntity.ok(poolService.getPoolRoster(id));
+    }
+
+    @GetMapping("/{id}/payout-info")
+    @PreAuthorize("@poolAuthz.canViewPoolPayoutInfo(authentication, #id)")
+    public ResponseEntity<PoolPayoutInfoDTO> payoutInfo(@PathVariable long id, Authentication authentication) {
+        return ResponseEntity.ok(poolService.getPayoutInfo(id, authentication));
     }
 
     @GetMapping("/join-preview")

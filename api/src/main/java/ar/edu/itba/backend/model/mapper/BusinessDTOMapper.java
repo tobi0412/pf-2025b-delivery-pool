@@ -23,7 +23,9 @@ public class BusinessDTOMapper {
             business.getLongitude(),
             poolCenterLatitude,
             poolCenterLongitude,
-            poolOperationRadiusMeters
+            poolOperationRadiusMeters,
+            business.getPayoutCbu(),
+            business.getPayoutAlias()
         );
     }
 }

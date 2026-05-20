@@ -109,6 +109,14 @@ public class OrderController {
         return ResponseEntity.ok(OrderDTOMapper.map(updated));
     }
 
+    @PostMapping("/{id}/mark-ready")
+    public ResponseEntity<OrderDTO> markReady(
+        @PathVariable long id,
+        Authentication authentication
+    ) {
+        return ResponseEntity.ok(OrderDTOMapper.map(orderService.markReady(id, authentication)));
+    }
+
     @PatchMapping("/{id}/status")
     public ResponseEntity<OrderDTO> setStatus(
         @PathVariable Long id,

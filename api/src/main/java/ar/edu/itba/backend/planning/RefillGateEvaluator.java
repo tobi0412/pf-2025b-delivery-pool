@@ -31,17 +31,7 @@ public class RefillGateEvaluator {
         List<PlanningActiveLeg> activeLegs,
         LocalDateTime now
     ) {
-        if (policies.assignRequireReadyWindow()
-            && candidate.estimatedReadyTime() != null
-            && candidate.estimatedReadyTime().isAfter(now)) {
-            log.info(
-                "planning_reject order={} rider={} reason=not_ready_yet ready_at={}",
-                candidate.orderId(),
-                agent.riderId(),
-                candidate.estimatedReadyTime()
-            );
-            return Optional.of("not_ready_yet");
-        }
+        // Cola de planificación solo incluye pedidos READY; la ventana temporal ya no aplica.
 
         if (agent.slotEndAt() != null) {
             LocalDateTime deadline = agent.slotEndAt().plusMinutes(policies.shiftEndSlackMinutes());

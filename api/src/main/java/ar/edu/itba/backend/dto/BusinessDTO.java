@@ -12,6 +12,8 @@ public record BusinessDTO(
         Double longitude,
         Double poolCenterLatitude,
         Double poolCenterLongitude,
-        Integer poolOperationRadiusMeters
+        Integer poolOperationRadiusMeters,
+        String payoutCbu,
+        String payoutAlias
 ) {
 }

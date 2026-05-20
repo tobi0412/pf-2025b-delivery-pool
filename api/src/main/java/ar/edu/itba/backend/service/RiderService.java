@@ -193,6 +193,17 @@ public class RiderService {
         rider.setExpoPushToken(expoPushToken != null ? expoPushToken.trim() : null);
     }
 
+    public void updatePayoutDetails(String authUserId, ar.edu.itba.backend.dto.PayoutDetailsPatchDTO dto) {
+        Rider rider = riderDao.findByAuthUserId(authUserId).orElseThrow(NotFoundException::new);
+        if (dto.payoutCbu() != null) {
+            rider.setPayoutCbu(ar.edu.itba.backend.util.PayoutCbuValidator.normalizeCbu(dto.payoutCbu()));
+        }
+        if (dto.payoutAlias() != null) {
+            rider.setPayoutAlias(ar.edu.itba.backend.util.PayoutCbuValidator.normalizeAlias(dto.payoutAlias()));
+        }
+    }
+
+
     public void linkAccountByEmail(String authUserId, String email) {
         if (email == null || email.isBlank()) {
             throw new IllegalArgumentException("Email requerido en el token");

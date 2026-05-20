@@ -83,7 +83,7 @@ class PoolAutoAssignmentIntegrationTest {
         autoAssignment.assignForPool(scenario.poolId());
 
         var order = orderDao.findById(scenario.orderId()).orElseThrow();
-        assertEquals(OrderStatus.PENDING, order.getStatus());
+        assertEquals(OrderStatus.READY, order.getStatus());
     }
 
     @Test
@@ -95,20 +95,20 @@ class PoolAutoAssignmentIntegrationTest {
 
         autoAssignment.assignForPool(scenario.poolId());
 
-        long assigned = orderDao.findPendingByPoolId(scenario.poolId(), 100).size();
+        long stillReady = orderDao.findReadyByPoolId(scenario.poolId(), 100).size();
         long activeForRider = orderDao.countActiveOrdersForRider(scenario.riderId());
         assertTrue(activeForRider <= planningProperties.getMaxActiveOrdersPerRider());
-        assertTrue(assigned >= 0);
+        assertTrue(stillReady >= 0);
         assertTrue(activeForRider >= 1);
         assertTrue(activeForRider <= 2);
     }
 
     @Test
-    void poolIdsWithPendingOrdersListsSeededPool() {
+    void poolIdsWithReadyOrdersListsSeededPool() {
         var scenario = fixture.seedSingleRiderPendingOrder();
         entityManager.flush();
 
-        List<Long> poolIds = autoAssignment.poolIdsWithPendingOrders();
+        List<Long> poolIds = autoAssignment.poolIdsWithReadyOrders();
 
         assertTrue(poolIds.contains(scenario.poolId()));
     }

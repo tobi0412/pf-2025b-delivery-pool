@@ -341,7 +341,8 @@ export default function PedidosScreen() {
 
   const getEstadoColor = (estado: string) => {
     const colores: Record<string, string> = {
-      PENDING: '#3b82f6',
+      PENDING: '#eab308',
+      READY: '#3b82f6',
       ASSIGNED: '#f59e0b',
       IN_TRAVEL: '#8b5cf6',
       DELIVERED: '#10b981',
@@ -352,7 +353,8 @@ export default function PedidosScreen() {
 
   const getEstadoBorderColor = (estado: string) => {
     const colores: Record<string, string> = {
-      PENDING: '#bfdbfe',
+      PENDING: '#fef08a',
+      READY: '#bfdbfe',
       ASSIGNED: '#fde68a',
       IN_TRAVEL: '#ddd6fe',
       DELIVERED: '#d1fae5',
@@ -363,7 +365,8 @@ export default function PedidosScreen() {
 
   const getEstadoTexto = (estado: string) => {
     const textos: Record<string, string> = {
-      PENDING: 'Pendiente',
+      PENDING: 'En preparación',
+      READY: 'Listo',
       ASSIGNED: 'Aceptado',
       IN_TRAVEL: 'En Camino',
       DELIVERED: 'Entregado',
@@ -519,13 +522,22 @@ export default function PedidosScreen() {
         )}
 
         {enPool && (
-          <TouchableOpacity
-            style={styles.turnosBtn}
-            onPress={() => router.push('/mis-turnos')}
-          >
-            <MaterialCommunityIcons name="calendar-clock" size={18} color="#667eea" />
-            <Text style={styles.turnosBtnText}>Mis turnos</Text>
-          </TouchableOpacity>
+          <View style={styles.turnosRow}>
+            <TouchableOpacity
+              style={styles.turnosBtn}
+              onPress={() => router.push('/mis-turnos')}
+            >
+              <MaterialCommunityIcons name="calendar-clock" size={18} color="#667eea" />
+              <Text style={styles.turnosBtnText}>Mis turnos</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.turnosBtn}
+              onPress={() => router.push('/datos-cobro')}
+            >
+              <MaterialCommunityIcons name="bank" size={18} color="#667eea" />
+              <Text style={styles.turnosBtnText}>CBU / cobro</Text>
+            </TouchableOpacity>
+          </View>
         )}
 
         {/* Info del vehículo y cerrar sesión */}
@@ -822,11 +834,16 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
   },
+  turnosRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 10,
+  },
   turnosBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    marginTop: 10,
     alignSelf: 'flex-start',
     paddingVertical: 6,
     paddingHorizontal: 10,

@@ -13,6 +13,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -54,7 +55,7 @@ class PoolPlanningDebouncerIntegrationTest {
                     new BigDecimal("2000"),
                     "",
                     "600",
-                    null,
+                    LocalDateTime.now().minusMinutes(1),
                     "CARD"
                 ),
                 null

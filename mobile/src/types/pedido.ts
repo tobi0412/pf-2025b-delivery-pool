@@ -1,6 +1,7 @@
 /** Estados tal como los devuelve la API (enum OrderStatus en backend). */
 export type OrderStatusType =
   | 'PENDING'
+  | 'READY'
   | 'ASSIGNED'
   | 'IN_TRAVEL'
   | 'DELIVERED'
@@ -8,6 +9,7 @@ export type OrderStatusType =
 
 export const OrderStatus = {
   PENDING: 'PENDING',
+  READY: 'READY',
   ASSIGNED: 'ASSIGNED',
   IN_TRAVEL: 'IN_TRAVEL',
   DELIVERED: 'DELIVERED',

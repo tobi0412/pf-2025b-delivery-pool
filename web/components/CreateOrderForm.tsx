@@ -31,7 +31,7 @@ interface CreateOrderRequest {
   notes: string | null
   clientPhone: string
   estimatedReadyTime: string
-  paymentMethod: "EFECTIVO" | "TRANSFERENCIA"
+  paymentMethod: "CASH" | "TRANSFER"
 }
 
 interface CreateOrderFormProps {
@@ -59,7 +59,7 @@ export function CreateOrderForm({
     notes: null,
     clientPhone: "",
     estimatedReadyTime: "",
-    paymentMethod: "EFECTIVO",
+    paymentMethod: "CASH",
   })
   const [submitting, setSubmitting] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
@@ -366,7 +366,7 @@ export function CreateOrderForm({
         notes: null,
         clientPhone: "",
         estimatedReadyTime: "",
-        paymentMethod: "EFECTIVO",
+        paymentMethod: "CASH",
       })
       setFieldErrors({})
       onError(null)
@@ -468,7 +468,7 @@ export function CreateOrderForm({
           </label>
           <Select
             value={formData.paymentMethod}
-            onValueChange={(value) => handleSelectChange("paymentMethod", value as "EFECTIVO" | "TRANSFERENCIA")}
+            onValueChange={(value) => handleSelectChange("paymentMethod", value as "CASH" | "TRANSFER")}
           >
             <SelectTrigger
               className={`w-full border-2 focus:ring-2 transition-all ${
@@ -480,8 +480,8 @@ export function CreateOrderForm({
               <SelectValue placeholder="Seleccionar método de pago" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="EFECTIVO">EFECTIVO</SelectItem>
-              <SelectItem value="TRANSFERENCIA">TRANSFERENCIA</SelectItem>
+              <SelectItem value="CASH">Efectivo</SelectItem>
+              <SelectItem value="TRANSFER">Transferencia</SelectItem>
             </SelectContent>
           </Select>
           {fieldErrors.paymentMethod && (

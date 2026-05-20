@@ -5,6 +5,9 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Repository;
 
+import ar.edu.itba.backend.model.LiquidationStatus;
+
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -37,4 +40,22 @@ public class LiquidationJpaDao {
             .getResultList();
     }
 
+    public boolean existsClosedOverlappingPeriod(long poolId, LocalDateTime periodStart, LocalDateTime periodEnd) {
+        Long count = em.createQuery(
+                """
+                SELECT COUNT(l) FROM Liquidation l
+                WHERE l.pool.id = :pid
+                  AND l.status = :closed
+                  AND l.periodStart <= :periodEnd
+                  AND l.periodEnd >= :periodStart
+                """,
+                Long.class
+            )
+            .setParameter("pid", poolId)
+            .setParameter("closed", LiquidationStatus.CLOSED)
+            .setParameter("periodStart", periodStart)
+            .setParameter("periodEnd", periodEnd)
+            .getSingleResult();
+        return count != null && count > 0;
+    }
 }

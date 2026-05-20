@@ -35,6 +35,11 @@ public class Business{
     @Column(name = "terms_version_accepted", length = 32)
     private String termsVersionAccepted;
 
+    @Column(name = "payout_cbu", length = 22)
+    private String payoutCbu;
+
+    @Column(name = "payout_alias", length = 64)
+    private String payoutAlias;
 
     public Business() {
     }
@@ -146,6 +151,22 @@ public class Business{
 
     public void setTermsVersionAccepted(String termsVersionAccepted) {
         this.termsVersionAccepted = termsVersionAccepted;
+    }
+
+    public String getPayoutCbu() {
+        return payoutCbu;
+    }
+
+    public void setPayoutCbu(String payoutCbu) {
+        this.payoutCbu = payoutCbu;
+    }
+
+    public String getPayoutAlias() {
+        return payoutAlias;
+    }
+
+    public void setPayoutAlias(String payoutAlias) {
+        this.payoutAlias = payoutAlias;
     }
 }
 

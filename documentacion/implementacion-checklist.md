@@ -2,6 +2,9 @@
 
 Estado del código frente a cada `.md` en `documentacion/` (revisión **mayo 2026**).
 
+**Alcance vs informe PDF:** ver [`informe-alcance.md`](./informe-alcance.md).  
+**Specs:** [`specs/checklist.md`](../specs/checklist.md) (001–017).
+
 **Leyenda:** ✅ implementado y alineado · 🟡 parcial o desalineado con el doc · ❌ no implementado · — no aplica (índice / solo diseño)
 
 ---
@@ -11,18 +14,18 @@ Estado del código frente a cada `.md` en `documentacion/` (revisión **mayo 202
 | Documento | Estado global | % aprox. |
 |-----------|---------------|----------|
 | [guide.md](./guide.md) | — | Índice |
-| [pool-operativa.md](./pool-operativa.md) | 🟡 | ~85 % (spec 001) |
-| [optimizador.md](./optimizador.md) | 🟡 | ~70 % |
-| [turnos-planificacion.md](./turnos-planificacion.md) | ❌ | ~5 % |
-| [honorario.md](./honorario.md) | ❌ | ~15 % |
-| [dinero-liquidacion.md](./dinero-liquidacion.md) | 🟡 | ~40 % |
-| [excepciones-pedido.md](./excepciones-pedido.md) | ❌ | 0 % |
-| [geocoding.md](./geocoding.md) | 🟡 | ~50 % |
-| [pedidos-y-ventanas.md](./pedidos-y-ventanas.md) | 🟡 | ~55 % |
-| [auth-roles.md](./auth-roles.md) | 🟡 | ~55 % |
-| [gobierno-pool.md](./gobierno-pool.md) | 🟡 | ~50 % |
-| [realtime.md](./realtime.md) | 🟡 | ~40 % |
-| [notificaciones.md](./notificaciones.md) | ❌ | 0 % |
+| [pool-operativa.md](./pool-operativa.md) | ✅ | ~95 % (spec 001, 007) |
+| [optimizador.md](./optimizador.md) | 🟡 | ~85 % |
+| [turnos-planificacion.md](./turnos-planificacion.md) | ✅ | ~90 % (specs 002–004) |
+| [honorario.md](./honorario.md) | ✅ | ~85 % (specs 008–012, 017) |
+| [dinero-liquidacion.md](./dinero-liquidacion.md) | ✅ | ~85 % (010, 017) |
+| [excepciones-pedido.md](./excepciones-pedido.md) | ✅ | ~80 % (spec 006) |
+| [geocoding.md](./geocoding.md) | ✅ | ~90 % (spec 005) |
+| [pedidos-y-ventanas.md](./pedidos-y-ventanas.md) | 🟡 | ~70 % (sin estado `READY` dedicado) |
+| [auth-roles.md](./auth-roles.md) | 🟡 | ~60 % |
+| [gobierno-pool.md](./gobierno-pool.md) | ✅ | ~85 % (baja miembros web, CBU) |
+| [realtime.md](./realtime.md) | 🟡 | ~70 % (Supabase web/mobile) |
+| [notificaciones.md](./notificaciones.md) | ✅ | ~75 % (spec 016) |
 
 ---
 
@@ -45,8 +48,8 @@ Estado del código frente a cada `.md` en `documentacion/` (revisión **mayo 202
 | Rider puede **ver** `PENDING` | ✅ | Mobile lista pendientes + banner pool |
 | Rider **no** toma pedidos (pool) | ✅ | 409 en API; sin botón Aceptar si `pool_id` |
 | Sin rechazo discrecional | ✅ | Sin Rechazar/Aceptar en `HomeScreen` si pool |
-| Reassign automático N4–N6 | ❌ | No hay job ni `POST .../reassign` |
-| Filtro booking + slot | ❌ | Solo `available` + `active` en `findAvailableActiveByPoolId` |
+| Reassign automático N4–N6 | ✅ | `OrderReassignService`, job stale assigned |
+| Filtro booking + slot | ✅ | `RiderAssignmentEligibilityService`, spec 004 |
 
 ---
 
@@ -72,13 +75,13 @@ Estado del código frente a cada `.md` en `documentacion/` (revisión **mayo 202
 
 | Ítem | Estado | Notas |
 |------|--------|--------|
-| `PoolShiftSlot` | ❌ | Sin entidad |
-| `RiderShiftBooking` | ❌ | Sin entidad |
-| Grilla al join-pool | ❌ | Join solo comercio (`/api/businesses/me/join-pool`) |
-| `POOL_ENFORCE_SHIFT_ON_ASSIGN` | ❌ | No en properties |
-| Check-in / check-out | ❌ | |
-| Cancelación con antelación | ❌ | |
-| APIs `shift-slots` / `shift-bookings` | ❌ | |
+| `PoolShiftSlot` | ✅ | Spec 002 |
+| `RiderShiftBooking` | ✅ | Spec 003 |
+| Grilla al join-pool rider | ✅ | `RiderJoinPoolIntegrationTest` |
+| `POOL_ENFORCE_SHIFT_ON_ASSIGN` | ✅ | Properties + spec 004 |
+| Check-in / check-out | ✅ | API + mobile Mis turnos |
+| Cancelación con antelación | ✅ | Reglas en booking service |
+| APIs `shift-slots` / `shift-bookings` | ✅ | |
 
 ---
 
@@ -87,18 +90,17 @@ Estado del código frente a cada `.md` en `documentacion/` (revisión **mayo 202
 | Ítem | Estado | Notas |
 |------|--------|--------|
 | Documento de diseño | ✅ | |
-| $/h × horas de slot | ❌ | Sin `HonorarioService` ni `motorcycle_hourly_rate` en `Pool` |
-| Reparto α igual + dinámico por \(n_b\) | ❌ | |
-| Slots / cupos | ❌ | |
-| Penalizaciones `RiderHonorarioAdjustment` | ❌ | |
-| Términos al join | ❌ | |
-| API `/honorarios`, preview, costos-comercio | ❌ | |
-| Snapshot al `close` | ❌ | `close` solo cambia status |
+| $/h × horas de slot (H1) | ✅ | `HonorarioService`, `pool.hourly_rate` |
+| Reparto α igual + dinámico por \(n_b\) | ✅ | Ajuste redondeo B20 |
+| Slots / cupos | ✅ | Spec 002–003 |
+| Penalizaciones `RiderHonorarioAdjustment` | ✅ | Spec 012 |
+| Términos al join | ✅ | Spec 014 |
+| API preview, costos-comercio | ✅ | Specs 009–011 |
+| Snapshot al `close` | ✅ | `LiquidationService.close` |
 | `cash_settlement_blocked` en assign | ✅ | `OrderService.assignRider` |
-| Blocked también bloquea pago horas | ❌ | No hay cálculo de horas |
-| Compensación descuenta honorario neto | ❌ | |
+| Compensación descuenta honorario neto | ✅ | `HonorarioServiceIntegrationTest` |
+| CBU pagos fuera del sistema | ✅ | Spec 017, `informe-alcance.md` |
 | Sin fee plataforma | ✅ | N/A en código (correcto) |
-| Misma tarifa todos los vehículos | ❌ | Sin tarifa horaria en modelo |
 
 ---
 
@@ -108,12 +110,11 @@ Estado del código frente a cada `.md` en `documentacion/` (revisión **mayo 202
 |------|--------|--------|
 | `Liquidation` CRUD + períodos | ✅ | `LiquidationService`, controller |
 | Summary efectivo (cobrado/rendido) | ✅ | `LiquidationSummaryDTO` |
-| `close` sin cálculo honorario | 🟡 | Solo `CLOSED` + timestamp |
-| `PaymentService` CASH_COLLECTED / SETTLED | ✅ | |
-| `CASH_ADJUSTMENT` / compensación honorario | 🟡 | Tipo existe; sin enlace a honorario |
-| Liquidación = vista honorario + efectivo | ❌ | Falta UI y cálculo honorario |
-| Período semanal explícito | 🟡 | Entidad permite rangos; sin regla fija en código |
-| Blocked bloquea assign + horas | 🟡 | Solo assign hoy |
+| `close` con snapshot honorario | ✅ | Spec 010 |
+| `PaymentService` CASH / TRANSFER registro | ✅ | Spec 017 |
+| Liquidación = vista honorario + efectivo | ✅ | Web spec 011 |
+| Período semanal automático | ✅ | `LiquidationPeriodScheduler` |
+| Blocked bloquea assign | ✅ | Tests payment |
 
 ---
 
@@ -203,16 +204,13 @@ Estado del código frente a cada `.md` en `documentacion/` (revisión **mayo 202
 
 ---
 
-## Prioridad sugerida (cerrar gaps)
+## Prioridad sugerida (pendientes menores)
 
-1. **Turnos** (`PoolShiftSlot`, bookings) + filtro en planning  
-2. **Pool operativa:** deshabilitar assign manual comercio; alinear mobile  
-3. **Honorarios** + `close` con snapshot  
-4. **Incidencias** + reassign  
-5. **Geocode en create order**  
-6. **Notificaciones** push  
-7. **Deprecar STOMP** en mobile  
+1. Estado `READY` explícito vs `estimated_ready_time` (alineación informe REQ 3).  
+2. Test dedicado “sin rider disponible” (REQ 3.3).  
+3. Export PDF/CSV historial liquidación (REQ 7.3 opcional).  
+4. Deprecar restos STOMP si quedan referencias legacy.  
 
 ---
 
-*Generado para cruzar diseño (`documentacion/`) con el repo. Actualizar tras cada entrega.*
+*Generado para cruzar diseño (`documentacion/`) con el repo. Ver también [`informe-alcance.md`](./informe-alcance.md).*

@@ -34,6 +34,7 @@ import {
 import PoolLiquidationsSection from "@/components/PoolLiquidationsSection"
 import PoolIncidentsSection from "@/components/PoolIncidentsSection"
 import PoolHonorarioConfigSection from "@/components/PoolHonorarioConfigSection"
+import PoolPayoutSection from "@/components/PoolPayoutSection"
 import PoolComplianceSection from "@/components/PoolComplianceSection"
 
 const API_BASE =
@@ -280,6 +281,28 @@ export default function PoolsPage() {
           invitee_type: data.invitee_type ?? "BUSINESS",
         },
       }))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleRemoveFromPool = async (poolId: number, kind: "rider" | "business", memberId: number) => {
+    if (!confirm(`¿Quitar ${kind === "rider" ? "repartidor" : "comercio"} del pool?`)) return
+    setBusy(true)
+    setError(null)
+    try {
+      const path =
+        kind === "rider"
+          ? `/api/pools/${poolId}/riders/${memberId}`
+          : `/api/pools/${poolId}/businesses/${memberId}`
+      const res = await authFetch(path, { method: "DELETE" })
+      if (!res.ok) {
+        setError((await res.text()) || `Error ${res.status}`)
+        return
+      }
+      await load()
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error")
     } finally {
@@ -758,7 +781,7 @@ export default function PoolsPage() {
                               className="flex items-center justify-between gap-2 rounded-lg bg-muted/50 px-3 py-2 text-sm"
                             >
                               <span className="truncate font-medium">{mb.name || `Comercio #${mb.id}`}</span>
-                              <span className="shrink-0 flex gap-1">
+                              <span className="shrink-0 flex gap-1 items-center">
                                 {mb.is_admin && (
                                   <Badge variant="secondary" className="text-[10px] px-1.5 py-0 font-normal">
                                     Admin
@@ -768,6 +791,18 @@ export default function PoolsPage() {
                                   <Badge variant="outline" className="text-[10px] px-1.5 py-0 font-normal">
                                     Vos
                                   </Badge>
+                                )}
+                                {isAdminHere && !mb.is_admin && (
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-7 text-destructive"
+                                    disabled={busy}
+                                    onClick={() => void handleRemoveFromPool(pid, "business", mb.id)}
+                                  >
+                                    Quitar
+                                  </Button>
                                 )}
                               </span>
                             </li>
@@ -788,9 +823,21 @@ export default function PoolsPage() {
                           {roster.riders.map((r) => (
                             <li
                               key={r.id}
-                              className="rounded-lg bg-muted/50 px-3 py-2 text-sm font-medium truncate"
+                              className="flex items-center justify-between gap-2 rounded-lg bg-muted/50 px-3 py-2 text-sm"
                             >
-                              {r.name}
+                              <span className="font-medium truncate">{r.name}</span>
+                              {isAdminHere && (
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-7 text-destructive shrink-0"
+                                  disabled={busy}
+                                  onClick={() => void handleRemoveFromPool(pid, "rider", r.id)}
+                                >
+                                  Quitar
+                                </Button>
+                              )}
                             </li>
                           ))}
                         </ul>
@@ -1019,6 +1066,17 @@ export default function PoolsPage() {
 
                   {isAdminHere && (
                     <PoolHonorarioConfigSection poolId={pid} isAdmin={!!isAdminHere} authFetch={authFetch} />
+                  )}
+
+                  {(isAdminHere || mine.length > 0) && (
+                    <div className="border-t px-5 py-4">
+                      <PoolPayoutSection
+                        poolId={pid}
+                        isAdmin={!!isAdminHere}
+                        isBusinessMember={mine.length > 0}
+                        authFetch={authFetch}
+                      />
+                    </div>
                   )}
 
                   <PoolLiquidationsSection

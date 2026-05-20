@@ -22,17 +22,20 @@ Estado del código frente a cada spec en [`specs/`](./). Actualizado **mayo 2026
 | 014 | [terminos-join-y-cumplimiento](./014-terminos-join-y-cumplimiento.md) | ✅ | `RiderComplianceIntegrationTest` |
 | 015 | [realtime-mobile-supabase](./015-realtime-mobile-supabase.md) | ✅ | Supabase realtime; STOMP eliminado de mobile |
 | 016 | [notificaciones-push-y-email](./016-notificaciones-push-y-email.md) | ✅ | `NotificationServiceTest` |
+| 017 | [informe-cierre-cbu-liquidacion](./017-informe-cierre-cbu-liquidacion.md) | ✅ | `PaymentServiceIntegrationTest`, `PayoutDetailsIntegrationTest`, `LiquidationSchedulerIntegrationTest`, `HonorarioInformeBoundaryIntegrationTest`, … |
 
-**Progreso:** 16 completos · 0 parciales · 0 pendientes (de 16)
+**Progreso:** 17 completos · 0 parciales · 0 pendientes (de 17)
+
+Alcance vs PDF del informe: [`documentacion/informe-alcance.md`](../documentacion/informe-alcance.md).
 
 Verificación global:
 
 ```bash
-cd api && mvn test          # 100 tests
+cd api && mvn test
 cd web && npm run build
 cd mobile && npx tsc --noEmit  # requiere node_modules con @expo/vector-icons
 ```
 
 ---
 
-*Actualizado tras implementación specs 004–016.*
+*Actualizado tras spec 017 (cierre gaps informe, mayo 2026).*

@@ -1,6 +1,8 @@
 package ar.edu.itba.backend.service;
 
 import ar.edu.itba.backend.dto.BusinessCreateDTO;
+import ar.edu.itba.backend.dto.PayoutDetailsPatchDTO;
+import ar.edu.itba.backend.util.PayoutCbuValidator;
 import ar.edu.itba.backend.exception.NotFoundException;
 import ar.edu.itba.backend.model.Business;
 import ar.edu.itba.backend.model.Pool;
@@ -200,6 +202,16 @@ public class BusinessService {
             return;
         }
         b.setPool(null);
+    }
+
+    public void updatePayoutDetails(String authSub, PayoutDetailsPatchDTO dto) {
+        Business business = resolveOwnedBusiness(authSub, null);
+        if (dto.payoutCbu() != null) {
+            business.setPayoutCbu(PayoutCbuValidator.normalizeCbu(dto.payoutCbu()));
+        }
+        if (dto.payoutAlias() != null) {
+            business.setPayoutAlias(PayoutCbuValidator.normalizeAlias(dto.payoutAlias()));
+        }
     }
 
     private Business resolveOwnedBusiness(String authSub, Long businessIdOpt) {

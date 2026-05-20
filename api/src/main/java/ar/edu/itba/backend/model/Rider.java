@@ -68,6 +68,12 @@ public class Rider {
     @Column(name = "expo_push_token", length = 512)
     private String expoPushToken;
 
+    @Column(name = "payout_cbu", length = 22)
+    private String payoutCbu;
+
+    @Column(name = "payout_alias", length = 64)
+    private String payoutAlias;
+
     @PrePersist
     void prePersist() {
         if (currentCashAmount == null) {
@@ -269,6 +275,22 @@ public class Rider {
 
     public void setExpoPushToken(String expoPushToken) {
         this.expoPushToken = expoPushToken;
+    }
+
+    public String getPayoutCbu() {
+        return payoutCbu;
+    }
+
+    public void setPayoutCbu(String payoutCbu) {
+        this.payoutCbu = payoutCbu;
+    }
+
+    public String getPayoutAlias() {
+        return payoutAlias;
+    }
+
+    public void setPayoutAlias(String payoutAlias) {
+        this.payoutAlias = payoutAlias;
     }
 }
 

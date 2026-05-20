@@ -26,7 +26,9 @@ public class RiderDTOMapper {
             poolId,
             rider.getCurrentCashAmount() != null ? rider.getCurrentCashAmount() : BigDecimal.ZERO,
             rider.getCashLimit() != null ? rider.getCashLimit() : new BigDecimal("500000"),
-            rider.getCashSettlementBlocked() != null ? rider.getCashSettlementBlocked() : false
+            rider.getCashSettlementBlocked() != null ? rider.getCashSettlementBlocked() : false,
+            rider.getPayoutCbu(),
+            rider.getPayoutAlias()
         );
     }
 }

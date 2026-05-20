@@ -60,7 +60,7 @@ class OrderReassignIntegrationTest {
         assertEquals(1, reassigned);
 
         order = orderDao.findById(scenario.orderId()).orElseThrow();
-        assertEquals(OrderStatus.PENDING, order.getStatus());
+        assertEquals(OrderStatus.READY, order.getStatus());
         assertNull(order.getRider());
         assertNull(order.getAssignedDate());
 
@@ -106,7 +106,7 @@ class OrderReassignIntegrationTest {
         orderReassignService.reassignOrder(scenario.orderId(), adminAuth);
 
         var order = orderDao.findById(scenario.orderId()).orElseThrow();
-        assertEquals(OrderStatus.PENDING, order.getStatus());
+        assertEquals(OrderStatus.READY, order.getStatus());
         assertNull(order.getRider());
     }
 }

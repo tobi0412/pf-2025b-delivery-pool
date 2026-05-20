@@ -3,6 +3,7 @@ package ar.edu.itba.backend.controller;
 import ar.edu.itba.backend.dto.BusinessCreateDTO;
 import ar.edu.itba.backend.dto.BusinessDTO;
 import ar.edu.itba.backend.dto.LeavePoolDTO;
+import ar.edu.itba.backend.dto.PayoutDetailsPatchDTO;
 import ar.edu.itba.backend.dto.PersistGeocodedCoordsDTO;
 import ar.edu.itba.backend.dto.PoolJoinDTO;
 import ar.edu.itba.backend.model.Business;
@@ -87,6 +88,25 @@ public class BusinessController {
         Business updated =
             businessService.persistCoordinatesIfMissing(id, body.latitude(), body.longitude(), authentication);
         return ResponseEntity.ok(BusinessDTOMapper.map(updated));
+    }
+
+    @PatchMapping("/me/payout-details")
+    public ResponseEntity<BusinessDTO> updatePayoutDetails(
+        @Valid @RequestBody PayoutDetailsPatchDTO body,
+        Authentication authentication
+    ) {
+        String sub = AuthUserIds.jwtSubject(authentication)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        try {
+            businessService.updatePayoutDetails(sub, body);
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
+        List<Business> mine = businessService.listForAuthUser(Optional.of(sub));
+        if (mine.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+        return ResponseEntity.ok(BusinessDTOMapper.map(mine.get(0)));
     }
 
     @PostMapping("/me/join-pool")

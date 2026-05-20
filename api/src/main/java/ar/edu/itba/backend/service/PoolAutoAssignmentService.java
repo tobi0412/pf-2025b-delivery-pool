@@ -77,7 +77,7 @@ public class PoolAutoAssignmentService {
             int fetchLimit = props.getPlannerBatchMax()
                 + props.getFairnessReservedSlots()
                 + props.getPlannerPrefetchExtra();
-            List<Order> pendingOrders = orderDao.findPendingByPoolId(poolId, fetchLimit);
+            List<Order> pendingOrders = orderDao.findReadyByPoolId(poolId, fetchLimit);
             if (pendingOrders.isEmpty()) {
                 return;
             }
@@ -129,7 +129,7 @@ public class PoolAutoAssignmentService {
         });
     }
 
-    public List<Long> poolIdsWithPendingOrders() {
-        return orderDao.findDistinctPoolIdsWithPendingOrders();
+    public List<Long> poolIdsWithReadyOrders() {
+        return orderDao.findDistinctPoolIdsWithReadyOrders();
     }
 }

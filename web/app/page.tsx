@@ -42,7 +42,7 @@ interface Business {
   pool_id?: number | null
 }
 
-type OrderStatus = "PENDING" | "ASSIGNED" | "IN_TRAVEL" | "DELIVERED" | "CANCELLED"
+type OrderStatus = "PENDING" | "READY" | "ASSIGNED" | "IN_TRAVEL" | "DELIVERED" | "CANCELLED"
 
 interface Order {
   id: number
@@ -219,7 +219,10 @@ export default function DeliveryPoolPanel() {
         const activeOrdersData = Array.isArray(ordersData)
           ? ordersData.filter(
               (o: Order) =>
-                o.status === "PENDING" || o.status === "ASSIGNED" || o.status === "IN_TRAVEL"
+                o.status === "PENDING" ||
+                o.status === "READY" ||
+                o.status === "ASSIGNED" ||
+                o.status === "IN_TRAVEL"
             )
           : []
         setActiveOrders(activeOrdersData)
@@ -250,7 +253,10 @@ export default function DeliveryPoolPanel() {
       const activeOrdersData = Array.isArray(ordersData)
         ? ordersData.filter(
             (o: Order) =>
-              o.status === "PENDING" || o.status === "ASSIGNED" || o.status === "IN_TRAVEL"
+              o.status === "PENDING" ||
+              o.status === "READY" ||
+              o.status === "ASSIGNED" ||
+              o.status === "IN_TRAVEL"
           )
         : []
       setActiveOrders(activeOrdersData)
@@ -295,6 +301,8 @@ export default function DeliveryPoolPanel() {
     switch (status) {
       case "PENDING":
         return "bg-yellow-400/20 text-yellow-700 dark:bg-yellow-500/20 dark:text-yellow-300 border border-yellow-300/50"
+      case "READY":
+        return "bg-orange-400/20 text-orange-800 dark:bg-orange-500/20 dark:text-orange-200 border border-orange-300/50"
       case "ASSIGNED":
         return "bg-blue-400/20 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300 border border-blue-300/50"
       case "IN_TRAVEL":
@@ -311,12 +319,15 @@ export default function DeliveryPoolPanel() {
     }).format(amount)
   }
 
-  const canCancelOrder = (status: OrderStatus) => status === "PENDING" || status === "ASSIGNED"
+  const canCancelOrder = (status: OrderStatus) =>
+    status === "PENDING" || status === "READY" || status === "ASSIGNED"
 
   const getStatusLabel = (status: OrderStatus) => {
     switch (status) {
       case "PENDING":
-        return "Pendiente"
+        return "En preparación"
+      case "READY":
+        return "Listo"
       case "ASSIGNED":
         return "Asignado"
       case "IN_TRAVEL":
@@ -325,6 +336,20 @@ export default function DeliveryPoolPanel() {
         return "Entregado"
       case "CANCELLED":
         return "Cancelado"
+    }
+  }
+
+  const handleMarkReady = async (orderId: number) => {
+    setError(null)
+    try {
+      const res = await authApiFetch(`/api/orders/${orderId}/mark-ready`, { method: "POST" })
+      if (!res.ok) {
+        const text = await res.text()
+        throw new Error(text || "No se pudo marcar el pedido como listo")
+      }
+      await refetchActiveOrders()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo marcar como listo")
     }
   }
 
@@ -444,7 +469,10 @@ export default function DeliveryPoolPanel() {
                       const activeOrdersData = Array.isArray(ordersData)
                         ? ordersData.filter(
                             (o: Order) =>
-                              o.status === "PENDING" || o.status === "ASSIGNED" || o.status === "IN_TRAVEL"
+                              o.status === "PENDING" ||
+                o.status === "READY" ||
+                o.status === "ASSIGNED" ||
+                o.status === "IN_TRAVEL"
                           )
                         : []
                       setActiveOrders(activeOrdersData)
@@ -661,6 +689,15 @@ export default function DeliveryPoolPanel() {
                               <p className="font-bold text-lg text-primary">
                                 {formatCurrency(order.amount)}
                               </p>
+                              {order.status === "PENDING" && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  onClick={() => void handleMarkReady(order.id)}
+                                >
+                                  Marcar listo
+                                </Button>
+                              )}
                               {canCancelOrder(order.status) && (
                                 <Button
                                   type="button"

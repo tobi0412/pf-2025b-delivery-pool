@@ -34,7 +34,7 @@ public class PoolPlanningBackupScheduler {
         }
         orderService.retryPendingGeocodeCandidates();
         orderReassignService.reassignAllStaleAssigned();
-        for (Long poolId : poolAutoAssignmentService.poolIdsWithPendingOrders()) {
+        for (Long poolId : poolAutoAssignmentService.poolIdsWithReadyOrders()) {
             poolAutoAssignmentService.assignForPool(poolId);
         }
     }

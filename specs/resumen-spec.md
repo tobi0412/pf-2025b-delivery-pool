@@ -1,12 +1,14 @@
-# Resumen de implementación — Specs 001–016
+# Resumen de implementación — Specs 001–017
 
-Documento breve para el equipo. Detalle por spec en [`001-*.md`](./001-pool-operativa-asignacion-automatica.md) … [`016-*.md`](./016-notificaciones-push-y-email.md). Estado actualizado: **mayo 2026**.
+Documento breve para el equipo. Detalle por spec en [`001-*.md`](./001-pool-operativa-asignacion-automatica.md) … [`017-*.md`](./017-informe-cierre-cbu-liquidacion.md). Estado actualizado: **mayo 2026**.
+
+Alcance vs informe PDF: [`documentacion/informe-alcance.md`](../documentacion/informe-alcance.md).
 
 ## Verificación (mayo 2026)
 
 | Check | Resultado |
 |-------|-----------|
-| `cd api && mvn test` | ✅ 100 tests |
+| `cd api && mvn test` | ✅ 118+ tests |
 | `cd web && npm run build` | ✅ OK |
 | `cd mobile && npm install && npx tsc --noEmit` | ✅ OK |
 
@@ -42,6 +44,12 @@ Documento breve para el equipo. Detalle por spec en [`001-*.md`](./001-pool-oper
 | **011** | UI web: crear liquidación, preview, cerrar, ver costos (admin y comercio). |
 | **012** | Penalizaciones/bonos (`RiderHonorarioAdjustment`) integrados en neto del rider. |
 
+### Cierre informe (017)
+
+| # | En una línea |
+|---|--------------|
+| **017** | Transferencia como registro; CBU admin/riders; liquidación auto semanal; baja miembros web; tests T-B6/T-B20/T-B48 y REQ 7.1. |
+
 ### Gobierno, realtime y notificaciones (014–016)
 
 | # | En una línea |
@@ -68,7 +76,8 @@ Documento breve para el equipo. Detalle por spec en [`001-*.md`](./001-pool-oper
 | Auto-assign | `PoolAutoAssignmentService`, `RiderAssignmentEligibilityService` |
 | Honorarios | `HonorarioService`, `LiquidationService.close` |
 | Mobile rider | `PedidosScreen`, `MisTurnosScreen`, `JoinPoolScreen`, `supabase-realtime.service.ts` |
-| Web admin pool | `web/app/pools/page.tsx`, `PoolLiquidationsSection`, `PoolIncidentsSection` |
+| Web admin pool | `web/app/pools/page.tsx`, `PoolLiquidationsSection`, `PoolPayoutSection`, `PoolIncidentsSection` |
+| Liquidación auto | `LiquidationPeriodScheduler` |
 
 ---
 

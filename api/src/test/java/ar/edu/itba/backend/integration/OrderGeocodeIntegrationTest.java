@@ -15,6 +15,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -75,6 +76,8 @@ class OrderGeocodeIntegrationTest {
         assertNotNull(order.getDestinationLongitude());
         assertFalse(Boolean.TRUE.equals(order.getGeocodeFailed()));
 
+        orderService.markReady(order.getId(), null);
+        entityManager.flush();
         autoAssignment.assignForPool(scenario.poolId());
         var updated = orderDao.findById(order.getId()).orElseThrow();
         assertEquals(OrderStatus.ASSIGNED, updated.getStatus());
@@ -149,6 +152,8 @@ class OrderGeocodeIntegrationTest {
         assertNotNull(updated.getDestinationLatitude());
         assertFalse(Boolean.TRUE.equals(updated.getGeocodeFailed()));
 
+        orderService.markReady(updated.getId(), null);
+        entityManager.flush();
         autoAssignment.assignForPool(scenario.poolId());
         updated = orderDao.findById(order.getId()).orElseThrow();
         assertEquals(OrderStatus.ASSIGNED, updated.getStatus());

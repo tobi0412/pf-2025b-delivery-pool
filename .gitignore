@@ -2,16 +2,18 @@
 # DeliveryPool Monorepo .gitignore
 # ===================================
 
-# ============ Backend (API) ============
-# Gradle
+# ============ Backend (API / Spring) ============
 api/.gradle/
 api/build/
 api/bin/
+api/target/
 
-# Compiled class files
+# Maven (por si se corre desde api/)
+**/target/
+!**/src/**/target/
+
+# Compiled / packages
 *.class
-
-# Package files
 *.jar
 *.war
 *.nar
@@ -20,46 +22,75 @@ api/bin/
 *.tar.gz
 *.rar
 
-# ============ Frontend Web ============
-# Next.js
+# Spring local overrides
+**/application-local.properties
+**/application-local.yml
+**/application-*.local.properties
+**/application-*.local.yml
+
+# ============ Frontend Web (Next.js) ============
 web/node_modules/
 web/.next/
 web/out/
-web/.env*.local
+web/.vercel/
 web/next-env.d.ts
+web/tsconfig.tsbuildinfo
+web/.env*.local
 # Artefactos accidentales (no commitear)
 web/next
 web/my-v0-project@*
 
-# ============ Frontend Mobile ============
-# Expo
+# ============ Frontend Mobile (Expo / RN) ============
+mobile/node_modules/
 mobile/.expo/
+mobile/.expo-shared/
 mobile/dist/
 mobile/web-build/
-
-# Node modules
-mobile/node_modules/
-
-# React Native
-mobile/.expo-shared/
 mobile/ios/Pods/
+mobile/ios/build/
+mobile/android/.gradle/
 mobile/android/app/build/
+mobile/android/build/
+mobile/.metro-health-check*
 
-# ============ General ============
-# Dependencies
+# ============ Infra (Terraform) ============
+infra/.terraform/
+infra/.terraform.lock.hcl
+infra/terraform.tfstate
+infra/terraform.tfstate.backup
+infra/terraform.tfvars
+infra/*.tfvars
+!infra/*.tfvars.example
+
+# ============ Dependencies (monorepo) ============
 **/node_modules/
 
-# Logs
-*.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-lerna-debug.log*
+# ============ Environment / secrets ============
+.env
+.env.local
+.env.*.local
+.env.development.local
+.env.test.local
+.env.production.local
+mobile/.env
+# Plantillas versionadas (no ignorar)
+!.env.example
+!**/.env.example
 
-# IDEs
+# Secrets & keys
+secrets/
+*.pem
+*.key
+!public.key
+credentials.json
+*-credentials.json
+
+# ============ IDEs & editors ============
 .idea/
 .vscode/*
 !.vscode/extensions.json
+!.vscode/settings.json.example
+.cursor/
 *.iml
 *.ipr
 *.iws
@@ -67,47 +98,35 @@ lerna-debug.log*
 *.swo
 *~
 
-# OS Files
+# ============ OS ============
 .DS_Store
 Thumbs.db
-*.tmp
 
-# Environment variables
-.env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
-mobile/.env
-infra/terraform.tfvars
-infra/.terraform/
-infra/.terraform.lock.hcl
-infra/terraform.tfstate
-infra/terraform.tfstate.backup
+# ============ Logs & debug ============
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
 
-# Build outputs
+# ============ Build / cache / coverage ============
 build/
-target/
 dist/
-.next/
-
-# Test coverage
+.cache/
+.turbo/
 coverage/
 *.lcov
+*.tsbuildinfo
 
-# Temporary files
+# ============ Temp / tooling scratch ============
 *.tmp
 *.temp
-.cache/
+.tmp-*/
+.tmp-pypdf/
 
-# Database
+# ============ Databases (local dev) ============
 *.db
 *.sqlite
 *.sqlite3
-
-# Secrets
-secrets/
-*.pem
-*.key
-!public.key
-
+*.h2.db

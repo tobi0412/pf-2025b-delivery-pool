@@ -2,6 +2,7 @@ package ar.edu.itba.backend.controller;
 
 import ar.edu.itba.backend.dto.RiderAvailabilityDTO;
 import ar.edu.itba.backend.dto.RiderJoinPoolDTO;
+import ar.edu.itba.backend.dto.PayoutDetailsPatchDTO;
 import ar.edu.itba.backend.dto.RiderPushTokenPatchDTO;
 import ar.edu.itba.backend.dto.RiderShiftBookingDTO;
 import ar.edu.itba.backend.service.RiderShiftBookingService;
@@ -123,6 +124,21 @@ public class RiderController {
     ) {
         riderService.updateAvailability(id, body.available(), authentication);
         return ResponseEntity.ok(RiderDTOMapper.map(riderService.getById(id)));
+    }
+
+    @PatchMapping("/me/payout-details")
+    public ResponseEntity<RiderDTO> updatePayoutDetails(
+        @Valid @RequestBody PayoutDetailsPatchDTO body,
+        Authentication authentication
+    ) {
+        String sub = AuthUserIds.jwtSubject(authentication)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        try {
+            riderService.updatePayoutDetails(sub, body);
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
+        return ResponseEntity.ok(RiderDTOMapper.map(riderService.getByAuthUserId(sub)));
     }
 
     @PatchMapping("/me/push-token")

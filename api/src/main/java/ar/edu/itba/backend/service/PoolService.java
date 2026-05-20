@@ -12,6 +12,8 @@ import ar.edu.itba.backend.dto.PoolRosterBusinessDTO;
 import ar.edu.itba.backend.dto.PoolRosterDTO;
 import ar.edu.itba.backend.dto.PoolJoinPreviewDTO;
 import ar.edu.itba.backend.dto.PoolTermsDTO;
+import ar.edu.itba.backend.dto.PoolPayoutInfoDTO;
+import ar.edu.itba.backend.dto.PoolPayoutRiderLineDTO;
 import ar.edu.itba.backend.dto.PoolRosterRiderDTO;
 import ar.edu.itba.backend.exception.NotFoundException;
 import ar.edu.itba.backend.model.Business;
@@ -232,6 +234,55 @@ public class PoolService {
         return new PoolRosterDTO(PoolDTOMapper.map(pool), businesses, riders);
     }
 
+    public PoolPayoutInfoDTO getPayoutInfo(long poolId, Authentication authentication) {
+        if (!poolAuthorization.canViewPoolPayoutInfo(authentication, poolId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        Pool pool = getPool(poolId);
+        Business admin = null;
+        if (pool.getAdminBusinessId() != null) {
+            admin = businessJpaDao.findById(pool.getAdminBusinessId()).orElse(null);
+        }
+        String adminCbu = admin != null ? admin.getPayoutCbu() : null;
+        String adminAlias = admin != null ? admin.getPayoutAlias() : null;
+
+        String myCbu = null;
+        String myAlias = null;
+        List<PoolPayoutRiderLineDTO> riderLines = List.of();
+
+        Optional<String> sub = AuthUserIds.jwtSubject(authentication);
+        if (sub.isPresent()) {
+            var riderOpt = riderJpaDao.findByAuthUserId(sub.get());
+            if (riderOpt.isPresent() && riderOpt.get().getPool() != null
+                && riderOpt.get().getPool().getId().equals(poolId)) {
+                Rider rider = riderOpt.get();
+                myCbu = rider.getPayoutCbu();
+                myAlias = rider.getPayoutAlias();
+            } else {
+                for (Business b : businessJpaDao.findByAuthUserId(sub.get())) {
+                    if (b.getPool() != null && b.getPool().getId().equals(poolId)) {
+                        myCbu = b.getPayoutCbu();
+                        myAlias = b.getPayoutAlias();
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (poolAuthorization.isPoolAdmin(authentication, poolId)) {
+            riderLines = riderJpaDao.findByPoolIdOrdered(poolId).stream()
+                .map(r -> new PoolPayoutRiderLineDTO(
+                    r.getId(),
+                    riderDisplayName(r),
+                    r.getPayoutCbu(),
+                    r.getPayoutAlias()
+                ))
+                .toList();
+        }
+
+        return new PoolPayoutInfoDTO(poolId, adminCbu, adminAlias, myCbu, myAlias, riderLines);
+    }
+
     /**
      * Pins anónimos para el mapa del pool: locales (L*) y paradas activas (P*) sin datos sensibles.
      */
@@ -274,7 +325,7 @@ public class PoolService {
             boolean own = viewerBusinessIds.contains(b.getId());
             OrderStatus st = o.getStatus();
 
-            if (st != OrderStatus.PENDING
+            if ((st == OrderStatus.PENDING || st == OrderStatus.READY)
                 && b.getLatitude() != null
                 && b.getLongitude() != null) {
                 stopPins.add(

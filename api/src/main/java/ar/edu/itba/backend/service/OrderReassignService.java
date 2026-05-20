@@ -103,7 +103,7 @@ public class OrderReassignService {
             previousRider != null ? previousRider.getId() : null
         );
         order.setRider(null);
-        order.setStatus(OrderStatus.PENDING);
+        order.setStatus(OrderStatus.READY);
         order.setAssignedDate(null);
 
         if (previousRider != null

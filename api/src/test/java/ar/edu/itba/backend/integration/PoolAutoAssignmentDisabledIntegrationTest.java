@@ -39,6 +39,6 @@ class PoolAutoAssignmentDisabledIntegrationTest {
         autoAssignment.assignForPool(scenario.poolId());
 
         var order = orderDao.findById(scenario.orderId()).orElseThrow();
-        assertEquals(OrderStatus.PENDING, order.getStatus());
+        assertEquals(OrderStatus.READY, order.getStatus());
     }
 }

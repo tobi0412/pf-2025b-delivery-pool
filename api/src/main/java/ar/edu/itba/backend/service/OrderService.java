@@ -131,10 +131,76 @@ public class OrderService {
         geocodeDestinationIfNeeded(order, business);
 
         Order saved = orderDao.create(order);
-        if (business.getPool() != null && isEligibleForPlanning(saved)) {
+        maybePromoteToReadyOnCreate(saved);
+        return saved;
+    }
+
+    /**
+     * Marca el pedido listo para asignación (comercio/admin). PENDING → READY.
+     */
+    public Order markReady(long orderId, Authentication authentication) {
+        Order order = orderDao.findById(orderId).orElseThrow(NotFoundException::new);
+        assertCanReadOrder(order, authentication);
+        assertBusinessCanMarkReady(order, authentication);
+        if (order.getStatus() != OrderStatus.PENDING) {
+            throw new IllegalArgumentException("Solo se puede marcar listo un pedido en estado PENDING");
+        }
+        if (!isEligibleForPlanning(order)) {
+            throw new IllegalArgumentException(
+                "El pedido necesita dirección geocodificada antes de marcarlo listo"
+            );
+        }
+        promoteToReady(order);
+        return order;
+    }
+
+    /**
+     * Usado por el scheduler de promoción automática.
+     *
+     * @return true si pasó a READY
+     */
+    public boolean promoteToReady(long orderId) {
+        Order order = orderDao.findById(orderId).orElse(null);
+        if (order == null || order.getStatus() != OrderStatus.PENDING) {
+            return false;
+        }
+        if (!isEligibleForPlanning(order)) {
+            return false;
+        }
+        promoteToReady(order);
+        return true;
+    }
+
+    private void maybePromoteToReadyOnCreate(Order order) {
+        LocalDateTime eta = order.getEstimatedReadyTime();
+        if (eta != null && !eta.isAfter(LocalDateTime.now()) && isEligibleForPlanning(order)) {
+            promoteToReady(order);
+        }
+    }
+
+    private void promoteToReady(Order order) {
+        order.setStatus(OrderStatus.READY);
+        Business business = order.getBusiness();
+        if (business != null && business.getPool() != null && isEligibleForPlanning(order)) {
             eventPublisher.publishEvent(new PoolPlanningTriggerEvent(business.getPool().getId()));
         }
-        return saved;
+    }
+
+    private void assertBusinessCanMarkReady(Order order, Authentication authentication) {
+        if (authentication == null || !authentication.isAuthenticated()) {
+            return;
+        }
+        if (AuthUserIds.hasAuthority(authentication, "ROLE_ADMIN")) {
+            return;
+        }
+        if (AuthUserIds.hasAuthority(authentication, "ROLE_RIDER")) {
+            throw new IllegalArgumentException("El repartidor no puede marcar pedidos como listos");
+        }
+        Optional<String> sub = AuthUserIds.jwtSubject(authentication);
+        Business b = order.getBusiness();
+        if (sub.isEmpty() || b == null || b.getAuthUserId() == null || !sub.get().equals(b.getAuthUserId())) {
+            throw new NotFoundException();
+        }
     }
 
     /**
@@ -144,8 +210,13 @@ public class OrderService {
         Order order = orderDao.findById(orderId).orElseThrow(NotFoundException::new);
         assertCanReadOrder(order, authentication);
         retryGeocodeInternal(order);
-        if (isEligibleForPlanning(order) && order.getBusiness() != null && order.getBusiness().getPool() != null) {
+        if (order.getStatus() == OrderStatus.READY
+            && order.getBusiness() != null
+            && order.getBusiness().getPool() != null
+            && isEligibleForPlanning(order)) {
             eventPublisher.publishEvent(new PoolPlanningTriggerEvent(order.getBusiness().getPool().getId()));
+        } else if (order.getStatus() == OrderStatus.PENDING) {
+            maybePromoteToReadyOnCreate(order);
         }
         return order;
     }
@@ -223,16 +294,16 @@ public class OrderService {
             if (filter.actingRiderId() == -1L) {
                 return List.of();
             }
-            return orderDao.findForRiderScope(OrderStatus.PENDING, filter.actingRiderId(), filter.actingRiderPoolId(), 0, 100);
+            return orderDao.findForRiderScope(OrderStatus.READY, filter.actingRiderId(), filter.actingRiderPoolId(), 0, 100);
         }
         List<Long> restrict = filter.restrictBusinessIds();
         if (restrict != null) {
             if (restrict.isEmpty()) {
                 return List.of();
             }
-            return orderDao.findAll(OrderStatus.PENDING, null, null, restrict, 0, 100);
+            return orderDao.findAll(OrderStatus.READY, null, null, restrict, 0, 100);
         }
-        return orderDao.findByStatus(OrderStatus.PENDING);
+        return orderDao.findByStatus(OrderStatus.READY);
     }
 
     public Order getOrder(long id, Authentication authentication) {
@@ -286,7 +357,8 @@ public class OrderService {
             if (order.getRider() != null && order.getRider().getId().equals(rider.getId())) {
                 return;
             }
-            if (order.getStatus() == OrderStatus.PENDING && samePool(rider, order)) {
+            if ((order.getStatus() == OrderStatus.PENDING || order.getStatus() == OrderStatus.READY)
+                && samePool(rider, order)) {
                 return;
             }
             throw new NotFoundException();
@@ -313,8 +385,18 @@ public class OrderService {
         assertTransition(current, newStatus);
         assertRoleAllowsStatusChange(order, newStatus, authentication);
 
-        if (newStatus == OrderStatus.ASSIGNED && current == OrderStatus.PENDING) {
+        if (newStatus == OrderStatus.ASSIGNED && (current == OrderStatus.PENDING || current == OrderStatus.READY)) {
             throw new IllegalArgumentException("Use POST /api/orders/{id}/assign/{riderId} para asignar");
+        }
+
+        if (newStatus == OrderStatus.READY && current == OrderStatus.PENDING) {
+            if (!isEligibleForPlanning(order)) {
+                throw new IllegalArgumentException(
+                    "El pedido necesita dirección geocodificada antes de marcarlo listo"
+                );
+            }
+            promoteToReady(order);
+            return order;
         }
 
         if (newStatus == OrderStatus.DELIVERED) {
@@ -379,6 +461,9 @@ public class OrderService {
         if (sub.isEmpty() || b == null || !sub.get().equals(b.getAuthUserId())) {
             throw new NotFoundException();
         }
+        if (to == OrderStatus.READY) {
+            return;
+        }
         if (to == OrderStatus.IN_TRAVEL || to == OrderStatus.DELIVERED) {
             throw new IllegalArgumentException("Solo el repartidor asignado puede iniciar viaje o marcar entregado");
         }
@@ -389,7 +474,8 @@ public class OrderService {
             return;
         }
         Set<OrderStatus> allowed = switch (from) {
-            case PENDING -> EnumSet.of(OrderStatus.CANCELLED);
+            case PENDING -> EnumSet.of(OrderStatus.READY, OrderStatus.CANCELLED);
+            case READY -> EnumSet.of(OrderStatus.CANCELLED);
             case ASSIGNED -> EnumSet.of(OrderStatus.IN_TRAVEL, OrderStatus.CANCELLED);
             case IN_TRAVEL -> EnumSet.of(OrderStatus.DELIVERED);
             default -> EnumSet.noneOf(OrderStatus.class);
@@ -404,8 +490,8 @@ public class OrderService {
         Order order = orderDao.findById(orderId).orElseThrow(NotFoundException::new);
         assertManualAssignPermitted(order, authentication);
         assertBusinessCanAssign(order, authentication);
-        if (order.getStatus() != OrderStatus.PENDING) {
-            throw new IllegalArgumentException("Solo se pueden asignar riders a pedidos PENDING");
+        if (order.getStatus() != OrderStatus.READY) {
+            throw new IllegalArgumentException("Solo se pueden asignar riders a pedidos READY (marcar listo antes)");
         }
 
         Rider rider = riderJpaDao.findById(riderId)

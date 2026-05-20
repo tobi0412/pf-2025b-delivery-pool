@@ -105,7 +105,7 @@ public class PlanningIntegrationFixture {
             order.setDestinationAddress("Destino IT");
             order.setDestinationLatitude(destLat);
             order.setDestinationLongitude(destLon);
-            order.setStatus(OrderStatus.PENDING);
+            order.setStatus(OrderStatus.READY);
             order.setBusiness(business);
             order.setAmount(new BigDecimal("1500"));
             order.setCreationDate(LocalDateTime.now().minusMinutes(10));
@@ -149,7 +149,7 @@ public class PlanningIntegrationFixture {
         order.setDestinationAddress("Destino extra");
         order.setDestinationLatitude(POOL_LAT + 0.002 + orderIdOffset * 0.0001);
         order.setDestinationLongitude(POOL_LON + 0.002);
-        order.setStatus(OrderStatus.PENDING);
+        order.setStatus(OrderStatus.READY);
         order.setBusiness(business);
         order.setAmount(new BigDecimal("1000"));
         order.setCreationDate(LocalDateTime.now().minusMinutes(5 + orderIdOffset));

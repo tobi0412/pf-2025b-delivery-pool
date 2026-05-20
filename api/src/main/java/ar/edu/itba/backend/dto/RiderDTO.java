@@ -55,6 +55,12 @@ public record RiderDTO(
     BigDecimal cashLimit,
 
     @JsonProperty("cash_settlement_blocked")
-    Boolean cashSettlementBlocked
+    Boolean cashSettlementBlocked,
+
+    @JsonProperty("payout_cbu")
+    String payoutCbu,
+
+    @JsonProperty("payout_alias")
+    String payoutAlias
 ) {
 }

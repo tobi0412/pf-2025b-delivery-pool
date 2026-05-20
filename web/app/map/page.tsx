@@ -14,7 +14,7 @@ import { resolveMapPositionWithOptionalGeocode } from "@/lib/resolve-map-positio
 // Geoapify API Key - puede configurarse mediante variable de entorno
 const GEOAPIFY_API_KEY = process.env.NEXT_PUBLIC_GEOAPIFY_API_KEY || ""
 
-type OrderStatus = "PENDING" | "ASSIGNED" | "IN_TRAVEL" | "DELIVERED" | "CANCELLED"
+type OrderStatus = "PENDING" | "READY" | "ASSIGNED" | "IN_TRAVEL" | "DELIVERED" | "CANCELLED"
 type VehicleType = "BIKE" | "MOTORCYCLE" | "CAR"
 
 function getApiBaseUrl(): string {

@@ -102,7 +102,7 @@ public class OrderJpaDao {
             "SELECT o.id FROM orders o LEFT JOIN businesses b ON o.business_id = b.id WHERE (o.rider_id = :riderId"
         );
         if (poolId != null) {
-            nativeSql.append(" OR (o.status = 'PENDING' AND b.pool_id = :poolId)");
+            nativeSql.append(" OR (o.status IN ('READY') AND b.pool_id = :poolId)");
         }
         nativeSql.append(")");
         if (status != null) {
@@ -130,7 +130,7 @@ public class OrderJpaDao {
         return DaoUtils.paginatedQuery(em, nativeQuery, query, offset, limit);
     }
 
-    public List<Order> findPendingByPoolId(long poolId, int limit) {
+    public List<Order> findReadyByPoolId(long poolId, int limit) {
         return em.createQuery("""
                 SELECT DISTINCT o FROM Order o
                 JOIN FETCH o.business b
@@ -143,8 +143,29 @@ public class OrderJpaDao {
                   AND o.destinationLongitude IS NOT NULL
                 ORDER BY o.creationDate ASC
                 """, Order.class)
-            .setParameter("st", OrderStatus.PENDING)
+            .setParameter("st", OrderStatus.READY)
             .setParameter("pid", poolId)
+            .setMaxResults(limit)
+            .getResultList();
+    }
+
+    /** PENDING con hora estimada vencida (o sin estimación) para promover a READY. */
+    public List<Order> findPendingDueForReadyPromotion(int limit) {
+        LocalDateTime now = LocalDateTime.now();
+        return em.createQuery("""
+                SELECT DISTINCT o FROM Order o
+                JOIN FETCH o.business b
+                LEFT JOIN FETCH b.pool
+                WHERE o.status = :st
+                  AND o.estimatedReadyTime IS NOT NULL
+                  AND o.estimatedReadyTime <= :now
+                  AND (o.geocodeFailed IS NULL OR o.geocodeFailed = false)
+                  AND o.destinationLatitude IS NOT NULL
+                  AND o.destinationLongitude IS NOT NULL
+                ORDER BY o.creationDate ASC
+                """, Order.class)
+            .setParameter("st", OrderStatus.PENDING)
+            .setParameter("now", now)
             .setMaxResults(limit)
             .getResultList();
     }
@@ -179,17 +200,17 @@ public class OrderJpaDao {
                 ORDER BY o.creationDate ASC, o.id ASC
                 """, Order.class)
             .setParameter("pid", poolId)
-            .setParameter("sts", List.of(OrderStatus.PENDING, OrderStatus.ASSIGNED, OrderStatus.IN_TRAVEL))
+            .setParameter("sts", List.of(OrderStatus.PENDING, OrderStatus.READY, OrderStatus.ASSIGNED, OrderStatus.IN_TRAVEL))
             .setMaxResults(limit)
             .getResultList();
     }
 
-    public List<Long> findDistinctPoolIdsWithPendingOrders() {
+    public List<Long> findDistinctPoolIdsWithReadyOrders() {
         return em.createQuery(
                 "SELECT DISTINCT b.pool.id FROM Order o JOIN o.business b WHERE o.status = :st AND b.pool IS NOT NULL",
                 Long.class
             )
-            .setParameter("st", OrderStatus.PENDING)
+            .setParameter("st", OrderStatus.READY)
             .getResultList()
             .stream()
             .filter(Objects::nonNull)
