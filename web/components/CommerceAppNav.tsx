@@ -11,6 +11,15 @@ const NAV_ITEMS = [
   { href: "/pools", label: "Pools", icon: Users },
 ] as const
 
+export function commerceNavItemClassName(active: boolean) {
+  return cn(
+    "gap-1.5 sm:gap-2",
+    active
+      ? "bg-muted text-foreground font-medium border border-border shadow-sm"
+      : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+  )
+}
+
 export function CommerceAppNav() {
   const pathname = usePathname()
 
@@ -23,12 +32,7 @@ export function CommerceAppNav() {
             key={href}
             variant="ghost"
             size="sm"
-            className={cn(
-              "gap-1.5 sm:gap-2",
-              active
-                ? "bg-muted text-foreground font-medium border border-border shadow-sm"
-                : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
-            )}
+            className={commerceNavItemClassName(active)}
             asChild
           >
             <Link href={href}>

@@ -4,6 +4,7 @@ import Link from "next/link"
 import { LogOut, ChevronDown, UserCircle, History } from "lucide-react"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
+import { commerceNavItemClassName } from "@/components/CommerceAppNav"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -30,13 +31,6 @@ function initialsFromCommerce(name: string | undefined | null, email: string | u
   return local.slice(0, 2).toUpperCase()
 }
 
-function triggerLabel(commerceName: string | undefined | null, email: string | undefined | null): string {
-  if (commerceName?.trim()) return commerceName.trim()
-  const local = email?.split("@")[0]?.trim()
-  if (local) return local
-  return email ?? "Cuenta"
-}
-
 export function UserAccountMenu({
   email,
   commerceName,
@@ -49,21 +43,20 @@ export function UserAccountMenu({
   showHistoryLink?: boolean
 }) {
   const initials = initialsFromCommerce(commerceName ?? undefined, email ?? undefined)
-  const label = triggerLabel(commerceName ?? undefined, email ?? undefined)
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
           type="button"
-          variant="outline"
+          variant="ghost"
           size="sm"
-          className="h-9 gap-2 rounded-full border-border/80 bg-background pl-1 pr-2 shadow-sm hover:bg-muted/60"
+          aria-label="Menú de cuenta"
+          className={commerceNavItemClassName(false)}
         >
-          <Avatar className="h-7 w-7 border border-border/60">
-            <AvatarFallback className="text-[11px] font-semibold">{initials}</AvatarFallback>
+          <Avatar className="h-6 w-6 border border-border/60">
+            <AvatarFallback className="text-[10px] font-semibold">{initials}</AvatarFallback>
           </Avatar>
-          <span className="hidden max-w-[140px] truncate text-sm font-medium sm:inline">{label}</span>
           <ChevronDown className="h-4 w-4 shrink-0 opacity-60" aria-hidden />
         </Button>
       </DropdownMenuTrigger>

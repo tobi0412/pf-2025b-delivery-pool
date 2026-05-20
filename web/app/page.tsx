@@ -3,9 +3,8 @@
 import type React from "react"
 import { useState, useEffect, useCallback, useMemo } from "react"
 import { useRouter } from "next/navigation"
-import Link from "next/link"
 import { useDeliveryRealtime } from "@/hooks/use-delivery-realtime"
-import { AlertCircle, Truck, MapPin, Store, Package, Map as MapIcon, Phone, Clock, CreditCard, XCircle } from "lucide-react"
+import { AlertCircle, MapPin, Store, Package, Map as MapIcon, Phone, Clock, CreditCard, XCircle } from "lucide-react"
 import { Card } from "@/components/ui/card"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import {
@@ -30,8 +29,7 @@ import { fetchPublicPoolGeo, type PoolGeoCircle } from "@/lib/public-pool-geo"
 import { readPendingBusiness, clearPendingBusiness } from "@/lib/pending-business-storage"
 import { isRiderAccount } from "@/lib/auth-roles"
 import type { User } from "@supabase/supabase-js"
-import { UserAccountMenu } from "@/components/UserAccountMenu"
-import { CommerceAppNav } from "@/components/CommerceAppNav"
+import { CommerceAppHeader } from "@/components/CommerceAppHeader"
 
 // Type definitions - consistent with backend
 interface Business {
@@ -269,27 +267,8 @@ export default function DeliveryPoolPanel() {
 
   useDeliveryRealtime(refetchActiveOrders)
 
-  const handleBusinessChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const value = e.target.value
-    
-    // Validar y parsear el valor
-    if (value === "" || value === null || value === undefined) {
-      console.log("[handleBusinessChange] Valor vacío/null, estableciendo businessId a 0")
-      setSelectedBusinessId(0)
-      return
-    }
-    
-    const parsedId = Number.parseInt(value, 10)
-    
-    // Validar que el parseo fue exitoso
-    if (Number.isNaN(parsedId) || parsedId < 0) {
-      console.warn("[handleBusinessChange] Valor inválido parseado:", value, "->", parsedId)
-      setSelectedBusinessId(0)
-      return
-    }
-    
-    console.log("[handleBusinessChange] Business seleccionado:", parsedId)
-    setSelectedBusinessId(parsedId)
+  const handleBusinessChange = (id: number) => {
+    setSelectedBusinessId(id)
   }
 
   const handleSignOut = async () => {
@@ -424,20 +403,7 @@ export default function DeliveryPoolPanel() {
     return (
       <GeoapifyContext apiKey={GEOAPIFY_API_KEY}>
         <div className="min-h-screen bg-gradient-to-br from-background via-muted to-background">
-          <header className="sticky top-0 z-1100 border-b border-border/60 bg-background/85 backdrop-blur-md supports-[backdrop-filter]:bg-background/70">
-            <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-4 md:px-8">
-              <div className="flex min-w-0 items-center gap-3">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary shadow-md">
-                  <Truck className="h-5 w-5 text-primary-foreground" />
-                </div>
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-foreground">DeliveryPool</p>
-                  <p className="truncate text-xs text-muted-foreground">Alta de comercio</p>
-                </div>
-              </div>
-              <UserAccountMenu email={user.email} onSignOut={handleSignOut} />
-            </div>
-          </header>
+          <CommerceAppHeader email={user.email} businesses={[]} onSignOut={handleSignOut} />
           <main className="p-4 pb-10 md:p-8">
             <div className="mx-auto max-w-xl space-y-6">
             <p className="text-sm text-muted-foreground">
@@ -494,63 +460,13 @@ export default function DeliveryPoolPanel() {
   return (
     <GeoapifyContext apiKey={GEOAPIFY_API_KEY}>
       <div className="min-h-screen bg-gradient-to-br from-background via-muted to-background">
-        <header className="sticky top-0 z-1100 border-b border-border/60 bg-background/85 backdrop-blur-md supports-[backdrop-filter]:bg-background/70 shadow-sm shadow-black/5">
-          <div className="mx-auto max-w-7xl px-4 md:px-8">
-            <div className="flex min-h-14 items-center justify-between gap-4 py-2">
-              <Link
-                href="/"
-                className="flex min-w-0 flex-1 items-center gap-3 rounded-lg outline-none ring-offset-background transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary shadow-md">
-                  <Truck className="h-5 w-5 text-primary-foreground" />
-                </div>
-                <div className="min-w-0">
-                  <p className="truncate text-base font-semibold tracking-tight text-foreground sm:text-lg">
-                    DeliveryPool
-                  </p>
-                  {businesses.length === 1 ? (
-                    <p className="truncate text-xs font-medium text-muted-foreground sm:text-sm">
-                      {businesses[0].name}
-                    </p>
-                  ) : (
-                    <>
-                      <p className="truncate text-[11px] text-muted-foreground">
-                        Varios comercios en esta cuenta (solo pruebas)
-                      </p>
-                      <select
-                        id="business-selector"
-                        value={selectedBusinessId || ""}
-                        onChange={handleBusinessChange}
-                        aria-label="Comercio"
-                        className="mt-1 h-8 max-w-full rounded-md border border-input bg-background px-2 text-xs font-medium text-foreground shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:max-w-xs"
-                      >
-                        <option value="">Elegí comercio…</option>
-                        {businesses.map((business) => (
-                          <option key={business.id} value={business.id}>
-                            {business.name}
-                          </option>
-                        ))}
-                      </select>
-                    </>
-                  )}
-                </div>
-              </Link>
-
-              <nav className="flex shrink-0 items-center gap-1 sm:gap-2">
-                <CommerceAppNav />
-                <UserAccountMenu
-                  email={user.email}
-                  commerceName={
-                    businesses.length === 1
-                      ? businesses[0].name
-                      : businesses.find((b) => b.id === selectedBusinessId)?.name
-                  }
-                  onSignOut={handleSignOut}
-                />
-              </nav>
-            </div>
-          </div>
-        </header>
+        <CommerceAppHeader
+          email={user.email}
+          businesses={businesses}
+          selectedBusinessId={selectedBusinessId}
+          onBusinessChange={handleBusinessChange}
+          onSignOut={handleSignOut}
+        />
 
         <main className="mx-auto max-w-7xl px-4 pb-10 pt-6 md:px-8">
         {/* Error Alert */}
