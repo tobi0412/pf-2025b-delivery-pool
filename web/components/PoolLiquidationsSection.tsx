@@ -73,6 +73,12 @@ type Props = {
   isAdmin: boolean
   myBusinessIds: number[]
   authFetch: (path: string, init?: RequestInit) => Promise<Response>
+  /** Crear períodos manualmente (por defecto deshabilitado; el sistema los genera solo). */
+  allowPeriodManagement?: boolean
+  /** Ajustes manuales de honorario (solo pantalla de administración). */
+  allowManualAdjustments?: boolean
+  /** Cerrar período manualmente (deshabilitado: cierre automático). */
+  allowCloseLiquidation?: boolean
 }
 
 function formatMoney(n: number | undefined): string {
@@ -84,7 +90,15 @@ function formatDateTime(iso: string): string {
   return new Date(iso).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" })
 }
 
-export default function PoolLiquidationsSection({ poolId, isAdmin, myBusinessIds, authFetch }: Props) {
+export default function PoolLiquidationsSection({
+  poolId,
+  isAdmin,
+  myBusinessIds,
+  authFetch,
+  allowPeriodManagement = false,
+  allowManualAdjustments = false,
+  allowCloseLiquidation = false,
+}: Props) {
   const [liquidations, setLiquidations] = useState<LiquidationRow[]>([])
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [honorarios, setHonorarios] = useState<HonorarioPreview | null>(null)
@@ -243,7 +257,7 @@ export default function PoolLiquidationsSection({ poolId, isAdmin, myBusinessIds
 
       {error && <p className="text-sm text-destructive">{error}</p>}
 
-      {isAdmin && (
+      {isAdmin && allowPeriodManagement && (
         <div className="rounded-lg border bg-muted/20 p-3 space-y-3">
           <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Nuevo período</p>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -366,6 +380,7 @@ export default function PoolLiquidationsSection({ poolId, isAdmin, myBusinessIds
                     </div>
                   )}
 
+                  {allowManualAdjustments && (
                   <div className="rounded-lg border bg-muted/20 p-3 space-y-2">
                     <p className="text-xs font-medium text-muted-foreground uppercase">Ajuste manual</p>
                     <div className="grid gap-2 sm:grid-cols-3">
@@ -399,13 +414,14 @@ export default function PoolLiquidationsSection({ poolId, isAdmin, myBusinessIds
                       Registrar penalización manual
                     </Button>
                   </div>
+                  )}
 
                   <p className="text-xs text-muted-foreground">
                     Costo total pool: {formatMoney(honorarios.costo_total_pool)}
                     {honorarios.reconciliation_ok ? " · cuadra ✓" : " · revisar cuadre"}
                   </p>
 
-                  {selected.status === "OPEN" && (
+                  {allowCloseLiquidation && selected.status === "OPEN" && (
                     <Button type="button" size="sm" disabled={busy} onClick={() => void handleClose()}>
                       Cerrar liquidación
                     </Button>

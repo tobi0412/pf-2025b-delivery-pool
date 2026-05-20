@@ -24,9 +24,17 @@ type Props = {
   isAdmin: boolean
   isBusinessMember: boolean
   authFetch: (path: string, init?: RequestInit) => Promise<Response>
+  /** member: vista del pool; admin-config: pantalla de administración del pool */
+  mode?: "member" | "admin-config"
 }
 
-export default function PoolPayoutSection({ poolId, isAdmin, isBusinessMember, authFetch }: Props) {
+export default function PoolPayoutSection({
+  poolId,
+  isAdmin,
+  isBusinessMember,
+  authFetch,
+  mode = "member",
+}: Props) {
   const [info, setInfo] = useState<PoolPayoutInfo | null>(null)
   const [cbu, setCbu] = useState("")
   const [alias, setAlias] = useState("")
@@ -69,16 +77,23 @@ export default function PoolPayoutSection({ poolId, isAdmin, isBusinessMember, a
 
   if (!info) return null
 
-  const showBusinessForm = isAdmin || isBusinessMember
+  const isAdminConfig = mode === "admin-config"
+  const showAdminCbuReadonly = mode === "member" && isBusinessMember && !isAdmin && info.admin_payout_cbu
+  const showOwnCbuForm =
+    (mode === "member" && isBusinessMember && !isAdmin) || (isAdminConfig && isAdmin)
 
   return (
     <div className="space-y-3 rounded-lg border p-4">
-      <p className="text-sm font-medium">Pagos de honorarios (fuera del sistema)</p>
+      <p className="text-sm font-medium">
+        {isAdminConfig ? "Tu CBU para cobrar honorarios" : "Pagos de honorarios (fuera del sistema)"}
+      </p>
       <p className="text-xs text-muted-foreground">
-        Los honorarios se pagan por transferencia. El admin publica su CBU; cada moto publica el suyo.
+        {isAdminConfig
+          ? "Los repartidores te transfieren el neto de honorarios a esta cuenta."
+          : "Los honorarios se pagan por transferencia. El admin publica su CBU; cada comercio publica el suyo."}
       </p>
 
-      {(isBusinessMember || isAdmin) && info.admin_payout_cbu && (
+      {showAdminCbuReadonly && (
         <div className="text-sm rounded-md bg-muted/50 px-3 py-2">
           <span className="font-medium">CBU del administrador del pool</span>
           <p className="font-mono text-xs mt-1">{info.admin_payout_cbu}</p>
@@ -88,10 +103,10 @@ export default function PoolPayoutSection({ poolId, isAdmin, isBusinessMember, a
         </div>
       )}
 
-      {showBusinessForm && (
+      {showOwnCbuForm && (
         <div className="grid gap-2 sm:grid-cols-2">
           <div>
-            <Label htmlFor={`cbu-${poolId}`}>Tu CBU {isAdmin ? "(cobro honorarios)" : ""}</Label>
+            <Label htmlFor={`cbu-${poolId}`}>{isAdminConfig ? "CBU" : "Tu CBU"}</Label>
             <Input id={`cbu-${poolId}`} value={cbu} onChange={(e) => setCbu(e.target.value)} placeholder="22 dígitos" />
           </div>
           <div>
@@ -105,7 +120,7 @@ export default function PoolPayoutSection({ poolId, isAdmin, isBusinessMember, a
         </div>
       )}
 
-      {isAdmin && info.rider_payouts.length > 0 && (
+      {isAdminConfig && info.rider_payouts.length > 0 && (
         <div>
           <p className="text-sm font-medium mb-2">CBU de repartidores</p>
           <ul className="space-y-1 text-sm">
