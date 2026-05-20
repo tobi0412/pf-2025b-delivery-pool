@@ -78,6 +78,16 @@ public class RiderShiftBookingJpaDao {
         return count != null ? count : 0L;
     }
 
+    public long countBySlotId(long slotId) {
+        Long count = em.createQuery(
+                "SELECT COUNT(b) FROM RiderShiftBooking b WHERE b.slot.id = :slotId",
+                Long.class
+            )
+            .setParameter("slotId", slotId)
+            .getSingleResult();
+        return count != null ? count : 0L;
+    }
+
     public List<RiderShiftBooking> findByPoolId(long poolId) {
         return em.createQuery(
                 """

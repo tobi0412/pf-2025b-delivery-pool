@@ -89,13 +89,84 @@ const DAY_OPTIONS = [
   { value: "SUNDAY", label: "Domingo" },
 ] as const
 
+const WEEKDAY_VALUES = DAY_OPTIONS.map((d) => d.value)
+const WEEKDAYS_MON_FRI = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"] as const
+const WEEKEND_VALUES = ["SATURDAY", "SUNDAY"] as const
+
+type SlotFormState = {
+  days: string[]
+  start: string
+  end: string
+  label: string
+  max: string
+}
+
+type WeeklySlotGroup = {
+  start_time: string
+  end_time: string
+  label: string | null
+  max_motorcycles: number
+  slots: ShiftSlotRow[]
+}
+
 function dayLabel(day: string | null): string {
   if (!day) return "—"
   return DAY_OPTIONS.find((d) => d.value === day)?.label ?? day
 }
 
+function formatDaysSummary(days: string[]): string {
+  const sorted = [...days].sort(
+    (a, b) => WEEKDAY_VALUES.indexOf(a as (typeof WEEKDAY_VALUES)[number]) - WEEKDAY_VALUES.indexOf(b as (typeof WEEKDAY_VALUES)[number]),
+  )
+  if (sorted.length === 7) return "Todos los días"
+  if (
+    sorted.length === 5 &&
+    WEEKDAYS_MON_FRI.every((d) => sorted.includes(d))
+  ) {
+    return "Lun–Vie"
+  }
+  if (sorted.length === 2 && WEEKEND_VALUES.every((d) => sorted.includes(d))) {
+    return "Sáb–Dom"
+  }
+  return sorted.map((d) => dayLabel(d).slice(0, 3)).join(", ")
+}
+
+function groupWeeklyShiftSlots(slots: ShiftSlotRow[]): WeeklySlotGroup[] {
+  const map = new Map<string, WeeklySlotGroup>()
+  for (const slot of slots) {
+    if (slot.local_date || !slot.day_of_week) continue
+    const key = `${slot.start_time}|${slot.end_time}|${slot.label ?? ""}|${slot.max_motorcycles}|${isShiftSlotActive(slot)}`
+    const existing = map.get(key)
+    if (existing) {
+      existing.slots.push(slot)
+    } else {
+      map.set(key, {
+        start_time: slot.start_time,
+        end_time: slot.end_time,
+        label: slot.label,
+        max_motorcycles: slot.max_motorcycles,
+        slots: [slot],
+      })
+    }
+  }
+  return [...map.values()]
+    .map((group) => ({
+      ...group,
+      slots: group.slots.sort(
+        (a, b) =>
+          WEEKDAY_VALUES.indexOf(a.day_of_week! as (typeof WEEKDAY_VALUES)[number]) -
+          WEEKDAY_VALUES.indexOf(b.day_of_week! as (typeof WEEKDAY_VALUES)[number]),
+      ),
+    }))
+    .sort((a, b) => a.start_time.localeCompare(b.start_time))
+}
+
 function formatTime(t: string): string {
   return t?.length >= 5 ? t.slice(0, 5) : t
+}
+
+function isShiftSlotActive(slot: ShiftSlotRow): boolean {
+  return slot.active === true
 }
 
 type PoolRosterApi = {
@@ -127,18 +198,7 @@ export default function PoolsPage() {
   const [shiftBookings, setShiftBookings] = useState<Record<number, ShiftBookingRow[]>>({})
   const [busy, setBusy] = useState(false)
 
-  const [slotFormByPool, setSlotFormByPool] = useState<
-    Record<
-      number,
-      {
-        day: string
-        start: string
-        end: string
-        label: string
-        max: string
-      }
-    >
-  >({})
+  const [slotFormByPool, setSlotFormByPool] = useState<Record<number, SlotFormState>>({})
 
   const [createOpen, setCreateOpen] = useState(false)
   const [createName, setCreateName] = useState("")
@@ -355,8 +415,8 @@ export default function PoolsPage() {
     return null
   }
 
-  const defaultSlotForm = () => ({
-    day: "MONDAY",
+  const defaultSlotForm = (): SlotFormState => ({
+    days: [...WEEKDAYS_MON_FRI],
     start: "12:00",
     end: "14:00",
     label: "",
@@ -364,6 +424,19 @@ export default function PoolsPage() {
   })
 
   const slotFormFor = (poolId: number) => slotFormByPool[poolId] ?? defaultSlotForm()
+
+  const setSlotFormDays = (poolId: number, days: string[]) => {
+    setSlotFormByPool((prev) => ({
+      ...prev,
+      [poolId]: { ...slotFormFor(poolId), days },
+    }))
+  }
+
+  const toggleSlotFormDay = (poolId: number, day: string) => {
+    const current = slotFormFor(poolId).days
+    const next = current.includes(day) ? current.filter((d) => d !== day) : [...current, day]
+    setSlotFormDays(poolId, next)
+  }
 
   const loadShiftSlots = async (poolId: number) => {
     const sr = await authFetch(`/api/pools/${poolId}/shift-slots`)
@@ -375,6 +448,10 @@ export default function PoolsPage() {
 
   const handleCreateShiftSlot = async (poolId: number) => {
     const form = slotFormFor(poolId)
+    if (form.days.length === 0) {
+      setError("Marcá al menos un día para la franja.")
+      return
+    }
     if (!form.start || !form.end) {
       setError("Horario de inicio y fin obligatorios.")
       return
@@ -387,23 +464,64 @@ export default function PoolsPage() {
     setBusy(true)
     setError(null)
     try {
-      const res = await authFetch(`/api/pools/${poolId}/shift-slots`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          day_of_week: form.day,
-          start_time: form.start.length === 5 ? `${form.start}:00` : form.start,
-          end_time: form.end.length === 5 ? `${form.end}:00` : form.end,
-          label: form.label.trim() || null,
-          max_motorcycles: max,
-          active: true,
-        }),
-      })
-      if (!res.ok) {
-        setError(await res.text())
-        return
+      const startTime = form.start.length === 5 ? `${form.start}:00` : form.start
+      const endTime = form.end.length === 5 ? `${form.end}:00` : form.end
+      const label = form.label.trim() || null
+      const sortedDays = [...form.days].sort(
+        (a, b) =>
+          WEEKDAY_VALUES.indexOf(a as (typeof WEEKDAY_VALUES)[number]) -
+          WEEKDAY_VALUES.indexOf(b as (typeof WEEKDAY_VALUES)[number]),
+      )
+      for (const day of sortedDays) {
+        const res = await authFetch(`/api/pools/${poolId}/shift-slots`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            day_of_week: day,
+            start_time: startTime,
+            end_time: endTime,
+            label,
+            max_motorcycles: max,
+            active: true,
+          }),
+        })
+        if (!res.ok) {
+          setError(await res.text())
+          return
+        }
       }
+      setSlotFormByPool((prev) => ({
+        ...prev,
+        [poolId]: { ...defaultSlotForm(), days: [...form.days] },
+      }))
       await loadShiftSlots(poolId)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleToggleSlotGroup = async (slots: ShiftSlotRow[]) => {
+    const activateAll = slots.some((s) => !isShiftSlotActive(s))
+    setBusy(true)
+    setError(null)
+    try {
+      for (const slot of slots) {
+        if (isShiftSlotActive(slot) === activateAll) continue
+        const res = await authFetch(`/api/shift-slots/${slot.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ active: activateAll }),
+        })
+        if (!res.ok) {
+          setError(await parseApiError(res, "No se pudo actualizar la franja"))
+          return
+        }
+      }
+      if (slots.length > 0) {
+        await loadShiftSlots(slots[0].pool_id)
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error")
     } finally {
@@ -418,13 +536,80 @@ export default function PoolsPage() {
       const res = await authFetch(`/api/shift-slots/${slot.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ active: !slot.active }),
+        body: JSON.stringify({ active: !isShiftSlotActive(slot) }),
       })
       if (!res.ok) {
-        setError(await res.text())
+        setError(await parseApiError(res, "No se pudo actualizar la franja"))
         return
       }
       await loadShiftSlots(slot.pool_id)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const parseApiError = async (res: Response, fallback: string) => {
+    const text = await res.text()
+    if (!text) return fallback
+    try {
+      const body = JSON.parse(text) as { message?: string }
+      return body.message ?? text
+    } catch {
+      return text
+    }
+  }
+
+  const handleDeleteShiftSlot = async (slot: ShiftSlotRow) => {
+    const label = slot.local_date
+      ? new Date(slot.local_date + "T12:00:00").toLocaleDateString("es-AR")
+      : dayLabel(slot.day_of_week)
+    if (
+      !confirm(
+        `¿Borrar la franja del ${label} (${formatTime(slot.start_time)}–${formatTime(slot.end_time)})? No se puede deshacer.`,
+      )
+    ) {
+      return
+    }
+    setBusy(true)
+    setError(null)
+    try {
+      const res = await authFetch(`/api/shift-slots/${slot.id}`, { method: "DELETE" })
+      if (!res.ok) {
+        setError(await parseApiError(res, "No se pudo borrar la franja"))
+        return
+      }
+      await loadShiftSlots(slot.pool_id)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleDeleteSlotGroup = async (group: WeeklySlotGroup) => {
+    const days = formatDaysSummary(group.slots.map((s) => s.day_of_week!))
+    if (
+      !confirm(
+        `¿Borrar la franja ${formatTime(group.start_time)}–${formatTime(group.end_time)} (${days})? Se eliminan todos los días configurados.`,
+      )
+    ) {
+      return
+    }
+    setBusy(true)
+    setError(null)
+    try {
+      for (const slot of group.slots) {
+        const res = await authFetch(`/api/shift-slots/${slot.id}`, { method: "DELETE" })
+        if (!res.ok) {
+          setError(await parseApiError(res, "No se pudo borrar la franja"))
+          return
+        }
+      }
+      if (group.slots.length > 0) {
+        await loadShiftSlots(group.slots[0].pool_id)
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error")
     } finally {
@@ -857,41 +1042,116 @@ export default function PoolsPage() {
                       </p>
                     ) : (
                       <ul className="space-y-2">
-                        {(shiftSlots[pid] ?? []).map((slot) => (
-                          <li
-                            key={slot.id}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/50 px-3 py-2 text-sm"
-                          >
-                            <span>
-                              {slot.local_date
-                                ? new Date(slot.local_date + "T12:00:00").toLocaleDateString("es-AR")
-                                : dayLabel(slot.day_of_week)}{" "}
-                              {formatTime(slot.start_time)}–{formatTime(slot.end_time)}
-                              {slot.label ? (
-                                <span className="text-muted-foreground"> · {slot.label}</span>
-                              ) : null}
-                              <span className="text-muted-foreground"> · cupo {slot.max_motorcycles}</span>
-                            </span>
-                            <span className="flex items-center gap-2 shrink-0">
-                              {!slot.active && (
-                                <Badge variant="secondary" className="text-[10px] font-normal">
-                                  Inactivo
-                                </Badge>
-                              )}
-                              {isAdminHere && (
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="outline"
-                                  disabled={busy}
-                                  onClick={() => void handleToggleSlotActive(slot)}
-                                >
-                                  {slot.active ? "Desactivar" : "Activar"}
-                                </Button>
-                              )}
-                            </span>
-                          </li>
-                        ))}
+                        {groupWeeklyShiftSlots(shiftSlots[pid] ?? []).map((group) => {
+                          const paused = group.slots.every((s) => !isShiftSlotActive(s))
+                          return (
+                            <li
+                              key={`${group.start_time}-${group.end_time}-${group.label ?? ""}-${group.max_motorcycles}-${paused}`}
+                              className={`flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm ${
+                                paused ? "bg-muted/30 opacity-75" : "bg-muted/50"
+                              }`}
+                            >
+                              <span>
+                                {formatTime(group.start_time)}–{formatTime(group.end_time)}
+                                {group.label ? (
+                                  <span className="text-muted-foreground"> · {group.label}</span>
+                                ) : null}
+                                <span className="text-muted-foreground">
+                                  {" "}
+                                  · {formatDaysSummary(group.slots.map((s) => s.day_of_week!))}
+                                </span>
+                                <span className="text-muted-foreground"> · cupo {group.max_motorcycles}</span>
+                              </span>
+                              <span className="flex items-center gap-2 shrink-0">
+                                {paused && (
+                                  <Badge variant="secondary" className="text-[10px] font-normal">
+                                    Pausada
+                                  </Badge>
+                                )}
+                                {isAdminHere && (
+                                  <div className="flex items-center gap-1">
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="outline"
+                                      disabled={busy}
+                                      onClick={() => void handleToggleSlotGroup(group.slots)}
+                                    >
+                                      {paused ? "Reanudar" : "Pausar"}
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="ghost"
+                                      className="h-8 px-2 text-xs text-destructive hover:text-destructive"
+                                      disabled={busy}
+                                      onClick={() => void handleDeleteSlotGroup(group)}
+                                    >
+                                      Borrar
+                                    </Button>
+                                  </div>
+                                )}
+                              </span>
+                            </li>
+                          )
+                        })}
+                        {(shiftSlots[pid] ?? [])
+                          .filter((s) => s.local_date)
+                          .map((slot) => {
+                            const paused = !isShiftSlotActive(slot)
+                            return (
+                            <li
+                              key={slot.id}
+                              className={`flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm border border-dashed ${
+                                paused
+                                  ? "border-muted-foreground/30 bg-muted/30 opacity-75"
+                                  : "border-muted-foreground/30 bg-muted/50"
+                              }`}
+                            >
+                              <span>
+                                <span className="text-xs text-muted-foreground uppercase tracking-wide mr-1">
+                                  Excepción
+                                </span>
+                                {new Date(slot.local_date! + "T12:00:00").toLocaleDateString("es-AR")}{" "}
+                                {formatTime(slot.start_time)}–{formatTime(slot.end_time)}
+                                {slot.label ? (
+                                  <span className="text-muted-foreground"> · {slot.label}</span>
+                                ) : null}
+                                <span className="text-muted-foreground"> · cupo {slot.max_motorcycles}</span>
+                              </span>
+                              <span className="flex items-center gap-2 shrink-0">
+                                {paused && (
+                                  <Badge variant="secondary" className="text-[10px] font-normal">
+                                    Pausada
+                                  </Badge>
+                                )}
+                                {isAdminHere && (
+                                  <div className="flex items-center gap-1">
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="outline"
+                                      disabled={busy}
+                                      onClick={() => void handleToggleSlotActive(slot)}
+                                    >
+                                      {paused ? "Reanudar" : "Pausar"}
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="ghost"
+                                      className="h-8 px-2 text-xs text-destructive hover:text-destructive"
+                                      disabled={busy}
+                                      onClick={() => void handleDeleteShiftSlot(slot)}
+                                    >
+                                      Borrar
+                                    </Button>
+                                  </div>
+                                )}
+                              </span>
+                            </li>
+                          )
+                        })}
                       </ul>
                     )}
                     {isAdminHere && (
@@ -900,86 +1160,137 @@ export default function PoolsPage() {
                           Nueva franja (plantilla semanal)
                         </p>
                         <div className="grid gap-3 sm:grid-cols-2">
-                          <div className="space-y-1">
-                            <Label className="text-xs">Día</Label>
-                            <select
-                              className="flex h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
-                              value={slotFormFor(pid).day}
-                              onChange={(e) =>
-                                setSlotFormByPool((prev) => ({
-                                  ...prev,
-                                  [pid]: { ...slotFormFor(pid), day: e.target.value },
-                                }))
-                              }
-                            >
-                              {DAY_OPTIONS.map((d) => (
-                                <option key={d.value} value={d.value}>
-                                  {d.label}
-                                </option>
-                              ))}
-                            </select>
+                          <div className="space-y-2 sm:col-span-2">
+                            <Label className="text-xs">Días</Label>
+                            <div className="flex flex-wrap gap-1.5">
+                              {DAY_OPTIONS.map((d) => {
+                                const selected = slotFormFor(pid).days.includes(d.value)
+                                return (
+                                  <Button
+                                    key={d.value}
+                                    type="button"
+                                    size="sm"
+                                    variant={selected ? "default" : "outline"}
+                                    className="h-8 min-w-[2.75rem] px-2 text-xs"
+                                    disabled={busy}
+                                    onClick={() => toggleSlotFormDay(pid, d.value)}
+                                  >
+                                    {d.label.slice(0, 3)}
+                                  </Button>
+                                )
+                              })}
+                            </div>
+                            <div className="flex flex-wrap gap-2 mt-2">
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 px-2 text-xs"
+                                disabled={busy}
+                                onClick={() => setSlotFormDays(pid, [...WEEKDAYS_MON_FRI])}
+                              >
+                                Lun–Vie
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 px-2 text-xs"
+                                disabled={busy}
+                                onClick={() => setSlotFormDays(pid, [...WEEKEND_VALUES])}
+                              >
+                                Fin de semana
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 px-2 text-xs"
+                                disabled={busy}
+                                onClick={() => setSlotFormDays(pid, [...WEEKDAY_VALUES])}
+                              >
+                                Todos
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 px-2 text-xs"
+                                disabled={busy}
+                                onClick={() => setSlotFormDays(pid, [])}
+                              >
+                                Ninguno
+                              </Button>
+                            </div>
                           </div>
-                          <div className="space-y-1">
-                            <Label className="text-xs">Etiqueta (opcional)</Label>
-                            <Input
-                              value={slotFormFor(pid).label}
-                              onChange={(e) =>
-                                setSlotFormByPool((prev) => ({
-                                  ...prev,
-                                  [pid]: { ...slotFormFor(pid), label: e.target.value },
-                                }))
-                              }
-                              placeholder="Ej. Almuerzo"
-                            />
+                          <div className="grid gap-3 sm:grid-cols-2 sm:col-span-2">
+                            <div className="space-y-1">
+                              <Label className="text-xs">Etiqueta (opcional)</Label>
+                              <Input
+                                value={slotFormFor(pid).label}
+                                onChange={(e) =>
+                                  setSlotFormByPool((prev) => ({
+                                    ...prev,
+                                    [pid]: { ...slotFormFor(pid), label: e.target.value },
+                                  }))
+                                }
+                                placeholder="Ej. Almuerzo"
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <Label className="text-xs">Cupo motos</Label>
+                              <Input
+                                type="number"
+                                min={1}
+                                value={slotFormFor(pid).max}
+                                onChange={(e) =>
+                                  setSlotFormByPool((prev) => ({
+                                    ...prev,
+                                    [pid]: { ...slotFormFor(pid), max: e.target.value },
+                                  }))
+                                }
+                              />
+                            </div>
                           </div>
-                          <div className="space-y-1">
-                            <Label className="text-xs">Desde</Label>
-                            <Input
-                              type="time"
-                              value={slotFormFor(pid).start}
-                              onChange={(e) =>
-                                setSlotFormByPool((prev) => ({
-                                  ...prev,
-                                  [pid]: { ...slotFormFor(pid), start: e.target.value },
-                                }))
-                              }
-                            />
-                          </div>
-                          <div className="space-y-1">
-                            <Label className="text-xs">Hasta</Label>
-                            <Input
-                              type="time"
-                              value={slotFormFor(pid).end}
-                              onChange={(e) =>
-                                setSlotFormByPool((prev) => ({
-                                  ...prev,
-                                  [pid]: { ...slotFormFor(pid), end: e.target.value },
-                                }))
-                              }
-                            />
-                          </div>
-                          <div className="space-y-1">
-                            <Label className="text-xs">Cupo motos</Label>
-                            <Input
-                              type="number"
-                              min={1}
-                              value={slotFormFor(pid).max}
-                              onChange={(e) =>
-                                setSlotFormByPool((prev) => ({
-                                  ...prev,
-                                  [pid]: { ...slotFormFor(pid), max: e.target.value },
-                                }))
-                              }
-                            />
+                          <div className="grid gap-3 grid-cols-2 sm:col-span-2">
+                            <div className="space-y-1">
+                              <Label className="text-xs">Desde</Label>
+                              <Input
+                                type="time"
+                                value={slotFormFor(pid).start}
+                                onChange={(e) =>
+                                  setSlotFormByPool((prev) => ({
+                                    ...prev,
+                                    [pid]: { ...slotFormFor(pid), start: e.target.value },
+                                  }))
+                                }
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <Label className="text-xs">Hasta</Label>
+                              <Input
+                                type="time"
+                                value={slotFormFor(pid).end}
+                                onChange={(e) =>
+                                  setSlotFormByPool((prev) => ({
+                                    ...prev,
+                                    [pid]: { ...slotFormFor(pid), end: e.target.value },
+                                  }))
+                                }
+                              />
+                            </div>
                           </div>
                         </div>
                         <Button
                           type="button"
                           size="sm"
-                          disabled={busy}
+                          disabled={busy || slotFormFor(pid).days.length === 0}
                           onClick={() => void handleCreateShiftSlot(pid)}
                         >
                           Agregar franja
+                          {slotFormFor(pid).days.length > 0
+                            ? ` (${slotFormFor(pid).days.length} día${slotFormFor(pid).days.length === 1 ? "" : "s"})`
+                            : ""}
                         </Button>
                       </div>
                     )}

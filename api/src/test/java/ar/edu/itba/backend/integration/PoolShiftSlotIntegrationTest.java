@@ -73,6 +73,27 @@ class PoolShiftSlotIntegrationTest {
     }
 
     @Test
+    void deleteSlotWithoutBookings() {
+        var scenario = fixture.seedPoolWithRiderAndBusiness();
+        var created = poolShiftSlotService.create(
+            scenario.poolId(),
+            new PoolShiftSlotCreateDTO(
+                DayOfWeek.THURSDAY,
+                null,
+                LocalTime.of(15, 0),
+                LocalTime.of(17, 0),
+                null,
+                2,
+                true
+            )
+        );
+
+        poolShiftSlotService.delete(created.id());
+
+        assertTrue(poolShiftSlotService.listByPool(scenario.poolId()).isEmpty());
+    }
+
+    @Test
     void patchDeactivatesSlot() {
         var scenario = fixture.seedPoolWithRiderAndBusiness();
         var created = poolShiftSlotService.create(

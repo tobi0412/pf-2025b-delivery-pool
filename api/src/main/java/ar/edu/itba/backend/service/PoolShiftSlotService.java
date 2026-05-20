@@ -3,7 +3,9 @@ package ar.edu.itba.backend.service;
 import ar.edu.itba.backend.dto.PoolShiftSlotCreateDTO;
 import ar.edu.itba.backend.dto.PoolShiftSlotDTO;
 import ar.edu.itba.backend.dto.PoolShiftSlotPatchDTO;
+import ar.edu.itba.backend.exception.ConflictException;
 import ar.edu.itba.backend.exception.NotFoundException;
+import ar.edu.itba.backend.persistence.RiderShiftBookingJpaDao;
 import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.model.PoolShiftSlot;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
@@ -22,10 +24,16 @@ public class PoolShiftSlotService {
 
     private final PoolShiftSlotJpaDao slotDao;
     private final PoolJpaDao poolDao;
+    private final RiderShiftBookingJpaDao bookingDao;
 
-    public PoolShiftSlotService(PoolShiftSlotJpaDao slotDao, PoolJpaDao poolDao) {
+    public PoolShiftSlotService(
+        PoolShiftSlotJpaDao slotDao,
+        PoolJpaDao poolDao,
+        RiderShiftBookingJpaDao bookingDao
+    ) {
         this.slotDao = slotDao;
         this.poolDao = poolDao;
+        this.bookingDao = bookingDao;
     }
 
     @Transactional(readOnly = true)
@@ -92,6 +100,19 @@ public class PoolShiftSlotService {
         }
         slotDao.merge(slot);
         return toDto(slot);
+    }
+
+    @Transactional
+    public void delete(long slotId) {
+        if (!slotDao.findById(slotId).isPresent()) {
+            throw new NotFoundException();
+        }
+        if (bookingDao.countBySlotId(slotId) > 0) {
+            throw new ConflictException(
+                "No se puede borrar la franja: tiene reservas asociadas. Podés pausarla en su lugar."
+            );
+        }
+        slotDao.deleteById(slotId);
     }
 
     private PoolShiftSlot getSlot(long slotId) {

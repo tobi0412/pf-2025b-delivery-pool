@@ -24,13 +24,14 @@ public class PoolShiftSlotJpaDao {
     }
 
     public Optional<PoolShiftSlot> findById(long id) {
-        return em.createQuery(
+        List<PoolShiftSlot> rows = em.createQuery(
                 "SELECT s FROM PoolShiftSlot s JOIN FETCH s.pool WHERE s.id = :id",
                 PoolShiftSlot.class
             )
             .setParameter("id", id)
-            .getResultStream()
-            .findFirst();
+            .setMaxResults(1)
+            .getResultList();
+        return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getFirst());
     }
 
     public List<PoolShiftSlot> findByPoolId(long poolId) {
@@ -40,5 +41,12 @@ public class PoolShiftSlotJpaDao {
             )
             .setParameter("poolId", poolId)
             .getResultList();
+    }
+
+    public void deleteById(long id) {
+        PoolShiftSlot slot = em.find(PoolShiftSlot.class, id);
+        if (slot != null) {
+            em.remove(slot);
+        }
     }
 }

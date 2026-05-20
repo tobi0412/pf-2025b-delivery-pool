@@ -43,4 +43,11 @@ public class PoolShiftSlotController {
     ) {
         return ResponseEntity.ok(poolShiftSlotService.patch(id, dto));
     }
+
+    @DeleteMapping("/api/shift-slots/{id}")
+    @PreAuthorize("@poolAuthz.canManageShiftSlot(authentication, #id)")
+    public ResponseEntity<Void> delete(@PathVariable long id) {
+        poolShiftSlotService.delete(id);
+        return ResponseEntity.noContent().build();
+    }
 }
