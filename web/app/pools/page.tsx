@@ -34,6 +34,7 @@ import {
 import PoolLiquidationsSection from "@/components/PoolLiquidationsSection"
 import PoolPayoutSection from "@/components/PoolPayoutSection"
 import PoolShiftSlotsList from "@/components/PoolShiftSlotsList"
+import PoolConfigSummarySection from "@/components/PoolConfigSummarySection"
 import type { ShiftSlotRow } from "@/lib/pool-shift-slot-utils"
 
 const API_BASE =
@@ -733,6 +734,10 @@ export default function PoolsPage() {
                   </div>
 
                   <div className="border-t px-5 py-4">
+                  <div className="border-t px-5 py-4">
+                    <PoolConfigSummarySection poolId={pid} authFetch={authFetch} />
+                  </div>
+
                     <PoolShiftSlotsList slots={shiftSlots[pid] ?? []} />
                   </div>
 

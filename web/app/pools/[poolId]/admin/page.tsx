@@ -16,6 +16,7 @@ import PoolLiquidationsSection from "@/components/PoolLiquidationsSection"
 import PoolIncidentsSection from "@/components/PoolIncidentsSection"
 import PoolComplianceSection from "@/components/PoolComplianceSection"
 import PoolShiftSlotsAdminSection from "@/components/PoolShiftSlotsAdminSection"
+import PoolRadiusConfigSection from "@/components/PoolRadiusConfigSection"
 
 const API_BASE =
   typeof window !== "undefined"
@@ -151,6 +152,10 @@ export default function PoolAdminPage() {
 
       {!loading && isAdmin && (
         <div className="space-y-8">
+          <section className="rounded-2xl border bg-card p-5 shadow-sm">
+            <PoolRadiusConfigSection poolId={poolId} authFetch={authFetch} />
+          </section>
+
           <section className="rounded-2xl border bg-card p-5 shadow-sm space-y-4">
             <PoolHonorarioConfigSection poolId={poolId} isAdmin authFetch={authFetch} />
           </section>
