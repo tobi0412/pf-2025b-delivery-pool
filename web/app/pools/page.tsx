@@ -7,7 +7,6 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client"
 import { apiFetch } from "@/lib/api-client"
 import { isRiderAccount } from "@/lib/auth-roles"
 import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -18,25 +17,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Separator } from "@/components/ui/separator"
-import {
-  ArrowLeft,
-  Building2,
-  Copy,
-  Link2,
-  LogOut,
-  Plus,
-  Store,
-  UserCircle2,
-  UsersRound,
-  Settings2,
-} from "lucide-react"
-import PoolLiquidationsSection from "@/components/PoolLiquidationsSection"
-import PoolPayoutSection from "@/components/PoolPayoutSection"
-import PoolShiftSlotsList from "@/components/PoolShiftSlotsList"
-import PoolConfigSummarySection from "@/components/PoolConfigSummarySection"
-import { CommerceAppNav } from "@/components/CommerceAppNav"
-import { UserAccountMenu } from "@/components/UserAccountMenu"
+import { Building2, Plus, AlertCircle } from "lucide-react"
+import { CommerceAppHeader } from "@/components/CommerceAppHeader"
+import { PageHeader } from "@/components/PageHeader"
+import { Card } from "@/components/ui/card"
+import { useSafeBack } from "@/lib/use-safe-back"
+import PoolWorkspace, {
+  type PoolRosterApi,
+  type ShiftBookingRow,
+} from "@/components/PoolWorkspace"
 import type { ShiftSlotRow } from "@/lib/pool-shift-slot-utils"
 
 const API_BASE =
@@ -51,37 +40,6 @@ type BusinessRow = {
   name: string
   address: string
   pool_id: number | null
-}
-
-type ShiftBookingRow = {
-  id: number
-  rider_id: number
-  rider_name: string
-  pool_id: number
-  slot_id: number
-  service_date: string
-  start_time: string
-  end_time: string
-  slot_label: string | null
-  status: string
-  late_cancel: boolean
-  checked_in_at?: string | null
-  checked_out_at?: string | null
-}
-
-import { formatTime } from "@/lib/pool-shift-slot-utils"
-
-type PoolRosterApi = {
-  pool: {
-    id: number
-    name: string
-    admin_business_id: number | null
-    operation_radius_meters: number | null
-    cash_limit_default: number | null
-    active: boolean | null
-  }
-  businesses: { id: number; name: string; is_admin: boolean }[]
-  riders: { id: number; name: string }[]
 }
 
 function formatKm(meters: number | null | undefined): string {
@@ -100,6 +58,8 @@ export default function PoolsPage() {
   const [shiftSlots, setShiftSlots] = useState<Record<number, ShiftSlotRow[]>>({})
   const [shiftBookings, setShiftBookings] = useState<Record<number, ShiftBookingRow[]>>({})
   const [busy, setBusy] = useState(false)
+  const [selectedBusinessId, setSelectedBusinessId] = useState<number>(0)
+  const [selectedPoolId, setSelectedPoolId] = useState<number | null>(null)
 
   const [createOpen, setCreateOpen] = useState(false)
   const [createName, setCreateName] = useState("")
@@ -115,22 +75,9 @@ export default function PoolsPage() {
   const [leaveBizChoiceByPool, setLeaveBizChoiceByPool] = useState<Record<number, number | "">>({})
 
   const authFetch = useCallback((path: string, init?: RequestInit) => apiFetch(path, init, { baseUrl: API_BASE }), [])
+  const goBack = useSafeBack("/")
 
   const businessesSansPool = useMemo(() => businesses.filter((b) => !b.pool_id), [businesses])
-
-  const handleSignOut = async () => {
-    const sb = getSupabaseBrowserClient()
-    if (!sb) return
-    await sb.auth.signOut()
-    router.replace("/login")
-  }
-
-  const commerceLabel =
-    businesses.length === 1
-      ? businesses[0].name
-      : businesses.length > 1
-        ? `${businesses.length} comercios`
-        : null
 
   const poolIds = useMemo(() => {
     const s = new Set<number>()
@@ -139,6 +86,21 @@ export default function PoolsPage() {
     }
     return [...s].sort((a, b) => a - b)
   }, [businesses])
+
+  useEffect(() => {
+    if (poolIds.length === 0) {
+      setSelectedPoolId(null)
+    } else if (selectedPoolId == null || !poolIds.includes(selectedPoolId)) {
+      setSelectedPoolId(poolIds[0])
+    }
+  }, [poolIds, selectedPoolId])
+
+  const handleSignOut = async () => {
+    const sb = getSupabaseBrowserClient()
+    if (!sb) return
+    await sb.auth.signOut()
+    router.replace("/login")
+  }
 
   const load = useCallback(async () => {
     setError(null)
@@ -161,6 +123,11 @@ export default function PoolsPage() {
     }
     const list: BusinessRow[] = await res.json()
     setBusinesses(list)
+    if (list.length === 1) {
+      setSelectedBusinessId(list[0].id)
+    } else if (list.length > 1) {
+      setSelectedBusinessId((prev) => (prev && list.some((b) => b.id === prev) ? prev : list[0].id))
+    }
 
     const rosterMap: Record<number, PoolRosterApi> = {}
     const slotsMap: Record<number, ShiftSlotRow[]> = {}
@@ -230,6 +197,7 @@ export default function PoolsPage() {
         return
       }
       setCreateOpen(false)
+      setCreateName("")
       await load()
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error")
@@ -264,28 +232,6 @@ export default function PoolsPage() {
     }
   }
 
-  const handleRemoveFromPool = async (poolId: number, kind: "rider" | "business", memberId: number) => {
-    if (!confirm(`¿Quitar ${kind === "rider" ? "repartidor" : "comercio"} del pool?`)) return
-    setBusy(true)
-    setError(null)
-    try {
-      const path =
-        kind === "rider"
-          ? `/api/pools/${poolId}/riders/${memberId}`
-          : `/api/pools/${poolId}/businesses/${memberId}`
-      const res = await authFetch(path, { method: "DELETE" })
-      if (!res.ok) {
-        setError((await res.text()) || `Error ${res.status}`)
-        return
-      }
-      await load()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Error")
-    } finally {
-      setBusy(false)
-    }
-  }
-
   const handleGenerateRiderInvite = async (poolId: number) => {
     setBusy(true)
     setError(null)
@@ -302,6 +248,28 @@ export default function PoolsPage() {
         ...prev,
         [poolId]: { token: data.token, expires_at: data.expires_at },
       }))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleRemoveFromPool = async (poolId: number, kind: "rider" | "business", memberId: number) => {
+    if (!confirm(`¿Quitar ${kind === "rider" ? "repartidor" : "comercio"} del pool?`)) return
+    setBusy(true)
+    setError(null)
+    try {
+      const path =
+        kind === "rider"
+          ? `/api/pools/${poolId}/riders/${memberId}`
+          : `/api/pools/${poolId}/businesses/${memberId}`
+      const res = await authFetch(path, { method: "DELETE" })
+      if (!res.ok) {
+        setError((await res.text()) || `Error ${res.status}`)
+        return
+      }
+      await load()
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error")
     } finally {
@@ -330,7 +298,6 @@ export default function PoolsPage() {
     if (typeof choice === "number" && mine.includes(choice)) return choice
     return null
   }
-
 
   const handleLeavePool = async (poolId: number) => {
     const bizId = resolveLeaveBusinessId(poolId)
@@ -365,6 +332,11 @@ export default function PoolsPage() {
         delete next[poolId]
         return next
       })
+      setRiderInviteByPool((prev) => {
+        const next = { ...prev }
+        delete next[poolId]
+        return next
+      })
       setLeaveBizChoiceByPool((prev) => {
         const next = { ...prev }
         delete next[poolId]
@@ -380,515 +352,208 @@ export default function PoolsPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-muted/30">
-        <p className="text-muted-foreground text-sm">Cargando cooperativa…</p>
+      <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-background via-muted to-background">
+        <p className="text-sm text-muted-foreground">Cargando cooperativa…</p>
       </div>
     )
   }
 
-  return (
-    <div className="min-h-screen bg-muted/40">
-      <header className="sticky top-0 z-40 border-b bg-background/90 backdrop-blur-md">
-        <div className="mx-auto max-w-3xl px-4 py-3 md:px-8">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <Link href="/pools" className="flex min-w-0 items-center gap-3 hover:opacity-90">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-                <UsersRound className="h-5 w-5" />
-              </div>
-              <div className="min-w-0">
-                <p className="truncate text-base font-semibold tracking-tight">Cooperativa</p>
-                {commerceLabel ? (
-                  <p className="truncate text-xs text-muted-foreground">{commerceLabel}</p>
-                ) : null}
-              </div>
-            </Link>
-            <nav className="flex shrink-0 items-center gap-1">
-              <CommerceAppNav />
-              <UserAccountMenu
-                email={userEmail}
-                commerceName={commerceLabel}
-                onSignOut={handleSignOut}
-              />
-            </nav>
-          </div>
-        </div>
-      </header>
+  const activePoolId = selectedPoolId
 
-      <main className="mx-auto max-w-3xl px-4 py-6 pb-16 md:px-8 space-y-8">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="space-y-1">
-            <Button variant="ghost" size="sm" className="-ml-2 gap-2 text-muted-foreground w-fit" asChild>
-              <Link href="/">
-                <ArrowLeft className="h-4 w-4" />
-                Volver al panel
-              </Link>
-            </Button>
-            <div className="pt-1">
-              <h1 className="text-2xl font-semibold tracking-tight text-foreground">Cooperativa de reparto</h1>
-              <p className="text-sm text-muted-foreground max-w-md">
-                Compartí pool con otros comercios solo por invitación. Un comercio = un pool a la vez.
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2 shrink-0">
-            <Button variant="outline" size="sm" asChild>
-              <Link href="/pools/join">Unirme con invitación</Link>
-            </Button>
-            <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-background via-muted to-background">
+      <CommerceAppHeader
+        email={userEmail}
+        businesses={businesses}
+        selectedBusinessId={selectedBusinessId}
+        onBusinessChange={setSelectedBusinessId}
+        onSignOut={handleSignOut}
+      />
+
+      <main className="mx-auto max-w-3xl flex-1 space-y-8 px-4 py-6 pb-16 md:px-8">
+        <PageHeader
+          title="Cooperativa de reparto"
+          description="Compartí pool con otros comercios solo por invitación. Un comercio = un pool a la vez."
+          onBack={goBack}
+          actions={
+            <>
+              <Button variant="outline" className="font-semibold shadow-md" asChild>
+                <Link href="/pools/join">Unirme con invitación</Link>
+              </Button>
               <Button
-                size="sm"
-                className="gap-2 shadow-sm"
+                className="gap-2 font-bold shadow-lg hover:shadow-xl"
                 type="button"
                 onClick={() => setCreateOpen(true)}
               >
                 <Plus className="h-4 w-4" />
                 Nuevo pool
               </Button>
-              <DialogContent className="sm:max-w-md">
-                <DialogHeader>
-                  <DialogTitle>Crear pool</DialogTitle>
-                  <DialogDescription>
-                    Tu comercio administrador queda en el pool. Podés invitar al resto después.
-                  </DialogDescription>
-                </DialogHeader>
-                <div className="grid gap-4 py-2">
-                  {businessesSansPool.length === 0 ? (
-                    <p className="text-sm text-destructive">Todos tus comercios ya están en un pool.</p>
-                  ) : businessesSansPool.length > 1 ? (
-                    <div className="space-y-2">
-                      <Label>Administrador del pool</Label>
-                      <select
-                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        value={createAdminBizId === "" ? "" : String(createAdminBizId)}
-                        onChange={(e) =>
-                          setCreateAdminBizId(e.target.value ? Number(e.target.value) : "")
-                        }
-                      >
-                        <option value="">Elegí comercio…</option>
-                        {businessesSansPool.map((b) => (
-                          <option key={b.id} value={b.id}>
-                            {b.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  ) : null}
-                  <div className="space-y-2">
-                    <Label htmlFor="pname">Nombre del pool</Label>
-                    <Input
-                      id="pname"
-                      value={createName}
-                      onChange={(e) => setCreateName(e.target.value)}
-                      placeholder="Ej. Pool Centro"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="rad">Radio operativo</Label>
-                    <Input
-                      id="rad"
-                      type="number"
-                      min={100}
-                      value={createRadius}
-                      onChange={(e) => setCreateRadius(e.target.value)}
-                    />
-                    <p className="text-xs text-muted-foreground">En metros (ej. 50000 = 50 km).</p>
-                  </div>
-                </div>
-                <DialogFooter>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => setCreateOpen(false)}
-                  >
-                    Cancelar
-                  </Button>
-                  <Button
-                    type="button"
-                    disabled={
-                      busy ||
-                      businessesSansPool.length === 0 ||
-                      (businessesSansPool.length > 1 && createAdminBizId === "")
-                    }
-                    onClick={() => void handleCreatePool()}
-                  >
-                    Crear
-                  </Button>
-                </DialogFooter>
-              </DialogContent>
-            </Dialog>
-          </div>
-        </div>
+            </>
+          }
+        />
 
         {error && (
-          <div className="rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm text-destructive">
-            {error}
+          <div className="flex items-start gap-3 rounded-lg border border-destructive/20 bg-destructive/10 p-4 text-destructive backdrop-blur-sm">
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
+            <div>
+              <p className="font-semibold">Error</p>
+              <p className="text-sm">{error}</p>
+            </div>
           </div>
         )}
 
         {businesses.length === 0 ? (
-          <div className="rounded-xl border bg-card p-8 text-center text-muted-foreground text-sm">
+          <Card className="border-2 border-primary/20 bg-card p-8 text-center text-sm text-muted-foreground shadow-xl">
             No tenés comercios cargados. Creá uno desde el panel principal.
-          </div>
+          </Card>
         ) : poolIds.length === 0 ? (
-          <div className="rounded-xl border bg-card p-10 text-center space-y-3 shadow-sm">
-            <Building2 className="h-10 w-10 mx-auto text-muted-foreground/70" />
-            <p className="font-medium text-foreground">Aún no estás en ningún pool</p>
-            <p className="text-sm text-muted-foreground max-w-sm mx-auto">
+          <Card className="border-2 border-primary/20 bg-card p-10 text-center shadow-xl">
+            <Building2 className="mx-auto h-10 w-10 text-muted-foreground/70" />
+            <p className="mt-3 font-bold text-foreground">Aún no estás en ningún pool</p>
+            <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">
               Creá un pool cooperativo o pedí un enlace de invitación a otro comercio.
             </p>
             <Button
-              className="mt-2"
+              className="mt-4 font-bold shadow-lg hover:shadow-xl"
               type="button"
               onClick={() => setCreateOpen(true)}
               disabled={businessesSansPool.length === 0}
             >
               Crear mi primer pool
             </Button>
-          </div>
+          </Card>
         ) : (
-          <div className="space-y-6">
-            {poolIds.map((pid) => {
-              const roster = rosters[pid]
-              const mine = businesses.filter((b) => b.pool_id === pid)
-              const isAdminHere =
-                roster?.pool.admin_business_id != null &&
-                mine.some((b) => b.id === roster.pool.admin_business_id)
+          <>
+            {poolIds.length > 1 && (
+              <div className="flex flex-wrap gap-2">
+                {poolIds.map((pid) => {
+                  const name = rosters[pid]?.pool.name ?? `Pool #${pid}`
+                  const active = activePoolId === pid
+                  return (
+                    <Button
+                      key={pid}
+                      variant={active ? "default" : "outline"}
+                      className={
+                        active
+                          ? "font-bold shadow-lg"
+                          : "font-semibold border-2 border-muted/60 shadow-md hover:border-primary/50"
+                      }
+                      onClick={() => setSelectedPoolId(pid)}
+                    >
+                      {name}
+                    </Button>
+                  )
+                })}
+              </div>
+            )}
 
-              const invite = inviteByPool[pid]
-              const riderInvite = riderInviteByPool[pid]
-              const bizCount = roster?.businesses.length ?? 0
-              const riderCount = roster?.riders.length ?? 0
-
-              const myIds = mine.map((b) => b.id)
-              const leaveNeedsPick = myIds.length > 1
-              const leavePick = leaveBizChoiceByPool[pid]
-
-              const effectiveLeaveBizId: number | null =
-                mine.length === 1
-                  ? mine[0].id
-                  : typeof leavePick === "number" && myIds.includes(leavePick)
-                    ? leavePick
-                    : null
-
-              const adminBizId = roster?.pool.admin_business_id
-              const soloParaAdminSalir =
-                adminBizId != null &&
-                bizCount === 1 &&
-                riderCount === 0 &&
-                myIds.includes(adminBizId)
-
-              const puedeSalir =
-                roster &&
-                mine.some((b) => {
-                  if (b.id === roster.pool.admin_business_id) {
-                    return soloParaAdminSalir
-                  }
-                  return true
-                })
-
-              const leaveIsClosingPool =
-                roster &&
-                effectiveLeaveBizId != null &&
-                roster.pool.admin_business_id === effectiveLeaveBizId &&
-                bizCount === 1 &&
-                riderCount === 0
-
-              return (
-                <section
-                  key={pid}
-                  className="overflow-hidden rounded-2xl border bg-card shadow-sm"
-                >
-                  <div className="border-b bg-muted/30 px-5 py-4 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-                    <div className="space-y-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="text-xl font-semibold truncate">
-                          {roster?.pool.name ?? `Pool #${pid}`}
-                        </h2>
-                        {roster?.pool.active === false && (
-                          <Badge variant="secondary">Inactivo</Badge>
-                        )}
-                        {isAdminHere ? (
-                          <Badge className="font-normal">Administrás este pool</Badge>
-                        ) : mine.length > 0 ? (
-                          <Badge variant="outline" className="font-normal">
-                            Mi comercio en el pool
-                          </Badge>
-                        ) : null}
-                      </div>
-                      <p className="text-xs text-muted-foreground flex flex-wrap gap-x-3 gap-y-1">
-                        <span>Radio: {formatKm(roster?.pool.operation_radius_meters)}</span>
-                        <span>
-                          Comercios: {bizCount} · Repartidores: {riderCount}
-                        </span>
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap gap-2 shrink-0">
-                      {isAdminHere && (
-                        <>
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            className="gap-2"
-                            disabled={busy}
-                            onClick={() => void handleGenerateInvite(pid)}
-                          >
-                            <Link2 className="h-4 w-4" />
-                            Invitar comercio
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="gap-2"
-                            disabled={busy}
-                            onClick={() => void handleGenerateRiderInvite(pid)}
-                          >
-                            <UserCircle2 className="h-4 w-4" />
-                            Invitar repartidor
-                          </Button>
-                          <Button size="sm" variant="default" className="gap-2" asChild>
-                            <Link href={`/pools/${pid}/admin`}>
-                              <Settings2 className="h-4 w-4" />
-                              Administrar
-                            </Link>
-                          </Button>
-                        </>
-                      )}
-                      {puedeSalir && (
-                        <>
-                          {leaveNeedsPick && (
-                            <select
-                              className="h-9 rounded-md border border-input bg-background px-2 text-sm max-w-[180px]"
-                              value={leavePick === undefined || leavePick === "" ? "" : String(leavePick)}
-                              onChange={(e) =>
-                                setLeaveBizChoiceByPool((prev) => ({
-                                  ...prev,
-                                  [pid]: e.target.value ? Number(e.target.value) : "",
-                                }))
-                              }
-                            >
-                              <option value="">Comercio a sacar…</option>
-                              {mine.map((b) => (
-                                <option key={b.id} value={b.id}>
-                                  {b.name}
-                                </option>
-                              ))}
-                            </select>
-                          )}
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="gap-2 text-destructive border-destructive/30 hover:bg-destructive/5"
-                            disabled={
-                              busy || (leaveNeedsPick && (leavePick === "" || leavePick === undefined))
-                            }
-                            onClick={() => void handleLeavePool(pid)}
-                          >
-                            <LogOut className="h-4 w-4" />
-                            {leaveIsClosingPool ? "Cerrar pool y salir" : "Salir del pool"}
-                          </Button>
-                        </>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="grid md:grid-cols-2 gap-0 md:divide-x divide-border">
-                    <div className="p-5 space-y-3">
-                      <div className="flex items-center gap-2 text-sm font-medium text-foreground">
-                        <Store className="h-4 w-4 text-muted-foreground" />
-                        Comercios en el pool
-                      </div>
-                      <Separator />
-                      {!roster || roster.businesses.length === 0 ? (
-                        <p className="text-sm text-muted-foreground">Nadie cargado todavía.</p>
-                      ) : (
-                        <ul className="space-y-2">
-                          {roster.businesses.map((mb) => (
-                            <li
-                              key={mb.id}
-                              className="flex items-center justify-between gap-2 rounded-lg bg-muted/50 px-3 py-2 text-sm"
-                            >
-                              <span className="truncate font-medium">{mb.name || `Comercio #${mb.id}`}</span>
-                              <span className="shrink-0 flex gap-1 items-center">
-                                {mb.is_admin && (
-                                  <Badge variant="secondary" className="text-[10px] px-1.5 py-0 font-normal">
-                                    Admin
-                                  </Badge>
-                                )}
-                                {myIds.includes(mb.id) && (
-                                  <Badge variant="outline" className="text-[10px] px-1.5 py-0 font-normal">
-                                    Vos
-                                  </Badge>
-                                )}
-                                {isAdminHere && !mb.is_admin && (
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="sm"
-                                    className="h-7 text-destructive"
-                                    disabled={busy}
-                                    onClick={() => void handleRemoveFromPool(pid, "business", mb.id)}
-                                  >
-                                    Quitar
-                                  </Button>
-                                )}
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-                    <div className="p-5 space-y-3">
-                      <div className="flex items-center gap-2 text-sm font-medium text-foreground">
-                        <UserCircle2 className="h-4 w-4 text-muted-foreground" />
-                        Repartidores en el pool
-                      </div>
-                      <Separator />
-                      {!roster || roster.riders.length === 0 ? (
-                        <p className="text-sm text-muted-foreground">Sin repartidores en este pool.</p>
-                      ) : (
-                        <ul className="space-y-2">
-                          {roster.riders.map((r) => (
-                            <li
-                              key={r.id}
-                              className="flex items-center justify-between gap-2 rounded-lg bg-muted/50 px-3 py-2 text-sm"
-                            >
-                              <span className="font-medium truncate">{r.name}</span>
-                              {isAdminHere && (
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="sm"
-                                  className="h-7 text-destructive shrink-0"
-                                  disabled={busy}
-                                  onClick={() => void handleRemoveFromPool(pid, "rider", r.id)}
-                                >
-                                  Quitar
-                                </Button>
-                              )}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="border-t px-5 py-4">
-                  <div className="border-t px-5 py-4">
-                    <PoolConfigSummarySection poolId={pid} authFetch={authFetch} />
-                  </div>
-
-                    <PoolShiftSlotsList slots={shiftSlots[pid] ?? []} />
-                  </div>
-
-                  <div className="border-t px-5 py-4 space-y-3">
-                    <p className="text-sm font-medium text-foreground">Reservas de turnos</p>
-                    <Separator />
-                    {(shiftBookings[pid] ?? []).length === 0 ? (
-                      <p className="text-sm text-muted-foreground">Sin reservas registradas.</p>
-                    ) : (
-                      <ul className="space-y-2 max-h-48 overflow-y-auto">
-                        {(shiftBookings[pid] ?? []).map((b) => (
-                          <li
-                            key={b.id}
-                            className="rounded-lg bg-muted/50 px-3 py-2 text-sm flex flex-wrap justify-between gap-2"
-                          >
-                            <span>
-                              <span className="font-medium">{b.rider_name}</span>
-                              {" · "}
-                              {new Date(b.service_date + "T12:00:00").toLocaleDateString("es-AR")}{" "}
-                              {formatTime(b.start_time)}–{formatTime(b.end_time)}
-                            </span>
-                            <Badge variant={b.status === "BOOKED" ? "default" : "secondary"}>
-                              {b.status}
-                              {b.late_cancel ? " (tarde)" : ""}
-                              {b.checked_in_at ? " · check-in ✓" : ""}
-                            </Badge>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-
-                  {invite && (
-                    <div className="border-t bg-muted/20 px-5 py-4 space-y-3">
-                      <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                        Invitación comercio
-                      </p>
-                      <div className="rounded-lg border bg-background p-3 space-y-2 text-sm">
-                        <code className="block text-xs break-all text-muted-foreground">{invite.token}</code>
-                        <p className="text-xs text-muted-foreground">
-                          Vence: {new Date(invite.expires_at).toLocaleString("es-AR")}
-                        </p>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="gap-2"
-                          onClick={() => copyInviteLink(invite.token)}
-                        >
-                          <Copy className="h-4 w-4" />
-                          Copiar enlace para invitar
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-
-                  {riderInvite && (
-                    <div className="border-t bg-muted/20 px-5 py-4 space-y-3">
-                      <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                        Invitación repartidor (app móvil)
-                      </p>
-                      <div className="rounded-lg border bg-background p-3 space-y-2 text-sm">
-                        <code className="block text-xs break-all text-muted-foreground">
-                          {riderInvite.token}
-                        </code>
-                        <p className="text-xs text-muted-foreground">
-                          Vence: {new Date(riderInvite.expires_at).toLocaleString("es-AR")}
-                        </p>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="gap-2"
-                          onClick={() => copyRiderInviteLink(pid, riderInvite.token)}
-                        >
-                          <Copy className="h-4 w-4" />
-                          Copiar deep link móvil
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-
-                  {mine.length > 0 && !isAdminHere && (
-                    <div className="border-t px-5 py-4">
-                      <PoolPayoutSection
-                        poolId={pid}
-                        isAdmin={false}
-                        isBusinessMember
-                        authFetch={authFetch}
-                      />
-                    </div>
-                  )}
-
-                  <PoolLiquidationsSection
-                    poolId={pid}
-                    isAdmin={!!isAdminHere}
-                    myBusinessIds={myIds}
-                    authFetch={authFetch}
-                  />
-                </section>
-              )
-            })}
-          </div>
+            {activePoolId != null && (
+              <PoolWorkspace
+                poolId={activePoolId}
+                roster={rosters[activePoolId]}
+                mine={businesses.filter((b) => b.pool_id === activePoolId)}
+                shiftSlots={shiftSlots[activePoolId] ?? []}
+                shiftBookings={shiftBookings[activePoolId] ?? []}
+                invite={inviteByPool[activePoolId]}
+                riderInvite={riderInviteByPool[activePoolId]}
+                leaveBizChoice={leaveBizChoiceByPool[activePoolId]}
+                busy={busy}
+                authFetch={authFetch}
+                formatKm={formatKm}
+                onLeaveBizChoiceChange={(businessId) =>
+                  setLeaveBizChoiceByPool((prev) => ({ ...prev, [activePoolId]: businessId }))
+                }
+                onGenerateInvite={() => void handleGenerateInvite(activePoolId)}
+                onGenerateRiderInvite={() => void handleGenerateRiderInvite(activePoolId)}
+                onRemoveFromPool={(kind, memberId) =>
+                  void handleRemoveFromPool(activePoolId, kind, memberId)
+                }
+                onLeavePool={() => void handleLeavePool(activePoolId)}
+                onCopyInviteLink={copyInviteLink}
+                onCopyRiderInviteLink={(token) => copyRiderInviteLink(activePoolId, token)}
+              />
+            )}
+          </>
         )}
 
         {businessesSansPool.length > 0 && poolIds.length > 0 && (
           <p className="text-center text-xs text-muted-foreground">
-            Tenés {businessesSansPool.length} comercio{businessesSansPool.length > 1 ? "s" : ""} sin pool — podés
-            crear otro pool con el botón &quot;Nuevo pool&quot;.
+            Tenés {businessesSansPool.length} comercio{businessesSansPool.length > 1 ? "s" : ""} sin
+            pool — podés crear otro pool con el botón &quot;Nuevo pool&quot;.
           </p>
         )}
       </main>
+
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Crear pool</DialogTitle>
+            <DialogDescription>
+              Tu comercio administrador queda en el pool. Podés invitar al resto después.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-2">
+            {businessesSansPool.length === 0 ? (
+              <p className="text-sm text-destructive">Todos tus comercios ya están en un pool.</p>
+            ) : businessesSansPool.length > 1 ? (
+              <div className="space-y-2">
+                <Label>Administrador del pool</Label>
+                <select
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  value={createAdminBizId === "" ? "" : String(createAdminBizId)}
+                  onChange={(e) =>
+                    setCreateAdminBizId(e.target.value ? Number(e.target.value) : "")
+                  }
+                >
+                  <option value="">Elegí comercio…</option>
+                  {businessesSansPool.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
+            <div className="space-y-2">
+              <Label htmlFor="pname">Nombre del pool</Label>
+              <Input
+                id="pname"
+                value={createName}
+                onChange={(e) => setCreateName(e.target.value)}
+                placeholder="Ej. Pool Centro"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="rad">Radio operativo</Label>
+              <Input
+                id="rad"
+                type="number"
+                min={100}
+                value={createRadius}
+                onChange={(e) => setCreateRadius(e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">En metros (ej. 50000 = 50 km).</p>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="secondary" onClick={() => setCreateOpen(false)}>
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              disabled={
+                busy ||
+                businessesSansPool.length === 0 ||
+                (businessesSansPool.length > 1 && createAdminBizId === "")
+              }
+              className="font-bold shadow-lg hover:shadow-xl"
+              onClick={() => void handleCreatePool()}
+            >
+              Crear
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

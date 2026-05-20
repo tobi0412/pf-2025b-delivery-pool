@@ -41,10 +41,12 @@ export function UserAccountMenu({
   email,
   commerceName,
   onSignOut,
+  showHistoryLink = true,
 }: {
   email: string | undefined | null
   commerceName?: string | null
   onSignOut: () => void | Promise<void>
+  showHistoryLink?: boolean
 }) {
   const initials = initialsFromCommerce(commerceName ?? undefined, email ?? undefined)
   const label = triggerLabel(commerceName ?? undefined, email ?? undefined)
@@ -72,15 +74,17 @@ export function UserAccountMenu({
             Mi perfil
           </Link>
         </DropdownMenuItem>
-        <DropdownMenuItem className="gap-2 cursor-pointer" asChild>
-          <Link href="/orders/history">
-            <History className="h-4 w-4" />
-            Historial de pedidos
-          </Link>
-        </DropdownMenuItem>
+        {showHistoryLink ? (
+          <DropdownMenuItem className="gap-2 cursor-pointer" asChild>
+            <Link href="/orders/history">
+              <History className="h-4 w-4" />
+              Historial de pedidos
+            </Link>
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuSeparator />
         <DropdownMenuItem
-          className="gap-2 cursor-pointer text-destructive focus:text-destructive"
+          className="gap-2 cursor-pointer"
           onClick={() => void onSignOut()}
         >
           <LogOut className="h-4 w-4" />
