@@ -6,6 +6,7 @@ import { Map as MapComponent, type MapLocation, type Route } from "@/components/
 import { apiFetch } from "@/lib/api-client"
 import { persistResolvedMapPositionIfNeeded } from "@/lib/persist-geocoded-coords"
 import { fetchPoolMapContext } from "@/lib/pool-map-context"
+import { isOrderVisibleOnMap } from "@/lib/order-map-visibility"
 import { resolveMapPositionWithOptionalGeocode } from "@/lib/resolve-map-position"
 
 // Geoapify API Key - puede configurarse mediante variable de entorno
@@ -189,7 +190,9 @@ export function MapView({ apiBaseUrl, selectedBusinessId, poolId, refreshKey }: 
         if (!ordersRes.ok) {
           throw new Error("Error fetching orders")
         }
-        const ordersData: Order[] = await ordersRes.json()
+        const ordersData: Order[] = (await ordersRes.json()).filter((o) =>
+          isOrderVisibleOnMap(o.status),
+        )
 
         // Obtener riders del backend
         const ridersRes = await apiFetch("/api/riders", {}, { baseUrl: apiBaseUrl })

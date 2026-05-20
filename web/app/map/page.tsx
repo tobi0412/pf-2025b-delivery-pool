@@ -9,6 +9,7 @@ import "@geoapify/geocoder-autocomplete/styles/minimal.css"
 import { Map, type MapLocation, type Route } from "@/components/Map"
 import { apiFetch } from "@/lib/api-client"
 import { persistResolvedMapPositionIfNeeded } from "@/lib/persist-geocoded-coords"
+import { isOrderVisibleOnMap } from "@/lib/order-map-visibility"
 import { resolveMapPositionWithOptionalGeocode } from "@/lib/resolve-map-position"
 
 // Geoapify API Key - puede configurarse mediante variable de entorno
@@ -211,7 +212,9 @@ export default function MapPage() {
           return
         }
         const businessesFromApi: ApiBusiness[] = await bizRes.json()
-        const ordersFromApi: ApiOrder[] = await ordRes.json()
+        const ordersFromApi: ApiOrder[] = (await ordRes.json()).filter((o) =>
+          isOrderVisibleOnMap(o.status),
+        )
         const ridersFromApi: ApiRider[] = await ridRes.json()
 
         const businessLocations = (
