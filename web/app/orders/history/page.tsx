@@ -300,18 +300,18 @@ export default function OrderHistoryPage() {
         onSignOut={handleSignOut}
       />
 
-      <main className="mx-auto max-w-3xl px-4 py-6 pb-16 md:px-8">
+      <main className="mx-auto max-w-4xl px-4 py-6 pb-6 md:px-8">
         <PageHeader title="Historial de pedidos" onBack={goBack} />
 
         {error ? (
-          <div className="mb-6 flex items-start gap-3 rounded-lg border border-destructive/20 bg-destructive/10 p-4 text-destructive">
+          <div className="mb-4 flex items-start gap-3 rounded-lg border border-destructive/20 bg-destructive/10 p-4 text-destructive">
             <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
             <p className="text-sm">{error}</p>
           </div>
         ) : null}
 
-        <Card className="overflow-hidden border-2 border-muted/60 bg-card shadow-xl">
-          <div className="space-y-3 border-b border-border/60 p-4 sm:p-5">
+        <Card className="flex max-h-[calc(100dvh-10.5rem)] min-h-[22rem] flex-col overflow-hidden border-2 border-muted/60 bg-card shadow-xl">
+          <div className="shrink-0 space-y-3 border-b border-border/60 bg-card p-4 sm:p-5">
             <div className="flex flex-col gap-2 sm:flex-row">
               <div className="relative min-w-0 flex-1">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -367,6 +367,7 @@ export default function OrderHistoryPage() {
             </div>
           </div>
 
+          <div className="min-h-0 flex-1 overflow-y-auto">
           {selectedBusinessId <= 0 ? (
             <div className="px-6 py-14 text-center text-sm text-muted-foreground">
               No hay comercio seleccionado.{" "}
@@ -425,9 +426,10 @@ export default function OrderHistoryPage() {
               ))}
             </ul>
           )}
+          </div>
 
           {(totalPages > 1 || totalElements > 0) && selectedBusinessId > 0 && !ordersLoading ? (
-            <div className="flex items-center justify-between gap-3 border-t border-border/60 px-4 py-3 sm:px-5">
+            <div className="flex shrink-0 items-center justify-between gap-3 border-t border-border/60 bg-card px-4 py-3 sm:px-5">
               <p className="text-xs text-muted-foreground">
                 {totalElements} pedido{totalElements === 1 ? "" : "s"}
                 {search.trim() ? ` · ${visibleOrders.length} visibles` : null}
