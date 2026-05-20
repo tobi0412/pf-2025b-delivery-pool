@@ -107,4 +107,25 @@ export const shiftApi = {
     const { data } = await api.post<RiderShiftBooking>(`/shift-bookings/${bookingId}/check-out`);
     return data;
   },
+
+  createBooking: async (
+    poolId: number,
+    slotId: number,
+    serviceDate: string
+  ): Promise<RiderShiftBooking> => {
+    const { data } = await api.post<RiderShiftBooking>(`/pools/${poolId}/shift-bookings`, {
+      slot_id: slotId,
+      service_date: serviceDate,
+    });
+    return data;
+  },
+
+  createBookings: async (
+    poolId: number,
+    requests: { slot_id: number; service_date: string }[]
+  ): Promise<void> => {
+    for (const req of requests) {
+      await shiftApi.createBooking(poolId, req.slot_id, req.service_date);
+    }
+  },
 };

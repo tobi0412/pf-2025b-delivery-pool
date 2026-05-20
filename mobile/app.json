@@ -47,6 +47,7 @@
       ],
       "expo-notifications"
     ],
+    "scheme": "deliverypool",
     "extra": {
       "apiUrl": ""
     }

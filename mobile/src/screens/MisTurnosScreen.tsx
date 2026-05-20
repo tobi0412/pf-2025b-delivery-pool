@@ -10,17 +10,16 @@ import {
   RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
 import { shiftApi, RiderShiftBooking } from '../services/shift.service';
+import { formatShiftTime } from '../utils/shift-format';
 
 type Props = {
   onBack: () => void;
 };
 
-function formatTime(t: string): string {
-  return t?.length >= 5 ? t.slice(0, 5) : t;
-}
-
 export default function MisTurnosScreen({ onBack }: Props) {
+  const router = useRouter();
   const [bookings, setBookings] = useState<RiderShiftBooking[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -72,6 +71,12 @@ export default function MisTurnosScreen({ onBack }: Props) {
           <Text style={styles.back}>← Volver</Text>
         </TouchableOpacity>
         <Text style={styles.title}>Mis turnos</Text>
+        <TouchableOpacity
+          style={styles.reserveBtn}
+          onPress={() => router.push('/reservar-turno')}
+        >
+          <Text style={styles.reserveText}>+ Reservar turno</Text>
+        </TouchableOpacity>
       </View>
 
       {loading ? (
@@ -100,7 +105,7 @@ export default function MisTurnosScreen({ onBack }: Props) {
                 })}
               </Text>
               <Text style={styles.cardSub}>
-                {formatTime(item.start_time)} – {formatTime(item.end_time)}
+                {formatShiftTime(item.start_time)} – {formatShiftTime(item.end_time)}
                 {item.slot_label ? ` · ${item.slot_label}` : ''}
               </Text>
               {!item.checked_in_at && item.status === 'BOOKED' && (
@@ -156,6 +161,15 @@ const styles = StyleSheet.create({
   header: { padding: 16 },
   back: { color: '#667eea', marginBottom: 8, fontSize: 15 },
   title: { fontSize: 22, fontWeight: '700' },
+  reserveBtn: {
+    marginTop: 12,
+    alignSelf: 'flex-start',
+    backgroundColor: '#667eea',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 8,
+  },
+  reserveText: { color: '#fff', fontWeight: '600', fontSize: 14 },
   loader: { marginTop: 40 },
   list: { padding: 16, flexGrow: 1 },
   empty: { textAlign: 'center', color: '#888', marginTop: 32 },

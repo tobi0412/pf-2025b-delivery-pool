@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef, useMemo } from 'react';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
 import {
   View,
   Text,
@@ -18,7 +18,9 @@ import { pedidosApi } from '../services/api.service';
 import { subscribeDeliveryPool } from '../services/supabase-realtime.service';
 import { repartidorApi } from '../services/repartidor.service';
 import { useAuth } from '../contexts/AuthContext';
+import { usePushNavigation } from '../contexts/PushNavigationContext';
 import { riderCashAmount, riderCashLimit } from '../types/repartidor';
+import { paymentApi } from '../services/payment.service';
 import PedidoMapView from '../components/PedidoMapView';
 import ModalLiquidarEfectivo from '../components/ModalLiquidarEfectivo';
 import { locationService } from '../services/location.service';
@@ -27,6 +29,7 @@ import { Coordinates } from '../services/geocoding.service';
 export default function PedidosScreen() {
   const router = useRouter();
   const { repartidor, cerrarSesion, recargarRepartidor } = useAuth();
+  const { pendingIntent, consumeIntent } = usePushNavigation();
   const enPool = repartidor?.pool_id != null;
   const recargarRepartidorRef = useRef(recargarRepartidor);
   const lastLocationSyncRef = useRef(0);
@@ -37,6 +40,7 @@ export default function PedidosScreen() {
   const [mostrarMapa, setMostrarMapa] = useState(false);
   const [pedidoSeleccionado, setPedidoSeleccionado] = useState<PedidoResponse | null>(null);
   const [mostrarModalEfectivo, setMostrarModalEfectivo] = useState(false);
+  const [comerciosLiquidacion, setComerciosLiquidacion] = useState<BusinessInfo[]>([]);
   const [repartidorLocation, setRepartidorLocation] = useState<Coordinates | null>(null);
   const locationSubscriptionRef = useRef<any>(null);
 
@@ -131,27 +135,63 @@ export default function PedidosScreen() {
     };
   }, [repartidor]);
 
-  const cargarPedidos = async () => {
-    if (!repartidor) return;
+  const cargarPedidos = async (): Promise<PedidoResponse[]> => {
+    if (!repartidor) return [];
 
     try {
       setLoading(true);
       const activos = await pedidosApi.obtenerActivosPorRepartidor(repartidor.id);
       setPedidos(activos);
+      return activos;
     } catch (error) {
       console.error('Error al cargar pedidos:', error);
+      return [];
     } finally {
       setLoading(false);
     }
   };
 
-  const comerciosParaLiquidacion = useMemo(() => {
-    const map = new Map<number, BusinessInfo>();
-    for (const p of pedidos) {
-      if (p.business) map.set(p.business.id, p.business);
+  const loadComerciosLiquidacion = useCallback(
+    async (orders: PedidoResponse[] = pedidos) => {
+      if (!repartidor) return;
+      const list = await paymentApi.fetchSettlementBusinesses(repartidor.id, orders);
+      setComerciosLiquidacion(list);
+    },
+    [repartidor, pedidos]
+  );
+
+  useEffect(() => {
+    if (repartidor) {
+      void loadComerciosLiquidacion();
     }
-    return [...map.values()];
-  }, [pedidos]);
+  }, [repartidor, pedidos, loadComerciosLiquidacion]);
+
+  useEffect(() => {
+    if (!pendingIntent || !repartidor) return;
+
+    const intent = consumeIntent();
+    if (!intent) return;
+
+    if (intent.type === 'SHIFT') {
+      router.push('/mis-turnos');
+      return;
+    }
+
+    if (intent.type === 'ORDER_ASSIGNED') {
+      void (async () => {
+        try {
+          const activos = await cargarPedidos();
+          const pedido =
+            activos.find((p) => p.id === intent.orderId) ??
+            (await pedidosApi.obtenerPorId(intent.orderId));
+          setPedidoSeleccionado(pedido);
+          setMostrarMapa(true);
+        } catch (e) {
+          console.error('No se pudo abrir pedido desde push:', e);
+        }
+      })();
+    }
+  }, [pendingIntent, repartidor, consumeIntent, router]);
 
   const iniciarEntrega = async (pedidoId: number) => {
     if (!repartidor) return;
@@ -271,7 +311,7 @@ export default function PedidosScreen() {
   };
 
   const handleLiquidarEfectivo = () => {
-    setMostrarModalEfectivo(true);
+    void loadComerciosLiquidacion().finally(() => setMostrarModalEfectivo(true));
   };
 
   const verMapa = async (pedido: PedidoResponse) => {
@@ -693,7 +733,7 @@ export default function PedidosScreen() {
       <ModalLiquidarEfectivo
         visible={mostrarModalEfectivo}
         repartidor={repartidor}
-        businesses={comerciosParaLiquidacion}
+        businesses={comerciosLiquidacion}
         onClose={() => setMostrarModalEfectivo(false)}
         onLiquidado={recargarRepartidor}
       />
