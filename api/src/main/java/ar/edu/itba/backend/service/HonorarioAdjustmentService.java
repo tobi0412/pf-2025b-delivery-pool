@@ -83,12 +83,12 @@ public class HonorarioAdjustmentService {
             .toList();
     }
 
-    public void recordShiftNoShow(Rider rider, Pool pool, long bookingId) {
+    public void recordShiftNoShow(Rider rider, Pool pool, long reservationId) {
         BigDecimal amount = pool.getShiftNoShowPenaltyAmount();
         if (amount == null || amount.signum() <= 0) {
             return;
         }
-        String ref = "booking_id=" + bookingId;
+        String ref = "reservation_id=" + reservationId;
         if (adjustmentDao.existsByRiderCodeAndBookingReference(
             rider.getId(),
             HonorarioAdjustmentCode.SHIFT_NO_SHOW,
@@ -105,12 +105,12 @@ public class HonorarioAdjustmentService {
         );
     }
 
-    public void recordShiftLateCancel(Rider rider, Pool pool, long bookingId) {
+    public void recordShiftLateCancel(Rider rider, Pool pool, long reservationId) {
         BigDecimal amount = pool.getShiftLateCancelPenaltyAmount();
         if (amount == null || amount.signum() <= 0) {
             return;
         }
-        String ref = "booking_id=" + bookingId;
+        String ref = "reservation_id=" + reservationId;
         if (adjustmentDao.existsByRiderCodeAndBookingReference(
             rider.getId(),
             HonorarioAdjustmentCode.SHIFT_LATE_CANCEL,

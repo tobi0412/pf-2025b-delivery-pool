@@ -1,14 +1,15 @@
 package ar.edu.itba.backend.dto;
 
-import ar.edu.itba.backend.model.ShiftBookingStatus;
+import ar.edu.itba.backend.model.ShiftReservationEventType;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 
-public record RiderShiftBookingDTO(
+public record ShiftReservationEventDTO(
     @JsonProperty("id") long id,
+    @JsonProperty("reservation_id") Long reservationId,
     @JsonProperty("rider_id") long riderId,
     @JsonProperty("rider_name") String riderName,
     @JsonProperty("pool_id") long poolId,
@@ -17,9 +18,8 @@ public record RiderShiftBookingDTO(
     @JsonProperty("start_time") LocalTime startTime,
     @JsonProperty("end_time") LocalTime endTime,
     @JsonProperty("slot_label") String slotLabel,
-    @JsonProperty("status") ShiftBookingStatus status,
-    @JsonProperty("late_cancel") boolean lateCancel,
-    @JsonProperty("checked_in_at") LocalDateTime checkedInAt,
-    @JsonProperty("checked_out_at") LocalDateTime checkedOutAt
+    @JsonProperty("event_type") ShiftReservationEventType eventType,
+    @JsonProperty("occurred_at") LocalDateTime occurredAt,
+    @JsonProperty("metadata_json") String metadataJson
 ) {
 }

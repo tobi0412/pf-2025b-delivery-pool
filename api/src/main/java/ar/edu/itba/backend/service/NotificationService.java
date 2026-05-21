@@ -4,7 +4,7 @@ import ar.edu.itba.backend.model.Order;
 import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.model.PoolInviteeType;
 import ar.edu.itba.backend.model.Rider;
-import ar.edu.itba.backend.model.RiderShiftBooking;
+import ar.edu.itba.backend.model.ShiftReservation;
 import ar.edu.itba.backend.notifications.ExpoPushClient;
 import ar.edu.itba.backend.notifications.ExpoPushClient.ExpoPushMessage;
 import ar.edu.itba.backend.notifications.config.NotificationProperties;
@@ -49,29 +49,29 @@ public class NotificationService {
         ));
     }
 
-    public void notifyShiftCheckInReminder(Rider rider, RiderShiftBooking booking) {
-        if (rider == null || booking == null) {
+    public void notifyShiftCheckInReminder(Rider rider, ShiftReservation reservation) {
+        if (rider == null || reservation == null) {
             return;
         }
         String token = rider.getExpoPushToken();
         if (token == null || token.isBlank()) {
             return;
         }
-        String slotLabel = booking.getSlot() != null && booking.getSlot().getLabel() != null
-            ? booking.getSlot().getLabel()
+        String slotLabel = reservation.getSlot() != null && reservation.getSlot().getLabel() != null
+            ? reservation.getSlot().getLabel()
             : "tu turno";
         expoPushClient.sendMessages(List.of(
             new ExpoPushMessage(
                 token.trim(),
                 "Recordatorio de turno",
-                "Check-in en 15 min para " + slotLabel + " (" + booking.getServiceDate() + ")",
-                pushData("SHIFT_CHECK_IN_REMINDER", booking.getId())
+                "Check-in en 15 min para " + slotLabel + " (" + reservation.getServiceDate() + ")",
+                pushData("SHIFT_CHECK_IN_REMINDER", reservation.getId())
             )
         ));
     }
 
-    public void notifyShiftNoShow(Rider rider, RiderShiftBooking booking) {
-        if (rider == null || booking == null) {
+    public void notifyShiftNoShow(Rider rider, long reservationId, java.time.LocalDate serviceDate) {
+        if (rider == null) {
             return;
         }
         String token = rider.getExpoPushToken();
@@ -83,17 +83,17 @@ public class NotificationService {
             new ExpoPushMessage(
                 token.trim(),
                 "No-show en turno",
-                "No registraste check-in a tiempo para el turno del " + booking.getServiceDate(),
-                pushData("SHIFT_NO_SHOW", booking.getId())
+                "No registraste check-in a tiempo para el turno del " + serviceDate,
+                pushData("SHIFT_NO_SHOW", reservationId)
             )
         ));
     }
 
-    private static Map<String, Object> pushData(String type, Long bookingId) {
+    private static Map<String, Object> pushData(String type, Long reservationId) {
         Map<String, Object> data = new HashMap<>();
         data.put("type", type);
-        if (bookingId != null) {
-            data.put("booking_id", bookingId);
+        if (reservationId != null) {
+            data.put("reservation_id", reservationId);
         }
         return Map.copyOf(data);
     }

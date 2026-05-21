@@ -3,7 +3,7 @@ package ar.edu.itba.backend.service;
 import ar.edu.itba.backend.model.Business;
 import ar.edu.itba.backend.model.Order;
 import ar.edu.itba.backend.model.Rider;
-import ar.edu.itba.backend.model.RiderShiftBooking;
+import ar.edu.itba.backend.model.ShiftReservation;
 import ar.edu.itba.backend.notifications.ExpoPushClient;
 import ar.edu.itba.backend.notifications.ExpoPushClient.ExpoPushMessage;
 import ar.edu.itba.backend.notifications.config.NotificationProperties;
@@ -80,10 +80,10 @@ class NotificationServiceTest {
         Rider rider = new Rider();
         rider.setExpoPushToken("ExponentPushToken[x]");
 
-        RiderShiftBooking booking = new RiderShiftBooking();
-        booking.setServiceDate(java.time.LocalDate.of(2026, 5, 20));
+        ShiftReservation reservation = new ShiftReservation();
+        reservation.setServiceDate(java.time.LocalDate.of(2026, 5, 20));
 
-        notificationService.notifyShiftCheckInReminder(rider, booking);
+        notificationService.notifyShiftCheckInReminder(rider, reservation);
 
         verify(expoPushClient).sendMessages(any());
     }

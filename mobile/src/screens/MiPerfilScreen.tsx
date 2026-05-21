@@ -14,7 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../contexts/AuthContext';
 import { poolApi } from '../services/pool.service';
-import { shiftApi, RiderShiftBooking } from '../services/shift.service';
+import { shiftApi, ShiftReservation } from '../services/shift.service';
 import { repartidorNombreCompleto } from '../types/repartidor';
 import api from '../services/api.service';
 import { formatBookingSlot, upcomingShiftBookings } from '../utils/shift-summary';
@@ -44,7 +44,7 @@ export default function MiPerfilScreen({ onBack }: Props) {
   const router = useRouter();
   const { repartidor, recargarRepartidor, cerrarSesion } = useAuth();
   const poolId = repartidor?.pool_id;
-  const [bookings, setBookings] = useState<RiderShiftBooking[]>([]);
+  const [bookings, setBookings] = useState<ShiftReservation[]>([]);
   const [loading, setLoading] = useState(!!poolId);
   const [cbu, setCbu] = useState('');
   const [alias, setAlias] = useState('');
@@ -66,7 +66,7 @@ export default function MiPerfilScreen({ onBack }: Props) {
     }
     const payoutKey = `pool:${poolId}:payout`;
     const cachedPayout = getCachedQuery<PayoutInfo>(payoutKey);
-    const cachedShifts = getCachedQuery<RiderShiftBooking[]>('shift-bookings');
+    const cachedShifts = getCachedQuery<ShiftReservation[]>('shift-reservations');
     if (!opts?.force) {
       if (cachedPayout) {
         setCbu(cachedPayout.my_payout_cbu ?? '');
@@ -81,7 +81,7 @@ export default function MiPerfilScreen({ onBack }: Props) {
     try {
       const [payout, shifts] = await Promise.all([
         poolApi.payoutInfo(poolId, { force: opts?.force }),
-        shiftApi.myBookings({ force: opts?.force }),
+        shiftApi.myReservations({ force: opts?.force }),
       ]);
       setCbu(payout.my_payout_cbu ?? '');
       setAlias(payout.my_payout_alias ?? '');

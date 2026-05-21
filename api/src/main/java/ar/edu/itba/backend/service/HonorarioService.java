@@ -8,14 +8,16 @@ import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.model.PoolShiftSlot;
 import ar.edu.itba.backend.model.Rider;
 import ar.edu.itba.backend.model.RiderHonorarioAdjustment;
-import ar.edu.itba.backend.model.RiderShiftBooking;
+import ar.edu.itba.backend.model.ShiftReservation;
+import ar.edu.itba.backend.model.ShiftReservationEvent;
 import ar.edu.itba.backend.model.HonorarioAdjustmentType;
 import ar.edu.itba.backend.persistence.BusinessJpaDao;
 import ar.edu.itba.backend.persistence.OrderJpaDao;
 import ar.edu.itba.backend.persistence.PaymentJpaDao;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
 import ar.edu.itba.backend.persistence.RiderHonorarioAdjustmentJpaDao;
-import ar.edu.itba.backend.persistence.RiderShiftBookingJpaDao;
+import ar.edu.itba.backend.persistence.ShiftReservationEventJpaDao;
+import ar.edu.itba.backend.persistence.ShiftReservationJpaDao;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,7 +46,8 @@ public class HonorarioService {
 
     private final PoolJpaDao poolJpaDao;
     private final BusinessJpaDao businessJpaDao;
-    private final RiderShiftBookingJpaDao bookingJpaDao;
+    private final ShiftReservationEventJpaDao eventJpaDao;
+    private final ShiftReservationJpaDao reservationJpaDao;
     private final OrderJpaDao orderJpaDao;
     private final PaymentJpaDao paymentJpaDao;
     private final RiderHonorarioAdjustmentJpaDao adjustmentJpaDao;
@@ -52,14 +55,16 @@ public class HonorarioService {
     public HonorarioService(
         PoolJpaDao poolJpaDao,
         BusinessJpaDao businessJpaDao,
-        RiderShiftBookingJpaDao bookingJpaDao,
+        ShiftReservationEventJpaDao eventJpaDao,
+        ShiftReservationJpaDao reservationJpaDao,
         OrderJpaDao orderJpaDao,
         PaymentJpaDao paymentJpaDao,
         RiderHonorarioAdjustmentJpaDao adjustmentJpaDao
     ) {
         this.poolJpaDao = poolJpaDao;
         this.businessJpaDao = businessJpaDao;
-        this.bookingJpaDao = bookingJpaDao;
+        this.eventJpaDao = eventJpaDao;
+        this.reservationJpaDao = reservationJpaDao;
         this.orderJpaDao = orderJpaDao;
         this.paymentJpaDao = paymentJpaDao;
         this.adjustmentJpaDao = adjustmentJpaDao;
@@ -156,9 +161,19 @@ public class HonorarioService {
         LocalDateTime periodEnd
     ) {
         Map<Long, RiderAccumulator> byRider = new LinkedHashMap<>();
-        for (RiderShiftBooking booking : bookingJpaDao.findBillableInPoolBetween(poolId, periodStart, periodEnd)) {
-            Rider rider = booking.getRider();
-            BigDecimal hours = slotHours(booking.getSlot());
+        for (ShiftReservationEvent event : eventJpaDao.findBillableCompletedInPoolBetween(poolId, periodStart, periodEnd)) {
+            Rider rider = event.getRider();
+            BigDecimal hours = slotHours(event.getSlot());
+            RiderAccumulator acc = byRider.computeIfAbsent(rider.getId(), id -> new RiderAccumulator(rider));
+            acc.addHours(hours);
+            acc.incrementSlots();
+        }
+        for (ShiftReservation reservation : reservationJpaDao.findCheckedInOverlappingPeriod(poolId, periodStart, periodEnd)) {
+            if (reservation.getCheckedOutAt() != null) {
+                continue;
+            }
+            Rider rider = reservation.getRider();
+            BigDecimal hours = slotHours(reservation.getSlot());
             RiderAccumulator acc = byRider.computeIfAbsent(rider.getId(), id -> new RiderAccumulator(rider));
             acc.addHours(hours);
             acc.incrementSlots();

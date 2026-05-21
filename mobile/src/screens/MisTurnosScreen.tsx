@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { shiftApi, RiderShiftBooking } from '../services/shift.service';
+import { shiftApi, ShiftReservation } from '../services/shift.service';
 import { getCachedQuery } from '../services/query-cache';
 import { poolApi } from '../services/pool.service';
 import { locationService } from '../services/location.service';
@@ -24,24 +24,20 @@ type Props = {
   onBack: () => void;
 };
 
-function statusLabel(item: RiderShiftBooking): string {
-  if (item.status === 'NO_SHOW') return 'No-show';
-  if (item.status === 'CANCELLED') return 'Cancelado';
-  if (item.status === 'COMPLETED') return 'Completado';
-  if (item.late_cancel) return 'Cancelación tardía';
-  if (item.checked_in_at && !item.checked_out_at) return 'En curso';
+function statusLabel(item: ShiftReservation): string {
+  if (item.checked_in && !item.checked_out_at) return 'En curso';
   return 'Reservado';
 }
 
 export default function MisTurnosScreen({ onBack }: Props) {
   const router = useRouter();
   const { repartidor, recargarRepartidor } = useAuth();
-  const [bookings, setBookings] = useState<RiderShiftBooking[]>([]);
+  const [bookings, setBookings] = useState<ShiftReservation[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async (opts?: { force?: boolean }) => {
-    const cached = getCachedQuery<RiderShiftBooking[]>('shift-bookings');
+    const cached = getCachedQuery<ShiftReservation[]>('shift-reservations');
     if (cached && !opts?.force) {
       setBookings(cached);
       setLoading(false);
@@ -49,7 +45,7 @@ export default function MisTurnosScreen({ onBack }: Props) {
       setLoading(true);
     }
     try {
-      const list = await shiftApi.myBookings({ force: opts?.force });
+      const list = await shiftApi.myReservations({ force: opts?.force });
       setBookings(list);
     } catch (e) {
       if (!cached) {
@@ -67,12 +63,12 @@ export default function MisTurnosScreen({ onBack }: Props) {
 
   useDeliverySync({
     onShiftBookingsChange: () => {
-      shiftApi.invalidateBookingsCache();
+      shiftApi.invalidateReservationsCache();
       void load({ force: true });
     },
   });
 
-  const cancel = (b: RiderShiftBooking) => {
+  const cancel = (b: ShiftReservation) => {
     Alert.alert(
       'Cancelar turno',
       `¿Cancelar el turno del ${new Date(b.service_date + 'T12:00:00').toLocaleDateString('es-AR')}?`,
@@ -84,7 +80,7 @@ export default function MisTurnosScreen({ onBack }: Props) {
           onPress: () => {
             void (async () => {
               try {
-                await shiftApi.cancelBooking(b.id);
+                await shiftApi.cancelReservation(b.id);
                 await load();
               } catch (e) {
                 Alert.alert('Error', e instanceof Error ? e.message : 'No se pudo cancelar');
@@ -144,7 +140,7 @@ export default function MisTurnosScreen({ onBack }: Props) {
                 {item.slot_label ? ` · ${item.slot_label}` : ''}
               </Text>
               <Text style={styles.statusBadge}>{statusLabel(item)}</Text>
-              {!item.checked_in_at && item.status === 'BOOKED' && (
+              {!item.checked_in_at && (
                 <TouchableOpacity
                   style={styles.checkInBtn}
                   onPress={() => {
@@ -187,7 +183,7 @@ export default function MisTurnosScreen({ onBack }: Props) {
                   <Text style={styles.checkInText}>Iniciar turno</Text>
                 </TouchableOpacity>
               )}
-              {item.checked_in_at && !item.checked_out_at && item.status === 'BOOKED' && (
+              {item.checked_in_at && !item.checked_out_at && (
                 <TouchableOpacity
                   style={styles.checkOutBtn}
                   onPress={() => {
@@ -208,7 +204,7 @@ export default function MisTurnosScreen({ onBack }: Props) {
               {item.checked_in_at && (
                 <Text style={styles.checkedInLabel}>Turno iniciado</Text>
               )}
-              {item.status === 'BOOKED' && !item.checked_in_at && (
+              {!item.checked_in_at && (
                 <TouchableOpacity style={styles.cancelBtn} onPress={() => cancel(item)}>
                   <Text style={styles.cancelText}>Cancelar reserva</Text>
                 </TouchableOpacity>

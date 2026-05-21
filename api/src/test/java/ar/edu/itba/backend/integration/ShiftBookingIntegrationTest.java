@@ -1,15 +1,17 @@
 package ar.edu.itba.backend.integration;
 
 import ar.edu.itba.backend.dto.PoolShiftSlotCreateDTO;
-import ar.edu.itba.backend.dto.ShiftBookingCreateDTO;
+import ar.edu.itba.backend.dto.ShiftReservationCreateDTO;
 import ar.edu.itba.backend.exception.SlotFullException;
 import ar.edu.itba.backend.model.Rider;
-import ar.edu.itba.backend.model.ShiftBookingStatus;
+import ar.edu.itba.backend.model.ShiftReservationEventType;
 import ar.edu.itba.backend.model.VehicleType;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
+import ar.edu.itba.backend.persistence.ShiftReservationEventJpaDao;
+import ar.edu.itba.backend.persistence.ShiftReservationJpaDao;
 import ar.edu.itba.backend.service.PoolShiftSlotService;
-import ar.edu.itba.backend.service.RiderShiftBookingService;
+import ar.edu.itba.backend.service.ShiftReservationService;
 import ar.edu.itba.backend.shifts.config.ShiftsProperties;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
@@ -39,7 +41,10 @@ class ShiftBookingIntegrationTest {
     private PoolShiftSlotService poolShiftSlotService;
 
     @Autowired
-    private RiderShiftBookingService riderShiftBookingService;
+    private ShiftReservationService shiftReservationService;
+
+    @Autowired
+    private ShiftReservationJpaDao reservationDao;
 
     @Autowired
     private RiderJpaDao riderDao;
@@ -75,22 +80,22 @@ class ShiftBookingIntegrationTest {
         LocalDate monday = nextMonday();
         var adminAuth = auth("admin-sub", "ROLE_ADMIN");
 
-        riderShiftBookingService.create(
+        shiftReservationService.create(
             scenario.poolId(),
-            new ShiftBookingCreateDTO(scenario.riderId(), slot.id(), monday),
+            new ShiftReservationCreateDTO(scenario.riderId(), slot.id(), monday),
             adminAuth
         );
-        riderShiftBookingService.create(
+        shiftReservationService.create(
             scenario.poolId(),
-            new ShiftBookingCreateDTO(r2.getId(), slot.id(), monday),
+            new ShiftReservationCreateDTO(r2.getId(), slot.id(), monday),
             adminAuth
         );
 
         assertThrows(
             SlotFullException.class,
-            () -> riderShiftBookingService.create(
+            () -> shiftReservationService.create(
                 scenario.poolId(),
-                new ShiftBookingCreateDTO(r3.getId(), slot.id(), monday),
+                new ShiftReservationCreateDTO(r3.getId(), slot.id(), monday),
                 adminAuth
             )
         );
@@ -119,23 +124,61 @@ class ShiftBookingIntegrationTest {
         }
 
         var adminAuth = auth("admin-sub", "ROLE_ADMIN");
-        var created = riderShiftBookingService.create(
+        var created = shiftReservationService.create(
             scenario.poolId(),
-            new ShiftBookingCreateDTO(scenario.riderId(), slot.id(), farFriday),
+            new ShiftReservationCreateDTO(scenario.riderId(), slot.id(), farFriday),
             adminAuth
         );
 
-        var cancelled = riderShiftBookingService.cancel(created.id(), adminAuth);
-        assertEquals(ShiftBookingStatus.CANCELLED, cancelled.status());
-        assertFalse(cancelled.lateCancel());
+        var cancelled = shiftReservationService.cancel(created.id(), adminAuth);
+        assertEquals(ShiftReservationEventType.CANCELLED, cancelled.eventType());
+        assertTrue(reservationDao.findById(created.id()).isEmpty());
 
-        var availability = riderShiftBookingService.availability(
+        var availability = shiftReservationService.availability(
             scenario.poolId(),
             farFriday,
             farFriday,
             null
         );
         assertTrue(availability.stream().anyMatch(a -> a.slotId() == slot.id() && a.spotsRemaining() > 0));
+    }
+
+    @Test
+    void reReserveAfterCancelCreatesNewReservation() {
+        var scenario = fixture.seedPoolWithRiderAndBusiness();
+        var slot = poolShiftSlotService.create(
+            scenario.poolId(),
+            new PoolShiftSlotCreateDTO(
+                DayOfWeek.WEDNESDAY,
+                null,
+                LocalTime.of(10, 0),
+                LocalTime.of(12, 0),
+                null,
+                1,
+                true
+            )
+        );
+        entityManager.flush();
+
+        LocalDate wednesday = LocalDate.now().plusDays(7);
+        while (wednesday.getDayOfWeek() != DayOfWeek.WEDNESDAY) {
+            wednesday = wednesday.plusDays(1);
+        }
+
+        var adminAuth = auth("admin-sub", "ROLE_ADMIN");
+        var first = shiftReservationService.create(
+            scenario.poolId(),
+            new ShiftReservationCreateDTO(scenario.riderId(), slot.id(), wednesday),
+            adminAuth
+        );
+        shiftReservationService.cancel(first.id(), adminAuth);
+
+        var second = shiftReservationService.create(
+            scenario.poolId(),
+            new ShiftReservationCreateDTO(scenario.riderId(), slot.id(), wednesday),
+            adminAuth
+        );
+        assertNotEquals(first.id(), second.id());
     }
 
     @Test
@@ -157,13 +200,13 @@ class ShiftBookingIntegrationTest {
 
         LocalDate tuesday = nextTuesday();
         var adminAuth = auth("admin-sub", "ROLE_ADMIN");
-        riderShiftBookingService.create(
+        shiftReservationService.create(
             scenario.poolId(),
-            new ShiftBookingCreateDTO(scenario.riderId(), slot.id(), tuesday),
+            new ShiftReservationCreateDTO(scenario.riderId(), slot.id(), tuesday),
             adminAuth
         );
 
-        var availability = riderShiftBookingService.availability(
+        var availability = shiftReservationService.availability(
             scenario.poolId(),
             tuesday,
             tuesday,

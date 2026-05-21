@@ -1,56 +1,52 @@
 import { summarizeShiftBookings, upcomingShiftBookings } from '../src/utils/shift-summary';
-import { RiderShiftBooking } from '../src/services/shift.service';
+import { ShiftReservation } from '../src/services/shift.service';
 
-function booking(partial: Partial<RiderShiftBooking> & Pick<RiderShiftBooking, 'service_date'>): RiderShiftBooking {
+function reservation(partial: Partial<ShiftReservation> & Pick<ShiftReservation, 'service_date'>): ShiftReservation {
   return {
-    id: 1,
+    id: partial.id ?? 1,
     rider_id: 1,
-    rider_name: 'Test',
+    rider_name: 'Juan',
     pool_id: 1,
     slot_id: 1,
-    service_date: partial.service_date,
-    start_time: partial.start_time ?? '12:00:00',
-    end_time: partial.end_time ?? '14:00:00',
+    start_time: partial.start_time ?? '09:00:00',
+    end_time: partial.end_time ?? '11:00:00',
     slot_label: null,
-    status: partial.status ?? 'BOOKED',
-    late_cancel: false,
-    checked_in_at: partial.checked_in_at,
-    checked_out_at: partial.checked_out_at,
+    checked_in: partial.checked_in ?? false,
+    checked_in_at: partial.checked_in_at ?? null,
+    checked_out_at: partial.checked_out_at ?? null,
     ...partial,
   };
 }
 
 describe('shift-summary', () => {
-  it('indica turno activo', () => {
+  it('summarizeShiftBookings highlights active check-in', () => {
     const text = summarizeShiftBookings([
-      booking({
-        service_date: new Date().toISOString().slice(0, 10),
-        checked_in_at: '2026-05-21T10:00:00Z',
+      reservation({
+        service_date: '2026-05-21',
+        checked_in: true,
+        checked_in_at: '2026-05-21T09:00:00',
       }),
     ]);
-    expect(text).toMatch(/^En turno ·/);
+    expect(text).toContain('En turno');
   });
 
-  it('indica check-in pendiente hoy', () => {
+  it('summarizeShiftBookings shows today check-in hint', () => {
     const today = new Date().toISOString().slice(0, 10);
     const text = summarizeShiftBookings([
-      booking({ service_date: today, start_time: '18:00:00', end_time: '20:00:00' }),
+      reservation({ service_date: today, start_time: '10:00:00', end_time: '12:00:00' }),
     ]);
-    expect(text).toContain('iniciá check-in');
+    expect(text).toContain('Hoy');
+    expect(text).toContain('check-in');
   });
 
-  it('filtra franjas futuras reservadas', () => {
-    const today = new Date().toISOString().slice(0, 10);
+  it('upcomingShiftBookings skips past dates', () => {
     const past = new Date();
-    past.setDate(past.getDate() - 2);
-    const future = new Date();
-    future.setDate(future.getDate() + 3);
+    past.setDate(past.getDate() - 7);
     const list = upcomingShiftBookings([
-      booking({ service_date: past.toISOString().slice(0, 10), status: 'COMPLETED' }),
-      booking({ service_date: future.toISOString().slice(0, 10) }),
-      booking({ service_date: today, status: 'CANCELLED' }),
+      reservation({ service_date: past.toISOString().slice(0, 10) }),
+      reservation({ service_date: '2099-01-01' }),
     ]);
     expect(list).toHaveLength(1);
-    expect(list[0].service_date).toBe(future.toISOString().slice(0, 10));
+    expect(list[0].service_date).toBe('2099-01-01');
   });
 });

@@ -30,7 +30,7 @@ Suscripciones filtradas por `pool_id` (y rol):
 | `riders` | UPDATE (available, lat/lng, pool) | Web mapa, planning trigger |
 | `businesses` | UPDATE (pool, activo) | Web admin |
 | `pool_shift_slots` | INSERT, UPDATE | Web admin, mobile grilla |
-| `rider_shift_bookings` | INSERT, UPDATE, DELETE | Web, mobile turnos |
+| `shift_reservations` | INSERT, UPDATE, DELETE | Web, mobile turnos |
 | `liquidations` | UPDATE (status CLOSED) | Web costos |
 
 Opcional MVP+:

@@ -1,13 +1,13 @@
 package ar.edu.itba.backend.integration;
 
 import ar.edu.itba.backend.dto.PoolShiftSlotCreateDTO;
-import ar.edu.itba.backend.dto.ShiftBookingCreateDTO;
+import ar.edu.itba.backend.dto.ShiftReservationCreateDTO;
 import ar.edu.itba.backend.model.PoolShiftSlot;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
 import ar.edu.itba.backend.persistence.PoolShiftSlotJpaDao;
 import ar.edu.itba.backend.service.PoolShiftSlotCleanupService;
 import ar.edu.itba.backend.service.PoolShiftSlotService;
-import ar.edu.itba.backend.service.RiderShiftBookingService;
+import ar.edu.itba.backend.service.ShiftReservationService;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,7 +45,7 @@ class PoolShiftSlotCleanupIntegrationTest {
     private PoolJpaDao poolDao;
 
     @Autowired
-    private RiderShiftBookingService riderShiftBookingService;
+    private ShiftReservationService shiftReservationService;
 
     @Autowired
     private EntityManager entityManager;
@@ -86,9 +86,9 @@ class PoolShiftSlotCleanupIntegrationTest {
             null,
             List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))
         );
-        riderShiftBookingService.create(
+        shiftReservationService.create(
             scenario.poolId(),
-            new ShiftBookingCreateDTO(scenario.riderId(), duplicate.getId(), monday),
+            new ShiftReservationCreateDTO(scenario.riderId(), duplicate.getId(), monday),
             adminAuth
         );
         entityManager.flush();

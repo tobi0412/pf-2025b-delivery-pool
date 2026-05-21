@@ -9,15 +9,15 @@ import ar.edu.itba.backend.model.Order;
 import ar.edu.itba.backend.model.OrderStatus;
 import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.model.Rider;
-import ar.edu.itba.backend.model.RiderShiftBooking;
-import ar.edu.itba.backend.model.ShiftBookingStatus;
+import ar.edu.itba.backend.model.ShiftReservationEvent;
+import ar.edu.itba.backend.model.ShiftReservationEventType;
 import ar.edu.itba.backend.model.VehicleType;
 import ar.edu.itba.backend.persistence.BusinessJpaDao;
 import ar.edu.itba.backend.persistence.LiquidationJpaDao;
 import ar.edu.itba.backend.persistence.OrderJpaDao;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
-import ar.edu.itba.backend.persistence.RiderShiftBookingJpaDao;
+import ar.edu.itba.backend.persistence.ShiftReservationEventJpaDao;
 import ar.edu.itba.backend.service.LiquidationService;
 import ar.edu.itba.backend.service.PoolShiftSlotService;
 import jakarta.persistence.EntityManager;
@@ -70,7 +70,7 @@ class LiquidationClosedDistributionIntegrationTest {
     private OrderJpaDao orderDao;
 
     @Autowired
-    private RiderShiftBookingJpaDao bookingDao;
+    private ShiftReservationEventJpaDao eventDao;
 
     @Autowired
     private EntityManager entityManager;
@@ -144,17 +144,16 @@ class LiquidationClosedDistributionIntegrationTest {
         LocalTime start,
         LocalTime end
     ) {
-        RiderShiftBooking booking = new RiderShiftBooking();
-        booking.setRider(rider);
-        booking.setSlot(entityManager.getReference(
+        ShiftReservationEvent event = new ShiftReservationEvent();
+        event.setRider(rider);
+        event.setSlot(entityManager.getReference(
             ar.edu.itba.backend.model.PoolShiftSlot.class,
             slotId
         ));
-        booking.setServiceDate(serviceDate);
-        booking.setStatus(ShiftBookingStatus.COMPLETED);
-        booking.setCheckedInAt(LocalDateTime.of(serviceDate, start));
-        booking.setCheckedOutAt(LocalDateTime.of(serviceDate, end));
-        bookingDao.save(booking);
+        event.setServiceDate(serviceDate);
+        event.setEventType(ShiftReservationEventType.COMPLETED);
+        event.setOccurredAt(LocalDateTime.of(serviceDate, end));
+        eventDao.save(event);
     }
 
     private Pool createPool() {

@@ -5,7 +5,7 @@ import ar.edu.itba.backend.model.Order;
 import ar.edu.itba.backend.model.OrderStatus;
 import ar.edu.itba.backend.model.Rider;
 import ar.edu.itba.backend.persistence.OrderJpaDao;
-import ar.edu.itba.backend.persistence.RiderShiftBookingJpaDao;
+import ar.edu.itba.backend.persistence.ShiftReservationJpaDao;
 import ar.edu.itba.backend.planning.PlanningActiveLeg;
 import ar.edu.itba.backend.planning.PlanningAgentSnapshot;
 import ar.edu.itba.backend.planning.PlanningShipmentSnapshot;
@@ -28,20 +28,20 @@ public class PoolPlanningContextBuilder {
     private final ShiftsProperties shiftsProperties;
     private final PlanningCoordinatesHydrationService coordinatesHydration;
     private final OrderJpaDao orderJpaDao;
-    private final RiderShiftBookingJpaDao bookingJpaDao;
+    private final ShiftReservationJpaDao reservationJpaDao;
 
     public PoolPlanningContextBuilder(
         PlanningProperties props,
         ShiftsProperties shiftsProperties,
         PlanningCoordinatesHydrationService coordinatesHydration,
         OrderJpaDao orderJpaDao,
-        RiderShiftBookingJpaDao bookingJpaDao
+        ShiftReservationJpaDao reservationJpaDao
     ) {
         this.props = props;
         this.shiftsProperties = shiftsProperties;
         this.coordinatesHydration = coordinatesHydration;
         this.orderJpaDao = orderJpaDao;
-        this.bookingJpaDao = bookingJpaDao;
+        this.reservationJpaDao = reservationJpaDao;
     }
 
     public record PlanningContext(
@@ -60,11 +60,11 @@ public class PoolPlanningContextBuilder {
             Long poolId = riders.getFirst().getPool() != null ? riders.getFirst().getPool().getId() : null;
             if (poolId != null) {
                 slotEndByRider = new java.util.HashMap<>();
-                for (var booking : bookingJpaDao.findCheckedInActiveForPool(poolId, now)) {
-                    var slot = booking.getSlot();
+                for (var reservation : reservationJpaDao.findCheckedInActiveForPool(poolId, now)) {
+                    var slot = reservation.getSlot();
                     slotEndByRider.put(
-                        booking.getRider().getId(),
-                        LocalDateTime.of(booking.getServiceDate(), slot.getEndTime())
+                        reservation.getRider().getId(),
+                        LocalDateTime.of(reservation.getServiceDate(), slot.getEndTime())
                     );
                 }
             }

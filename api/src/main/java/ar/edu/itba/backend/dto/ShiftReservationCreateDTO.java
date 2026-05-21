@@ -5,7 +5,7 @@ import jakarta.validation.constraints.NotNull;
 
 import java.time.LocalDate;
 
-public record ShiftBookingCreateDTO(
+public record ShiftReservationCreateDTO(
     @JsonProperty("rider_id") Long riderId,
     @NotNull @JsonProperty("slot_id") Long slotId,
     @NotNull @JsonProperty("service_date") LocalDate serviceDate

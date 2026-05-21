@@ -7,14 +7,14 @@ import ar.edu.itba.backend.model.Order;
 import ar.edu.itba.backend.model.OrderStatus;
 import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.model.Rider;
-import ar.edu.itba.backend.model.RiderShiftBooking;
-import ar.edu.itba.backend.model.ShiftBookingStatus;
+import ar.edu.itba.backend.model.ShiftReservationEvent;
+import ar.edu.itba.backend.model.ShiftReservationEventType;
 import ar.edu.itba.backend.model.VehicleType;
 import ar.edu.itba.backend.persistence.BusinessJpaDao;
 import ar.edu.itba.backend.persistence.OrderJpaDao;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
-import ar.edu.itba.backend.persistence.RiderShiftBookingJpaDao;
+import ar.edu.itba.backend.persistence.ShiftReservationEventJpaDao;
 import ar.edu.itba.backend.service.HonorarioService;
 import ar.edu.itba.backend.service.PoolShiftSlotService;
 import jakarta.persistence.EntityManager;
@@ -63,7 +63,7 @@ class HonorarioReq71IntegrationTest {
     private OrderJpaDao orderDao;
 
     @Autowired
-    private RiderShiftBookingJpaDao bookingDao;
+    private ShiftReservationEventJpaDao eventDao;
 
     @Autowired
     private EntityManager entityManager;
@@ -107,14 +107,13 @@ class HonorarioReq71IntegrationTest {
         LocalDateTime periodStart = monday.atStartOfDay();
         LocalDateTime periodEnd = monday.plusDays(6).atTime(23, 59, 59);
 
-        RiderShiftBooking booking = new RiderShiftBooking();
-        booking.setRider(rider);
-        booking.setSlot(entityManager.getReference(ar.edu.itba.backend.model.PoolShiftSlot.class, slotId));
-        booking.setServiceDate(monday);
-        booking.setStatus(ShiftBookingStatus.COMPLETED);
-        booking.setCheckedInAt(LocalDateTime.of(monday, LocalTime.of(0, 0)));
-        booking.setCheckedOutAt(LocalDateTime.of(monday, LocalTime.of(3, 0)));
-        bookingDao.save(booking);
+        ShiftReservationEvent event = new ShiftReservationEvent();
+        event.setRider(rider);
+        event.setSlot(entityManager.getReference(ar.edu.itba.backend.model.PoolShiftSlot.class, slotId));
+        event.setServiceDate(monday);
+        event.setEventType(ShiftReservationEventType.COMPLETED);
+        event.setOccurredAt(LocalDateTime.of(monday, LocalTime.of(3, 0)));
+        eventDao.save(event);
 
         deliver(a, rider, periodStart.plusHours(1), 150);
         deliver(b, rider, periodStart.plusHours(2), 75);

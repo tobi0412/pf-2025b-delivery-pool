@@ -5,8 +5,9 @@ import ar.edu.itba.backend.dto.RiderComplianceEventDTO;
 import ar.edu.itba.backend.dto.RiderJoinPoolDTO;
 import ar.edu.itba.backend.dto.PayoutDetailsPatchDTO;
 import ar.edu.itba.backend.dto.RiderPushTokenPatchDTO;
-import ar.edu.itba.backend.dto.RiderShiftBookingDTO;
-import ar.edu.itba.backend.service.RiderShiftBookingService;
+import ar.edu.itba.backend.dto.ShiftReservationDTO;
+import ar.edu.itba.backend.dto.ShiftReservationEventDTO;
+import ar.edu.itba.backend.service.ShiftReservationService;
 import ar.edu.itba.backend.dto.RiderCashBalanceDTO;
 import ar.edu.itba.backend.dto.RiderCreateDTO;
 import ar.edu.itba.backend.dto.RiderDTO;
@@ -16,6 +17,7 @@ import ar.edu.itba.backend.model.mapper.RiderDTOMapper;
 import ar.edu.itba.backend.security.AuthUserIds;
 import ar.edu.itba.backend.service.RiderService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -31,12 +33,12 @@ import java.util.List;
 public class RiderController {
 
     private final RiderService riderService;
-    private final RiderShiftBookingService riderShiftBookingService;
+    private final ShiftReservationService shiftReservationService;
 
     @Autowired
-    public RiderController(RiderService riderService, RiderShiftBookingService riderShiftBookingService) {
+    public RiderController(RiderService riderService, ShiftReservationService shiftReservationService) {
         this.riderService = riderService;
-        this.riderShiftBookingService = riderShiftBookingService;
+        this.shiftReservationService = shiftReservationService;
     }
 
     @GetMapping
@@ -166,12 +168,24 @@ public class RiderController {
         );
     }
 
-    @GetMapping("/me/shift-bookings")
-    public ResponseEntity<List<RiderShiftBookingDTO>> myShiftBookings(Authentication authentication) {
+    @GetMapping("/me/shift-reservations")
+    public ResponseEntity<List<ShiftReservationDTO>> myShiftReservations(Authentication authentication) {
         String sub = AuthUserIds.jwtSubject(authentication)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
         var rider = riderService.getByAuthUserId(sub);
-        return ResponseEntity.ok(riderShiftBookingService.listUpcomingForRider(rider.getId()));
+        return ResponseEntity.ok(shiftReservationService.listUpcomingForRider(rider.getId()));
+    }
+
+    @GetMapping("/me/shift-history")
+    public ResponseEntity<List<ShiftReservationEventDTO>> myShiftHistory(
+        Authentication authentication,
+        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate from,
+        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate to
+    ) {
+        String sub = AuthUserIds.jwtSubject(authentication)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        var rider = riderService.getByAuthUserId(sub);
+        return ResponseEntity.ok(shiftReservationService.historyForRider(rider.getId(), from, to));
     }
 
     @PostMapping("/me/join-pool")

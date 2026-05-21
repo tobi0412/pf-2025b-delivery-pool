@@ -9,7 +9,8 @@ Integración entre **slots de trabajo**, **asignación automática** y **optimiz
 | Entidad | Rol |
 |---------|-----|
 | `PoolShiftSlot` | Franja ofrecida por el pool (ej. mar 12:00–14:00) + `max_motorcycles` |
-| `RiderShiftBooking` | Compromiso de una moto por instancia de slot |
+| `ShiftReservation` | Reserva **activa** de una moto por instancia de slot (sin `status`; se borra al cerrar) |
+| `ShiftReservationEvent` | Historial append-only (`BOOKED`, `CANCELLED`, `NO_SHOW`, `COMPLETED`, …) |
 | `available` + check-in | Presencia operativa el día del slot |
 
 Al **entrar al pool**, la moto **elige** en qué slots va a trabajar (grilla con cupo libre). Cambios → antelación (`SHIFT_CANCEL_NOTICE_HOURS`).
@@ -21,7 +22,7 @@ Al **entrar al pool**, la moto **elige** en qué slots va a trabajar (grilla con
 La planificación y el auto-assign **solo** consideran riders que:
 
 ```
-booking ACTIVO en slot actual
+booking ACTIVO en slot actual (fila en shift_reservations)
   AND checked_in (según política)
   AND available = true
   AND active = true

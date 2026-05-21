@@ -1,7 +1,7 @@
 package ar.edu.itba.backend.scheduling;
 
-import ar.edu.itba.backend.model.RiderShiftBooking;
-import ar.edu.itba.backend.persistence.RiderShiftBookingJpaDao;
+import ar.edu.itba.backend.model.ShiftReservation;
+import ar.edu.itba.backend.persistence.ShiftReservationJpaDao;
 import ar.edu.itba.backend.service.NotificationService;
 import ar.edu.itba.backend.shifts.config.ShiftsProperties;
 import org.slf4j.Logger;
@@ -19,16 +19,16 @@ public class ShiftCheckInReminderScheduler {
     private static final Logger log = LoggerFactory.getLogger(ShiftCheckInReminderScheduler.class);
 
     private final ShiftsProperties shiftsProperties;
-    private final RiderShiftBookingJpaDao bookingDao;
+    private final ShiftReservationJpaDao reservationDao;
     private final NotificationService notificationService;
 
     public ShiftCheckInReminderScheduler(
         ShiftsProperties shiftsProperties,
-        RiderShiftBookingJpaDao bookingDao,
+        ShiftReservationJpaDao reservationDao,
         NotificationService notificationService
     ) {
         this.shiftsProperties = shiftsProperties;
-        this.bookingDao = bookingDao;
+        this.reservationDao = reservationDao;
         this.notificationService = notificationService;
     }
 
@@ -40,15 +40,15 @@ public class ShiftCheckInReminderScheduler {
         }
         int minutesBefore = shiftsProperties.getCheckInWindowMinutesBeforeStart();
         LocalDateTime now = LocalDateTime.now();
-        List<RiderShiftBooking> due = bookingDao.findBookedNeedingCheckInReminder(now, minutesBefore);
-        for (RiderShiftBooking booking : due) {
-            notificationService.notifyShiftCheckInReminder(booking.getRider(), booking);
-            booking.setCheckInReminderSentAt(now);
-            bookingDao.merge(booking);
+        List<ShiftReservation> due = reservationDao.findNeedingCheckInReminder(now, minutesBefore);
+        for (ShiftReservation reservation : due) {
+            notificationService.notifyShiftCheckInReminder(reservation.getRider(), reservation);
+            reservation.setCheckInReminderSentAt(now);
+            reservationDao.merge(reservation);
             log.info(
-                "shift_check_in_reminder booking={} rider={}",
-                booking.getId(),
-                booking.getRider().getId()
+                "shift_check_in_reminder reservation={} rider={}",
+                reservation.getId(),
+                reservation.getRider().getId()
             );
         }
     }

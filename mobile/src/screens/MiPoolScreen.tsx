@@ -15,7 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../contexts/AuthContext';
 import { poolApi, PoolInfo, ComplianceEvent } from '../services/pool.service';
 import { repartidorApi } from '../services/repartidor.service';
-import { shiftApi, RiderShiftBooking } from '../services/shift.service';
+import { shiftApi, ShiftReservation } from '../services/shift.service';
 import { riderCashAmount } from '../types/repartidor';
 import { formatAppError } from '../utils/errors';
 import { joinPoolRoute, parseJoinPoolUrl } from '../utils/join-pool-url';
@@ -35,7 +35,7 @@ export default function MiPoolScreen({ onBack }: Props) {
   const [inviteInput, setInviteInput] = useState('');
   const poolId = repartidor?.pool_id;
   const [pool, setPool] = useState<PoolInfo | null>(null);
-  const [bookings, setBookings] = useState<RiderShiftBooking[]>([]);
+  const [bookings, setBookings] = useState<ShiftReservation[]>([]);
   const [loading, setLoading] = useState(true);
   const [termsModal, setTermsModal] = useState(false);
   const [termsText, setTermsText] = useState<string | null>(null);
@@ -52,7 +52,7 @@ export default function MiPoolScreen({ onBack }: Props) {
   const cashAmount = riderCashAmount(repartidor);
   const canLeavePool = cashAmount === 0;
   const activeBooking = bookings.find(
-    (b) => b.checked_in_at && !b.checked_out_at && b.status === 'BOOKED'
+    (b) => b.checked_in_at && !b.checked_out_at
   );
 
   const load = useCallback(async (opts?: { force?: boolean }) => {
@@ -62,7 +62,7 @@ export default function MiPoolScreen({ onBack }: Props) {
     }
     const poolCacheKey = `pool:${poolId}`;
     const cachedPool = getCachedQuery<PoolInfo>(poolCacheKey);
-    const cachedShifts = getCachedQuery<RiderShiftBooking[]>('shift-bookings');
+    const cachedShifts = getCachedQuery<ShiftReservation[]>('shift-reservations');
     const cachedEvents = getCachedQuery<ComplianceEvent[]>('compliance-events');
     if (!opts?.force) {
       if (cachedPool) setPool(cachedPool);
@@ -76,7 +76,7 @@ export default function MiPoolScreen({ onBack }: Props) {
     try {
       const [poolData, shifts, terms, events] = await Promise.all([
         poolApi.get(poolId, { force: opts?.force }),
-        shiftApi.myBookings({ force: opts?.force }),
+        shiftApi.myReservations({ force: opts?.force }),
         poolApi.terms(poolId, { force: opts?.force }).catch(() => null),
         poolApi.myComplianceEvents(20, { force: opts?.force }).catch(() => [] as ComplianceEvent[]),
       ]);

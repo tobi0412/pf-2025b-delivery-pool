@@ -2,14 +2,15 @@ package ar.edu.itba.backend.integration;
 
 import ar.edu.itba.backend.dto.PoolShiftSlotCreateDTO;
 import ar.edu.itba.backend.dto.RiderJoinPoolDTO;
-import ar.edu.itba.backend.dto.ShiftBookingRequestDTO;
+import ar.edu.itba.backend.dto.ShiftReservationCreateDTO;
+import ar.edu.itba.backend.dto.ShiftReservationRequestDTO;
 import ar.edu.itba.backend.model.PoolInviteeType;
 import ar.edu.itba.backend.model.Rider;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
 import ar.edu.itba.backend.service.PoolService;
 import ar.edu.itba.backend.service.PoolShiftSlotService;
 import ar.edu.itba.backend.service.RiderService;
-import ar.edu.itba.backend.service.RiderShiftBookingService;
+import ar.edu.itba.backend.service.ShiftReservationService;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -46,7 +47,7 @@ class RiderJoinPoolIntegrationTest {
     private RiderService riderService;
 
     @Autowired
-    private RiderShiftBookingService riderShiftBookingService;
+    private ShiftReservationService shiftReservationService;
 
     @Autowired
     private RiderJpaDao riderDao;
@@ -55,7 +56,7 @@ class RiderJoinPoolIntegrationTest {
     private EntityManager entityManager;
 
     @Test
-    void riderJoinsPoolWithBookings() {
+    void riderJoinsPoolWithReservations() {
         var scenario = fixture.seedPoolWithRiderAndBusiness();
         Rider riderBefore = riderDao.findById(scenario.riderId()).orElseThrow();
         riderBefore.setPool(null);
@@ -86,7 +87,7 @@ class RiderJoinPoolIntegrationTest {
         riderService.joinPool(
             new RiderJoinPoolDTO(
                 invite.token(),
-                List.of(new ShiftBookingRequestDTO(slot.id(), wednesday)),
+                List.of(new ShiftReservationRequestDTO(slot.id(), wednesday)),
                 "1",
                 true
             ),
@@ -98,14 +99,14 @@ class RiderJoinPoolIntegrationTest {
         assertNotNull(rider.getPool());
         assertEquals(scenario.poolId(), rider.getPool().getId());
 
-        var bookings = riderShiftBookingService.listUpcomingForRider(scenario.riderId());
-        assertEquals(1, bookings.size());
-        assertEquals(slot.id(), bookings.get(0).slotId());
-        assertEquals(wednesday, bookings.get(0).serviceDate());
+        var reservations = shiftReservationService.listUpcomingForRider(scenario.riderId());
+        assertEquals(1, reservations.size());
+        assertEquals(slot.id(), reservations.get(0).slotId());
+        assertEquals(wednesday, reservations.get(0).serviceDate());
     }
 
     @Test
-    void riderJoinReactivatesCancelledBookingForSameSlot() {
+    void riderJoinAfterCancelCreatesNewReservation() {
         var scenario = fixture.seedPoolWithRiderAndBusiness();
         Rider riderBefore = riderDao.findById(scenario.riderId()).orElseThrow();
         riderBefore.setPool(entityManager.getReference(
@@ -134,12 +135,12 @@ class RiderJoinPoolIntegrationTest {
         }
 
         var adminAuth = adminAuth();
-        var cancelled = riderShiftBookingService.create(
+        var cancelled = shiftReservationService.create(
             scenario.poolId(),
-            new ar.edu.itba.backend.dto.ShiftBookingCreateDTO(scenario.riderId(), slot.id(), thursday),
+            new ShiftReservationCreateDTO(scenario.riderId(), slot.id(), thursday),
             adminAuth
         );
-        riderShiftBookingService.cancel(cancelled.id(), adminAuth);
+        shiftReservationService.cancel(cancelled.id(), adminAuth);
         riderBefore.setPool(null);
         entityManager.merge(riderBefore);
         entityManager.flush();
@@ -154,7 +155,7 @@ class RiderJoinPoolIntegrationTest {
         riderService.joinPool(
             new RiderJoinPoolDTO(
                 invite.token(),
-                List.of(new ShiftBookingRequestDTO(slot.id(), thursday)),
+                List.of(new ShiftReservationRequestDTO(slot.id(), thursday)),
                 "1",
                 true
             ),
@@ -162,10 +163,9 @@ class RiderJoinPoolIntegrationTest {
         );
         entityManager.flush();
 
-        var bookings = riderShiftBookingService.listUpcomingForRider(scenario.riderId());
-        assertEquals(1, bookings.size());
-        assertEquals(cancelled.id(), bookings.get(0).id());
-        assertEquals(ar.edu.itba.backend.model.ShiftBookingStatus.BOOKED, bookings.get(0).status());
+        var reservations = shiftReservationService.listUpcomingForRider(scenario.riderId());
+        assertEquals(1, reservations.size());
+        assertNotEquals(cancelled.id(), reservations.get(0).id());
     }
 
     private void linkRiderAuth(long riderId) {

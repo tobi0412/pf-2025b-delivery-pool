@@ -33,7 +33,7 @@ public class RiderService {
     private final RiderJpaDao riderDao;
     private final PoolJpaDao poolJpaDao;
     private final PoolInvitationJpaDao poolInvitationJpaDao;
-    private final RiderShiftBookingService riderShiftBookingService;
+    private final ShiftReservationService shiftReservationService;
     private final RiderComplianceService complianceService;
     private final ApplicationEventPublisher eventPublisher;
 
@@ -42,14 +42,14 @@ public class RiderService {
         RiderJpaDao riderDao,
         PoolJpaDao poolJpaDao,
         PoolInvitationJpaDao poolInvitationJpaDao,
-        RiderShiftBookingService riderShiftBookingService,
+        ShiftReservationService shiftReservationService,
         RiderComplianceService complianceService,
         ApplicationEventPublisher eventPublisher
     ) {
         this.riderDao = riderDao;
         this.poolJpaDao = poolJpaDao;
         this.poolInvitationJpaDao = poolInvitationJpaDao;
-        this.riderShiftBookingService = riderShiftBookingService;
+        this.shiftReservationService = shiftReservationService;
         this.complianceService = complianceService;
         this.eventPublisher = eventPublisher;
     }
@@ -180,7 +180,7 @@ public class RiderService {
                 "Liquidá todo el efectivo en mano ($0) antes de abandonar el pool."
             );
         }
-        riderShiftBookingService.cancelAllBookedForRider(rider.getId());
+        shiftReservationService.cancelAllForRider(rider.getId());
         rider.setPool(null);
         rider.setAvailable(false);
     }
@@ -206,7 +206,7 @@ public class RiderService {
         if (rider.getPool() != null) {
             throw new IllegalArgumentException("Ya pertenecés a otro pool; salí antes de unirte a otro.");
         }
-        riderShiftBookingService.bookAllForJoin(rider, target, dto.bookingRequests());
+        shiftReservationService.reserveAllForJoin(rider, target, dto.reservationRequests());
         PoolTermsAcceptance.requireAndRecordRider(target, rider, dto.termsVersion(), dto.termsAccepted());
         rider.setPool(target);
         inv.setConsumedAt(LocalDateTime.now());

@@ -81,7 +81,7 @@ export function subscribeDeliveryRealtime(options: {
       {
         event: '*',
         schema: 'public',
-        table: 'rider_shift_bookings',
+        table: 'shift_reservations',
         filter: `rider_id=eq.${riderId}`,
       },
       () => emitShiftBookings()

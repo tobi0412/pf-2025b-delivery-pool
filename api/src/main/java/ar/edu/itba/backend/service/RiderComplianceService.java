@@ -26,12 +26,30 @@ public class RiderComplianceService {
         this.eventDao = eventDao;
     }
 
-    public void recordShiftNoShow(Rider rider, Pool pool, long bookingId) {
-        record(rider, pool, ComplianceEventCode.SHIFT_NO_SHOW, "{\"booking_id\":" + bookingId + "}");
+    public void recordShiftNoShow(Rider rider, Pool pool, long reservationId) {
+        recordShiftNoShow(rider, pool, reservationId, 0L);
     }
 
-    public void recordShiftLateCancel(Rider rider, Pool pool, long bookingId) {
-        record(rider, pool, ComplianceEventCode.SHIFT_LATE_CANCEL, "{\"booking_id\":" + bookingId + "}");
+    public void recordShiftLateCancel(Rider rider, Pool pool, long reservationId) {
+        recordShiftLateCancel(rider, pool, reservationId, 0L);
+    }
+
+    public void recordShiftNoShow(Rider rider, Pool pool, long reservationId, long shiftEventId) {
+        record(
+            rider,
+            pool,
+            ComplianceEventCode.SHIFT_NO_SHOW,
+            "{\"reservation_id\":" + reservationId + ",\"shift_event_id\":" + shiftEventId + "}"
+        );
+    }
+
+    public void recordShiftLateCancel(Rider rider, Pool pool, long reservationId, long shiftEventId) {
+        record(
+            rider,
+            pool,
+            ComplianceEventCode.SHIFT_LATE_CANCEL,
+            "{\"reservation_id\":" + reservationId + ",\"shift_event_id\":" + shiftEventId + "}"
+        );
     }
 
     public void recordOrderAbandoned(Rider rider, Pool pool, Order order) {

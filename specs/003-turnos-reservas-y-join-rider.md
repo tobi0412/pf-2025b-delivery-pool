@@ -1,6 +1,6 @@
 # Spec 003 — Reservas de turno y join de rider al pool
 
-**Estado:** pendiente  
+**Estado:** superseded parcialmente por [018-shift-reservations-vs-history.md](./018-shift-reservations-vs-history.md)  
 **Docs:** [`turnos-planificacion.md`](../documentacion/turnos-planificacion.md), [`auth-roles.md`](../documentacion/auth-roles.md), [`gobierno-pool.md`](../documentacion/gobierno-pool.md)
 
 ## Objetivo

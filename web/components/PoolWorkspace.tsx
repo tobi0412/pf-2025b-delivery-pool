@@ -36,7 +36,7 @@ export type PoolRosterApi = {
   riders: { id: number; name: string }[]
 }
 
-export type ShiftBookingRow = {
+export type ShiftReservationRow = {
   id: number
   rider_id: number
   rider_name: string
@@ -46,10 +46,28 @@ export type ShiftBookingRow = {
   start_time: string
   end_time: string
   slot_label: string | null
-  status: string
-  late_cancel: boolean
+  checked_in: boolean
   checked_in_at?: string | null
   checked_out_at?: string | null
+}
+
+/** @deprecated use ShiftReservationRow */
+export type ShiftBookingRow = ShiftReservationRow
+
+export type ShiftHistoryRow = {
+  id: number
+  reservation_id: number | null
+  rider_id: number
+  rider_name: string
+  pool_id: number
+  slot_id: number
+  service_date: string
+  start_time: string
+  end_time: string
+  slot_label: string | null
+  event_type: string
+  occurred_at: string
+  metadata_json?: string | null
 }
 
 type BusinessInPool = {
@@ -73,7 +91,8 @@ type PoolWorkspaceProps = {
   roster: PoolRosterApi | undefined
   mine: BusinessInPool[]
   shiftSlots: ShiftSlotRow[]
-  shiftBookings: ShiftBookingRow[]
+  shiftBookings: ShiftReservationRow[]
+  shiftHistory?: ShiftHistoryRow[]
   invite: InviteInfo | null | undefined
   riderInvite: RiderInviteInfo | null | undefined
   leaveBizChoice: number | "" | undefined
@@ -112,6 +131,7 @@ export default function PoolWorkspace({
   mine,
   shiftSlots,
   shiftBookings,
+  shiftHistory = [],
   invite,
   riderInvite,
   leaveBizChoice,
@@ -342,10 +362,10 @@ export default function PoolWorkspace({
             <PoolShiftSlotsList slots={shiftSlots} />
 
             <div className={SUB_PANEL_CLASS}>
-              <SectionTitle icon={Clock}>Reservas de turnos</SectionTitle>
+              <SectionTitle icon={Clock}>Reservas activas</SectionTitle>
               <Separator className="my-3" />
               {shiftBookings.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Sin reservas registradas.</p>
+                <p className="text-sm text-muted-foreground">Sin reservas activas.</p>
               ) : (
                 <ul className="max-h-64 space-y-2 overflow-y-auto">
                   {shiftBookings.map((b) => (
@@ -358,14 +378,35 @@ export default function PoolWorkspace({
                       </span>
                       <span
                         className={`inline-block rounded-full px-3 py-1 text-xs font-bold shadow-md ${
-                          b.status === "BOOKED"
+                          b.checked_in
                             ? "bg-primary text-primary-foreground"
                             : "bg-secondary/30 text-foreground"
                         }`}
                       >
-                        {b.status}
-                        {b.late_cancel ? " (tarde)" : ""}
+                        {b.checked_in ? "En curso" : "Reservado"}
                         {b.checked_in_at ? " · check-in ✓" : ""}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              <SectionTitle icon={Clock}>Historial reciente</SectionTitle>
+              <Separator className="my-3" />
+              {shiftHistory.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Sin eventos en el período.</p>
+              ) : (
+                <ul className="max-h-64 space-y-2 overflow-y-auto">
+                  {shiftHistory.map((e) => (
+                    <li key={e.id} className={`${LIST_ITEM_CLASS} flex-wrap`}>
+                      <span>
+                        <span className="font-bold">{e.rider_name}</span>
+                        {" · "}
+                        {new Date(e.service_date + "T12:00:00").toLocaleDateString("es-AR")}{" "}
+                        {formatTime(e.start_time)}–{formatTime(e.end_time)}
+                      </span>
+                      <span className="inline-block rounded-full bg-secondary/30 px-3 py-1 text-xs font-bold text-foreground shadow-md">
+                        {e.event_type}
                       </span>
                     </li>
                   ))}

@@ -5,7 +5,8 @@ import ar.edu.itba.backend.dto.PoolShiftSlotDTO;
 import ar.edu.itba.backend.dto.PoolShiftSlotPatchDTO;
 import ar.edu.itba.backend.exception.ConflictException;
 import ar.edu.itba.backend.exception.NotFoundException;
-import ar.edu.itba.backend.persistence.RiderShiftBookingJpaDao;
+import ar.edu.itba.backend.persistence.ShiftReservationEventJpaDao;
+import ar.edu.itba.backend.persistence.ShiftReservationJpaDao;
 import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.model.PoolShiftSlot;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
@@ -24,16 +25,19 @@ public class PoolShiftSlotService {
 
     private final PoolShiftSlotJpaDao slotDao;
     private final PoolJpaDao poolDao;
-    private final RiderShiftBookingJpaDao bookingDao;
+    private final ShiftReservationJpaDao reservationDao;
+    private final ShiftReservationEventJpaDao eventDao;
 
     public PoolShiftSlotService(
         PoolShiftSlotJpaDao slotDao,
         PoolJpaDao poolDao,
-        RiderShiftBookingJpaDao bookingDao
+        ShiftReservationJpaDao reservationDao,
+        ShiftReservationEventJpaDao eventDao
     ) {
         this.slotDao = slotDao;
         this.poolDao = poolDao;
-        this.bookingDao = bookingDao;
+        this.reservationDao = reservationDao;
+        this.eventDao = eventDao;
     }
 
     @Transactional(readOnly = true)
@@ -120,7 +124,8 @@ public class PoolShiftSlotService {
         if (!slotDao.findById(slotId).isPresent()) {
             throw new NotFoundException();
         }
-        bookingDao.deleteAllBySlotId(slotId);
+        reservationDao.deleteAllBySlotId(slotId);
+        eventDao.deleteAllBySlotId(slotId);
         slotDao.deleteById(slotId);
     }
 

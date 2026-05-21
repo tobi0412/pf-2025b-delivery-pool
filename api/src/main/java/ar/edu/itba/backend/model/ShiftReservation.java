@@ -7,13 +7,13 @@ import java.time.LocalDateTime;
 
 @Entity
 @Table(
-    name = "rider_shift_bookings",
+    name = "shift_reservations",
     uniqueConstraints = @UniqueConstraint(
-        name = "uk_rider_shift_booking",
+        name = "uk_shift_reservation",
         columnNames = { "rider_id", "slot_id", "service_date" }
     )
 )
-public class RiderShiftBooking {
+public class ShiftReservation {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -30,23 +30,14 @@ public class RiderShiftBooking {
     @Column(name = "service_date", nullable = false)
     private LocalDate serviceDate;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 16)
-    private ShiftBookingStatus status;
-
     @Column(name = "checked_in_at")
     private LocalDateTime checkedInAt;
 
-    /** Recordatorio push ~15 min antes del slot (spec 016). */
     @Column(name = "check_in_reminder_sent_at")
     private LocalDateTime checkInReminderSentAt;
 
     @Column(name = "checked_out_at")
     private LocalDateTime checkedOutAt;
-
-    /** Cancelación dentro de ventana de antelación (spec 012). */
-    @Column(name = "late_cancel")
-    private Boolean lateCancel;
 
     @Column(name = "created_at")
     private LocalDateTime createdAt;
@@ -59,12 +50,6 @@ public class RiderShiftBooking {
         LocalDateTime now = LocalDateTime.now();
         createdAt = now;
         updatedAt = now;
-        if (status == null) {
-            status = ShiftBookingStatus.BOOKED;
-        }
-        if (lateCancel == null) {
-            lateCancel = false;
-        }
     }
 
     @PreUpdate
@@ -100,14 +85,6 @@ public class RiderShiftBooking {
         this.serviceDate = serviceDate;
     }
 
-    public ShiftBookingStatus getStatus() {
-        return status;
-    }
-
-    public void setStatus(ShiftBookingStatus status) {
-        this.status = status;
-    }
-
     public LocalDateTime getCheckedInAt() {
         return checkedInAt;
     }
@@ -130,14 +107,6 @@ public class RiderShiftBooking {
 
     public void setCheckedOutAt(LocalDateTime checkedOutAt) {
         this.checkedOutAt = checkedOutAt;
-    }
-
-    public Boolean getLateCancel() {
-        return lateCancel;
-    }
-
-    public void setLateCancel(Boolean lateCancel) {
-        this.lateCancel = lateCancel;
     }
 
     public LocalDateTime getCreatedAt() {

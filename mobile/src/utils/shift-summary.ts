@@ -1,4 +1,4 @@
-import { RiderShiftBooking } from '../services/shift.service';
+import { ShiftReservation } from '../services/shift.service';
 import { formatShiftTime } from './shift-format';
 
 function todayIso(): string {
@@ -13,44 +13,32 @@ function formatBookingDate(serviceDate: string): string {
   });
 }
 
-function formatBookingSlot(b: RiderShiftBooking): string {
+function formatBookingSlot(b: ShiftReservation): string {
   const time = `${formatShiftTime(b.start_time)}–${formatShiftTime(b.end_time)}`;
   return `${formatBookingDate(b.service_date)} · ${time}`;
 }
 
 /** Próximas franjas reservadas (máx. `limit`), ordenadas por fecha. */
 export function upcomingShiftBookings(
-  bookings: RiderShiftBooking[],
+  bookings: ShiftReservation[],
   limit = 5
-): RiderShiftBooking[] {
+): ShiftReservation[] {
   const today = todayIso();
   return bookings
-    .filter(
-      (b) =>
-        b.status === 'BOOKED' &&
-        b.service_date >= today &&
-        (!b.checked_out_at || (b.checked_in_at && !b.checked_out_at))
-    )
+   .filter((b) => b.service_date >= today)
     .sort((a, b) => a.service_date.localeCompare(b.service_date))
     .slice(0, limit);
 }
 
 /** Texto corto para el botón «Gestionar turnos» en el home. */
-export function summarizeShiftBookings(bookings: RiderShiftBooking[]): string {
-  const active = bookings.find(
-    (b) => b.checked_in_at && !b.checked_out_at && b.status === 'BOOKED'
-  );
+export function summarizeShiftBookings(bookings: ShiftReservation[]): string {
+  const active = bookings.find((b) => b.checked_in && !b.checked_out_at);
   if (active) {
     return `En turno · ${formatShiftTime(active.start_time)}–${formatShiftTime(active.end_time)}`;
   }
 
   const today = todayIso();
-  const checkInToday = bookings.find(
-    (b) =>
-      b.service_date === today &&
-      b.status === 'BOOKED' &&
-      !b.checked_in_at
-  );
+  const checkInToday = bookings.find((b) => b.service_date === today && !b.checked_in);
   if (checkInToday) {
     return `Hoy ${formatShiftTime(checkInToday.start_time)}–${formatShiftTime(checkInToday.end_time)} · iniciá check-in`;
   }

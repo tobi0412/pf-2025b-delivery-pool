@@ -30,7 +30,7 @@ import PedidoMapView from '../components/PedidoMapView';
 import ModalLiquidarEfectivo from '../components/ModalLiquidarEfectivo';
 import { locationService } from '../services/location.service';
 import { Coordinates } from '../services/geocoding.service';
-import { shiftApi, RiderShiftBooking } from '../services/shift.service';
+import { shiftApi, ShiftReservation } from '../services/shift.service';
 import { getCachedQuery } from '../services/query-cache';
 import { summarizeShiftBookings } from '../utils/shift-summary';
 import { joinPoolRoute, parseJoinPoolUrl } from '../utils/join-pool-url';
@@ -107,12 +107,12 @@ export default function PedidosScreen() {
       setTurnosHint('');
       return;
     }
-    const cached = getCachedQuery<RiderShiftBooking[]>('shift-bookings');
+    const cached = getCachedQuery<ShiftReservation[]>('shift-reservations');
     if (cached && !opts?.force) {
       setTurnosHint(summarizeShiftBookings(cached));
     }
     try {
-      const bookings = await shiftApi.myBookings({ force: opts?.force });
+      const bookings = await shiftApi.myReservations({ force: opts?.force });
       setTurnosHint(summarizeShiftBookings(bookings));
     } catch {
       if (!cached) setTurnosHint('');

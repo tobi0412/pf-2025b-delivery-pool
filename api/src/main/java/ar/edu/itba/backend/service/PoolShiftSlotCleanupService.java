@@ -2,7 +2,8 @@ package ar.edu.itba.backend.service;
 
 import ar.edu.itba.backend.model.PoolShiftSlot;
 import ar.edu.itba.backend.persistence.PoolShiftSlotJpaDao;
-import ar.edu.itba.backend.persistence.RiderShiftBookingJpaDao;
+import ar.edu.itba.backend.persistence.ShiftReservationEventJpaDao;
+import ar.edu.itba.backend.persistence.ShiftReservationJpaDao;
 import ar.edu.itba.backend.shifts.config.ShiftsProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,16 +28,19 @@ public class PoolShiftSlotCleanupService {
     private static final Logger log = LoggerFactory.getLogger(PoolShiftSlotCleanupService.class);
 
     private final PoolShiftSlotJpaDao slotDao;
-    private final RiderShiftBookingJpaDao bookingDao;
+    private final ShiftReservationJpaDao reservationDao;
+    private final ShiftReservationEventJpaDao eventDao;
     private final ShiftsProperties shiftsProperties;
 
     public PoolShiftSlotCleanupService(
         PoolShiftSlotJpaDao slotDao,
-        RiderShiftBookingJpaDao bookingDao,
+        ShiftReservationJpaDao reservationDao,
+        ShiftReservationEventJpaDao eventDao,
         ShiftsProperties shiftsProperties
     ) {
         this.slotDao = slotDao;
-        this.bookingDao = bookingDao;
+        this.reservationDao = reservationDao;
+        this.eventDao = eventDao;
         this.shiftsProperties = shiftsProperties;
     }
 
@@ -68,7 +72,8 @@ public class PoolShiftSlotCleanupService {
             duplicates.sort(Comparator.comparing(PoolShiftSlot::getId));
             for (int i = 1; i < duplicates.size(); i++) {
                 PoolShiftSlot duplicate = duplicates.get(i);
-                bookingDao.deleteAllBySlotId(duplicate.getId());
+                reservationDao.deleteAllBySlotId(duplicate.getId());
+                eventDao.deleteAllBySlotId(duplicate.getId());
                 slotDao.deleteById(duplicate.getId());
                 removed++;
             }

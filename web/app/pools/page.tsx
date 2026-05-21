@@ -24,7 +24,8 @@ import { Card } from "@/components/ui/card"
 import { useSafeBack } from "@/lib/use-safe-back"
 import PoolWorkspace, {
   type PoolRosterApi,
-  type ShiftBookingRow,
+  type ShiftReservationRow,
+  type ShiftHistoryRow,
 } from "@/components/PoolWorkspace"
 import type { ShiftSlotRow } from "@/lib/pool-shift-slot-utils"
 
@@ -63,7 +64,8 @@ export default function PoolsPage() {
   const [businesses, setBusinesses] = useState<BusinessRow[]>([])
   const [rosters, setRosters] = useState<Record<number, PoolRosterApi>>({})
   const [shiftSlots, setShiftSlots] = useState<Record<number, ShiftSlotRow[]>>({})
-  const [shiftBookings, setShiftBookings] = useState<Record<number, ShiftBookingRow[]>>({})
+  const [shiftBookings, setShiftBookings] = useState<Record<number, ShiftReservationRow[]>>({})
+  const [shiftHistory, setShiftHistory] = useState<Record<number, ShiftHistoryRow[]>>({})
   const [busy, setBusy] = useState(false)
   const [selectedBusinessId, setSelectedBusinessId] = useState<number>(0)
   const [selectedPoolId, setSelectedPoolId] = useState<number | null>(null)
@@ -142,8 +144,15 @@ export default function PoolsPage() {
 
     const rosterMap: Record<number, PoolRosterApi> = {}
     const slotsMap: Record<number, ShiftSlotRow[]> = {}
-    const bookingsMap: Record<number, ShiftBookingRow[]> = {}
+    const bookingsMap: Record<number, ShiftReservationRow[]> = {}
+    const historyMap: Record<number, ShiftHistoryRow[]> = {}
     const seen = new Set<number>()
+    const historyFrom = new Date()
+    historyFrom.setDate(historyFrom.getDate() - 30)
+    const historyTo = new Date()
+    historyTo.setDate(historyTo.getDate() + 30)
+    const fromIso = historyFrom.toISOString().slice(0, 10)
+    const toIso = historyTo.toISOString().slice(0, 10)
     for (const b of list) {
       if (b.pool_id && !seen.has(b.pool_id)) {
         seen.add(b.pool_id)
@@ -151,13 +160,18 @@ export default function PoolsPage() {
         if (rr.ok) rosterMap[b.pool_id] = await rr.json()
         const sr = await authFetch(`/api/pools/${b.pool_id}/shift-slots`)
         if (sr.ok) slotsMap[b.pool_id] = await sr.json()
-        const br = await authFetch(`/api/pools/${b.pool_id}/shift-bookings`)
+        const br = await authFetch(`/api/pools/${b.pool_id}/shift-reservations`)
         if (br.ok) bookingsMap[b.pool_id] = await br.json()
+        const hr = await authFetch(
+          `/api/pools/${b.pool_id}/shift-history?from=${fromIso}&to=${toIso}`
+        )
+        if (hr.ok) historyMap[b.pool_id] = await hr.json()
       }
     }
     setRosters(rosterMap)
     setShiftSlots(slotsMap)
     setShiftBookings(bookingsMap)
+    setShiftHistory(historyMap)
     setLoading(false)
   }, [authFetch, router])
 
@@ -465,6 +479,7 @@ export default function PoolsPage() {
                 mine={businesses.filter((b) => b.pool_id === activePoolId)}
                 shiftSlots={shiftSlots[activePoolId] ?? []}
                 shiftBookings={shiftBookings[activePoolId] ?? []}
+                shiftHistory={shiftHistory[activePoolId] ?? []}
                 invite={inviteByPool[activePoolId]}
                 riderInvite={riderInviteByPool[activePoolId]}
                 leaveBizChoice={leaveBizChoiceByPool[activePoolId]}

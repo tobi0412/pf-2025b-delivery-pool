@@ -9,14 +9,11 @@ import ar.edu.itba.backend.model.HonorarioAdjustmentType;
 import ar.edu.itba.backend.model.HonorarioSnapshot;
 import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.model.Rider;
-import ar.edu.itba.backend.model.RiderShiftBooking;
-import ar.edu.itba.backend.model.ShiftBookingStatus;
 import ar.edu.itba.backend.model.VehicleType;
 import ar.edu.itba.backend.persistence.BusinessJpaDao;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
 import ar.edu.itba.backend.persistence.RiderComplianceEventJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
-import ar.edu.itba.backend.persistence.RiderShiftBookingJpaDao;
 import ar.edu.itba.backend.service.HonorarioAdjustmentService;
 import ar.edu.itba.backend.service.HonorarioService;
 import ar.edu.itba.backend.service.PoolShiftSlotService;
@@ -62,9 +59,6 @@ class HonorarioAdjustmentIntegrationTest {
     private PoolShiftSlotService poolShiftSlotService;
 
     @Autowired
-    private RiderShiftBookingJpaDao bookingDao;
-
-    @Autowired
     private EntityManager entityManager;
 
     @Test
@@ -73,18 +67,7 @@ class HonorarioAdjustmentIntegrationTest {
         seed.pool.setShiftNoShowPenaltyAmount(new BigDecimal("500.00"));
         poolDao.merge(seed.pool);
 
-        RiderShiftBooking noShow = new RiderShiftBooking();
-        noShow.setRider(seed.rider);
-        noShow.setSlot(entityManager.getReference(
-            ar.edu.itba.backend.model.PoolShiftSlot.class,
-            seed.slotId
-        ));
-        noShow.setServiceDate(seed.monday);
-        noShow.setStatus(ShiftBookingStatus.NO_SHOW);
-        bookingDao.save(noShow);
-        entityManager.flush();
-
-        adjustmentService.recordShiftNoShow(seed.rider, seed.pool, noShow.getId());
+        adjustmentService.recordShiftNoShow(seed.rider, seed.pool, 42L);
         entityManager.flush();
 
         HonorarioSnapshot snapshot = honorarioService.compute(seed.pool.getId(), seed.periodStart, seed.periodEnd);
