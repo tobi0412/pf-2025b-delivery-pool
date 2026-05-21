@@ -101,8 +101,10 @@ public class RefillGateEvaluator {
             .orElse(null);
 
         int maxDetour = policies.assignInsertMaxDetourMeters();
+        int maxExtraSeconds = policies.assignInsertMaxExtraSeconds();
         if (oldestAssigned != null && Duration.between(oldestAssigned, now).toMinutes() > policies.assignedSlaSlackMinutes()) {
             maxDetour = Math.max(50, maxDetour / 3);
+            maxExtraSeconds = Math.max(30, maxExtraSeconds / 3);
         }
 
         List<double[]> nominalPolyline = NominalRouteHaversine.nominalNodesFromLegs(
@@ -130,12 +132,16 @@ public class RefillGateEvaluator {
                 extended.add(nominalPolyline.get(i));
             }
             double delta = NominalRouteHaversine.chainDistanceMeters(extended) - base;
-            if (delta <= maxDetour && perp <= policies.assignInsertMaxPerpendicularMeters()) {
+            long deltaSeconds = (long) Math.ceil(delta / NOMINAL_SPEED_METERS_PER_SECOND);
+            if (delta <= maxDetour
+                && deltaSeconds <= maxExtraSeconds
+                && perp <= policies.assignInsertMaxPerpendicularMeters()) {
                 log.trace(
-                    "refill_accept rider={} order={} delta_m={} perp_m={}",
+                    "refill_accept rider={} order={} delta_m={} delta_s={} perp_m={}",
                     agent.riderId(),
                     candidate.orderId(),
                     Math.round(delta),
+                    deltaSeconds,
                     Math.round(perp)
                 );
                 return Optional.empty();
@@ -143,12 +149,12 @@ public class RefillGateEvaluator {
         }
 
         log.trace(
-            "refill_reject rider={} order={} reason=detour_or_perp perp_m={}",
+            "refill_reject rider={} order={} reason=detour_perp_or_time perp_m={}",
             agent.riderId(),
             candidate.orderId(),
             Math.round(perp)
         );
-        return Optional.of("detour_or_perpendicular");
+        return Optional.of("detour_perp_or_time");
     }
 
     private static LocalDateTime estimateRouteFinishAt(

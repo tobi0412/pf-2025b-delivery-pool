@@ -58,16 +58,21 @@ Estado del código frente a cada `.md` en `documentacion/` (revisión **mayo 202
 | Ítem | Estado | Notas |
 |------|--------|--------|
 | Pre-filtrado / batch / anti-starvation | ✅ | `PlanningBatchRanker`, límites en `PlanningProperties` |
+| Prefetch burst (colas largas) | ✅ | `PoolAutoAssignmentService.resolveReadyFetchLimit`, `PLANNER_PREFETCH_BURST_MAX` |
 | Auto-assign por pool | ✅ | `PoolAutoAssignmentService` + tests integración |
-| Refill conservador §6.8 | ✅ | `RefillGateEvaluator`, `PlanningProposalPostProcessor`, props `ASSIGN_INSERT_*`, `REFILL_*` |
+| Refill conservador §6.8 | ✅ | `RefillGateEvaluator` (+ `ASSIGN_INSERT_MAX_EXTRA_SECONDS`), `PlanningProposalPostProcessor` |
+| Greedy: costo pickup+entrega | ✅ | `PlanningAssignmentCost` |
+| Greedy: simulación posición/plan en batch | ✅ | `LocalGreedyPickupDeliveryOptimizer` |
 | Optimizers (FIFO, greedy, Geoapify) | ✅ | `planning/*` |
 | Debounce + lock por pool | ✅ | `PoolAssignmentDebouncer`, `PoolAssignmentLock` |
 | Métricas por corrida | ✅ | `PlanningMetricsService`, `PlanningRunStats` |
 | Geocode en planning si falta coords | ✅ | `PlanningCoordinatesHydrationService` |
-| Filtro por turno/booking | ❌ | Ver `turnos-planificacion.md` |
-| ETA vs fin de slot | ❌ | No implementado |
-| UI admin “forzar reintento” | ❌ | Opcional en doc |
+| Filtro por turno/booking | ✅ | `RiderAssignmentEligibilityService` + `slotEndAt` en planning |
+| ETA vs fin de slot | ✅ | `RefillGateEvaluator` `shift_end_exceeded` |
+| UI admin “forzar reintento” | ✅ | `POST /pools/{id}/planning/run` (ADMIN) |
+| Algoritmo documentado §12 | ✅ | `optimizador.md` |
 | Observabilidad expuesta en web | ❌ | Solo logs servidor |
+| Peso SLA / clustering en ranker | ❌ | Fuera de alcance actual |
 
 ---
 

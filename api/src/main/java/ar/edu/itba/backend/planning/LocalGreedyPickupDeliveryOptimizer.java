@@ -13,11 +13,26 @@ import java.util.Optional;
 
 /**
  * Macro-batch §4–5 + emparejamiento greedy §6.5 con gates de refill §6.8.
+ * Simula posición nominal y plan activo dentro del batch para asignaciones múltiples al mismo rider.
  */
 @Component
 public class LocalGreedyPickupDeliveryOptimizer {
 
     private static final Logger log = LoggerFactory.getLogger(LocalGreedyPickupDeliveryOptimizer.class);
+
+    private record AgentMut(
+        long riderId,
+        double lat,
+        double lon,
+        double gpsLat,
+        double gpsLon,
+        int active,
+        boolean gpsFresh,
+        LocalDateTime lastAssignmentAt,
+        LocalDateTime lastDeliveredAt,
+        int refillSinceDelivered,
+        LocalDateTime slotEndAt
+    ) {}
 
     private final PlanningBatchRanker batchRanker;
     private final RefillGateEvaluator refillGateEvaluator;
@@ -54,24 +69,10 @@ public class LocalGreedyPickupDeliveryOptimizer {
             input.fairnessReservedSlots()
         );
 
-        record Mut(
-            long riderId,
-            double lat,
-            double lon,
-            double gpsLat,
-            double gpsLon,
-            int active,
-            boolean gpsFresh,
-            LocalDateTime lastAssignmentAt,
-            LocalDateTime lastDeliveredAt,
-            int refillSinceDelivered,
-            LocalDateTime slotEndAt
-        ) {}
-
-        List<Mut> mutAgents = new ArrayList<>();
+        List<AgentMut> mutAgents = new ArrayList<>();
         for (PlanningAgentSnapshot a : input.agents()) {
             mutAgents.add(
-                new Mut(
+                new AgentMut(
                     a.riderId(),
                     a.latitude(),
                     a.longitude(),
@@ -87,7 +88,10 @@ public class LocalGreedyPickupDeliveryOptimizer {
             );
         }
 
-        Map<Long, List<PlanningActiveLeg>> plans = new HashMap<>(input.activePlansByRiderId());
+        Map<Long, List<PlanningActiveLeg>> mutPlans = new HashMap<>();
+        for (var e : input.activePlansByRiderId().entrySet()) {
+            mutPlans.put(e.getKey(), new ArrayList<>(e.getValue()));
+        }
 
         List<PlanningProposal> proposals = new ArrayList<>();
         int routingCalls = 0;
@@ -105,37 +109,20 @@ public class LocalGreedyPickupDeliveryOptimizer {
             String bestRejectReason = null;
 
             for (int i = 0; i < mutAgents.size(); i++) {
-                Mut agent = mutAgents.get(i);
+                AgentMut agent = mutAgents.get(i);
                 if (agent.active >= input.maxActiveOrdersPerRider()) {
                     continue;
                 }
 
-                if (input.enforceRoutingBudget()
-                    && estimator.countsTowardRoutingBudget()
-                    && routingCalls >= input.maxRoutingCalls()) {
-                    break;
-                }
-
-                PlanningAgentSnapshot agentSnap = new PlanningAgentSnapshot(
-                    agent.riderId,
-                    agent.lat,
-                    agent.lon,
-                    agent.gpsLat,
-                    agent.gpsLon,
-                    agent.active,
-                    agent.gpsFresh,
-                    agent.lastAssignmentAt,
-                    agent.lastDeliveredAt,
-                    agent.refillSinceDelivered,
-                    agent.slotEndAt
-                );
+                PlanningAgentSnapshot agentSnap = toSnapshot(agent);
+                List<PlanningActiveLeg> legs = mutPlans.getOrDefault(agent.riderId, List.of());
 
                 if (agent.active > 0) {
                     Optional<String> refillReject = refillGateEvaluator.evaluateRefill(
                         policies,
                         agentSnap,
                         shipment,
-                        plans.getOrDefault(agent.riderId, List.of()),
+                        legs,
                         now
                     );
                     if (refillReject.isPresent()) {
@@ -149,7 +136,7 @@ public class LocalGreedyPickupDeliveryOptimizer {
                         policies,
                         agentSnap,
                         shipment,
-                        List.of(),
+                        legs,
                         now
                     );
                     if (assignReject.isPresent()) {
@@ -160,19 +147,24 @@ public class LocalGreedyPickupDeliveryOptimizer {
                     }
                 }
 
-                Optional<Double> meters = estimator.estimateMeters(
+                Optional<PlanningAssignmentCost.CostEstimate> cost = PlanningAssignmentCost.estimateShipmentMeters(
+                    estimator,
                     agent.lat,
                     agent.lon,
-                    shipment.pickupLatitude(),
-                    shipment.pickupLongitude()
+                    shipment,
+                    routingCalls,
+                    input.maxRoutingCalls(),
+                    input.enforceRoutingBudget()
                 );
-                if (estimator.countsTowardRoutingBudget()) {
-                    routingCalls++;
-                }
-                if (meters.isEmpty()) {
+                if (cost.isEmpty()) {
+                    if (input.enforceRoutingBudget() && estimator.countsTowardRoutingBudget()) {
+                        break;
+                    }
                     continue;
                 }
-                double score = meters.get() + (double) input.loadPenaltyMeters() * agent.active;
+                routingCalls += cost.get().routingCallsUsed();
+
+                double score = cost.get().totalMeters() + (double) input.loadPenaltyMeters() * agent.active;
                 if (score < bestScore) {
                     bestScore = score;
                     bestIdx = i;
@@ -189,14 +181,16 @@ public class LocalGreedyPickupDeliveryOptimizer {
                 continue;
             }
 
-            Mut chosen = mutAgents.get(bestIdx);
+            AgentMut chosen = mutAgents.get(bestIdx);
             proposals.add(new PlanningProposal(shipment.orderId(), chosen.riderId));
+
+            double[] after = PlanningAssignmentCost.nominalPositionAfterAssign(shipment);
             mutAgents.set(
                 bestIdx,
-                new Mut(
+                new AgentMut(
                     chosen.riderId,
-                    chosen.lat,
-                    chosen.lon,
+                    after[0],
+                    after[1],
                     chosen.gpsLat,
                     chosen.gpsLon,
                     chosen.active + 1,
@@ -207,6 +201,8 @@ public class LocalGreedyPickupDeliveryOptimizer {
                     chosen.slotEndAt
                 )
             );
+            mutPlans.computeIfAbsent(chosen.riderId, k -> new ArrayList<>())
+                .add(PlanningAssignmentCost.toSimulatedLeg(shipment, now));
         }
 
         log.info(
@@ -228,5 +224,21 @@ public class LocalGreedyPickupDeliveryOptimizer {
             0
         );
         return new PlanningResult(validated, stats);
+    }
+
+    private static PlanningAgentSnapshot toSnapshot(AgentMut agent) {
+        return new PlanningAgentSnapshot(
+            agent.riderId,
+            agent.lat,
+            agent.lon,
+            agent.gpsLat,
+            agent.gpsLon,
+            agent.active,
+            agent.gpsFresh,
+            agent.lastAssignmentAt,
+            agent.lastDeliveredAt,
+            agent.refillSinceDelivered,
+            agent.slotEndAt
+        );
     }
 }

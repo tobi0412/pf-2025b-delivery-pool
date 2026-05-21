@@ -22,7 +22,7 @@
 |---------|----------------|---------------|
 | **[pool-operativa.md](./pool-operativa.md)** | ¿Quién asigna? ¿Manual? ¿PENDING visible? ¿Auto-assign? | Antes de tocar `PoolAutoAssignmentService` o UI mobile |
 | **[turnos-planificacion.md](./turnos-planificacion.md)** | Slots, bookings, cupos, filtro de riders, fin de turno | Al diseñar entidades de turno + planning |
-| **[optimizador.md](./optimizador.md)** | Batch, ranking, refill, Geoapify, debounce, métricas | Al extender `planning/*` |
+| **[optimizador.md](./optimizador.md)** | Algoritmo completo (§12), batch, greedy, refill, Geoapify | Al extender `planning/*` |
 | **[honorario.md](./honorario.md)** | $/h rider, reparto α comercios, penalizaciones, casos borde | Al implementar `HonorarioService` y cierre liquidación |
 | **[dinero-liquidacion.md](./dinero-liquidacion.md)** | Efectivo vs honorario, `close`, blocked, compensación | Al trabajar `LiquidationService` / pagos |
 | **[excepciones-pedido.md](./excepciones-pedido.md)** | Incidencias, cancelación, reassign sin penalizar | Al agregar API de incidencias |

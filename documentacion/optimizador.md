@@ -1,6 +1,8 @@
-# Pre-optimización y subconjunto para el route planner
+# Pre-optimización y asignación automática por pool
 
-Documento de diseño para revisión. Objetivo: cuando haya **muchos pedidos pendientes**, no enviar el universo completo al **route planner** (ni disparar routing punto a punto para todas las combinaciones), sino aplicar una **capa de pre-filtrado y ranking** que arme **batches** priorizados y justos, y solo ese subconjunto (o esa estructura reducida) al planner.
+Documento de diseño **y referencia del algoritmo implementado** en el backend (`api/.../planning/`, `PoolAutoAssignmentService`). Objetivo: cuando haya **muchos pedidos READY**, no evaluar todas las parejas pedido×rider con routing caro, sino **prefetch acotado → batch rankeado → emparejamiento greedy (o Geoapify) → validación refill → persistencia**.
+
+**Lectura recomendada:** §12 describe el flujo completo tal como corre en código; §4–§8 son políticas y parámetros; §6.8 refill; §7.1 puertos.
 
 **Decisiones de producto vinculadas:** asignación **siempre automática** (`pool-operativa.md`), candidatos solo con **booking en slot actual + available** (`turnos-planificacion.md`), **refill complejo** (`pedidos-y-ventanas.md`), geocode obligatorio (`geocoding.md`). Índice: `guide.md`.
 
@@ -99,8 +101,10 @@ Definición operativa de batch:
 
 ## 5. Pipeline propuesto (alto nivel)
 
+> **Implementación detallada:** ver **§12**.
+
 ```
-Pedidos elegibles (PENDING, pool OK, geo OK)
+Pedidos elegibles (READY, pool OK, geo destino OK)
         │
         ▼
    Hard filters (cancelados, sin rider posible, fuera de pool)
@@ -222,7 +226,7 @@ Para evaluar inserción sin VRP completo, mantener un **plan nominal** por rider
 
 Definir umbrales configurables (§8), aplicados **en cadena** (todos los que correspondan):
 
-1. **Distancia / tiempo incremental:** comparar una métrica barata (haversine o una sola llamada routing) entre la ruta **antes** y **después** de insertar el pickup del nuevo pedido en la mejor ranura permitida. Si \(\Delta\) metros o \(\Delta\) segundos estimados **supera** `ASSIGN_INSERT_MAX_DETOUR_METERS` / `ASSIGN_INSERT_MAX_EXTRA_SECONDS`, **rechazar** el refill (otro rider u otra corrida).
+1. **Distancia / tiempo incremental:** comparar haversine entre la polilínea nominal **antes** y **después** de insertar el pickup en la mejor ranura. Rechazar si \(\Delta\) metros **>** `ASSIGN_INSERT_MAX_DETOUR_METERS`, o si \(\Delta t = \lceil \Delta / v_{\text{nom}} \rceil\) segundos **>** `ASSIGN_INSERT_MAX_EXTRA_SECONDS` (\(v_{\text{nom}} \approx 8\) m/s en `RefillGateEvaluator`), o si la distancia perpendicular al corredor **>** `ASSIGN_INSERT_MAX_PERPENDICULAR_METERS`. Motivo de rechazo unificado: `detour_perp_or_time`. Si el pedido asignado más viejo supera `ASSIGNED_SLA_SLACK_MINUTES`, los umbrales de metros y segundos se endurecen (÷3).
 2. **Proximidad al segmento actual:** el comercio del nuevo pedido debe caer **cerca** del camino ya implícito (p.ej. distancia punto–segmento desde posición actual del rider o próximo tramo comercio→cliente **≤** `ASSIGN_INSERT_MAX_PERPENDICULAR_METERS`).
 3. **Cap:** no más de `REFILL_MAX_CHAIN` nuevas asignaciones “por oleada” sin que el rider complete al menos una **entrega** (`DELIVERED`), para cortar espiral de pickups sucesivos (config).
 
@@ -329,7 +333,9 @@ Propuesta de separación (nombres orientativos):
 
 | Parámetro | Ejemplo | Efecto |
 |-----------|---------|--------|
-| `PLANNER_BATCH_MAX` | 25 | Tamaño máximo del subconjunto |
+| `PLANNER_BATCH_MAX` | 25 | Tamaño máximo del subconjunto asignado por corrida |
+| `PLANNER_PREFETCH_EXTRA` | 50 | Candidatos extra para rankear (además del batch + fairness) |
+| `PLANNER_PREFETCH_BURST_MAX` | 100 | Si READY > prefetch base, suma hasta este tope extra por corrida |
 | `PLANNER_MAX_ROUTING_CALLS` | 200 | Techo de llamadas routing por corrida |
 | `WEIGHT_WAIT`, `WEIGHT_PROX`, … | tunables | Balance SLA vs eficiencia |
 | `STARVATION_MINUTES` | 45 | Umbral donde dispara boost fuerte |
@@ -379,4 +385,145 @@ Propuesta de separación (nombres orientativos):
 
 ---
 
-*Última actualización: §7.1 puertos/adaptadores para no atarse a un proveedor; §6.9 como ejemplo Geoapify.*
+## 12. Algoritmo implementado (referencia única)
+
+Esta sección describe **exactamente** lo que hace el código hoy. Clases principales: `PoolAutoAssignmentService`, `PoolPlanningContextBuilder`, `PlanningBatchRanker`, `LocalGreedyPickupDeliveryOptimizer`, `RefillGateEvaluator`, `PlanningProposalPostProcessor`, `ConfigurablePickupDeliveryOptimizer`.
+
+### 12.1 Disparo de una corrida
+
+Por cada `poolId`:
+
+1. **Lock** exclusivo (`PoolAssignmentLock`) + **debounce** (`PoolAssignmentDebouncer`) tras eventos (pedido READY, rider disponible, entrega) y **scheduler** de respaldo (~60 s).
+2. Si `AUTO_ASSIGN_ENABLED=false` → no-op.
+3. Condición: al menos un pedido **READY** con destino geocodificado y al menos un rider **elegible** (`RiderAssignmentEligibilityService`: `active`, `available`, mismo pool, sin bloqueo de efectivo; si `POOL_ENFORCE_SHIFT_ON_ASSIGN`, booking con check-in en slot actual).
+
+La web **no** dispara asignación masiva; opcional `POST /pools/{id}/planning/run` (ADMIN).
+
+### 12.2 Prefetch de candidatos READY
+
+```
+fetchLimit = batchMax + fairnessReserved + prefetchExtra
+si count(READY en pool) > fetchLimit:
+    fetchLimit = min(count, fetchLimit + min(count - fetchLimit, prefetchBurstMax))
+```
+
+- Consulta: `OrderJpaDao.findReadyByPoolId` orden **FIFO por `creationDate`** (más antiguos primero).
+- Hidratación de coords de negocio/destino si faltan (`PlanningCoordinatesHydrationService`).
+- **Importante:** el ranker solo ve este subconjunto; el burst evita que, con colas largas, solo entren los primeros ~78 pedidos al ranking mientras el resto espera sin competir.
+
+### 12.3 Construcción de agentes (riders)
+
+Por cada rider elegible:
+
+- **GPS** reciente (`RiderPlanningCoordinates`) o legacy si `trustLegacyRiderCoordinatesWithoutTimestamp`.
+- **Posición de planificación** (`latitude`/`longitude` del snapshot): `resolveEffectiveStartLatLon` — si hay `IN_TRAVEL`, ancla en destino de ese pedido; si no, último `ASSIGNED` con destino; si no, GPS.
+- **Plan activo congelado:** lista `PlanningActiveLeg` por pedidos `ASSIGNED`/`IN_TRAVEL` (pickup/entrega, `assignedAt`).
+- **Slot:** fin de turno + slack para gate `shift_end_exceeded`.
+
+Riders sin coordenadas utilizables **no** entran al optimizador.
+
+### 12.4 Macro: batch (`PlanningBatchRanker`)
+
+Entrada: hasta `fetchCap = batchMax + fairnessReserved + prefetchExtra` pedidos (los ya prefetchados), riders del pool.
+
+**Score compuesto** (menor `rankKey` = más prioritario):
+
+```
+ageMin = minutos desde creationDate
+starvationBoost = si ageMin > STARVATION_MINUTES: λ * (ageMin - umbral)²
+minDist = haversine mínimo pickup → cualquier rider (posición de planificación)
+amtNorm = amount / max(amount en pool)
+
+rankKey = WEIGHT_PROX * minDist
+        - WEIGHT_WAIT * ageMin
+        - starvationBoost
+        + WEIGHT_SIZE * amtNorm
+```
+
+**Selección del batch** (tamaño ≤ `PLANNER_BATCH_MAX`):
+
+1. **Cuota fairness:** los primeros `FAIRNESS_RESERVED_SLOTS` por orden FIFO de la ventana prefetch (más viejos) entran sí o sí.
+2. Recorrer el resto ordenado por `rankKey`, respetando `maxOrdersPerBusinessInBatch` (diversidad por comercio).
+3. Devolver el batch ordenado por `rankKey`.
+
+### 12.5 Micro: emparejamiento greedy (`PLANNING_OPTIMIZER_PROVIDER=local`, default)
+
+Para cada pedido del batch **en orden del batch**:
+
+1. **Presupuesto routing:** si `PLANNER_MAX_ROUTING_CALLS` agotado y el estimator cuenta llamadas → cortar corrida.
+2. Por cada rider con cupo (`activos < MAX_ACTIVE_ORDERS_PER_RIDER`):
+   - Si tiene activos → `RefillGateEvaluator.evaluateRefill` sobre el **plan simulado** acumulado en la corrida.
+   - Si está libre → `evaluateAssignment` (fin de turno).
+   - **Costo** (`PlanningAssignmentCost`): metros desde posición **nominal simulada** del rider → pickup → destino (si hay coords destino). Suma al presupuesto routing si aplica.
+   - **Score** = `costoMetros + LOAD_PENALTY_METERS * activosSimulados`.
+3. Elegir rider con menor score; si ninguno → pedido sin asignar en esta corrida.
+4. **Simulación intra-batch** (mejora crítica):
+   - Avanzar posición nominal del rider al **destino** del pedido asignado (o pickup si no hay destino).
+   - Añadir `PlanningActiveLeg` al mapa simulado del rider (para refills siguientes en la misma corrida).
+
+Esto evita que dos asignaciones al mismo rider en una corrida se evalúen siempre desde el GPS inicial.
+
+### 12.6 Alternativas de optimizador
+
+| Provider | Comportamiento |
+|----------|----------------|
+| `local` (default) | Greedy §12.5 |
+| `fifo` / `none` | Batch rankeado; rider con menor carga, sin distancia |
+| `geoapify` | `POST /v1/routeplanner` sobre el batch; fallback a greedy si falla o sin API key |
+| `google` | Alias de `local` (sin adaptador Google Route Optimization aún) |
+
+Tras cualquier provider: **`PlanningProposalPostProcessor`** revalida cupo, refill y deduplica.
+
+### 12.7 Validación refill (`RefillGateEvaluator`)
+
+Orden típico de rechazo:
+
+| Código | Condición |
+|--------|-----------|
+| `shift_end_exceeded` | ETA nominal fin de ruta (activos + candidato) > fin slot + slack |
+| `stale_gps` | Sin GPS fresco para refill dinámico |
+| `refill_max_chain` | Refills desde última entrega ≥ `REFILL_MAX_CHAIN` |
+| `refill_frequency_cap` | Segundos desde última asignación < mínimo |
+| `sla_backlog_block_refill` | >1 activo y minutos sin entrega ≥ `REFILL_SLA_BACKLOG_MINUTES` |
+| `incomplete_active_geo` | Falta geo en activos |
+| `nominal_route_degenerate` | Polilínea inválida |
+| `detour_perp_or_time` | Δ metros, Δ segundos o perpendicular fuera de umbral |
+
+Asignación inicial (rider libre) solo aplica gates de §12.7 que aplican a `evaluateAssignment` (hoy: fin de turno).
+
+### 12.8 Persistencia
+
+Por cada propuesta aceptada: `OrderService.assignRider(orderId, riderId)` (valida geocerca, efectivo, pool, turno, etc.). Fallos concurrentes se registran y se continúa.
+
+Métricas: `PlanningMetricsService` loguea `planning_metrics` (batch, propuestas, p50/p95 espera READY).
+
+### 12.9 Diagrama de flujo
+
+```mermaid
+flowchart TD
+  E[Evento / scheduler] --> D[Debounce + lock por pool]
+  D --> F[Prefetch READY dinámico]
+  F --> C[ContextBuilder: agents + shipments + planes activos]
+  C --> B[PlanningBatchRanker → batch ≤ N]
+  B --> O{PLANNING_OPTIMIZER_PROVIDER}
+  O -->|local| G[Greedy + simulación posición/plan]
+  O -->|geoapify| GP[Route Planner API]
+  O -->|fifo| FIFO[Carga mínima]
+  GP --> G
+  GP --> P
+  G --> P[PlanningProposalPostProcessor]
+  FIFO --> P
+  P --> A[assignRider por propuesta]
+```
+
+### 12.10 Limitaciones conocidas (post-mejoras)
+
+- Sigue siendo **heurística greedy**, no VRP óptimo global (salvo batch Geoapify acotado).
+- Refill y costos usan **haversine** por defecto (`PLANNING_TRAVEL_COST_PROVIDER=local`); routing por calle opcional en estimator/Geoapify.
+- Pedidos READY fuera del prefetch máximo (`base + burst`) aún esperan la siguiente corrida (burst reduce el problema, no lo elimina).
+- `weight_sla` / clustering geográfico del doc original **no** están en el ranker.
+- Re-optimización online al mover GPS: **no** implementada.
+
+---
+
+*Última actualización: §12 algoritmo implementado; greedy con costo pickup+entrega, simulación intra-batch, gate `ASSIGN_INSERT_MAX_EXTRA_SECONDS`, prefetch burst.*

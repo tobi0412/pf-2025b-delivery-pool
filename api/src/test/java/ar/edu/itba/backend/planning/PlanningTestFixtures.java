@@ -31,6 +31,7 @@ final class PlanningTestFixtures {
             8,
             false,
             600,
+            180,
             300,
             45,
             2,

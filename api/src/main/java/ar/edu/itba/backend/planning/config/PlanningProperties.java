@@ -32,6 +32,12 @@ public class PlanningProperties {
     /** Candidatos extra traídos antes de rankear el batch (§5). */
     private int plannerPrefetchExtra = 50;
 
+    /**
+     * Si la cola READY supera el prefetch base, se suma hasta este tope extra por corrida
+     * (evita que pedidos fuera del ventana inicial nunca entren al ranker).
+     */
+    private int plannerPrefetchBurstMax = 100;
+
     /** 0 = sin tope de diversidad por comercio en el batch (§4.3 round-robin opcional). */
     private int maxOrdersPerBusinessInBatch = 8;
 
@@ -78,6 +84,7 @@ public class PlanningProperties {
             maxOrdersPerBusinessInBatch,
             assignRequireReadyWindow,
             assignInsertMaxDetourMeters,
+            assignInsertMaxExtraSeconds,
             assignInsertMaxPerpendicularMeters,
             refillMinSecondsBetweenAssignments,
             refillMaxChain,
@@ -197,6 +204,14 @@ public class PlanningProperties {
 
     public void setPlannerPrefetchExtra(int plannerPrefetchExtra) {
         this.plannerPrefetchExtra = plannerPrefetchExtra;
+    }
+
+    public int getPlannerPrefetchBurstMax() {
+        return plannerPrefetchBurstMax;
+    }
+
+    public void setPlannerPrefetchBurstMax(int plannerPrefetchBurstMax) {
+        this.plannerPrefetchBurstMax = plannerPrefetchBurstMax;
     }
 
     public int getMaxOrdersPerBusinessInBatch() {

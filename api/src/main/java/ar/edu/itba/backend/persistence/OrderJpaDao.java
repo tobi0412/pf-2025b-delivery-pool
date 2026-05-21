@@ -186,6 +186,20 @@ public class OrderJpaDao {
             .getResultList();
     }
 
+    public long countReadyByPoolId(long poolId) {
+        return em.createQuery("""
+                SELECT COUNT(DISTINCT o.id) FROM Order o
+                JOIN o.business b
+                WHERE o.status = :st AND b.pool.id = :pid
+                  AND (o.geocodeFailed IS NULL OR o.geocodeFailed = false)
+                  AND o.destinationLatitude IS NOT NULL
+                  AND o.destinationLongitude IS NOT NULL
+                """, Long.class)
+            .setParameter("st", OrderStatus.READY)
+            .setParameter("pid", poolId)
+            .getSingleResult();
+    }
+
     /** PENDING con hora estimada vencida (o sin estimación) para promover a READY. */
     public List<Order> findPendingDueForReadyPromotion(int limit) {
         LocalDateTime nowUtc = EstimatedReadyTimeUtc.nowStored();

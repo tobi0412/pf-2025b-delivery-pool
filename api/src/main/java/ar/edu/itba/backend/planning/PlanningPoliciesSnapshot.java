@@ -13,6 +13,7 @@ public record PlanningPoliciesSnapshot(
     int maxOrdersPerBusinessInBatch,
     boolean assignRequireReadyWindow,
     int assignInsertMaxDetourMeters,
+    int assignInsertMaxExtraSeconds,
     int assignInsertMaxPerpendicularMeters,
     long refillMinSecondsBetweenAssignments,
     int refillMaxChain,

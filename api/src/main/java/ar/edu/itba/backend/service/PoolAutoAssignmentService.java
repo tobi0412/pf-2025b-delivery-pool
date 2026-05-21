@@ -74,9 +74,7 @@ public class PoolAutoAssignmentService {
             return;
         }
         poolAssignmentLock.runExclusive(poolId, () -> {
-            int fetchLimit = props.getPlannerBatchMax()
-                + props.getFairnessReservedSlots()
-                + props.getPlannerPrefetchExtra();
+            int fetchLimit = resolveReadyFetchLimit(poolId);
             List<Order> pendingOrders = orderDao.findReadyByPoolId(poolId, fetchLimit);
             if (pendingOrders.isEmpty()) {
                 return;
@@ -131,5 +129,20 @@ public class PoolAutoAssignmentService {
 
     public List<Long> poolIdsWithReadyOrders() {
         return orderDao.findDistinctPoolIdsWithReadyOrders();
+    }
+
+    /**
+     * Prefetch base + burst si la cola READY supera el tope: más candidatos entran al ranker sin traer todo el pool.
+     */
+    int resolveReadyFetchLimit(long poolId) {
+        int base = props.getPlannerBatchMax()
+            + props.getFairnessReservedSlots()
+            + props.getPlannerPrefetchExtra();
+        long readyCount = orderDao.countReadyByPoolId(poolId);
+        if (readyCount <= base) {
+            return base;
+        }
+        long extra = Math.min(readyCount - base, props.getPlannerPrefetchBurstMax());
+        return (int) Math.min(readyCount, base + extra);
     }
 }

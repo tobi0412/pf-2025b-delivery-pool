@@ -86,7 +86,7 @@ class RefillGateEvaluatorTest {
         var agent = PlanningTestFixtures.agent(1, -34.60, -58.38, 1, true);
         var leg = PlanningTestFixtures.assignedLeg(-34.601, -58.381, -34.602, -58.382);
         var farCandidate = PlanningTestFixtures.shipment(99, 2, -34.80, -58.60, 5, -34.81, -58.61);
-        assertEquals("detour_or_perpendicular", evaluator.evaluateRefill(
+        assertEquals("detour_perp_or_time", evaluator.evaluateRefill(
             policies, agent, farCandidate, List.of(leg), PlanningTestFixtures.BASE_TIME
         ).orElseThrow());
     }
