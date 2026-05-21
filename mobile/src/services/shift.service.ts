@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { API_CONFIG } from '../config/api.config';
 import { supabase } from '../lib/supabaseClient';
+import { uniqueBookingRequests } from '../utils/shift-format';
 import { cachedQuery, invalidateQuery, type CachedQueryOptions } from './query-cache';
 
 const SHIFT_BOOKINGS_KEY = 'shift-bookings';
@@ -157,7 +158,7 @@ export const shiftApi = {
     poolId: number,
     requests: { slot_id: number; service_date: string }[]
   ): Promise<void> => {
-    for (const req of requests) {
+    for (const req of uniqueBookingRequests(requests)) {
       await shiftApi.createBooking(poolId, req.slot_id, req.service_date);
     }
   },

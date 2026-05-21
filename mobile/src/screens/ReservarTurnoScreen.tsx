@@ -11,7 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { shiftApi, ShiftSlotAvailability } from '../services/shift.service';
 import { useAuth } from '../contexts/AuthContext';
 import ShiftSlotList from '../components/ShiftSlotList';
-import { defaultAvailabilityRange, shiftSlotKey } from '../utils/shift-format';
+import { defaultAvailabilityRange, shiftSlotKey, uniqueBookingRequests } from '../utils/shift-format';
 
 type Props = {
   onBack: () => void;
@@ -67,9 +67,11 @@ export default function ReservarTurnoScreen({ onBack, onDone }: Props) {
     }
     setBusy(true);
     try {
-      const requests = slots
-        .filter((s) => selected.has(shiftSlotKey(s)))
-        .map((s) => ({ slot_id: s.slot_id, service_date: s.service_date }));
+      const requests = uniqueBookingRequests(
+        slots
+          .filter((s) => selected.has(shiftSlotKey(s)))
+          .map((s) => ({ slot_id: s.slot_id, service_date: s.service_date }))
+      );
       await shiftApi.createBookings(poolId, requests);
       Alert.alert('Listo', 'Turnos reservados correctamente.');
       onDone();

@@ -33,6 +33,9 @@ public class ShiftsProperties {
     /** Slack al fin del slot para gates de planning (spec 013). */
     private int endSlackMinutes = 15;
 
+    /** Limpia slots duplicados exactos al iniciar la aplicación. */
+    private boolean cleanupDuplicatesOnStartup = true;
+
     public int getDefaultSlotDurationMinutes() {
         return defaultSlotDurationMinutes;
     }
@@ -87,5 +90,13 @@ public class ShiftsProperties {
 
     public void setEndSlackMinutes(int endSlackMinutes) {
         this.endSlackMinutes = endSlackMinutes;
+    }
+
+    public boolean isCleanupDuplicatesOnStartup() {
+        return cleanupDuplicatesOnStartup;
+    }
+
+    public void setCleanupDuplicatesOnStartup(boolean cleanupDuplicatesOnStartup) {
+        this.cleanupDuplicatesOnStartup = cleanupDuplicatesOnStartup;
     }
 }

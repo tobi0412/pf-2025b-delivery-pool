@@ -32,6 +32,9 @@ export default function ShiftSlotList({ slots, selected, onToggle }: Props) {
             onPress={() => onToggle(s)}
           >
             <Text style={styles.cardTitle}>
+              {s.label?.trim() ? s.label.trim() : 'Turno'}
+            </Text>
+            <Text style={styles.cardSubtitle}>
               {new Date(s.service_date + 'T12:00:00').toLocaleDateString('es-AR', {
                 weekday: 'short',
                 day: 'numeric',
@@ -39,7 +42,6 @@ export default function ShiftSlotList({ slots, selected, onToggle }: Props) {
               })}{' '}
               {formatShiftTime(s.start_time)}–{formatShiftTime(s.end_time)}
             </Text>
-            {s.label ? <Text style={styles.cardMeta}>{s.label}</Text> : null}
             <Text style={styles.cardMeta}>
               Cupo libre: {s.spots_remaining} de {s.max_motorcycles}
             </Text>
@@ -62,6 +64,7 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
   },
   cardOn: { borderColor: '#667eea', backgroundColor: '#f0f3ff' },
-  cardTitle: { fontSize: 16, fontWeight: '600', color: '#222' },
+  cardTitle: { fontSize: 16, fontWeight: '700', color: '#222' },
+  cardSubtitle: { fontSize: 14, color: '#444', marginTop: 4 },
   cardMeta: { fontSize: 13, color: '#666', marginTop: 4 },
 });

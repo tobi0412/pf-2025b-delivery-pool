@@ -12,6 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { shiftApi, ShiftSlotAvailability } from '../services/shift.service';
 import { useAuth } from '../contexts/AuthContext';
 import { formatAppError } from '../utils/errors';
+import { formatLocalDate, shiftSlotKey, uniqueBookingRequests } from '../utils/shift-format';
 
 type Props = {
   poolId: number;
@@ -47,8 +48,8 @@ export default function JoinPoolScreen({ poolId, invitationToken, onDone, onBack
       const from = new Date();
       const to = new Date();
       to.setDate(to.getDate() + 14);
-      const fromStr = from.toISOString().slice(0, 10);
-      const toStr = to.toISOString().slice(0, 10);
+      const fromStr = formatLocalDate(from);
+      const toStr = formatLocalDate(to);
       const list = await shiftApi.availability(poolId, fromStr, toStr, invitationToken);
       setSlots(list);
     } catch (e) {
@@ -83,9 +84,11 @@ export default function JoinPoolScreen({ poolId, invitationToken, onDone, onBack
     }
     setBusy(true);
     try {
-      const requests = slots
-        .filter((s) => selected.has(slotKey(s)))
-        .map((s) => ({ slot_id: s.slot_id, service_date: s.service_date }));
+      const requests = uniqueBookingRequests(
+        slots
+          .filter((s) => selected.has(slotKey(s)))
+          .map((s) => ({ slot_id: s.slot_id, service_date: s.service_date }))
+      );
       await shiftApi.joinPool(
         invitationToken,
         requests,
@@ -133,6 +136,9 @@ export default function JoinPoolScreen({ poolId, invitationToken, onDone, onBack
                 onPress={() => toggle(s)}
               >
                 <Text style={styles.cardTitle}>
+                  {s.label?.trim() ? s.label.trim() : 'Turno'}
+                </Text>
+                <Text style={styles.cardSubtitle}>
                   {new Date(s.service_date + 'T12:00:00').toLocaleDateString('es-AR', {
                     weekday: 'short',
                     day: 'numeric',
@@ -140,7 +146,6 @@ export default function JoinPoolScreen({ poolId, invitationToken, onDone, onBack
                   })}{' '}
                   {formatTime(s.start_time)}–{formatTime(s.end_time)}
                 </Text>
-                {s.label ? <Text style={styles.cardMeta}>{s.label}</Text> : null}
                 <Text style={styles.cardMeta}>
                   Cupo libre: {s.spots_remaining} de {s.max_motorcycles}
                 </Text>
@@ -205,7 +210,8 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
   },
   cardOn: { borderColor: '#667eea', backgroundColor: '#f0f3ff' },
-  cardTitle: { fontSize: 16, fontWeight: '600', color: '#222' },
+  cardTitle: { fontSize: 16, fontWeight: '700', color: '#222' },
+  cardSubtitle: { fontSize: 14, color: '#444', marginTop: 4 },
   cardMeta: { fontSize: 13, color: '#666', marginTop: 4 },
   termsBox: {
     maxHeight: 120,

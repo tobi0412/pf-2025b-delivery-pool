@@ -23,6 +23,31 @@ type Props = {
   onError: (message: string) => void
 }
 
+function normalizeTimes(form: SlotFormState) {
+  const startTime = form.start.length === 5 ? `${form.start}:00` : form.start
+  const endTime = form.end.length === 5 ? `${form.end}:00` : form.end
+  const label = form.label.trim() || null
+  const max = Number(form.max)
+  return { startTime, endTime, label, max }
+}
+
+function validateSlotForm(form: SlotFormState, requireDays: boolean): string | null {
+  if (requireDays && form.days.length === 0) {
+    return "Marcá al menos un día para la franja."
+  }
+  if (!form.start || !form.end) {
+    return "Horario de inicio y fin obligatorios."
+  }
+  const max = Number(form.max)
+  if (!Number.isFinite(max) || max < 1) {
+    return "Cupo de motos debe ser al menos 1."
+  }
+  if (form.localDate !== undefined && !form.localDate) {
+    return "La fecha es obligatoria."
+  }
+  return null
+}
+
 export default function PoolShiftSlotsAdminSection({
   poolId,
   slots,
@@ -48,25 +73,15 @@ export default function PoolShiftSlotsAdminSection({
   }
 
   const handleCreate = async () => {
-    if (slotForm.days.length === 0) {
-      onError("Marcá al menos un día para la franja.")
+    const validationError = validateSlotForm(slotForm, true)
+    if (validationError) {
+      onError(validationError)
       return
     }
-    if (!slotForm.start || !slotForm.end) {
-      onError("Horario de inicio y fin obligatorios.")
-      return
-    }
-    const max = Number(slotForm.max)
-    if (!Number.isFinite(max) || max < 1) {
-      onError("Cupo de motos debe ser al menos 1.")
-      return
-    }
+    const { startTime, endTime, label, max } = normalizeTimes(slotForm)
     setBusy(true)
     onError("")
     try {
-      const startTime = slotForm.start.length === 5 ? `${slotForm.start}:00` : slotForm.start
-      const endTime = slotForm.end.length === 5 ? `${slotForm.end}:00` : slotForm.end
-      const label = slotForm.label.trim() || null
       const sortedDays = [...slotForm.days].sort(
         (a, b) =>
           WEEKDAY_VALUES.indexOf(a as (typeof WEEKDAY_VALUES)[number]) -
@@ -86,11 +101,118 @@ export default function PoolShiftSlotsAdminSection({
           }),
         })
         if (!res.ok) {
-          onError(await res.text())
+          onError(await parseApiError(res, "No se pudo crear la franja"))
           return
         }
       }
       setSlotForm({ ...defaultSlotForm(), days: [...slotForm.days] })
+      await loadShiftSlots()
+    } catch (e) {
+      onError(e instanceof Error ? e.message : "Error")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleUpdateGroup = async (group: WeeklySlotGroup, form: SlotFormState) => {
+    const validationError = validateSlotForm(form, true)
+    if (validationError) {
+      onError(validationError)
+      return
+    }
+    const { startTime, endTime, label, max } = normalizeTimes(form)
+    const currentByDay = new Map(group.slots.map((slot) => [slot.day_of_week!, slot]))
+    const nextDays = new Set(form.days)
+
+    setBusy(true)
+    onError("")
+    try {
+      for (const slot of group.slots) {
+        if (!nextDays.has(slot.day_of_week!)) {
+          const res = await authFetch(`/api/shift-slots/${slot.id}`, { method: "DELETE" })
+          if (!res.ok) {
+            onError(await parseApiError(res, "No se pudo quitar un día de la franja"))
+            return
+          }
+        }
+      }
+
+      const sortedDays = [...form.days].sort(
+        (a, b) =>
+          WEEKDAY_VALUES.indexOf(a as (typeof WEEKDAY_VALUES)[number]) -
+          WEEKDAY_VALUES.indexOf(b as (typeof WEEKDAY_VALUES)[number]),
+      )
+
+      for (const day of sortedDays) {
+        const existing = currentByDay.get(day)
+        if (existing) {
+          const res = await authFetch(`/api/shift-slots/${existing.id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              start_time: startTime,
+              end_time: endTime,
+              label: label ?? "",
+              max_motorcycles: max,
+            }),
+          })
+          if (!res.ok) {
+            onError(await parseApiError(res, "No se pudo actualizar la franja"))
+            return
+          }
+        } else {
+          const res = await authFetch(`/api/pools/${poolId}/shift-slots`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              day_of_week: day,
+              start_time: startTime,
+              end_time: endTime,
+              label,
+              max_motorcycles: max,
+              active: group.slots.every((s) => isShiftSlotActive(s)),
+            }),
+          })
+          if (!res.ok) {
+            onError(await parseApiError(res, "No se pudo agregar un día a la franja"))
+            return
+          }
+        }
+      }
+
+      await loadShiftSlots()
+    } catch (e) {
+      onError(e instanceof Error ? e.message : "Error")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleUpdateException = async (slot: ShiftSlotRow, form: SlotFormState) => {
+    const validationError = validateSlotForm(form, false)
+    if (validationError) {
+      onError(validationError)
+      return
+    }
+    const { startTime, endTime, label, max } = normalizeTimes(form)
+    setBusy(true)
+    onError("")
+    try {
+      const res = await authFetch(`/api/shift-slots/${slot.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          local_date: form.localDate,
+          start_time: startTime,
+          end_time: endTime,
+          label: label ?? "",
+          max_motorcycles: max,
+        }),
+      })
+      if (!res.ok) {
+        onError(await parseApiError(res, "No se pudo actualizar la excepción"))
+        return
+      }
       await loadShiftSlots()
     } catch (e) {
       onError(e instanceof Error ? e.message : "Error")
@@ -151,7 +273,7 @@ export default function PoolShiftSlotsAdminSection({
       : dayLabel(slot.day_of_week)
     if (
       !confirm(
-        `¿Borrar la franja del ${label} (${formatTime(slot.start_time)}–${formatTime(slot.end_time)})? No se puede deshacer.`,
+        `¿Borrar la franja del ${label} (${formatTime(slot.start_time)}–${formatTime(slot.end_time)})? Se eliminan también las reservas asociadas.`,
       )
     ) {
       return
@@ -174,9 +296,10 @@ export default function PoolShiftSlotsAdminSection({
 
   const handleDeleteGroup = async (group: WeeklySlotGroup) => {
     const days = formatDaysSummary(group.slots.map((s) => s.day_of_week!))
+    const name = group.label?.trim() || "Sin nombre"
     if (
       !confirm(
-        `¿Borrar la franja ${formatTime(group.start_time)}–${formatTime(group.end_time)} (${days})? Se eliminan todos los días configurados.`,
+        `¿Borrar la franja "${name}" (${formatTime(group.start_time)}–${formatTime(group.end_time)}, ${days})? Se eliminan también las reservas asociadas.`,
       )
     ) {
       return
@@ -213,6 +336,8 @@ export default function PoolShiftSlotsAdminSection({
       onToggleSlot={(s) => void handleToggleSlot(s)}
       onDeleteGroup={(g) => void handleDeleteGroup(g)}
       onDeleteSlot={(s) => void handleDeleteSlot(s)}
+      onUpdateGroup={(g, form) => void handleUpdateGroup(g, form)}
+      onUpdateException={(s, form) => void handleUpdateException(s, form)}
     />
   )
 }

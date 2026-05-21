@@ -1,4 +1,4 @@
-import { defaultAvailabilityRange, formatShiftTime, shiftSlotKey } from '../src/utils/shift-format';
+import { defaultAvailabilityRange, formatShiftTime, shiftSlotKey, uniqueBookingRequests } from '../src/utils/shift-format';
 
 describe('shift-format', () => {
   it('formatea hora HH:MM', () => {
@@ -16,5 +16,18 @@ describe('shift-format', () => {
     const end = new Date(to + 'T12:00:00');
     const diffDays = Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
     expect(diffDays).toBe(14);
+  });
+
+  it('elimina requests duplicados de reserva', () => {
+    expect(
+      uniqueBookingRequests([
+        { slot_id: 1, service_date: '2026-05-20' },
+        { slot_id: 1, service_date: '2026-05-20' },
+        { slot_id: 2, service_date: '2026-05-20' },
+      ])
+    ).toEqual([
+      { slot_id: 1, service_date: '2026-05-20' },
+      { slot_id: 2, service_date: '2026-05-20' },
+    ]);
   });
 });

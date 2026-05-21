@@ -54,6 +54,16 @@ public class PoolShiftSlotService {
     public PoolShiftSlotDTO create(long poolId, PoolShiftSlotCreateDTO dto) {
         Pool pool = poolDao.findById(poolId).orElseThrow(NotFoundException::new);
         validateSchedule(dto.dayOfWeek(), dto.localDate(), dto.startTime(), dto.endTime());
+        assertNoExactDuplicate(
+            poolId,
+            dto.dayOfWeek(),
+            dto.localDate(),
+            dto.startTime(),
+            dto.endTime(),
+            normalizeLabel(dto.label()),
+            dto.maxMotorcycles(),
+            null
+        );
 
         PoolShiftSlot slot = new PoolShiftSlot();
         slot.setPool(pool);
@@ -75,7 +85,10 @@ public class PoolShiftSlotService {
         var localDate = dto.localDate() != null ? dto.localDate() : slot.getLocalDate();
         var start = dto.startTime() != null ? dto.startTime() : slot.getStartTime();
         var end = dto.endTime() != null ? dto.endTime() : slot.getEndTime();
+        var label = dto.label() != null ? normalizeLabel(dto.label()) : slot.getLabel();
+        var max = dto.maxMotorcycles() != null ? dto.maxMotorcycles() : slot.getMaxMotorcycles();
         validateSchedule(day, localDate, start, end);
+        assertNoExactDuplicate(slot.getPool().getId(), day, localDate, start, end, label, max, slotId);
 
         if (dto.dayOfWeek() != null) {
             slot.setDayOfWeek(dto.dayOfWeek());
@@ -107,11 +120,7 @@ public class PoolShiftSlotService {
         if (!slotDao.findById(slotId).isPresent()) {
             throw new NotFoundException();
         }
-        if (bookingDao.countBySlotId(slotId) > 0) {
-            throw new ConflictException(
-                "No se puede borrar la franja: tiene reservas asociadas. Podés pausarla en su lugar."
-            );
-        }
+        bookingDao.deleteAllBySlotId(slotId);
         slotDao.deleteById(slotId);
     }
 
@@ -142,6 +151,25 @@ public class PoolShiftSlotService {
         }
         String trimmed = label.trim();
         return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private void assertNoExactDuplicate(
+        long poolId,
+        DayOfWeek dayOfWeek,
+        LocalDate localDate,
+        LocalTime startTime,
+        LocalTime endTime,
+        String label,
+        int maxMotorcycles,
+        Long excludeId
+    ) {
+        if (slotDao.existsExactDuplicate(
+            poolId, dayOfWeek, localDate, startTime, endTime, label, maxMotorcycles, excludeId
+        )) {
+            throw new ConflictException(
+                "Ya existe una franja idéntica (mismo día, horario, nombre y cupo) en este pool."
+            );
+        }
     }
 
     static PoolShiftSlotDTO toDto(PoolShiftSlot slot) {

@@ -172,6 +172,68 @@ class ShiftBookingIntegrationTest {
         assertTrue(availability.stream().noneMatch(a -> a.slotId() == slot.id()));
     }
 
+    @Test
+    void createRejectsExactDuplicateWeeklySlot() {
+        var scenario = fixture.seedPoolWithRiderAndBusiness();
+        poolShiftSlotService.create(
+            scenario.poolId(),
+            new PoolShiftSlotCreateDTO(
+                DayOfWeek.THURSDAY,
+                null,
+                LocalTime.of(10, 0),
+                LocalTime.of(12, 0),
+                "Motos fijo",
+                1,
+                true
+            )
+        );
+        assertThrows(
+            ar.edu.itba.backend.exception.ConflictException.class,
+            () -> poolShiftSlotService.create(
+                scenario.poolId(),
+                new PoolShiftSlotCreateDTO(
+                    DayOfWeek.THURSDAY,
+                    null,
+                    LocalTime.of(10, 0),
+                    LocalTime.of(12, 0),
+                    "Motos fijo",
+                    1,
+                    true
+                )
+            )
+        );
+    }
+
+    @Test
+    void createAllowsSameScheduleWithDifferentLabel() {
+        var scenario = fixture.seedPoolWithRiderAndBusiness();
+        poolShiftSlotService.create(
+            scenario.poolId(),
+            new PoolShiftSlotCreateDTO(
+                DayOfWeek.THURSDAY,
+                null,
+                LocalTime.of(10, 0),
+                LocalTime.of(12, 0),
+                "Motos fijo",
+                1,
+                true
+            )
+        );
+        var second = poolShiftSlotService.create(
+            scenario.poolId(),
+            new PoolShiftSlotCreateDTO(
+                DayOfWeek.THURSDAY,
+                null,
+                LocalTime.of(10, 0),
+                LocalTime.of(12, 0),
+                "Motos temporada alta",
+                1,
+                true
+            )
+        );
+        assertNotNull(second.id());
+    }
+
     private Rider addThirdRider(long poolId) {
         var pool = poolDao.findById(poolId).orElseThrow();
         Rider rider = new Rider();

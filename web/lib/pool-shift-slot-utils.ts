@@ -30,13 +30,17 @@ export type SlotFormState = {
   end: string
   label: string
   max: string
+  /** Solo para excepciones por fecha puntual. */
+  localDate?: string
 }
 
 export type WeeklySlotGroup = {
+  id: number
   start_time: string
   end_time: string
   label: string | null
   max_motorcycles: number
+  active: boolean
   slots: ShiftSlotRow[]
 }
 
@@ -46,7 +50,8 @@ export function dayLabel(day: string | null): string {
 }
 
 export function formatDaysSummary(days: string[]): string {
-  const sorted = [...days].sort(
+  const unique = [...new Set(days)]
+  const sorted = [...unique].sort(
     (a, b) =>
       WEEKDAY_VALUES.indexOf(a as (typeof WEEKDAY_VALUES)[number]) -
       WEEKDAY_VALUES.indexOf(b as (typeof WEEKDAY_VALUES)[number]),
@@ -65,6 +70,41 @@ export function formatTime(t: string): string {
   return t?.length >= 5 ? t.slice(0, 5) : t
 }
 
+export function formatTimeForInput(t: string): string {
+  return formatTime(t)
+}
+
+export function weeklyGroupId(group: WeeklySlotGroup): number {
+  return Math.min(...group.slots.map((s) => s.id))
+}
+
+export function groupToFormState(group: WeeklySlotGroup): SlotFormState {
+  const days = [...new Set(group.slots.map((s) => s.day_of_week!).filter(Boolean))]
+  days.sort(
+    (a, b) =>
+      WEEKDAY_VALUES.indexOf(a as (typeof WEEKDAY_VALUES)[number]) -
+      WEEKDAY_VALUES.indexOf(b as (typeof WEEKDAY_VALUES)[number]),
+  )
+  return {
+    days,
+    start: formatTimeForInput(group.start_time),
+    end: formatTimeForInput(group.end_time),
+    label: group.label ?? "",
+    max: String(group.max_motorcycles),
+  }
+}
+
+export function exceptionToFormState(slot: ShiftSlotRow): SlotFormState {
+  return {
+    days: [],
+    start: formatTimeForInput(slot.start_time),
+    end: formatTimeForInput(slot.end_time),
+    label: slot.label ?? "",
+    max: String(slot.max_motorcycles),
+    localDate: slot.local_date ?? undefined,
+  }
+}
+
 export function isShiftSlotActive(slot: ShiftSlotRow): boolean {
   return slot.active === true
 }
@@ -79,10 +119,12 @@ export function groupWeeklyShiftSlots(slots: ShiftSlotRow[]): WeeklySlotGroup[] 
       existing.slots.push(slot)
     } else {
       map.set(key, {
+        id: slot.id,
         start_time: slot.start_time,
         end_time: slot.end_time,
         label: slot.label,
         max_motorcycles: slot.max_motorcycles,
+        active: isShiftSlotActive(slot),
         slots: [slot],
       })
     }
@@ -90,6 +132,7 @@ export function groupWeeklyShiftSlots(slots: ShiftSlotRow[]): WeeklySlotGroup[] 
   return [...map.values()]
     .map((group) => ({
       ...group,
+      id: Math.min(...group.slots.map((s) => s.id)),
       slots: group.slots.sort(
         (a, b) =>
           WEEKDAY_VALUES.indexOf(a.day_of_week! as (typeof WEEKDAY_VALUES)[number]) -

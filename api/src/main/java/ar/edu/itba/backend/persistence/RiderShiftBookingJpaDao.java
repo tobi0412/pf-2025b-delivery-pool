@@ -123,6 +123,12 @@ public class RiderShiftBookingJpaDao {
         return count != null ? count : 0L;
     }
 
+    public void deleteAllBySlotId(long slotId) {
+        em.createQuery("DELETE FROM RiderShiftBooking b WHERE b.slot.id = :slotId")
+            .setParameter("slotId", slotId)
+            .executeUpdate();
+    }
+
     public List<RiderShiftBooking> findByPoolId(long poolId) {
         return em.createQuery(
                 """
