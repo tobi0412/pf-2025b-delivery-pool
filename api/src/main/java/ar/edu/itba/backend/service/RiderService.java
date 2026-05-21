@@ -168,6 +168,23 @@ public class RiderService {
     /**
      * Vincula el JWT actual al rider cuyo email coincide y aún no tiene auth_user_id (SPEC §16.3).
      */
+    public void leavePool(Authentication authentication) {
+        String sub = AuthUserIds.jwtSubject(authentication).orElseThrow(NotFoundException::new);
+        Rider rider = riderDao.findByAuthUserId(sub).orElseThrow(NotFoundException::new);
+        if (rider.getPool() == null) {
+            return;
+        }
+        BigDecimal cash = rider.getCurrentCashAmount() != null ? rider.getCurrentCashAmount() : BigDecimal.ZERO;
+        if (cash.compareTo(BigDecimal.ZERO) > 0) {
+            throw new IllegalArgumentException(
+                "Liquidá todo el efectivo en mano ($0) antes de abandonar el pool."
+            );
+        }
+        riderShiftBookingService.cancelAllBookedForRider(rider.getId());
+        rider.setPool(null);
+        rider.setAvailable(false);
+    }
+
     public void joinPool(RiderJoinPoolDTO dto, Authentication authentication) {
         String sub = AuthUserIds.jwtSubject(authentication).orElseThrow();
         Rider rider = riderDao.findByAuthUserId(sub).orElseThrow(NotFoundException::new);

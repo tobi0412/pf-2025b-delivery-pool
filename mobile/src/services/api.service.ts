@@ -44,25 +44,33 @@ export const ubicacionApi = {
   },
 };
 
+function perteneceAlRepartidor(p: PedidoResponse, riderId: number): boolean {
+  return p.rider?.id === riderId;
+}
+
 export const pedidosApi = {
   obtenerActivosPorRepartidor: async (riderId: number): Promise<PedidoResponse[]> => {
     const response = await api.get<PedidoResponse[]>('/orders', {
       params: { riderId },
     });
     return response.data.filter(
-      (p) => p.status === 'ASSIGNED' || p.status === 'IN_TRAVEL'
+      (p) =>
+        perteneceAlRepartidor(p, riderId) &&
+        (p.status === 'ASSIGNED' || p.status === 'IN_TRAVEL')
     );
   },
 
-  /** Cola del pool en preparación (solo lectura). */
-  obtenerPendientesPool: async (): Promise<PedidoResponse[]> => {
+  /** Pedidos READY asignados al repartidor (solo lectura). */
+  obtenerPendientesPool: async (riderId: number): Promise<PedidoResponse[]> => {
     const response = await api.get<PedidoResponse[]>('/orders/pending');
-    return response.data;
+    return response.data.filter((p) => perteneceAlRepartidor(p, riderId));
   },
 
   obtenerHistorialEntregados: async (riderId: number): Promise<PedidoResponse[]> => {
     const response = await api.get<PedidoResponse[]>('/orders', { params: { riderId } });
-    return response.data.filter((p) => p.status === 'DELIVERED').slice(0, 30);
+    return response.data
+      .filter((p) => perteneceAlRepartidor(p, riderId) && p.status === 'DELIVERED')
+      .slice(0, 30);
   },
 
   obtenerPorId: async (pedidoId: number): Promise<PedidoResponse> => {

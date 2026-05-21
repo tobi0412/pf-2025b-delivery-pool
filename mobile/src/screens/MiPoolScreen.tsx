@@ -8,23 +8,31 @@ import {
   ActivityIndicator,
   Alert,
   Modal,
-  TextInput,
-  Switch,
   FlatList,
+  TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../contexts/AuthContext';
 import { poolApi, PoolInfo, ComplianceEvent } from '../services/pool.service';
 import { repartidorApi } from '../services/repartidor.service';
 import { shiftApi, RiderShiftBooking } from '../services/shift.service';
-import api from '../services/api.service';
+import { riderCashAmount } from '../types/repartidor';
+import { formatAppError } from '../utils/errors';
+import { joinPoolRoute, parseJoinPoolUrl } from '../utils/join-pool-url';
+import { complianceEventLabel } from '../utils/compliance-labels';
+import { getCachedQuery } from '../services/query-cache';
+import { useRouter } from 'expo-router';
 
 type Props = {
   onBack: () => void;
 };
 
+const LEAVE_CONFIRM_WORD = 'CONFIRMAR';
+
 export default function MiPoolScreen({ onBack }: Props) {
+  const router = useRouter();
   const { repartidor, recargarRepartidor } = useAuth();
+  const [inviteInput, setInviteInput] = useState('');
   const poolId = repartidor?.pool_id;
   const [pool, setPool] = useState<PoolInfo | null>(null);
   const [bookings, setBookings] = useState<RiderShiftBooking[]>([]);
@@ -32,50 +40,56 @@ export default function MiPoolScreen({ onBack }: Props) {
   const [termsModal, setTermsModal] = useState(false);
   const [termsText, setTermsText] = useState<string | null>(null);
   const [termsVersion, setTermsVersion] = useState<string | null>(null);
-  const [cbu, setCbu] = useState('');
-  const [alias, setAlias] = useState('');
-  const [adminCbu, setAdminCbu] = useState<string | null>(null);
-  const [savingPayout, setSavingPayout] = useState(false);
   const [compliance, setCompliance] = useState<ComplianceEvent[]>([]);
-  const [togglingAvailable, setTogglingAvailable] = useState(false);
-  const [phone, setPhone] = useState('');
-  const [licensePlate, setLicensePlate] = useState('');
-  const [savingProfile, setSavingProfile] = useState(false);
+  const [leavingPool, setLeavingPool] = useState(false);
+  const [leaveConfirmModal, setLeaveConfirmModal] = useState(false);
+  const [leaveConfirmText, setLeaveConfirmText] = useState('');
+
+  const leaveConfirmOk =
+    leaveConfirmText.trim().toUpperCase() === LEAVE_CONFIRM_WORD;
 
   const blocked = repartidor?.cash_settlement_blocked === true;
+  const cashAmount = riderCashAmount(repartidor);
+  const canLeavePool = cashAmount === 0;
   const activeBooking = bookings.find(
     (b) => b.checked_in_at && !b.checked_out_at && b.status === 'BOOKED'
   );
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (opts?: { force?: boolean }) => {
     if (!poolId || !repartidor) {
       setLoading(false);
       return;
     }
-    setLoading(true);
+    const poolCacheKey = `pool:${poolId}`;
+    const cachedPool = getCachedQuery<PoolInfo>(poolCacheKey);
+    const cachedShifts = getCachedQuery<RiderShiftBooking[]>('shift-bookings');
+    const cachedEvents = getCachedQuery<ComplianceEvent[]>('compliance-events');
+    if (!opts?.force) {
+      if (cachedPool) setPool(cachedPool);
+      if (cachedShifts) setBookings(cachedShifts);
+      if (cachedEvents) setCompliance(cachedEvents);
+      if (cachedPool || cachedShifts) setLoading(false);
+      else setLoading(true);
+    } else {
+      setLoading(true);
+    }
     try {
-      const [poolData, payout, shifts, terms, events] = await Promise.all([
-        poolApi.get(poolId),
-        poolApi.payoutInfo(poolId),
-        shiftApi.myBookings(),
-        poolApi.terms(poolId).catch(() => null),
-        poolApi.myComplianceEvents().catch(() => [] as ComplianceEvent[]),
+      const [poolData, shifts, terms, events] = await Promise.all([
+        poolApi.get(poolId, { force: opts?.force }),
+        shiftApi.myBookings({ force: opts?.force }),
+        poolApi.terms(poolId, { force: opts?.force }).catch(() => null),
+        poolApi.myComplianceEvents(20, { force: opts?.force }).catch(() => [] as ComplianceEvent[]),
       ]);
       setPool(poolData);
       if (terms) {
         setTermsVersion(terms.terms_version);
       }
-      setCbu(payout.my_payout_cbu ?? '');
-      setAlias(payout.my_payout_alias ?? '');
-      setAdminCbu(payout.admin_payout_cbu);
       setBookings(shifts);
       setCompliance(events);
-      if (repartidor) {
-        setPhone(repartidor.phone ?? '');
-        setLicensePlate(repartidor.license_plate ?? '');
-      }
     } catch (e) {
-      Alert.alert('Error', e instanceof Error ? e.message : 'No se pudo cargar el pool');
+      if (!cachedPool && !cachedShifts) {
+        Alert.alert('Error', e instanceof Error ? e.message : 'No se pudo cargar el pool');
+      }
     } finally {
       setLoading(false);
     }
@@ -97,71 +111,90 @@ export default function MiPoolScreen({ onBack }: Props) {
     }
   };
 
-  const guardarPayout = async () => {
-    setSavingPayout(true);
-    try {
-      await api.patch('/riders/me/payout-details', {
-        payout_cbu: cbu || null,
-        payout_alias: alias || null,
-      });
-      Alert.alert('Guardado', 'Tus datos de cobro fueron actualizados.');
-      await load();
-      await recargarRepartidor();
-    } catch (e) {
-      Alert.alert('Error', e instanceof Error ? e.message : 'No se pudo guardar');
-    } finally {
-      setSavingPayout(false);
-    }
+  const cerrarModalAbandonar = () => {
+    setLeaveConfirmModal(false);
+    setLeaveConfirmText('');
   };
 
-  const guardarPerfil = async () => {
-    if (!repartidor) return;
-    setSavingProfile(true);
-    try {
-      await api.put(`/riders/${repartidor.id}`, {
-        first_name: repartidor.first_name,
-        surname: repartidor.surname,
-        email: repartidor.email,
-        phone: phone.trim(),
-        identification: repartidor.identification,
-        type: repartidor.type,
-        license_plate: licensePlate.trim(),
-        available: repartidor.available,
-        active: repartidor.active,
-        latitude: repartidor.latitude,
-        longitude: repartidor.longitude,
-        pool_id: repartidor.pool_id ?? undefined,
-      });
-      await recargarRepartidor();
-      Alert.alert('Guardado', 'Perfil actualizado.');
-    } catch (e) {
-      Alert.alert('Error', e instanceof Error ? e.message : 'No se pudo guardar el perfil');
-    } finally {
-      setSavingProfile(false);
+  const handleAbandonarPool = () => {
+    if (!canLeavePool) {
+      Alert.alert(
+        'Efectivo pendiente',
+        `Tenés $${cashAmount.toFixed(2)} en mano. Liquidá todo el efectivo antes de abandonar el pool.`
+      );
+      return;
     }
+    if (activeBooking) {
+      Alert.alert(
+        'Turno activo',
+        'Finalizá el turno en curso antes de abandonar el pool.'
+      );
+      return;
+    }
+    setLeaveConfirmText('');
+    setLeaveConfirmModal(true);
   };
 
-  const onToggleAvailable = async (value: boolean) => {
-    if (!repartidor || blocked) return;
-    setTogglingAvailable(true);
-    try {
-      await repartidorApi.patchAvailability(repartidor.id, value);
-      await recargarRepartidor();
-    } catch (e) {
-      Alert.alert('Error', e instanceof Error ? e.message : 'No se pudo actualizar disponibilidad');
-    } finally {
-      setTogglingAvailable(false);
+  const confirmarAbandonarPool = () => {
+    if (!leaveConfirmOk || leavingPool) return;
+    void (async () => {
+      setLeavingPool(true);
+      try {
+        await repartidorApi.leavePool();
+        poolApi.invalidatePoolCache(poolId);
+        shiftApi.invalidateBookingsCache();
+        cerrarModalAbandonar();
+        await recargarRepartidor();
+        Alert.alert('Listo', 'Ya no pertenecés a este pool.');
+        onBack();
+      } catch (e) {
+        Alert.alert('No se pudo abandonar', formatAppError(e));
+      } finally {
+        setLeavingPool(false);
+      }
+    })();
+  };
+
+  const handleUnirsePool = () => {
+    const parsed = parseJoinPoolUrl(inviteInput);
+    if (!parsed) {
+      Alert.alert(
+        'Link inválido',
+        'Pegá el link completo de invitación (debe incluir poolId y token).'
+      );
+      return;
     }
+    setInviteInput('');
+    router.push(joinPoolRoute(parsed));
   };
 
   if (!poolId) {
     return (
       <SafeAreaView style={styles.safe}>
-        <Text style={styles.title}>Mi pool</Text>
-        <Text style={styles.hint}>Unite a un pool con el link de invitación.</Text>
-        <TouchableOpacity onPress={onBack}>
-          <Text style={styles.link}>Volver</Text>
-        </TouchableOpacity>
+        <ScrollView contentContainerStyle={styles.scroll}>
+          <TouchableOpacity onPress={onBack}>
+            <Text style={styles.link}>← Volver</Text>
+          </TouchableOpacity>
+          <Text style={styles.title}>Mi pool</Text>
+          <View style={styles.poolJoinCard}>
+            <Text style={styles.poolJoinTitle}>Unirse a un pool</Text>
+            <Text style={styles.poolJoinHint}>
+              Pegá el link de invitación que te envió el administrador del pool.
+            </Text>
+            <TextInput
+              style={styles.poolJoinInput}
+              value={inviteInput}
+              onChangeText={setInviteInput}
+              placeholder="https://… o deliverypool://…"
+              placeholderTextColor="#9ca3af"
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+            <TouchableOpacity style={styles.poolJoinBtn} onPress={handleUnirsePool}>
+              <Text style={styles.poolJoinBtnText}>Continuar</Text>
+            </TouchableOpacity>
+          </View>
+        </ScrollView>
       </SafeAreaView>
     );
   }
@@ -197,73 +230,11 @@ export default function MiPoolScreen({ onBack }: Props) {
                   Zona operativa: {pool.operation_radius_meters} m desde el centro
                 </Text>
               )}
+              <Text style={styles.cardSub}>
+                {activeBooking ? 'En turno activo' : 'Sin check-in en un turno ahora'}
+              </Text>
               <TouchableOpacity onPress={() => void openTerms()}>
                 <Text style={styles.linkInline}>Ver reglamento ({termsVersion ?? '…'})</Text>
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.card}>
-              <Text style={styles.sectionTitle}>Tu estado operativo</Text>
-              <Text style={styles.cardSub}>
-                {activeBooking
-                  ? 'En turno activo'
-                  : 'Sin check-in en un turno ahora'}
-              </Text>
-              <View style={styles.switchRow}>
-                <Text style={styles.switchLabel}>Disponible para pedidos</Text>
-                <Switch
-                  value={repartidor?.available ?? false}
-                  onValueChange={(v) => void onToggleAvailable(v)}
-                  disabled={togglingAvailable || blocked}
-                />
-              </View>
-              <Text style={styles.hintSmall}>
-                El check-in de un turno te marca disponible. Podés pausar manualmente con el switch.
-              </Text>
-            </View>
-
-            <View style={styles.card}>
-              <Text style={styles.sectionTitle}>Perfil</Text>
-              <Text style={styles.label}>Teléfono</Text>
-              <TextInput style={styles.input} value={phone} onChangeText={setPhone} />
-              <Text style={styles.label}>Patente</Text>
-              <TextInput style={styles.input} value={licensePlate} onChangeText={setLicensePlate} />
-              <TouchableOpacity
-                style={styles.btnSecondary}
-                onPress={() => void guardarPerfil()}
-                disabled={savingProfile}
-              >
-                <Text style={styles.btnText}>{savingProfile ? 'Guardando…' : 'Guardar perfil'}</Text>
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.card}>
-              <Text style={styles.sectionTitle}>Datos de cobro</Text>
-              <Text style={styles.hint}>
-                El admin del pool te paga honorarios por fuera de la app.
-              </Text>
-              {adminCbu ? (
-                <View style={styles.subCard}>
-                  <Text style={styles.cardLabel}>CBU del administrador</Text>
-                  <Text style={styles.mono}>{adminCbu}</Text>
-                </View>
-              ) : null}
-              <Text style={styles.label}>Tu CBU</Text>
-              <TextInput
-                style={styles.input}
-                value={cbu}
-                onChangeText={setCbu}
-                keyboardType="number-pad"
-                placeholder="22 dígitos"
-              />
-              <Text style={styles.label}>Alias (opcional)</Text>
-              <TextInput style={styles.input} value={alias} onChangeText={setAlias} />
-              <TouchableOpacity
-                style={styles.btn}
-                onPress={() => void guardarPayout()}
-                disabled={savingPayout}
-              >
-                <Text style={styles.btnText}>{savingPayout ? 'Guardando…' : 'Guardar datos'}</Text>
               </TouchableOpacity>
             </View>
 
@@ -276,7 +247,7 @@ export default function MiPoolScreen({ onBack }: Props) {
                   scrollEnabled={false}
                   renderItem={({ item }) => (
                     <View style={styles.eventRow}>
-                      <Text style={styles.eventCode}>{item.code}</Text>
+                      <Text style={styles.eventCode}>{complianceEventLabel(item.code)}</Text>
                       <Text style={styles.eventDate}>
                         {new Date(item.occurred_at).toLocaleString('es-AR')}
                       </Text>
@@ -285,9 +256,81 @@ export default function MiPoolScreen({ onBack }: Props) {
                 />
               </View>
             )}
+
+            <TouchableOpacity
+              style={[styles.leaveBtn, (!canLeavePool || leavingPool) && styles.leaveBtnDisabled]}
+              onPress={handleAbandonarPool}
+              disabled={leavingPool}
+            >
+              <Text style={styles.leaveBtnText}>
+                {leavingPool ? 'Abandonando…' : 'Abandonar pool'}
+              </Text>
+            </TouchableOpacity>
+            {!canLeavePool && (
+              <Text style={styles.leaveHint}>
+                Para abandonar el pool necesitás $0 de efectivo en mano (ahora tenés $
+                {cashAmount.toFixed(2)}).
+              </Text>
+            )}
           </>
         )}
       </ScrollView>
+
+      <Modal
+        visible={leaveConfirmModal}
+        animationType="slide"
+        onRequestClose={cerrarModalAbandonar}
+      >
+        <SafeAreaView style={styles.modalSafe}>
+          <Text style={styles.leaveModalTitle}>Abandonar pool</Text>
+          <Text style={styles.leaveModalWarning}>
+            Vas a salir de {pool?.name ?? 'este pool'}. Esta acción no se puede deshacer.
+          </Text>
+          <Text style={styles.leaveModalBullet}>· Se cancelarán todos tus turnos reservados</Text>
+          <Text style={styles.leaveModalBullet}>· Dejarás de recibir pedidos de este pool</Text>
+          <Text style={styles.leaveModalBullet}>
+            · Para volver necesitás una nueva invitación
+          </Text>
+          <Text style={styles.leaveModalPrompt}>
+            Escribí <Text style={styles.leaveModalKeyword}>{LEAVE_CONFIRM_WORD}</Text> para
+            continuar:
+          </Text>
+          <TextInput
+            style={styles.leaveConfirmInput}
+            value={leaveConfirmText}
+            onChangeText={setLeaveConfirmText}
+            placeholder={LEAVE_CONFIRM_WORD}
+            placeholderTextColor="#9ca3af"
+            autoCapitalize="characters"
+            autoCorrect={false}
+            editable={!leavingPool}
+          />
+          <TouchableOpacity
+            style={[
+              styles.leaveConfirmBtn,
+              (!leaveConfirmOk || leavingPool) && styles.leaveConfirmBtnDisabled,
+            ]}
+            onPress={confirmarAbandonarPool}
+            disabled={!leaveConfirmOk || leavingPool}
+          >
+            <Text
+              style={[
+                styles.leaveConfirmBtnText,
+                (!leaveConfirmOk || leavingPool) && styles.leaveConfirmBtnTextDisabled,
+              ]}
+            >
+              {leavingPool ? 'Abandonando…' : 'Abandonar pool definitivamente'}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.btnGhost}
+            onPress={cerrarModalAbandonar}
+            disabled={leavingPool}
+          >
+            <Text style={styles.btnGhostText}>Cancelar</Text>
+          </TouchableOpacity>
+        </SafeAreaView>
+      </Modal>
 
       <Modal visible={termsModal} animationType="slide" onRequestClose={() => setTermsModal(false)}>
         <SafeAreaView style={styles.modalSafe}>
@@ -311,7 +354,6 @@ const styles = StyleSheet.create({
   scroll: { padding: 16, gap: 12, paddingBottom: 32 },
   title: { fontSize: 22, fontWeight: '700', marginTop: 8 },
   hint: { fontSize: 14, color: '#555' },
-  hintSmall: { fontSize: 12, color: '#888', marginTop: 6 },
   link: { color: '#667eea', fontSize: 15, marginBottom: 4 },
   linkInline: { color: '#667eea', marginTop: 8, fontSize: 14 },
   loader: { marginTop: 24 },
@@ -324,13 +366,6 @@ const styles = StyleSheet.create({
   cardTitle: { fontSize: 18, fontWeight: '600' },
   cardSub: { fontSize: 14, color: '#666', marginTop: 4 },
   sectionTitle: { fontSize: 16, fontWeight: '600', marginBottom: 6 },
-  switchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 10,
-  },
-  switchLabel: { fontSize: 15, flex: 1, marginRight: 8 },
   blockedBanner: {
     backgroundColor: '#fef2f2',
     borderColor: '#fecaca',
@@ -340,26 +375,20 @@ const styles = StyleSheet.create({
   },
   blockedTitle: { fontWeight: '700', color: '#b91c1c', fontSize: 15 },
   blockedText: { color: '#991b1b', fontSize: 13, marginTop: 4 },
-  subCard: { backgroundColor: '#f3f4f6', padding: 10, borderRadius: 8, marginBottom: 8 },
-  cardLabel: { fontSize: 13, fontWeight: '600' },
-  mono: { fontFamily: 'monospace', fontSize: 13, marginTop: 4 },
-  label: { fontSize: 14, fontWeight: '600', marginTop: 8 },
-  input: { borderWidth: 1, borderColor: '#ddd', borderRadius: 8, padding: 10, marginTop: 4 },
-  btn: {
-    backgroundColor: '#667eea',
-    padding: 12,
-    borderRadius: 8,
-    alignItems: 'center',
+  leaveBtn: {
     marginTop: 12,
-  },
-  btnSecondary: {
-    backgroundColor: '#455a64',
-    padding: 12,
+    paddingVertical: 12,
     borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#c62828',
     alignItems: 'center',
-    marginTop: 10,
   },
-  btnText: { color: '#fff', fontWeight: '600' },
+  leaveBtnDisabled: {
+    borderColor: '#ccc',
+    opacity: 0.7,
+  },
+  leaveBtnText: { color: '#c62828', fontWeight: '600', fontSize: 15 },
+  leaveHint: { fontSize: 12, color: '#888', marginTop: 6, textAlign: 'center' },
   eventRow: { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#eee' },
   eventCode: { fontWeight: '600', fontSize: 14 },
   eventDate: { fontSize: 12, color: '#888' },
@@ -367,4 +396,68 @@ const styles = StyleSheet.create({
   modalTitle: { fontSize: 20, fontWeight: '700', marginBottom: 12 },
   modalScroll: { flex: 1, marginBottom: 12 },
   termsBody: { fontSize: 15, lineHeight: 22, color: '#333' },
+  btn: {
+    backgroundColor: '#667eea',
+    padding: 12,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  btnText: { color: '#fff', fontWeight: '600' },
+  btnGhost: { padding: 12, alignItems: 'center', marginTop: 8 },
+  btnGhostText: { color: '#667eea', fontWeight: '600', fontSize: 15 },
+  leaveModalTitle: { fontSize: 22, fontWeight: '700', color: '#b91c1c', marginBottom: 12 },
+  leaveModalWarning: { fontSize: 16, fontWeight: '600', color: '#1f2937', lineHeight: 22 },
+  leaveModalBullet: { fontSize: 14, color: '#4b5563', marginTop: 8, lineHeight: 20 },
+  leaveModalPrompt: { fontSize: 14, color: '#374151', marginTop: 20, marginBottom: 8 },
+  leaveModalKeyword: { fontWeight: '700', fontFamily: 'monospace', color: '#b91c1c' },
+  leaveConfirmInput: {
+    borderWidth: 1,
+    borderColor: '#d1d5db',
+    borderRadius: 8,
+    padding: 12,
+    fontSize: 16,
+    fontWeight: '600',
+    letterSpacing: 1,
+    backgroundColor: '#f9fafb',
+  },
+  leaveConfirmBtn: {
+    marginTop: 16,
+    paddingVertical: 14,
+    borderRadius: 8,
+    backgroundColor: '#c62828',
+    alignItems: 'center',
+  },
+  leaveConfirmBtnDisabled: {
+    backgroundColor: '#e5e7eb',
+  },
+  leaveConfirmBtnText: { color: '#fff', fontWeight: '700', fontSize: 15 },
+  leaveConfirmBtnTextDisabled: { color: '#9ca3af' },
+  poolJoinCard: {
+    marginTop: 12,
+    padding: 12,
+    backgroundColor: '#fffbeb',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#fde68a',
+  },
+  poolJoinTitle: { fontSize: 15, fontWeight: '700', color: '#92400e' },
+  poolJoinHint: { fontSize: 13, color: '#b45309', marginTop: 4, lineHeight: 18 },
+  poolJoinInput: {
+    marginTop: 10,
+    borderWidth: 1,
+    borderColor: '#fcd34d',
+    borderRadius: 8,
+    padding: 10,
+    fontSize: 14,
+    backgroundColor: '#fff',
+    color: '#1f2937',
+  },
+  poolJoinBtn: {
+    marginTop: 8,
+    backgroundColor: '#667eea',
+    paddingVertical: 10,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  poolJoinBtnText: { color: '#fff', fontWeight: '600', fontSize: 15 },
 });

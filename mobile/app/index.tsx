@@ -7,18 +7,9 @@ import { useAuth } from '../src/contexts/AuthContext';
 import LoginScreen from '../src/screens/LoginScreen';
 import RegisterScreen from '../src/screens/RegisterScreen';
 import PedidosScreen from '../src/screens/PedidosScreen';
+import { joinPoolRoute, parseJoinPoolUrl } from '../src/utils/join-pool-url';
 
 type AuthScreen = 'login' | 'register';
-
-function parseJoinPoolUrl(url: string): { poolId: string; token: string } | null {
-  const parsed = Linking.parse(url);
-  const token = parsed.queryParams?.token;
-  const poolId = parsed.queryParams?.poolId ?? parsed.queryParams?.pool_id;
-  if (typeof token === 'string' && token && (typeof poolId === 'string' || typeof poolId === 'number')) {
-    return { poolId: String(poolId), token };
-  }
-  return null;
-}
 
 function AppContent() {
   const router = useRouter();
@@ -32,7 +23,7 @@ function AppContent() {
       if (!url) return;
       const parsed = parseJoinPoolUrl(url);
       if (parsed) {
-        router.push(`/join-pool?poolId=${parsed.poolId}&token=${encodeURIComponent(parsed.token)}`);
+        router.push(joinPoolRoute(parsed));
       }
     };
 

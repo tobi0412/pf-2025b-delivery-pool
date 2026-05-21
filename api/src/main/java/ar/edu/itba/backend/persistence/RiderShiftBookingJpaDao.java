@@ -105,6 +105,38 @@ public class RiderShiftBookingJpaDao {
             .getResultList();
     }
 
+    public boolean hasOpenCheckIn(long riderId) {
+        Long count = em.createQuery(
+                """
+                SELECT COUNT(b) FROM RiderShiftBooking b
+                WHERE b.rider.id = :riderId
+                  AND b.status = :status
+                  AND b.checkedInAt IS NOT NULL
+                  AND b.checkedOutAt IS NULL
+                """,
+                Long.class
+            )
+            .setParameter("riderId", riderId)
+            .setParameter("status", ShiftBookingStatus.BOOKED)
+            .getSingleResult();
+        return count != null && count > 0;
+    }
+
+    public List<RiderShiftBooking> findAllBookedByRiderId(long riderId) {
+        return em.createQuery(
+                """
+                SELECT b FROM RiderShiftBooking b
+                JOIN FETCH b.slot s
+                WHERE b.rider.id = :riderId
+                  AND b.status = :status
+                """,
+                RiderShiftBooking.class
+            )
+            .setParameter("riderId", riderId)
+            .setParameter("status", ShiftBookingStatus.BOOKED)
+            .getResultList();
+    }
+
     public List<RiderShiftBooking> findUpcomingByRiderId(long riderId, LocalDate fromDate) {
         return em.createQuery(
                 """

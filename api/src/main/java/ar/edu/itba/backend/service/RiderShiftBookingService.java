@@ -122,6 +122,21 @@ public class RiderShiftBookingService {
             .toList();
     }
 
+    /**
+     * Cancela reservas BOOKED y valida que no haya check-in abierto (al abandonar pool).
+     */
+    @Transactional
+    public void cancelAllBookedForRider(long riderId) {
+        if (bookingDao.hasOpenCheckIn(riderId)) {
+            throw new IllegalArgumentException("Finalizá el turno activo antes de abandonar el pool.");
+        }
+        for (RiderShiftBooking booking : bookingDao.findAllBookedByRiderId(riderId)) {
+            booking.setStatus(ShiftBookingStatus.CANCELLED);
+            booking.setLateCancel(false);
+            bookingDao.merge(booking);
+        }
+    }
+
     @Transactional
     public RiderShiftBookingDTO create(long poolId, ShiftBookingCreateDTO dto, Authentication authentication) {
         poolDao.findById(poolId).orElseThrow(NotFoundException::new);

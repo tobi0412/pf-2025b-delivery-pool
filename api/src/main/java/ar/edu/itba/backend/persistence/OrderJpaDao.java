@@ -133,7 +133,7 @@ public class OrderJpaDao {
     }
 
     /**
-     * Pedidos visibles para un repartidor: asignados a él o PENDING del mismo pool.
+     * Pedidos visibles para un repartidor autenticado: solo los asignados a él.
      */
     public List<Order> findForRiderScope(OrderStatus status, long riderId, Long poolId, int offset, int limit) {
         StringBuilder jpql = new StringBuilder("""
@@ -142,12 +142,8 @@ public class OrderJpaDao {
             LEFT JOIN FETCH b.pool
             LEFT JOIN FETCH o.rider r
             LEFT JOIN FETCH r.pool
-            WHERE (o.rider.id = :riderId
+            WHERE o.rider.id = :riderId
             """);
-        if (poolId != null) {
-            jpql.append(" OR (o.status = :readyStatus AND b.pool.id = :poolId)");
-        }
-        jpql.append(")");
         if (status != null) {
             jpql.append(" AND o.status = :orderStatus");
         }
@@ -155,10 +151,6 @@ public class OrderJpaDao {
 
         TypedQuery<Order> query = em.createQuery(jpql.toString(), Order.class);
         query.setParameter("riderId", riderId);
-        if (poolId != null) {
-            query.setParameter("readyStatus", OrderStatus.READY);
-            query.setParameter("poolId", poolId);
-        }
         if (status != null) {
             query.setParameter("orderStatus", status);
         }

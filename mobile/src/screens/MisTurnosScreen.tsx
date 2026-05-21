@@ -12,6 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { shiftApi, RiderShiftBooking } from '../services/shift.service';
+import { getCachedQuery } from '../services/query-cache';
 import { poolApi } from '../services/pool.service';
 import { locationService } from '../services/location.service';
 import { isWithinPoolRadius } from '../utils/geofence';
@@ -39,12 +40,21 @@ export default function MisTurnosScreen({ onBack }: Props) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (opts?: { force?: boolean }) => {
+    const cached = getCachedQuery<RiderShiftBooking[]>('shift-bookings');
+    if (cached && !opts?.force) {
+      setBookings(cached);
+      setLoading(false);
+    } else if (!opts?.force && !cached) {
+      setLoading(true);
+    }
     try {
-      const list = await shiftApi.myBookings();
+      const list = await shiftApi.myBookings({ force: opts?.force });
       setBookings(list);
     } catch (e) {
-      Alert.alert('Error', e instanceof Error ? e.message : 'No se pudieron cargar los turnos');
+      if (!cached) {
+        Alert.alert('Error', e instanceof Error ? e.message : 'No se pudieron cargar los turnos');
+      }
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -57,7 +67,8 @@ export default function MisTurnosScreen({ onBack }: Props) {
 
   useDeliverySync({
     onShiftBookingsChange: () => {
-      void load();
+      shiftApi.invalidateBookingsCache();
+      void load({ force: true });
     },
   });
 
@@ -91,7 +102,7 @@ export default function MisTurnosScreen({ onBack }: Props) {
         <TouchableOpacity onPress={onBack}>
           <Text style={styles.back}>← Volver</Text>
         </TouchableOpacity>
-        <Text style={styles.title}>Mis turnos</Text>
+        <Text style={styles.title}>Gestionar turnos</Text>
         <TouchableOpacity
           style={styles.reserveBtn}
           onPress={() => router.push('/reservar-turno')}
@@ -107,10 +118,13 @@ export default function MisTurnosScreen({ onBack }: Props) {
           data={bookings}
           keyExtractor={(item) => String(item.id)}
           refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={() => {
-              setRefreshing(true);
-              void load();
-            }} />
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => {
+                setRefreshing(true);
+                void load({ force: true });
+              }}
+            />
           }
           ListEmptyComponent={
             <Text style={styles.empty}>No tenés turnos reservados próximos.</Text>

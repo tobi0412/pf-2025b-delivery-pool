@@ -183,6 +183,16 @@ public class RiderController {
         return ResponseEntity.noContent().build();
     }
 
+    @PostMapping("/me/leave-pool")
+    public ResponseEntity<Void> leavePool(Authentication authentication) {
+        try {
+            riderService.leavePool(authentication);
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/link-account")
     public ResponseEntity<Void> linkAccount(Authentication authentication) {
         String sub = AuthUserIds.jwtSubject(authentication)

@@ -1,6 +1,9 @@
 import axios from 'axios';
 import { API_CONFIG } from '../config/api.config';
 import { supabase } from '../lib/supabaseClient';
+import { cachedQuery, invalidateQuery, type CachedQueryOptions } from './query-cache';
+
+const SHIFT_BOOKINGS_KEY = 'shift-bookings';
 
 const api = axios.create({
   baseURL: API_CONFIG.API_BASE_URL,
@@ -77,6 +80,7 @@ export const shiftApi = {
       terms_version: terms?.terms_version,
       terms_accepted: terms?.terms_accepted,
     });
+    shiftApi.invalidateBookingsCache();
   },
 
   poolTerms: async (
@@ -89,22 +93,35 @@ export const shiftApi = {
     return data;
   },
 
-  myBookings: async (): Promise<RiderShiftBooking[]> => {
-    const { data } = await api.get<RiderShiftBooking[]>('/riders/me/shift-bookings');
-    return data;
+  myBookings: async (options?: CachedQueryOptions): Promise<RiderShiftBooking[]> => {
+    return cachedQuery(
+      SHIFT_BOOKINGS_KEY,
+      async () => {
+        const { data } = await api.get<RiderShiftBooking[]>('/riders/me/shift-bookings');
+        return data;
+      },
+      options
+    );
+  },
+
+  invalidateBookingsCache: (): void => {
+    invalidateQuery(SHIFT_BOOKINGS_KEY);
   },
 
   cancelBooking: async (bookingId: number): Promise<void> => {
     await api.delete(`/shift-bookings/${bookingId}`);
+    shiftApi.invalidateBookingsCache();
   },
 
   checkIn: async (bookingId: number): Promise<RiderShiftBooking> => {
     const { data } = await api.post<RiderShiftBooking>(`/shift-bookings/${bookingId}/check-in`);
+    shiftApi.invalidateBookingsCache();
     return data;
   },
 
   checkOut: async (bookingId: number): Promise<RiderShiftBooking> => {
     const { data } = await api.post<RiderShiftBooking>(`/shift-bookings/${bookingId}/check-out`);
+    shiftApi.invalidateBookingsCache();
     return data;
   },
 
@@ -117,6 +134,7 @@ export const shiftApi = {
       slot_id: slotId,
       service_date: serviceDate,
     });
+    shiftApi.invalidateBookingsCache();
     return data;
   },
 

@@ -48,7 +48,12 @@ export const repartidorApi = {
     await api.post('/riders/link-account');
   },
 
-  patchAvailability: async (id: number, available: boolean): Promise<void> => {
-    await api.patch(`/riders/${id}/availability`, { available });
+  patchAvailability: async (id: number, available: boolean): Promise<RepartidorResponse> => {
+    const { data } = await api.patch<RepartidorResponse>(`/riders/${id}/availability`, { available });
+    return data;
+  },
+
+  leavePool: async (): Promise<void> => {
+    await api.post('/riders/me/leave-pool');
   },
 };

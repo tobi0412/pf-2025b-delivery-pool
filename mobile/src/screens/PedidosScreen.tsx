@@ -10,6 +10,7 @@ import {
   Modal,
   ScrollView,
   TextInput,
+  Switch,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -29,10 +30,14 @@ import PedidoMapView from '../components/PedidoMapView';
 import ModalLiquidarEfectivo from '../components/ModalLiquidarEfectivo';
 import { locationService } from '../services/location.service';
 import { Coordinates } from '../services/geocoding.service';
+import { shiftApi, RiderShiftBooking } from '../services/shift.service';
+import { getCachedQuery } from '../services/query-cache';
+import { summarizeShiftBookings } from '../utils/shift-summary';
+import { joinPoolRoute, parseJoinPoolUrl } from '../utils/join-pool-url';
 
 export default function PedidosScreen() {
   const router = useRouter();
-  const { repartidor, cerrarSesion, recargarRepartidor } = useAuth();
+  const { repartidor, recargarRepartidor } = useAuth();
   const { pendingIntent, consumeIntent } = usePushNavigation();
   const enPool = repartidor?.pool_id != null;
   const recargarRepartidorRef = useRef(recargarRepartidor);
@@ -56,7 +61,33 @@ export default function PedidosScreen() {
   const [mostrarModalEfectivo, setMostrarModalEfectivo] = useState(false);
   const [comerciosLiquidacion, setComerciosLiquidacion] = useState<BusinessInfo[]>([]);
   const [repartidorLocation, setRepartidorLocation] = useState<Coordinates | null>(null);
+  const [turnosHint, setTurnosHint] = useState('');
+  const [availableOptimistic, setAvailableOptimistic] = useState(false);
+  const [menuVisible, setMenuVisible] = useState(false);
+  const [inviteInput, setInviteInput] = useState('');
   const locationSubscriptionRef = useRef<any>(null);
+
+  const blockedSettlement = repartidor?.cash_settlement_blocked === true;
+
+  const cerrarMenu = () => setMenuVisible(false);
+
+  const navegarDesdeMenu = (ruta: string) => {
+    cerrarMenu();
+    router.push(ruta);
+  };
+
+  const handleUnirsePool = () => {
+    const parsed = parseJoinPoolUrl(inviteInput);
+    if (!parsed) {
+      Alert.alert(
+        'Link inválido',
+        'Pegá el link completo de invitación (debe incluir poolId y token).'
+      );
+      return;
+    }
+    setInviteInput('');
+    router.push(joinPoolRoute(parsed));
+  };
 
   // Mantener la referencia actualizada de recargarRepartidor
   useEffect(() => {
@@ -66,6 +97,31 @@ export default function PedidosScreen() {
   useEffect(() => {
     repartidorIdRef.current = repartidor?.id ?? null;
   }, [repartidor?.id]);
+
+  useEffect(() => {
+    setAvailableOptimistic(repartidor?.available ?? false);
+  }, [repartidor?.available]);
+
+  const cargarResumenTurnos = useCallback(async (opts?: { force?: boolean }) => {
+    if (!enPool) {
+      setTurnosHint('');
+      return;
+    }
+    const cached = getCachedQuery<RiderShiftBooking[]>('shift-bookings');
+    if (cached && !opts?.force) {
+      setTurnosHint(summarizeShiftBookings(cached));
+    }
+    try {
+      const bookings = await shiftApi.myBookings({ force: opts?.force });
+      setTurnosHint(summarizeShiftBookings(bookings));
+    } catch {
+      if (!cached) setTurnosHint('');
+    }
+  }, [enPool]);
+
+  useEffect(() => {
+    void cargarResumenTurnos();
+  }, [cargarResumenTurnos]);
 
   // Iniciar seguimiento de ubicación cuando se monta el componente
   useEffect(() => {
@@ -147,7 +203,7 @@ export default function PedidosScreen() {
         setPedidos(activos);
         if (enPool) {
           try {
-            const pending = await pedidosApi.obtenerPendientesPool();
+            const pending = await pedidosApi.obtenerPendientesPool(riderId);
             setPendientes(pending);
           } catch {
             setPendientes([]);
@@ -185,6 +241,10 @@ export default function PedidosScreen() {
       void recargarRepartidorRef.current().catch((err) =>
         console.error('Error recargando repartidor tras realtime:', err)
       );
+    },
+    onShiftBookingsChange: () => {
+      shiftApi.invalidateBookingsCache();
+      void cargarResumenTurnos({ force: true });
     },
   });
 
@@ -321,21 +381,20 @@ export default function PedidosScreen() {
     );
   };
 
-  const handleCerrarSesion = () => {
-    Alert.alert(
-      'Cerrar sesión',
-      '¿Querés salir de tu cuenta?',
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Salir',
-          style: 'destructive',
-          onPress: () => {
-            void cerrarSesion();
-          },
-        },
-      ]
-    );
+  const onToggleAvailable = (value: boolean) => {
+    if (!repartidor || !enPool || blockedSettlement) return;
+    const previous = availableOptimistic;
+    setAvailableOptimistic(value);
+    void repartidorApi
+      .patchAvailability(repartidor.id, value)
+      .then(() => recargarRepartidor())
+      .catch((e) => {
+        setAvailableOptimistic(previous);
+        Alert.alert(
+          'Error',
+          e instanceof Error ? e.message : 'No se pudo actualizar disponibilidad'
+        );
+      });
   };
 
   const handleLiquidarEfectivo = () => {
@@ -503,21 +562,25 @@ export default function PedidosScreen() {
       <View style={styles.header}>
         {/* Título y estado de conexión */}
         <View style={styles.headerTop}>
-          <View style={styles.headerLeft}>
+          <TouchableOpacity
+            style={styles.menuBtn}
+            onPress={() => setMenuVisible(true)}
+            accessibilityLabel="Menú"
+          >
+            <Ionicons name="menu" size={26} color="#374151" />
+          </TouchableOpacity>
+          <View style={styles.headerCenter}>
             <Text style={styles.welcomeText}>Bienvenido,</Text>
             <Text style={styles.courierName}>
               {repartidor?.first_name} {repartidor?.surname}
             </Text>
           </View>
-          
-          <View style={styles.headerRight}>
-            <View style={styles.connectionIndicator}>
-              <Ionicons 
-                name={connected ? "wifi" : "wifi-outline"} 
-                size={24} 
-                color={connected ? "#10b981" : "#ef4444"} 
-              />
-            </View>
+          <View style={styles.connectionIndicator}>
+            <Ionicons
+              name={connected ? 'wifi' : 'wifi-outline'}
+              size={24}
+              color={connected ? '#10b981' : '#ef4444'}
+            />
           </View>
         </View>
 
@@ -541,11 +604,23 @@ export default function PedidosScreen() {
         </View>
 
         {!enPool && (
-          <View style={styles.poolBanner}>
-            <Ionicons name="information-circle-outline" size={18} color="#b45309" />
-            <Text style={styles.poolBannerText}>
-              Unite a un pool con el link de invitación para recibir pedidos automáticamente.
+          <View style={styles.poolJoinCard}>
+            <Text style={styles.poolJoinTitle}>Unirse a un pool</Text>
+            <Text style={styles.poolJoinHint}>
+              Pegá el link de invitación que te envió el administrador del pool.
             </Text>
+            <TextInput
+              style={styles.poolJoinInput}
+              value={inviteInput}
+              onChangeText={setInviteInput}
+              placeholder="https://… o deliverypool://…"
+              placeholderTextColor="#9ca3af"
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+            <TouchableOpacity style={styles.poolJoinBtn} onPress={handleUnirsePool}>
+              <Text style={styles.poolJoinBtnText}>Continuar</Text>
+            </TouchableOpacity>
           </View>
         )}
 
@@ -562,39 +637,27 @@ export default function PedidosScreen() {
         )}
 
         {enPool && (
-          <View style={styles.turnosRow}>
-            <TouchableOpacity
-              style={styles.turnosBtn}
-              onPress={() => router.push('/mis-turnos')}
-            >
-              <MaterialCommunityIcons name="calendar-clock" size={18} color="#667eea" />
-              <Text style={styles.turnosBtnText}>Mis turnos</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.turnosBtn}
-              onPress={() => router.push('/mi-pool')}
-            >
-              <MaterialCommunityIcons name="office-building" size={18} color="#667eea" />
-              <Text style={styles.turnosBtnText}>Mi pool</Text>
-            </TouchableOpacity>
-          </View>
-        )}
+          <>
+            <View style={styles.availabilityCard}>
+              <View style={styles.availabilityTextCol}>
+                <Text style={styles.availabilityLabel}>Disponible para pedidos</Text>
+                <Text style={styles.availabilityHint}>
+                  {availableOptimistic
+                    ? 'Recibirás asignaciones automáticas en turno'
+                    : 'Pausado: no recibirás pedidos nuevos'}
+                </Text>
+              </View>
+              <Switch
+                value={availableOptimistic}
+                onValueChange={onToggleAvailable}
+                disabled={blockedSettlement}
+                trackColor={{ false: '#d1d5db', true: '#a5b4fc' }}
+                thumbColor={availableOptimistic ? '#667eea' : '#f4f4f5'}
+              />
+            </View>
 
-        {/* Info del vehículo y cerrar sesión */}
-        <View style={styles.vehicleRow}>
-          <View style={styles.vehicleInfo}>
-            <MaterialCommunityIcons name="motorbike" size={16} color="#6b7280" />
-            <Text style={styles.vehicleText}>
-              {repartidor?.type || 'Vehículo'}
-            </Text>
-          </View>
-          <TouchableOpacity
-            style={styles.changeButton}
-            onPress={handleCerrarSesion}
-          >
-            <Text style={styles.changeButtonText}>Cerrar sesión</Text>
-          </TouchableOpacity>
-        </View>
+          </>
+        )}
       </View>
 
       {/* Título de sección de pedidos */}
@@ -888,6 +951,39 @@ export default function PedidosScreen() {
         onClose={() => setMostrarModalEfectivo(false)}
         onLiquidado={recargarRepartidor}
       />
+
+      <Modal
+        visible={menuVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={cerrarMenu}
+      >
+        <TouchableOpacity style={styles.menuOverlay} activeOpacity={1} onPress={cerrarMenu}>
+          <View style={styles.menuPanel} onStartShouldSetResponder={() => true}>
+            <Text style={styles.menuTitle}>Menú</Text>
+            <TouchableOpacity style={styles.menuItem} onPress={() => navegarDesdeMenu('/mi-pool')}>
+              <MaterialCommunityIcons name="office-building" size={20} color="#667eea" />
+              <Text style={styles.menuItemText}>Mi pool</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.menuItem} onPress={() => navegarDesdeMenu('/mi-perfil')}>
+              <MaterialCommunityIcons name="account-circle" size={20} color="#667eea" />
+              <Text style={styles.menuItemText}>Mi perfil</Text>
+            </TouchableOpacity>
+            {enPool ? (
+              <TouchableOpacity style={styles.menuItem} onPress={() => navegarDesdeMenu('/mis-turnos')}>
+                <MaterialCommunityIcons name="calendar-clock" size={20} color="#667eea" />
+                <View style={styles.menuItemTextCol}>
+                  <Text style={styles.menuItemText}>Gestionar turnos</Text>
+                  {turnosHint ? <Text style={styles.menuItemHint}>{turnosHint}</Text> : null}
+                </View>
+              </TouchableOpacity>
+            ) : null}
+            <TouchableOpacity style={styles.menuCloseBtn} onPress={cerrarMenu}>
+              <Text style={styles.menuCloseText}>Cerrar</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -910,11 +1006,11 @@ const styles = StyleSheet.create({
   },
   headerTop: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 16,
+    gap: 8,
   },
-  headerLeft: {
+  headerCenter: {
     flex: 1,
   },
   welcomeText: {
@@ -927,8 +1023,8 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     color: '#3b82f6',
   },
-  headerRight: {
-    alignItems: 'center',
+  menuBtn: {
+    padding: 4,
   },
   connectionIndicator: {
     padding: 4,
@@ -973,27 +1069,81 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
   },
-  turnosRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginTop: 10,
-  },
-  turnosBtn: {
+  availabilityCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    alignSelf: 'flex-start',
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    backgroundColor: '#eef2ff',
+    justifyContent: 'space-between',
+    marginTop: 10,
+    padding: 12,
+    backgroundColor: '#fff',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+  },
+  availabilityTextCol: { flex: 1, marginRight: 12 },
+  availabilityLabel: { fontSize: 15, fontWeight: '600', color: '#374151' },
+  availabilityHint: { fontSize: 12, color: '#6b7280', marginTop: 2 },
+  menuOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.35)',
+    justifyContent: 'flex-start',
+    alignItems: 'flex-start',
+  },
+  menuPanel: {
+    marginTop: 56,
+    marginLeft: 12,
+    minWidth: 240,
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    elevation: 6,
+  },
+  menuTitle: { fontSize: 16, fontWeight: '700', color: '#374151', marginBottom: 8 },
+  menuItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f3f4f6',
+  },
+  menuItemTextCol: { flex: 1, gap: 2 },
+  menuItemText: { color: '#374151', fontSize: 15, fontWeight: '600' },
+  menuItemHint: { color: '#6b7280', fontSize: 11 },
+  menuCloseBtn: { paddingVertical: 10, alignItems: 'center', marginTop: 4 },
+  menuCloseText: { color: '#667eea', fontWeight: '600', fontSize: 14 },
+  poolJoinCard: {
+    marginTop: 10,
+    padding: 12,
+    backgroundColor: '#fffbeb',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#fde68a',
+  },
+  poolJoinTitle: { fontSize: 15, fontWeight: '700', color: '#92400e' },
+  poolJoinHint: { fontSize: 13, color: '#b45309', marginTop: 4, lineHeight: 18 },
+  poolJoinInput: {
+    marginTop: 10,
+    borderWidth: 1,
+    borderColor: '#fcd34d',
     borderRadius: 8,
-  },
-  turnosBtnText: {
-    color: '#667eea',
+    padding: 10,
     fontSize: 14,
-    fontWeight: '600',
+    backgroundColor: '#fff',
+    color: '#1f2937',
   },
+  poolJoinBtn: {
+    marginTop: 8,
+    backgroundColor: '#667eea',
+    paddingVertical: 10,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  poolJoinBtnText: { color: '#fff', fontWeight: '600', fontSize: 15 },
   blockedBanner: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -1090,23 +1240,6 @@ const styles = StyleSheet.create({
   historialSection: { marginBottom: 12 },
   historialToggle: { fontSize: 14, fontWeight: '600', color: '#667eea' },
   historialItem: { fontSize: 13, color: '#555', marginTop: 4 },
-  poolBanner: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
-    backgroundColor: '#fffbeb',
-    borderRadius: 10,
-    padding: 12,
-    marginTop: 10,
-    borderWidth: 1,
-    borderColor: '#fde68a',
-  },
-  poolBannerText: {
-    flex: 1,
-    fontSize: 13,
-    color: '#92400e',
-    lineHeight: 18,
-  },
   vehicleRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
