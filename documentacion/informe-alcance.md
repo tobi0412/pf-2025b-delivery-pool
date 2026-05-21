@@ -127,6 +127,7 @@ Verificación: `cd api && mvn test`; `cd web && npm run test:e2e`.
 
 ## Referencias
 
+- [`web-checklist.md`](./web-checklist.md) — pendientes web para cerrar flujos REQ 1–7 (UI)
 - [`implementacion-checklist.md`](./implementacion-checklist.md) — detalle por documento de diseño
 - [`specs/checklist.md`](../specs/checklist.md) — specs 001–017
 - [`honorario.md`](./honorario.md) — motor de honorarios y política H1

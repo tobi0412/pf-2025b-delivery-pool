@@ -33,6 +33,7 @@
 | **[realtime.md](./realtime.md)** | Supabase sí, STOMP no; qué tablas publicar | Migración realtime |
 | **[notificaciones.md](./notificaciones.md)** | Push Expo + email | Jobs de turno y asignación |
 | **[arquitectura-produccion.md](./arquitectura-produccion.md)** | Prod AWS, escalado N instancias, ElastiCache | Antes de cambiar `infra/` o coordinación multi-instancia |
+| **[web-checklist.md](./web-checklist.md)** | Pendientes UI web vs informe PDF | Antes de cerrar flujos comercio/admin en `web/` |
 
 ---
 

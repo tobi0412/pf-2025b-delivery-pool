@@ -68,7 +68,7 @@ No hace falta el Learner Lab ni aplicar Terraform: ignorá `infra/` hasta que qu
 
 3. **Mobile**: copiá `mobile/.env.example` a `mobile/.env` y ajustá `EXPO_PUBLIC_*`. En un **teléfono físico**, `EXPO_PUBLIC_API_URL` debe ser la IP de tu PC en la LAN (ej. `http://192.168.0.10:8080`), no `localhost`.
 
-Para despliegue con Terraform hay ejemplo en `infra/terraform.tfvars.example` (opcional).
+Para despliegue con Terraform hay ejemplo en `infra/terraform.tfvars.example` (opcional). Si querés que el despliegue de Supabase sea **automático**, usá `supabase_provision=true` (ver `infra/README.md`).
 
 ### 2. Backend (API)
 

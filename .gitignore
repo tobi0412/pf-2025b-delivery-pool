@@ -21,6 +21,7 @@ api/target/
 *.zip
 *.tar.gz
 *.rar
+.venv-pdf/*
 
 # Spring local overrides
 **/application-local.properties
