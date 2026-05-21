@@ -30,6 +30,12 @@ public class ShiftsProperties {
     /** Gracia tras inicio de slot antes de marcar NO_SHOW (spec 004). */
     private int noShowGraceMinutes = 10;
 
+    /** Gracia desde la reserva si el turno ya había empezado (reserva tardía). */
+    private int lateJoinGraceMinutes = 5;
+
+    /** Check-in automático al reservar un turno ya en curso. */
+    private boolean autoCheckInOnLateJoin = true;
+
     /** Slack al fin del slot para gates de planning (spec 013). */
     private int endSlackMinutes = 15;
 
@@ -82,6 +88,22 @@ public class ShiftsProperties {
 
     public void setNoShowGraceMinutes(int noShowGraceMinutes) {
         this.noShowGraceMinutes = noShowGraceMinutes;
+    }
+
+    public int getLateJoinGraceMinutes() {
+        return lateJoinGraceMinutes;
+    }
+
+    public void setLateJoinGraceMinutes(int lateJoinGraceMinutes) {
+        this.lateJoinGraceMinutes = lateJoinGraceMinutes;
+    }
+
+    public boolean isAutoCheckInOnLateJoin() {
+        return autoCheckInOnLateJoin;
+    }
+
+    public void setAutoCheckInOnLateJoin(boolean autoCheckInOnLateJoin) {
+        this.autoCheckInOnLateJoin = autoCheckInOnLateJoin;
     }
 
     public int getEndSlackMinutes() {

@@ -3,6 +3,7 @@ package ar.edu.itba.backend.integration;
 import ar.edu.itba.backend.dto.PoolShiftSlotCreateDTO;
 import ar.edu.itba.backend.dto.ShiftReservationCreateDTO;
 import ar.edu.itba.backend.model.OrderStatus;
+import ar.edu.itba.backend.model.ShiftReservation;
 import ar.edu.itba.backend.model.ShiftReservationEventType;
 import ar.edu.itba.backend.persistence.OrderJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
@@ -69,12 +70,12 @@ class ShiftCheckInPlanningIntegrationTest {
     void riderWithoutCheckInDoesNotReceiveAssignment() {
         var scenario = fixture.seedSingleRiderPendingOrder();
         LocalDate today = LocalDate.now();
-        LocalTime start = LocalDateTime.now().minusHours(1).toLocalTime();
-        LocalTime end = LocalDateTime.now().plusHours(2).toLocalTime();
+        LocalTime start = LocalDateTime.now().plusHours(2).toLocalTime();
+        LocalTime end = LocalDateTime.now().plusHours(4).toLocalTime();
 
         var slot = poolShiftSlotService.create(
             scenario.poolId(),
-            new PoolShiftSlotCreateDTO(null, today, start, end, "NOW", 5, true)
+            new PoolShiftSlotCreateDTO(null, today, start, end, "FUTURE", 5, true)
         );
         var adminAuth = auth("admin-sub", "ROLE_ADMIN");
         shiftReservationService.create(
@@ -107,7 +108,7 @@ class ShiftCheckInPlanningIntegrationTest {
             new ShiftReservationCreateDTO(scenario.riderId(), slot.id(), today),
             adminAuth
         );
-        shiftReservationService.checkIn(reservation.id(), adminAuth);
+        assertTrue(reservation.checkedIn());
         entityManager.flush();
 
         autoAssignment.assignForPool(scenario.poolId());
@@ -122,7 +123,7 @@ class ShiftCheckInPlanningIntegrationTest {
     void checkInSetsRiderAvailableAndCheckOutClearsIt() {
         var scenario = fixture.seedPoolWithRiderAndBusiness();
         LocalDate today = LocalDate.now();
-        LocalTime start = LocalDateTime.now().minusHours(1).toLocalTime();
+        LocalTime start = LocalDateTime.now().plusMinutes(10).toLocalTime();
         LocalTime end = LocalDateTime.now().plusHours(2).toLocalTime();
 
         var slot = poolShiftSlotService.create(
@@ -164,13 +165,19 @@ class ShiftCheckInPlanningIntegrationTest {
             scenario.poolId(),
             new PoolShiftSlotCreateDTO(null, today, start, end, "PAST", 5, true)
         );
-        var adminAuth = auth("admin-sub", "ROLE_ADMIN");
-        var reservation = shiftReservationService.create(
-            scenario.poolId(),
-            new ShiftReservationCreateDTO(scenario.riderId(), slot.id(), today),
-            adminAuth
+        var rider = riderDao.findById(scenario.riderId()).orElseThrow();
+        var slotEntity = entityManager.getReference(
+            ar.edu.itba.backend.model.PoolShiftSlot.class,
+            slot.id()
         );
-        long reservationId = reservation.id();
+        ShiftReservation reservation = new ShiftReservation();
+        reservation.setRider(rider);
+        reservation.setSlot(slotEntity);
+        reservation.setServiceDate(today);
+        reservationDao.save(reservation);
+        reservation.setCreatedAt(LocalDateTime.of(today, start).minusHours(1));
+        entityManager.merge(reservation);
+        long reservationId = reservation.getId();
         entityManager.flush();
 
         shiftNoShowScheduler.markNoShows();
@@ -180,6 +187,35 @@ class ShiftCheckInPlanningIntegrationTest {
         assertTrue(reservationDao.findById(reservationId).isEmpty());
         var events = eventDao.findHistoryForRider(scenario.riderId(), today, today);
         assertTrue(events.stream().anyMatch(e -> e.getEventType() == ShiftReservationEventType.NO_SHOW));
+    }
+
+    @Test
+    void lateJoinAutoCheckInWhenSlotAlreadyStarted() {
+        var scenario = fixture.seedPoolWithRiderAndBusiness();
+        LocalDate today = LocalDate.now();
+        LocalTime start = LocalDateTime.now().minusHours(1).toLocalTime();
+        LocalTime end = LocalDateTime.now().plusHours(2).toLocalTime();
+
+        var slot = poolShiftSlotService.create(
+            scenario.poolId(),
+            new PoolShiftSlotCreateDTO(null, today, start, end, "LATE", 5, true)
+        );
+        var adminAuth = auth("admin-sub", "ROLE_ADMIN");
+        var reservation = shiftReservationService.create(
+            scenario.poolId(),
+            new ShiftReservationCreateDTO(scenario.riderId(), slot.id(), today),
+            adminAuth
+        );
+        entityManager.flush();
+        entityManager.clear();
+
+        assertTrue(reservation.checkedIn());
+        var stored = reservationDao.findById(reservation.id()).orElseThrow();
+        assertNotNull(stored.getCheckedInAt());
+
+        shiftNoShowScheduler.markNoShows();
+        entityManager.flush();
+        assertTrue(reservationDao.findById(reservation.id()).isPresent());
     }
 
     private static UsernamePasswordAuthenticationToken auth(String sub, String role) {

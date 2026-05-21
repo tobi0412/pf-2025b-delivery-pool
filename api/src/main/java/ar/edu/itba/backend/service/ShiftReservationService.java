@@ -19,6 +19,7 @@ import ar.edu.itba.backend.persistence.PoolShiftSlotJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
 import ar.edu.itba.backend.persistence.ShiftReservationEventJpaDao;
 import ar.edu.itba.backend.persistence.ShiftReservationJpaDao;
+import ar.edu.itba.backend.shifts.ShiftReservationTiming;
 import ar.edu.itba.backend.security.AuthUserIds;
 import ar.edu.itba.backend.security.PoolAuthorization;
 import ar.edu.itba.backend.shifts.config.ShiftsProperties;
@@ -209,15 +210,7 @@ public class ShiftReservationService {
             throw new ConflictException("El turno ya finalizó.");
         }
 
-        reservation.setCheckedInAt(now);
-        reservationDao.merge(reservation);
-        recordEvent(reservation, ShiftReservationEventType.CHECK_IN, now, null);
-
-        Rider rider = reservation.getRider();
-        if (!Boolean.TRUE.equals(rider.getAvailable())) {
-            rider.setAvailable(true);
-        }
-
+        applyCheckIn(reservation, reservation.getRider(), now);
         return toDto(reservation);
     }
 
@@ -280,8 +273,23 @@ public class ShiftReservationService {
         reservation.setSlot(slot);
         reservation.setServiceDate(serviceDate);
         reservationDao.save(reservation);
-        recordEvent(reservation, ShiftReservationEventType.BOOKED, LocalDateTime.now(), null);
+        LocalDateTime now = LocalDateTime.now();
+        recordEvent(reservation, ShiftReservationEventType.BOOKED, now, null);
+
+        if (shiftsProperties.isAutoCheckInOnLateJoin()
+            && ShiftReservationTiming.isSlotInProgress(slot, serviceDate, now)) {
+            applyCheckIn(reservation, rider, now);
+        }
         return reservation;
+    }
+
+    private void applyCheckIn(ShiftReservation reservation, Rider rider, LocalDateTime at) {
+        reservation.setCheckedInAt(at);
+        reservationDao.merge(reservation);
+        recordEvent(reservation, ShiftReservationEventType.CHECK_IN, at, null);
+        if (!Boolean.TRUE.equals(rider.getAvailable())) {
+            rider.setAvailable(true);
+        }
     }
 
     private ShiftReservationEventDTO cancelInternal(ShiftReservation reservation, boolean applyLatePenalties) {

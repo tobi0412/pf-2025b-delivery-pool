@@ -1,6 +1,7 @@
 package ar.edu.itba.backend.persistence;
 
 import ar.edu.itba.backend.model.ShiftReservation;
+import ar.edu.itba.backend.shifts.ShiftReservationTiming;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Repository;
@@ -240,7 +241,11 @@ public class ShiftReservationJpaDao {
             .toList();
     }
 
-    public List<ShiftReservation> findWithoutCheckInPastGrace(LocalDateTime now, int graceMinutes) {
+    public List<ShiftReservation> findWithoutCheckInPastGrace(
+        LocalDateTime now,
+        int graceAfterStartMinutes,
+        int graceAfterBookingMinutes
+    ) {
         LocalDate today = now.toLocalDate();
         List<ShiftReservation> active = em.createQuery(
                 """
@@ -257,11 +262,12 @@ public class ShiftReservationJpaDao {
             .getResultList();
 
         return active.stream()
-            .filter(r -> {
-                LocalDateTime slotStart = LocalDateTime.of(r.getServiceDate(), r.getSlot().getStartTime());
-                LocalDateTime graceEnd = slotStart.plusMinutes(graceMinutes);
-                return !now.isBefore(graceEnd);
-            })
+            .filter(r -> ShiftReservationTiming.isPastNoShowGrace(
+                r,
+                now,
+                graceAfterStartMinutes,
+                graceAfterBookingMinutes
+            ))
             .toList();
     }
 

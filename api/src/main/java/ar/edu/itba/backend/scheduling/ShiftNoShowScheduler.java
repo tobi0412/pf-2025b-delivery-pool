@@ -55,7 +55,8 @@ public class ShiftNoShowScheduler {
         LocalDateTime now = LocalDateTime.now();
         List<ShiftReservation> candidates = reservationDao.findWithoutCheckInPastGrace(
             now,
-            shiftsProperties.getNoShowGraceMinutes()
+            shiftsProperties.getNoShowGraceMinutes(),
+            shiftsProperties.getLateJoinGraceMinutes()
         );
         for (ShiftReservation reservation : candidates) {
             long reservationId = reservation.getId();
