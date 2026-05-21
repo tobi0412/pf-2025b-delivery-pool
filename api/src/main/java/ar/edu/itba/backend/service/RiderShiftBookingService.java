@@ -257,9 +257,21 @@ public class RiderShiftBookingService {
         }
         validateServiceDateForSlot(slot, serviceDate);
 
-        if (bookingDao.existsBookedForRider(rider.getId(), slotId, serviceDate)) {
-            throw new ConflictException("Ya tenés una reserva activa para este turno.");
+        var existing = bookingDao.findAnyByRiderSlotAndDate(rider.getId(), slotId, serviceDate);
+        if (existing.isPresent()) {
+            RiderShiftBooking booking = existing.get();
+            if (booking.getStatus() == ShiftBookingStatus.BOOKED) {
+                throw new ConflictException("Ya tenés una reserva activa para este turno.");
+            }
+            long booked = bookingDao.countBooked(slotId, serviceDate);
+            if (booked >= slot.getMaxMotorcycles()) {
+                throw new SlotFullException();
+            }
+            reactivateBooking(booking);
+            bookingDao.merge(booking);
+            return booking;
         }
+
         long booked = bookingDao.countBooked(slotId, serviceDate);
         if (booked >= slot.getMaxMotorcycles()) {
             throw new SlotFullException();
@@ -273,6 +285,14 @@ public class RiderShiftBookingService {
         booking.setLateCancel(false);
         bookingDao.save(booking);
         return booking;
+    }
+
+    private static void reactivateBooking(RiderShiftBooking booking) {
+        booking.setStatus(ShiftBookingStatus.BOOKED);
+        booking.setLateCancel(false);
+        booking.setCheckedInAt(null);
+        booking.setCheckedOutAt(null);
+        booking.setCheckInReminderSentAt(null);
     }
 
     static void validateServiceDateForSlot(PoolShiftSlot slot, LocalDate serviceDate) {

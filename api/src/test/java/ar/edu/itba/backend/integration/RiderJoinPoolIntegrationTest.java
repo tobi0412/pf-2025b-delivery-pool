@@ -104,6 +104,70 @@ class RiderJoinPoolIntegrationTest {
         assertEquals(wednesday, bookings.get(0).serviceDate());
     }
 
+    @Test
+    void riderJoinReactivatesCancelledBookingForSameSlot() {
+        var scenario = fixture.seedPoolWithRiderAndBusiness();
+        Rider riderBefore = riderDao.findById(scenario.riderId()).orElseThrow();
+        riderBefore.setPool(entityManager.getReference(
+            ar.edu.itba.backend.model.Pool.class,
+            scenario.poolId()
+        ));
+        linkRiderAuth(scenario.riderId());
+
+        var slot = poolShiftSlotService.create(
+            scenario.poolId(),
+            new PoolShiftSlotCreateDTO(
+                DayOfWeek.THURSDAY,
+                null,
+                LocalTime.of(9, 0),
+                LocalTime.of(11, 0),
+                "AM",
+                2,
+                true
+            )
+        );
+        entityManager.flush();
+
+        LocalDate thursday = LocalDate.now().plusDays(1);
+        while (thursday.getDayOfWeek() != DayOfWeek.THURSDAY) {
+            thursday = thursday.plusDays(1);
+        }
+
+        var adminAuth = adminAuth();
+        var cancelled = riderShiftBookingService.create(
+            scenario.poolId(),
+            new ar.edu.itba.backend.dto.ShiftBookingCreateDTO(scenario.riderId(), slot.id(), thursday),
+            adminAuth
+        );
+        riderShiftBookingService.cancel(cancelled.id(), adminAuth);
+        riderBefore.setPool(null);
+        entityManager.merge(riderBefore);
+        entityManager.flush();
+
+        var invite = poolService.createInvitation(
+            scenario.poolId(),
+            PoolInviteeType.RIDER,
+            null,
+            adminAuth
+        );
+
+        riderService.joinPool(
+            new RiderJoinPoolDTO(
+                invite.token(),
+                List.of(new ShiftBookingRequestDTO(slot.id(), thursday)),
+                "1",
+                true
+            ),
+            riderAuth()
+        );
+        entityManager.flush();
+
+        var bookings = riderShiftBookingService.listUpcomingForRider(scenario.riderId());
+        assertEquals(1, bookings.size());
+        assertEquals(cancelled.id(), bookings.get(0).id());
+        assertEquals(ar.edu.itba.backend.model.ShiftBookingStatus.BOOKED, bookings.get(0).status());
+    }
+
     private void linkRiderAuth(long riderId) {
         Rider rider = riderDao.findById(riderId).orElseThrow();
         rider.setAuthUserId(RIDER_SUB);

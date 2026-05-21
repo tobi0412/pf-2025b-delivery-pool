@@ -64,6 +64,29 @@ public class RiderShiftBookingJpaDao {
         return count != null && count > 0;
     }
 
+    public Optional<RiderShiftBooking> findAnyByRiderSlotAndDate(
+        long riderId,
+        long slotId,
+        LocalDate serviceDate
+    ) {
+        var found = em.createQuery(
+                """
+                SELECT b FROM RiderShiftBooking b
+                JOIN FETCH b.slot
+                WHERE b.rider.id = :riderId
+                  AND b.slot.id = :slotId
+                  AND b.serviceDate = :serviceDate
+                """,
+                RiderShiftBooking.class
+            )
+            .setParameter("riderId", riderId)
+            .setParameter("slotId", slotId)
+            .setParameter("serviceDate", serviceDate)
+            .setMaxResults(1)
+            .getResultList();
+        return found.isEmpty() ? Optional.empty() : Optional.of(found.getFirst());
+    }
+
     public long countBooked(long slotId, LocalDate serviceDate) {
         Long count = em.createQuery(
                 """
