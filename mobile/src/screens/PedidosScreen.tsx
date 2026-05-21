@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef, useCallback } from 'react';
+import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -26,8 +26,16 @@ import {
 import { usePushNavigation } from '../contexts/PushNavigationContext';
 import { riderCashAmount, riderCashLimit } from '../types/repartidor';
 import { paymentApi } from '../services/payment.service';
-import PedidoMapView from '../components/PedidoMapView';
+import RiderMapView from '../components/RiderMapView';
+import RiderOrdersSheet from '../components/RiderOrdersSheet';
+import RiderInicioPanel from '../components/RiderInicioPanel';
+import RiderDraggableSheet from '../components/RiderDraggableSheet';
 import ModalLiquidarEfectivo from '../components/ModalLiquidarEfectivo';
+import {
+  isActivePedido,
+  riderRoutePlanSignature,
+  type RiderRoutePlan,
+} from '../utils/rider-route-plan';
 import { locationService } from '../services/location.service';
 import { Coordinates } from '../services/geocoding.service';
 import { shiftApi, ShiftReservation } from '../services/shift.service';
@@ -56,8 +64,9 @@ export default function PedidosScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const realtimeStatus = useDeliveryRealtimeStatus();
   const connected = realtimeStatus === 'connected';
-  const [mostrarMapa, setMostrarMapa] = useState(false);
-  const [pedidoSeleccionado, setPedidoSeleccionado] = useState<PedidoResponse | null>(null);
+  const [vistaOperativa, setVistaOperativa] = useState<'ruta' | 'inicio'>('ruta');
+  const [routePlan, setRoutePlan] = useState<RiderRoutePlan | null>(null);
+  const [mapStageHeight, setMapStageHeight] = useState(0);
   const [mostrarModalEfectivo, setMostrarModalEfectivo] = useState(false);
   const [comerciosLiquidacion, setComerciosLiquidacion] = useState<BusinessInfo[]>([]);
   const [repartidorLocation, setRepartidorLocation] = useState<Coordinates | null>(null);
@@ -279,12 +288,8 @@ export default function PedidosScreen() {
     if (intent.type === 'ORDER_ASSIGNED') {
       void (async () => {
         try {
-          const activos = await cargarPedidos({ silent: true });
-          const pedido =
-            activos.find((p) => p.id === intent.orderId) ??
-            (await pedidosApi.obtenerPorId(intent.orderId));
-          setPedidoSeleccionado(pedido);
-          setMostrarMapa(true);
+          await cargarPedidos({ silent: true });
+          setVistaOperativa('ruta');
         } catch (e) {
           console.error('No se pudo abrir pedido desde push:', e);
         }
@@ -308,11 +313,17 @@ export default function PedidosScreen() {
       
       // Si el modal está abierto y es el mismo pedido, actualizar el pedido seleccionado
       // La ubicación se actualiza automáticamente desde el seguimiento continuo
-      if (mostrarMapa && pedidoSeleccionado?.id === pedidoId) {
-        setPedidoSeleccionado(pedidoActualizado);
-      }
     } catch (error) {
       console.error('Error al iniciar entrega:', error);
+    }
+  };
+
+  const iniciarEntregasEnComercio = async (businessId: number, orderIds: number[]) => {
+    for (const id of orderIds) {
+      const p = pedidos.find((o) => o.id === id);
+      if (p?.status === OrderStatus.ASSIGNED && p.business.id === businessId) {
+        await iniciarEntrega(id);
+      }
     }
   };
 
@@ -330,10 +341,6 @@ export default function PedidosScreen() {
       await pedidosApi.reportarIncidencia(incidentPedidoId, incidentCode, incidentNotes.trim());
       setIncidentModalVisible(false);
       await cargarPedidos({ silent: true });
-      if (pedidoSeleccionado?.id === incidentPedidoId) {
-        setMostrarMapa(false);
-        setPedidoSeleccionado(null);
-      }
     } catch (e) {
       Alert.alert('Error', e instanceof Error ? e.message : 'No se pudo reportar la incidencia');
     } finally {
@@ -368,12 +375,6 @@ export default function PedidosScreen() {
                 prev.filter((p) => p.id !== pedidoId)
               );
               
-              // Si el modal está abierto y es el mismo pedido, cerrarlo
-              if (mostrarMapa && pedidoSeleccionado?.id === pedidoId) {
-                setMostrarMapa(false);
-                setPedidoSeleccionado(null);
-                setRepartidorLocation(null);
-              }
             } catch (error) {
               console.error('Error al completar entrega:', error);
             }
@@ -405,30 +406,20 @@ export default function PedidosScreen() {
       .finally(() => setMostrarModalEfectivo(true));
   };
 
-  const verMapa = async (pedido: PedidoResponse) => {
-    setPedidoSeleccionado(pedido);
-    
-    // Abrir el modal inmediatamente
-    // La ubicación ya está disponible desde el seguimiento continuo
-    setMostrarMapa(true);
-    
-    // Si por alguna razón no hay ubicación, intentar obtenerla
-    if (!repartidorLocation) {
-      locationService.getCurrentLocation()
-        .then((location) => {
-          setRepartidorLocation(location);
-        })
-        .catch((error) => {
-          console.error('Error obteniendo ubicación:', error);
-        });
-    }
-  };
+  const pedidosActivos = useMemo(
+    () => pedidos.filter(isActivePedido),
+    [pedidos],
+  );
+  const tieneActivos = pedidosActivos.length > 0;
 
-  const cerrarMapa = () => {
-    setMostrarMapa(false);
-    setPedidoSeleccionado(null);
-    // No limpiar la ubicación, mantenerla para la próxima apertura
-  };
+  const handleRoutePlanReady = useCallback((plan: RiderRoutePlan) => {
+    setRoutePlan((prev) => {
+      if (prev && riderRoutePlanSignature(prev) === riderRoutePlanSignature(plan)) {
+        return prev;
+      }
+      return plan;
+    });
+  }, []);
 
   const getEstadoColor = (estado: string) => {
     const colores: Record<string, string> = {
@@ -515,20 +506,12 @@ export default function PedidosScreen() {
 
       {/* Botones de acción */}
       {item.status === OrderStatus.ASSIGNED && (
-        <View style={styles.accionesContainer}>
-          <TouchableOpacity
-            style={styles.mapaBtnSecondary}
-            onPress={() => verMapa(item)}
-          >
-            <Text style={styles.mapaBtnSecondaryText}>Ver Ruta</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.iniciarBtn}
-            onPress={() => iniciarEntrega(item.id)}
-          >
-            <Text style={styles.iniciarBtnText}>Iniciar Entrega</Text>
-          </TouchableOpacity>
-        </View>
+        <TouchableOpacity
+          style={styles.iniciarBtn}
+          onPress={() => iniciarEntrega(item.id)}
+        >
+          <Text style={styles.iniciarBtnText}>Iniciar Entrega</Text>
+        </TouchableOpacity>
       )}
 
       {(item.status === OrderStatus.IN_TRAVEL || item.status === OrderStatus.ASSIGNED) && (
@@ -541,55 +524,75 @@ export default function PedidosScreen() {
       )}
 
       {item.status === OrderStatus.IN_TRAVEL && (
-        <View style={styles.accionesWrapper}>
-          <View style={styles.accionesContainer}>
-            <TouchableOpacity
-              style={styles.mapaBtnSecondary}
-              onPress={() => verMapa(item)}
-            >
-              <Text style={styles.mapaBtnSecondaryText}>Ver Ruta</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.completarBtn}
-              onPress={() => completarEntrega(item.id)}
-            >
-              <Text style={styles.completarBtnText}>Marcar como Entregado</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
+        <TouchableOpacity
+          style={styles.completarBtn}
+          onPress={() => completarEntrega(item.id)}
+        >
+          <Text style={styles.completarBtnText}>Marcar como Entregado</Text>
+        </TouchableOpacity>
       )}
     </View>
   );
 
-  return (
-    <SafeAreaView style={styles.container} edges={['top']}>
-      <View style={styles.header}>
-        {/* Título y estado de conexión */}
-        <View style={styles.headerTop}>
-          <TouchableOpacity
-            style={styles.menuBtn}
-            onPress={() => setMenuVisible(true)}
-            accessibilityLabel="Menú"
-          >
-            <Ionicons name="menu" size={26} color="#374151" />
-          </TouchableOpacity>
-          <View style={styles.headerCenter}>
-            <Text style={styles.welcomeText}>Bienvenido,</Text>
-            <Text style={styles.courierName}>
-              {repartidor?.first_name} {repartidor?.surname}
-            </Text>
-          </View>
-          <View style={styles.connectionIndicator}>
-            <Ionicons
-              name={connected ? 'wifi' : 'wifi-outline'}
-              size={24}
-              color={connected ? '#10b981' : '#ef4444'}
-            />
-          </View>
-        </View>
+  const renderHeaderTop = (compact?: boolean) => (
+    <View style={styles.headerTop}>
+      <TouchableOpacity
+        style={styles.menuBtn}
+        onPress={() => setMenuVisible(true)}
+        accessibilityLabel="Menú"
+      >
+        <Ionicons name="menu" size={26} color="#374151" />
+      </TouchableOpacity>
+      <View style={styles.headerCenter}>
+        {!compact && <Text style={styles.welcomeText}>Bienvenido,</Text>}
+        <Text style={compact ? styles.courierNameCompact : styles.courierName}>
+          {repartidor?.first_name} {repartidor?.surname}
+        </Text>
+      </View>
+      <View style={styles.connectionIndicator}>
+        <Ionicons
+          name={connected ? 'wifi' : 'wifi-outline'}
+          size={24}
+          color={connected ? '#10b981' : '#ef4444'}
+        />
+      </View>
+    </View>
+  );
 
-        {/* Efectivo en mano */}
-        <View style={styles.cashBalanceCard}>
+  const renderVistaToggle = () => (
+    <View style={styles.vistaToggle}>
+      <TouchableOpacity
+        style={[styles.vistaToggleBtn, vistaOperativa === 'ruta' && styles.vistaToggleBtnActive]}
+        onPress={() => setVistaOperativa('ruta')}
+      >
+        <Text
+          style={[
+            styles.vistaToggleText,
+            vistaOperativa === 'ruta' && styles.vistaToggleTextActive,
+          ]}
+        >
+          Ruta
+        </Text>
+      </TouchableOpacity>
+      <TouchableOpacity
+        style={[styles.vistaToggleBtn, vistaOperativa === 'inicio' && styles.vistaToggleBtnActive]}
+        onPress={() => setVistaOperativa('inicio')}
+      >
+        <Text
+          style={[
+            styles.vistaToggleText,
+            vistaOperativa === 'inicio' && styles.vistaToggleTextActive,
+          ]}
+        >
+          Inicio
+        </Text>
+      </TouchableOpacity>
+    </View>
+  );
+
+  const renderHomeBlocks = () => (
+    <>
+      <View style={styles.cashBalanceCard}>
           <View style={styles.cashIconContainer}>
             <MaterialCommunityIcons name="wallet" size={24} color="#3b82f6" />
           </View>
@@ -662,10 +665,148 @@ export default function PedidosScreen() {
 
           </>
         )}
-      </View>
+    </>
+  );
 
-      {/* Título de sección de pedidos */}
-      <View style={styles.ordersHeader}>
+  const listHeaderExtras = (
+    <>
+      {enPool && pendientes.length > 0 ? (
+        <View style={styles.pendingSection}>
+          <Text style={styles.pendingTitle}>En preparación en el pool</Text>
+          <Text style={styles.pendingHint}>
+            Solo lectura. El sistema asigna automáticamente cuando estés en turno y disponible.
+          </Text>
+          {pendientes.map((p) => (
+            <View key={p.id} style={styles.pendingCard}>
+              <Text style={styles.pendingCardTitle}>Pedido #{p.id}</Text>
+              <Text style={styles.pendingCardSub} numberOfLines={1}>
+                {p.destination_address || 'Sin dirección'}
+              </Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+      {riderId != null && (
+        <View style={styles.historialSection}>
+          <TouchableOpacity
+            onPress={() => {
+              if (!mostrarHistorial && historial.length === 0) {
+                void pedidosApi.obtenerHistorialEntregados(riderId).then(setHistorial);
+              }
+              setMostrarHistorial((v) => !v);
+            }}
+          >
+            <Text style={styles.historialToggle}>
+              {mostrarHistorial ? '▼' : '▶'} Entregas recientes ({historial.length || '…'})
+            </Text>
+          </TouchableOpacity>
+          {mostrarHistorial &&
+            historial.map((p) => (
+              <Text key={p.id} style={styles.historialItem}>
+                #{p.id} · ${pedidoAmount(p).toFixed(2)}
+              </Text>
+            ))}
+        </View>
+      )}
+    </>
+  );
+
+  return (
+    <SafeAreaView style={styles.container} edges={['top']}>
+      {tieneActivos ? (
+        <View style={styles.mapModeRoot}>
+          <View style={styles.headerCompact}>
+            {renderHeaderTop(true)}
+            <View style={styles.headerCompactRow}>
+              <TouchableOpacity style={styles.cashChip} onPress={handleLiquidarEfectivo}>
+                <MaterialCommunityIcons name="wallet" size={16} color="#3b82f6" />
+                <Text style={styles.cashChipText}>
+                  ${riderCashAmount(repartidor).toFixed(0)}
+                </Text>
+              </TouchableOpacity>
+              {renderVistaToggle()}
+            </View>
+          </View>
+
+          <View
+            style={styles.mapStage}
+            onLayout={(e) => {
+              const h = e.nativeEvent.layout.height;
+              if (h > 0) setMapStageHeight(h);
+            }}
+          >
+            <RiderMapView
+              pedidosActivos={pedidosActivos}
+              repartidorLocation={repartidorLocation}
+              onPlanReady={handleRoutePlanReady}
+            />
+
+            <RiderDraggableSheet
+              key={vistaOperativa}
+              stageHeight={mapStageHeight}
+              initialSnap="collapsed"
+              snapFractions={
+                vistaOperativa === 'ruta' ? [0.28, 0.55, 0.9] : [0.22, 0.58, 0.92]
+              }
+            >
+              {({ cycleSnap, snap }) =>
+                vistaOperativa === 'ruta' ? (
+                  <RiderOrdersSheet
+                    plan={routePlan}
+                    pedidosActivos={pedidosActivos}
+                    pendientes={pendientes}
+                    repartidorLocation={repartidorLocation}
+                    onRetirarEnComercio={(businessId, orderIds) =>
+                      void iniciarEntregasEnComercio(businessId, orderIds)
+                    }
+                    onEntregar={(id) => completarEntrega(id)}
+                    onIncidencia={abrirIncidencia}
+                    getEstadoColor={getEstadoColor}
+                    getEstadoTexto={getEstadoTexto}
+                    cycleSnap={cycleSnap}
+                    snap={snap}
+                  />
+                ) : (
+                  <RiderInicioPanel
+                    snap={snap}
+                    cycleSnap={cycleSnap}
+                    homeBlocks={renderHomeBlocks()}
+                    quickLinks={
+                      enPool ? (
+                        <View style={styles.quickLinksRow}>
+                          <TouchableOpacity
+                            style={styles.quickLinkBtn}
+                            onPress={() => router.push('/mi-pool')}
+                          >
+                            <Text style={styles.quickLinkText}>Mi pool</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={styles.quickLinkBtn}
+                            onPress={() => router.push('/mis-turnos')}
+                          >
+                            <Text style={styles.quickLinkText}>Mis turnos</Text>
+                          </TouchableOpacity>
+                        </View>
+                      ) : null
+                    }
+                    pedidosActivos={pedidosActivos}
+                    renderPedido={(item) => renderPedido({ item })}
+                    listExtras={listHeaderExtras}
+                    onRefresh={() => void cargarPedidos({ refresh: true })}
+                  />
+                )
+              }
+            </RiderDraggableSheet>
+          </View>
+        </View>
+      ) : (
+        <>
+          <View style={styles.header}>
+            {renderHeaderTop()}
+            {renderHomeBlocks()}
+          </View>
+
+          <View style={styles.ordersHeader}>
         <Text style={styles.ordersTitle}>Pedidos</Text>
         <TouchableOpacity
           style={styles.refreshButton}
@@ -681,48 +822,7 @@ export default function PedidosScreen() {
         renderItem={renderPedido}
         keyExtractor={(item) => item.id.toString()}
         contentContainerStyle={styles.listContent}
-        ListHeaderComponent={
-          <>
-            {enPool && pendientes.length > 0 ? (
-              <View style={styles.pendingSection}>
-                <Text style={styles.pendingTitle}>En preparación en el pool</Text>
-                <Text style={styles.pendingHint}>
-                  Solo lectura. El sistema asigna automáticamente cuando estés en turno y disponible.
-                </Text>
-                {pendientes.map((p) => (
-                  <View key={p.id} style={styles.pendingCard}>
-                    <Text style={styles.pendingCardTitle}>Pedido #{p.id}</Text>
-                    <Text style={styles.pendingCardSub} numberOfLines={1}>
-                      {p.destination_address || 'Sin dirección'}
-                    </Text>
-                  </View>
-                ))}
-              </View>
-            ) : null}
-            {riderId != null && (
-              <View style={styles.historialSection}>
-                <TouchableOpacity
-                  onPress={() => {
-                    if (!mostrarHistorial && historial.length === 0) {
-                      void pedidosApi.obtenerHistorialEntregados(riderId).then(setHistorial);
-                    }
-                    setMostrarHistorial((v) => !v);
-                  }}
-                >
-                  <Text style={styles.historialToggle}>
-                    {mostrarHistorial ? '▼' : '▶'} Entregas recientes ({historial.length || '…'})
-                  </Text>
-                </TouchableOpacity>
-                {mostrarHistorial &&
-                  historial.map((p) => (
-                    <Text key={p.id} style={styles.historialItem}>
-                      #{p.id} · ${pedidoAmount(p).toFixed(2)}
-                    </Text>
-                  ))}
-              </View>
-            )}
-          </>
-        }
+        ListHeaderComponent={listHeaderExtras}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -742,158 +842,10 @@ export default function PedidosScreen() {
           </View>
         }
       />
+        </>
+      )}
 
-      {/* Modal del Mapa */}
-      <Modal
-        visible={mostrarMapa}
-        animationType="slide"
-        onRequestClose={cerrarMapa}
-      >
-        <SafeAreaView style={styles.modalContainer} edges={['top']}>
-          {/* Header del Modal */}
-          <View style={styles.modalHeader}>
-            <TouchableOpacity
-              style={styles.backButton}
-              onPress={cerrarMapa}
-            >
-              <Ionicons name="arrow-back" size={24} color="#4b5563" />
-            </TouchableOpacity>
-            <View style={styles.modalHeaderInfo}>
-              <Text style={styles.modalTitle}>Detalles de Ruta</Text>
-            </View>
-          </View>
-
-          {pedidoSeleccionado && (
-            <>
-              {/* Badge de estado del pedido */}
-              <View style={styles.statusBadgeContainer}>
-                <View style={styles.statusBadge}>
-                  <Text style={styles.statusBadgeTitle}>
-                    {pedidoSeleccionado.business.name}
-                  </Text>
-                  <Text style={styles.statusBadgeSubtitle}>
-                    Pedido #{pedidoSeleccionado.id}
-                  </Text>
-                </View>
-                <View 
-                  style={[
-                    styles.statusIndicator,
-                    { backgroundColor: getEstadoColor(pedidoSeleccionado.status) }
-                  ]}
-                >
-                  <Text style={styles.statusIndicatorText}>
-                    {getEstadoTexto(pedidoSeleccionado.status)}
-                  </Text>
-                </View>
-              </View>
-
-              {/* Mapa */}
-              <View style={styles.mapContainer}>
-                <PedidoMapView 
-                  key={`map-${pedidoSeleccionado.id}-${mostrarMapa}`}
-                  pedido={pedidoSeleccionado} 
-                  repartidorLocation={repartidorLocation}
-                />
-              </View>
-
-              {/* Detalles de ubicaciones */}
-              <ScrollView style={styles.locationDetails}>
-                <View style={styles.locationSection}>
-                  <Text style={styles.locationSectionTitle}>Ubicación de Recogida</Text>
-                  <View style={styles.locationCard}>
-                    <View style={styles.locationIconContainer}>
-                      <View style={[styles.locationIconCircle, { backgroundColor: '#dbeafe' }]}>
-                        <Ionicons name="location" size={20} color="#3b82f6" />
-                      </View>
-                    </View>
-                    <View style={styles.locationInfo}>
-                      <Text style={styles.locationName}>
-                        {pedidoSeleccionado.business.name}
-                      </Text>
-                      <Text style={styles.locationAddress}>
-                        {pedidoSeleccionado.business.address}
-                      </Text>
-                    </View>
-                  </View>
-                </View>
-
-                <View style={styles.locationSection}>
-                  <Text style={styles.locationSectionTitle}>Ubicación de Entrega</Text>
-                  <View style={styles.locationCard}>
-                    <View style={styles.locationIconContainer}>
-                      <View style={[styles.locationIconCircle, { backgroundColor: '#d1fae5' }]}>
-                        <Ionicons name="location" size={20} color="#10b981" />
-                      </View>
-                    </View>
-                    <View style={styles.locationInfo}>
-                      <Text style={styles.locationName}>Cliente</Text>
-                      <Text style={styles.locationAddress}>
-                        {pedidoSeleccionado.destination_address}
-                      </Text>
-                      {pedidoSeleccionado.notes && (
-                        <View style={styles.locationNotesContainer}>
-                          <Ionicons name="chatbubble-outline" size={12} color="#9ca3af" />
-                          <Text style={styles.locationNotes}>
-                            {pedidoSeleccionado.notes}
-                          </Text>
-                        </View>
-                      )}
-                    </View>
-                  </View>
-                </View>
-
-                {/* Resumen del pedido */}
-                <View style={styles.orderSummary}>
-                  <Text style={styles.orderSummaryTitle}>Resumen del Pedido</Text>
-                  <View style={styles.orderSummaryContent}>
-                    <Text style={styles.orderDescription}>
-                      {pedidoSeleccionado.description}
-                    </Text>
-                    <View style={styles.orderAmount}>
-                      <Text style={styles.orderAmountLabel}>Total</Text>
-                      <Text style={styles.orderAmountValue}>
-                        ${pedidoAmount(pedidoSeleccionado).toFixed(2)}
-                      </Text>
-                    </View>
-                  </View>
-                </View>
-              </ScrollView>
-
-              {/* Botones de acción */}
-              <View style={styles.modalActions}>
-                {pedidoSeleccionado.status === OrderStatus.ASSIGNED && (
-                  <TouchableOpacity
-                    style={styles.actionButtonPrimary}
-                    onPress={() => {
-                      iniciarEntrega(pedidoSeleccionado.id);
-                      // No cerrar el modal, se actualizará automáticamente
-                    }}
-                  >
-                    <Text style={styles.actionButtonText}>
-                      Iniciar Entrega
-                    </Text>
-                  </TouchableOpacity>
-                )}
-
-                {pedidoSeleccionado.status === OrderStatus.IN_TRAVEL && (
-                  <TouchableOpacity
-                    style={styles.actionButtonSuccess}
-                    onPress={() => {
-                      completarEntrega(pedidoSeleccionado.id);
-                    }}
-                  >
-                    <Text style={styles.actionButtonText}>
-                      Marcar como Entregado
-                    </Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-            </>
-          )}
-        </SafeAreaView>
-      </Modal>
-
-      {/* Modal para Actualizar Efectivo */}
+      {/* Modal incidencia */}
       <Modal
         visible={incidentModalVisible}
         animationType="slide"
@@ -996,6 +948,89 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#f5f5f5',
+  },
+  mapModeRoot: {
+    flex: 1,
+  },
+  headerCompact: {
+    backgroundColor: 'white',
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#e5e7eb',
+  },
+  headerCompactRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 8,
+    gap: 8,
+  },
+  courierNameCompact: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#3b82f6',
+  },
+  cashChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#eff6ff',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 20,
+  },
+  cashChipText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#1e40af',
+  },
+  vistaToggle: {
+    flexDirection: 'row',
+    backgroundColor: '#f3f4f6',
+    borderRadius: 10,
+    padding: 3,
+  },
+  vistaToggleBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  vistaToggleBtnActive: {
+    backgroundColor: '#667eea',
+  },
+  vistaToggleText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#6b7280',
+  },
+  vistaToggleTextActive: {
+    color: '#fff',
+  },
+  mapStage: {
+    flex: 1,
+    position: 'relative',
+    minHeight: 280,
+  },
+  quickLinksRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 12,
+  },
+  quickLinkBtn: {
+    flex: 1,
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+    borderRadius: 10,
+    paddingVertical: 10,
+    alignItems: 'center',
+  },
+  quickLinkText: {
+    color: '#667eea',
+    fontWeight: '600',
+    fontSize: 14,
   },
   header: {
     backgroundColor: 'white',
@@ -1440,10 +1475,13 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#f5f5f5',
   },
+  modalBody: {
+    flex: 1,
+  },
   modalHeader: {
     backgroundColor: 'white',
-    paddingTop: 16,
-    paddingBottom: 16,
+    paddingTop: 12,
+    paddingBottom: 12,
     paddingHorizontal: 16,
     flexDirection: 'row',
     alignItems: 'center',
@@ -1473,9 +1511,10 @@ const styles = StyleSheet.create({
   statusBadgeContainer: {
     backgroundColor: 'white',
     marginHorizontal: 16,
-    marginVertical: 16,
+    marginTop: 8,
+    marginBottom: 8,
     borderRadius: 12,
-    padding: 12,
+    padding: 10,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -1509,10 +1548,14 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   mapContainer: {
-    height: 300,
+    flex: 0.58,
+    minHeight: 240,
+    maxHeight: '58%',
     marginHorizontal: 16,
+    marginBottom: 8,
     borderRadius: 16,
     overflow: 'hidden',
+    backgroundColor: '#e5e7eb',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
@@ -1521,8 +1564,12 @@ const styles = StyleSheet.create({
   },
   locationDetails: {
     flex: 1,
+  },
+  locationDetailsContent: {
     paddingHorizontal: 16,
-    paddingTop: 16,
+    paddingTop: 8,
+    paddingBottom: 24,
+    flexGrow: 1,
   },
   locationSection: {
     marginBottom: 16,
