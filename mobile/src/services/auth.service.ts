@@ -10,8 +10,6 @@ import {
   clearPendingRegistration,
 } from './pending-registration';
 
-const DEFAULT_POOL_ID = Number(process.env.EXPO_PUBLIC_DEFAULT_POOL_ID || '1') || 1;
-
 /** Donde cae el link del mail de confirmación (web /auth/callback, no el login de comercio). */
 function getEmailRedirectUrl(): string | undefined {
   const url = process.env.EXPO_PUBLIC_AUTH_REDIRECT_URL?.trim();
@@ -64,7 +62,6 @@ async function crearPerfilRepartidor(input: RegisterRiderInput): Promise<void> {
     license_plate: input.license_plate.trim(),
     available: false,
     active: true,
-    pool_id: DEFAULT_POOL_ID,
   });
 }
 

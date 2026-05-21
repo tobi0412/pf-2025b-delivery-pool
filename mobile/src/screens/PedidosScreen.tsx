@@ -9,6 +9,7 @@ import {
   Alert,
   Modal,
   ScrollView,
+  TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -38,6 +39,14 @@ export default function PedidosScreen() {
   const lastLocationSyncRef = useRef(0);
   const repartidorIdRef = useRef<number | null>(null);
   const [pedidos, setPedidos] = useState<PedidoResponse[]>([]);
+  const [pendientes, setPendientes] = useState<PedidoResponse[]>([]);
+  const [incidentModalVisible, setIncidentModalVisible] = useState(false);
+  const [incidentPedidoId, setIncidentPedidoId] = useState<number | null>(null);
+  const [incidentCode, setIncidentCode] = useState('CLIENT_ABSENT');
+  const [incidentNotes, setIncidentNotes] = useState('');
+  const [incidentSubmitting, setIncidentSubmitting] = useState(false);
+  const [historial, setHistorial] = useState<PedidoResponse[]>([]);
+  const [mostrarHistorial, setMostrarHistorial] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const realtimeStatus = useDeliveryRealtimeStatus();
@@ -136,6 +145,16 @@ export default function PedidosScreen() {
         }
         const activos = await pedidosApi.obtenerActivosPorRepartidor(riderId);
         setPedidos(activos);
+        if (enPool) {
+          try {
+            const pending = await pedidosApi.obtenerPendientesPool();
+            setPendientes(pending);
+          } catch {
+            setPendientes([]);
+          }
+        } else {
+          setPendientes([]);
+        }
         return activos;
       } catch (error) {
         console.error('Error al cargar pedidos:', error);
@@ -147,7 +166,7 @@ export default function PedidosScreen() {
         }
       }
     },
-    [riderId]
+    [riderId, enPool]
   );
 
   useEffect(() => {
@@ -235,38 +254,29 @@ export default function PedidosScreen() {
     }
   };
 
-  const reportarIncidencia = (pedidoId: number) => {
-    const opciones = [
-      { code: 'CLIENT_ABSENT', label: 'Cliente ausente' },
-      { code: 'WRONG_ADDRESS', label: 'Dirección incorrecta' },
-      { code: 'MERCHANT_CLOSED', label: 'Comercio cerrado' },
-      { code: 'ORDER_DAMAGED', label: 'Pedido dañado' },
-      { code: 'RIDER_EMERGENCY', label: 'Emergencia del rider' },
-    ];
-    Alert.alert(
-      'Reportar incidencia',
-      'Seleccioná el motivo. El pedido se cancelará sin penalización.',
-      [
-        ...opciones.map((o) => ({
-          text: o.label,
-          onPress: () => {
-            void (async () => {
-              try {
-                await pedidosApi.reportarIncidencia(pedidoId, o.code);
-                await cargarPedidos({ silent: true });
-                if (pedidoSeleccionado?.id === pedidoId) {
-                  setMostrarMapa(false);
-                  setPedidoSeleccionado(null);
-                }
-              } catch (e) {
-                Alert.alert('Error', e instanceof Error ? e.message : 'No se pudo reportar la incidencia');
-              }
-            })();
-          },
-        })),
-        { text: 'Cancelar', style: 'cancel' },
-      ]
-    );
+  const abrirIncidencia = (pedidoId: number) => {
+    setIncidentPedidoId(pedidoId);
+    setIncidentCode('CLIENT_ABSENT');
+    setIncidentNotes('');
+    setIncidentModalVisible(true);
+  };
+
+  const enviarIncidencia = async () => {
+    if (incidentPedidoId == null) return;
+    setIncidentSubmitting(true);
+    try {
+      await pedidosApi.reportarIncidencia(incidentPedidoId, incidentCode, incidentNotes.trim());
+      setIncidentModalVisible(false);
+      await cargarPedidos({ silent: true });
+      if (pedidoSeleccionado?.id === incidentPedidoId) {
+        setMostrarMapa(false);
+        setPedidoSeleccionado(null);
+      }
+    } catch (e) {
+      Alert.alert('Error', e instanceof Error ? e.message : 'No se pudo reportar la incidencia');
+    } finally {
+      setIncidentSubmitting(false);
+    }
   };
 
   const completarEntrega = async (pedidoId: number) => {
@@ -461,7 +471,7 @@ export default function PedidosScreen() {
       {(item.status === OrderStatus.IN_TRAVEL || item.status === OrderStatus.ASSIGNED) && (
         <TouchableOpacity
           style={styles.incidenciaBtn}
-          onPress={() => reportarIncidencia(item.id)}
+          onPress={() => abrirIncidencia(item.id)}
         >
           <Text style={styles.incidenciaBtnText}>Reportar incidencia</Text>
         </TouchableOpacity>
@@ -539,6 +549,18 @@ export default function PedidosScreen() {
           </View>
         )}
 
+        {enPool && repartidor?.cash_settlement_blocked && (
+          <TouchableOpacity
+            style={styles.blockedBanner}
+            onPress={() => router.push('/mi-pool')}
+          >
+            <Ionicons name="warning-outline" size={18} color="#b91c1c" />
+            <Text style={styles.blockedBannerText}>
+              Liquidación de efectivo bloqueada. No recibirás pedidos hasta regularizar. Tocá para ver detalles.
+            </Text>
+          </TouchableOpacity>
+        )}
+
         {enPool && (
           <View style={styles.turnosRow}>
             <TouchableOpacity
@@ -550,10 +572,10 @@ export default function PedidosScreen() {
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.turnosBtn}
-              onPress={() => router.push('/datos-cobro')}
+              onPress={() => router.push('/mi-pool')}
             >
-              <MaterialCommunityIcons name="bank" size={18} color="#667eea" />
-              <Text style={styles.turnosBtnText}>CBU / cobro</Text>
+              <MaterialCommunityIcons name="office-building" size={18} color="#667eea" />
+              <Text style={styles.turnosBtnText}>Mi pool</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -592,6 +614,48 @@ export default function PedidosScreen() {
         renderItem={renderPedido}
         keyExtractor={(item) => item.id.toString()}
         contentContainerStyle={styles.listContent}
+        ListHeaderComponent={
+          <>
+            {enPool && pendientes.length > 0 ? (
+              <View style={styles.pendingSection}>
+                <Text style={styles.pendingTitle}>En preparación en el pool</Text>
+                <Text style={styles.pendingHint}>
+                  Solo lectura. El sistema asigna automáticamente cuando estés en turno y disponible.
+                </Text>
+                {pendientes.map((p) => (
+                  <View key={p.id} style={styles.pendingCard}>
+                    <Text style={styles.pendingCardTitle}>Pedido #{p.id}</Text>
+                    <Text style={styles.pendingCardSub} numberOfLines={1}>
+                      {p.destination_address || 'Sin dirección'}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+            {riderId != null && (
+              <View style={styles.historialSection}>
+                <TouchableOpacity
+                  onPress={() => {
+                    if (!mostrarHistorial && historial.length === 0) {
+                      void pedidosApi.obtenerHistorialEntregados(riderId).then(setHistorial);
+                    }
+                    setMostrarHistorial((v) => !v);
+                  }}
+                >
+                  <Text style={styles.historialToggle}>
+                    {mostrarHistorial ? '▼' : '▶'} Entregas recientes ({historial.length || '…'})
+                  </Text>
+                </TouchableOpacity>
+                {mostrarHistorial &&
+                  historial.map((p) => (
+                    <Text key={p.id} style={styles.historialItem}>
+                      #{p.id} · ${pedidoAmount(p).toFixed(2)}
+                    </Text>
+                  ))}
+              </View>
+            )}
+          </>
+        }
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -763,6 +827,60 @@ export default function PedidosScreen() {
       </Modal>
 
       {/* Modal para Actualizar Efectivo */}
+      <Modal
+        visible={incidentModalVisible}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setIncidentModalVisible(false)}
+      >
+        <View style={styles.incidentOverlay}>
+          <View style={styles.incidentCard}>
+            <Text style={styles.incidentTitle}>Reportar incidencia</Text>
+            <Text style={styles.incidentHint}>
+              El pedido se cancelará sin penalización de honorario.
+            </Text>
+            {[
+              { code: 'CLIENT_ABSENT', label: 'Cliente ausente' },
+              { code: 'WRONG_ADDRESS', label: 'Dirección incorrecta' },
+              { code: 'MERCHANT_CLOSED', label: 'Comercio cerrado' },
+              { code: 'ORDER_DAMAGED', label: 'Pedido dañado' },
+              { code: 'RIDER_EMERGENCY', label: 'Emergencia del rider' },
+            ].map((o) => (
+              <TouchableOpacity
+                key={o.code}
+                style={[
+                  styles.incidentOption,
+                  incidentCode === o.code && styles.incidentOptionActive,
+                ]}
+                onPress={() => setIncidentCode(o.code)}
+              >
+                <Text style={styles.incidentOptionText}>{o.label}</Text>
+              </TouchableOpacity>
+            ))}
+            <Text style={styles.incidentLabel}>Notas (opcional)</Text>
+            <TextInput
+              style={styles.incidentInput}
+              value={incidentNotes}
+              onChangeText={setIncidentNotes}
+              multiline
+              placeholder="Detalle adicional…"
+            />
+            <TouchableOpacity
+              style={styles.incidentSubmit}
+              disabled={incidentSubmitting}
+              onPress={() => void enviarIncidencia()}
+            >
+              <Text style={styles.incidentSubmitText}>
+                {incidentSubmitting ? 'Enviando…' : 'Confirmar incidencia'}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => setIncidentModalVisible(false)}>
+              <Text style={styles.incidentCancel}>Cancelar</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
       <ModalLiquidarEfectivo
         visible={mostrarModalEfectivo}
         repartidor={repartidor}
@@ -876,6 +994,102 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
   },
+  blockedBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    marginTop: 10,
+    padding: 12,
+    backgroundColor: '#fef2f2',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#fecaca',
+  },
+  blockedBannerText: {
+    flex: 1,
+    fontSize: 13,
+    color: '#991b1b',
+    lineHeight: 18,
+  },
+  pendingSection: {
+    marginBottom: 16,
+    paddingBottom: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#e5e7eb',
+  },
+  pendingTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#374151',
+  },
+  pendingHint: {
+    fontSize: 12,
+    color: '#6b7280',
+    marginTop: 4,
+    marginBottom: 8,
+  },
+  pendingCard: {
+    backgroundColor: '#fffbeb',
+    borderRadius: 8,
+    padding: 10,
+    marginBottom: 6,
+    borderWidth: 1,
+    borderColor: '#fde68a',
+  },
+  pendingCardTitle: {
+    fontWeight: '600',
+    fontSize: 14,
+  },
+  pendingCardSub: {
+    fontSize: 12,
+    color: '#666',
+    marginTop: 2,
+  },
+  incidentOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    justifyContent: 'flex-end',
+  },
+  incidentCard: {
+    backgroundColor: '#fff',
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    padding: 20,
+    maxHeight: '85%',
+  },
+  incidentTitle: { fontSize: 18, fontWeight: '700' },
+  incidentHint: { fontSize: 13, color: '#666', marginVertical: 8 },
+  incidentOption: {
+    padding: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+    marginBottom: 6,
+  },
+  incidentOptionActive: { borderColor: '#667eea', backgroundColor: '#eef2ff' },
+  incidentOptionText: { fontSize: 14 },
+  incidentLabel: { fontSize: 14, fontWeight: '600', marginTop: 8 },
+  incidentInput: {
+    borderWidth: 1,
+    borderColor: '#ddd',
+    borderRadius: 8,
+    padding: 10,
+    minHeight: 72,
+    marginTop: 4,
+    textAlignVertical: 'top',
+  },
+  incidentSubmit: {
+    backgroundColor: '#dc2626',
+    padding: 14,
+    borderRadius: 8,
+    alignItems: 'center',
+    marginTop: 12,
+  },
+  incidentSubmitText: { color: '#fff', fontWeight: '600' },
+  incidentCancel: { textAlign: 'center', color: '#667eea', marginTop: 12 },
+  historialSection: { marginBottom: 12 },
+  historialToggle: { fontSize: 14, fontWeight: '600', color: '#667eea' },
+  historialItem: { fontSize: 13, color: '#555', marginTop: 4 },
   poolBanner: {
     flexDirection: 'row',
     alignItems: 'flex-start',

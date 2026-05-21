@@ -23,10 +23,17 @@ export function subscribeDeliveryRealtime(options: {
   poolId: number | null;
   onOrdersChange: () => void;
   onRiderProfileChange: () => void;
+  onShiftBookingsChange?: () => void;
   onConnectionStatus?: (status: RealtimeConnectionStatus) => void;
 }): DeliveryRealtimeSubscription {
-  const { riderId, poolId, onOrdersChange, onRiderProfileChange, onConnectionStatus } =
-    options;
+  const {
+    riderId,
+    poolId,
+    onOrdersChange,
+    onRiderProfileChange,
+    onShiftBookingsChange,
+    onConnectionStatus,
+  } = options;
 
   if (!supabase) {
     onConnectionStatus?.('unconfigured');
@@ -35,6 +42,9 @@ export function subscribeDeliveryRealtime(options: {
 
   const emitOrders = debounceTrailing(onOrdersChange, 2000);
   const emitRiderProfile = debounceTrailing(onRiderProfileChange, 5000);
+  const emitShiftBookings = onShiftBookingsChange
+    ? debounceTrailing(onShiftBookingsChange, 2000)
+    : () => {};
 
   const shouldHandleOrderEvent = (payload: PostgresChangePayload) => {
     if (poolId == null) return true;
@@ -65,6 +75,16 @@ export function subscribeDeliveryRealtime(options: {
         filter: `id=eq.${riderId}`,
       },
       () => emitRiderProfile()
+    )
+    .on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'rider_shift_bookings',
+        filter: `rider_id=eq.${riderId}`,
+      },
+      () => emitShiftBookings()
     )
     .subscribe((status) => {
       if (status === 'SUBSCRIBED') {

@@ -107,6 +107,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         return;
       }
       void cargarRepartidorSesion(nextSession)
+        .then(() => registerRiderPushToken().catch((err) => console.warn('Push token:', err)))
         .catch((err) => {
           logPerfilError(err);
           setRepartidor(null);

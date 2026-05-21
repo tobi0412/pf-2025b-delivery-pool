@@ -47,4 +47,8 @@ export const repartidorApi = {
   vincularCuentaSupabase: async (): Promise<void> => {
     await api.post('/riders/link-account');
   },
+
+  patchAvailability: async (id: number, available: boolean): Promise<void> => {
+    await api.patch(`/riders/${id}/availability`, { available });
+  },
 };

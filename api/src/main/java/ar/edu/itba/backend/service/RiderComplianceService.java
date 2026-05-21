@@ -50,6 +50,13 @@ public class RiderComplianceService {
             .toList();
     }
 
+    @Transactional(readOnly = true)
+    public List<RiderComplianceEventDTO> listForRider(long riderId, int limit) {
+        return eventDao.findByRiderId(riderId, limit).stream()
+            .map(RiderComplianceEventDTO::from)
+            .toList();
+    }
+
     private void record(Rider rider, Pool pool, ComplianceEventCode code, String metadataJson) {
         RiderComplianceEvent event = new RiderComplianceEvent();
         event.setRider(rider);

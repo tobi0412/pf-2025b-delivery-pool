@@ -5,6 +5,7 @@ import ar.edu.itba.backend.dto.ShiftBookingCreateDTO;
 import ar.edu.itba.backend.model.OrderStatus;
 import ar.edu.itba.backend.model.ShiftBookingStatus;
 import ar.edu.itba.backend.persistence.OrderJpaDao;
+import ar.edu.itba.backend.persistence.RiderJpaDao;
 import ar.edu.itba.backend.persistence.RiderShiftBookingJpaDao;
 import ar.edu.itba.backend.scheduling.ShiftNoShowScheduler;
 import ar.edu.itba.backend.service.PoolAutoAssignmentService;
@@ -26,7 +27,9 @@ import java.time.LocalTime;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @ActiveProfiles("test")
@@ -51,6 +54,9 @@ class ShiftCheckInPlanningIntegrationTest {
 
     @Autowired
     private RiderShiftBookingJpaDao bookingDao;
+
+    @Autowired
+    private RiderJpaDao riderDao;
 
     @Autowired
     private ShiftNoShowScheduler shiftNoShowScheduler;
@@ -109,6 +115,41 @@ class ShiftCheckInPlanningIntegrationTest {
         assertEquals(OrderStatus.ASSIGNED, order.getStatus());
         assertEquals(scenario.riderId(), order.getRider().getId());
         assertNotNull(order.getAssignedDate());
+    }
+
+    @Test
+    void checkInSetsRiderAvailableAndCheckOutClearsIt() {
+        var scenario = fixture.seedPoolWithRiderAndBusiness();
+        LocalDate today = LocalDate.now();
+        LocalTime start = LocalDateTime.now().minusHours(1).toLocalTime();
+        LocalTime end = LocalDateTime.now().plusHours(2).toLocalTime();
+
+        var slot = poolShiftSlotService.create(
+            scenario.poolId(),
+            new PoolShiftSlotCreateDTO(null, today, start, end, "AVAIL", 5, true)
+        );
+        var adminAuth = auth("admin-sub", "ROLE_ADMIN");
+        var booking = riderShiftBookingService.create(
+            scenario.poolId(),
+            new ShiftBookingCreateDTO(scenario.riderId(), slot.id(), today),
+            adminAuth
+        );
+
+        var rider = riderDao.findById(scenario.riderId()).orElseThrow();
+        rider.setAvailable(false);
+        entityManager.flush();
+
+        riderShiftBookingService.checkIn(booking.id(), adminAuth);
+        entityManager.flush();
+        entityManager.clear();
+
+        assertTrue(riderDao.findById(scenario.riderId()).orElseThrow().getAvailable());
+
+        riderShiftBookingService.checkOut(booking.id(), adminAuth);
+        entityManager.flush();
+        entityManager.clear();
+
+        assertFalse(riderDao.findById(scenario.riderId()).orElseThrow().getAvailable());
     }
 
     @Test

@@ -1,5 +1,6 @@
 package ar.edu.itba.backend.service;
 
+import ar.edu.itba.backend.dto.RiderComplianceEventDTO;
 import ar.edu.itba.backend.dto.RiderCreateDTO;
 import ar.edu.itba.backend.dto.RiderJoinPoolDTO;
 import ar.edu.itba.backend.exception.ConflictException;
@@ -33,6 +34,7 @@ public class RiderService {
     private final PoolJpaDao poolJpaDao;
     private final PoolInvitationJpaDao poolInvitationJpaDao;
     private final RiderShiftBookingService riderShiftBookingService;
+    private final RiderComplianceService complianceService;
     private final ApplicationEventPublisher eventPublisher;
 
     @Autowired
@@ -41,13 +43,19 @@ public class RiderService {
         PoolJpaDao poolJpaDao,
         PoolInvitationJpaDao poolInvitationJpaDao,
         RiderShiftBookingService riderShiftBookingService,
+        RiderComplianceService complianceService,
         ApplicationEventPublisher eventPublisher
     ) {
         this.riderDao = riderDao;
         this.poolJpaDao = poolJpaDao;
         this.poolInvitationJpaDao = poolInvitationJpaDao;
         this.riderShiftBookingService = riderShiftBookingService;
+        this.complianceService = complianceService;
         this.eventPublisher = eventPublisher;
+    }
+
+    public List<RiderComplianceEventDTO> listMyComplianceEvents(long riderId, int limit) {
+        return complianceService.listForRider(riderId, limit);
     }
 
     public List<Rider> getAll() {

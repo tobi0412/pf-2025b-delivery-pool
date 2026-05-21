@@ -21,6 +21,7 @@ type SyncListener = {
   id: symbol;
   onOrdersChange?: () => void;
   onRiderProfileChange?: () => void;
+  onShiftBookingsChange?: () => void;
 };
 
 type DeliverySyncContextValue = {
@@ -40,6 +41,7 @@ export function DeliverySyncProvider({ children }: { children: ReactNode }) {
   const realtimeConnectedRef = useRef(false);
   const emitOrdersRef = useRef<() => void>(() => {});
   const emitRiderProfileRef = useRef<() => void>(() => {});
+  const emitShiftBookingsRef = useRef<() => void>(() => {});
 
   const emitOrders = useCallback(() => {
     listenersRef.current.forEach((l) => l.onOrdersChange?.());
@@ -49,10 +51,15 @@ export function DeliverySyncProvider({ children }: { children: ReactNode }) {
     listenersRef.current.forEach((l) => l.onRiderProfileChange?.());
   }, []);
 
+  const emitShiftBookings = useCallback(() => {
+    listenersRef.current.forEach((l) => l.onShiftBookingsChange?.());
+  }, []);
+
   useEffect(() => {
     emitOrdersRef.current = emitOrders;
     emitRiderProfileRef.current = emitRiderProfile;
-  }, [emitOrders, emitRiderProfile]);
+    emitShiftBookingsRef.current = emitShiftBookings;
+  }, [emitOrders, emitRiderProfile, emitShiftBookings]);
 
   const registerListener = useCallback(
     (listener: Omit<SyncListener, 'id'>) => {
@@ -98,6 +105,7 @@ export function DeliverySyncProvider({ children }: { children: ReactNode }) {
       poolId: repartidor.pool_id ?? null,
       onOrdersChange: () => emitOrdersRef.current(),
       onRiderProfileChange: () => emitRiderProfileRef.current(),
+      onShiftBookingsChange: () => emitShiftBookingsRef.current(),
       onConnectionStatus: (status) => {
         setRealtimeStatus(status);
         realtimeConnectedRef.current = status === 'connected';
@@ -153,6 +161,7 @@ export function DeliverySyncProvider({ children }: { children: ReactNode }) {
 export function useDeliverySync(options: {
   onOrdersChange?: () => void;
   onRiderProfileChange?: () => void;
+  onShiftBookingsChange?: () => void;
 }) {
   const ctx = useContext(DeliverySyncContext);
   if (!ctx) {
@@ -161,13 +170,16 @@ export function useDeliverySync(options: {
 
   const ordersRef = useRef(options.onOrdersChange);
   const riderRef = useRef(options.onRiderProfileChange);
+  const shiftsRef = useRef(options.onShiftBookingsChange);
   ordersRef.current = options.onOrdersChange;
   riderRef.current = options.onRiderProfileChange;
+  shiftsRef.current = options.onShiftBookingsChange;
 
   useEffect(() => {
     return ctx.registerListener({
       onOrdersChange: () => ordersRef.current?.(),
       onRiderProfileChange: () => riderRef.current?.(),
+      onShiftBookingsChange: () => shiftsRef.current?.(),
     });
   }, [ctx]);
 }

@@ -54,6 +54,17 @@ export const pedidosApi = {
     );
   },
 
+  /** Cola del pool en preparación (solo lectura). */
+  obtenerPendientesPool: async (): Promise<PedidoResponse[]> => {
+    const response = await api.get<PedidoResponse[]>('/orders/pending');
+    return response.data;
+  },
+
+  obtenerHistorialEntregados: async (riderId: number): Promise<PedidoResponse[]> => {
+    const response = await api.get<PedidoResponse[]>('/orders', { params: { riderId } });
+    return response.data.filter((p) => p.status === 'DELIVERED').slice(0, 30);
+  },
+
   obtenerPorId: async (pedidoId: number): Promise<PedidoResponse> => {
     const response = await api.get<PedidoResponse>(`/orders/${pedidoId}`);
     return response.data;

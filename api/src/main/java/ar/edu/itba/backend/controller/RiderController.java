@@ -1,6 +1,7 @@
 package ar.edu.itba.backend.controller;
 
 import ar.edu.itba.backend.dto.RiderAvailabilityDTO;
+import ar.edu.itba.backend.dto.RiderComplianceEventDTO;
 import ar.edu.itba.backend.dto.RiderJoinPoolDTO;
 import ar.edu.itba.backend.dto.PayoutDetailsPatchDTO;
 import ar.edu.itba.backend.dto.RiderPushTokenPatchDTO;
@@ -150,6 +151,19 @@ public class RiderController {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
         riderService.updatePushToken(sub, body.expoPushToken());
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/me/compliance-events")
+    public ResponseEntity<List<RiderComplianceEventDTO>> myComplianceEvents(
+        @RequestParam(defaultValue = "20") int limit,
+        Authentication authentication
+    ) {
+        String sub = AuthUserIds.jwtSubject(authentication)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        var rider = riderService.getByAuthUserId(sub);
+        return ResponseEntity.ok(
+            riderService.listMyComplianceEvents(rider.getId(), Math.min(Math.max(limit, 1), 50))
+        );
     }
 
     @GetMapping("/me/shift-bookings")

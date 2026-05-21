@@ -12,14 +12,29 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { shiftApi, RiderShiftBooking } from '../services/shift.service';
+import { poolApi } from '../services/pool.service';
+import { locationService } from '../services/location.service';
+import { isWithinPoolRadius } from '../utils/geofence';
 import { formatShiftTime } from '../utils/shift-format';
+import { useAuth } from '../contexts/AuthContext';
+import { useDeliverySync } from '../contexts/DeliverySyncContext';
 
 type Props = {
   onBack: () => void;
 };
 
+function statusLabel(item: RiderShiftBooking): string {
+  if (item.status === 'NO_SHOW') return 'No-show';
+  if (item.status === 'CANCELLED') return 'Cancelado';
+  if (item.status === 'COMPLETED') return 'Completado';
+  if (item.late_cancel) return 'Cancelación tardía';
+  if (item.checked_in_at && !item.checked_out_at) return 'En curso';
+  return 'Reservado';
+}
+
 export default function MisTurnosScreen({ onBack }: Props) {
   const router = useRouter();
+  const { repartidor, recargarRepartidor } = useAuth();
   const [bookings, setBookings] = useState<RiderShiftBooking[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -39,6 +54,12 @@ export default function MisTurnosScreen({ onBack }: Props) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useDeliverySync({
+    onShiftBookingsChange: () => {
+      void load();
+    },
+  });
 
   const cancel = (b: RiderShiftBooking) => {
     Alert.alert(
@@ -108,13 +129,40 @@ export default function MisTurnosScreen({ onBack }: Props) {
                 {formatShiftTime(item.start_time)} – {formatShiftTime(item.end_time)}
                 {item.slot_label ? ` · ${item.slot_label}` : ''}
               </Text>
+              <Text style={styles.statusBadge}>{statusLabel(item)}</Text>
               {!item.checked_in_at && item.status === 'BOOKED' && (
                 <TouchableOpacity
                   style={styles.checkInBtn}
                   onPress={() => {
                     void (async () => {
                       try {
+                        const poolId = repartidor?.pool_id;
+                        if (poolId) {
+                          const [pool, loc] = await Promise.all([
+                            poolApi.get(poolId),
+                            locationService.getCurrentLocation(),
+                          ]);
+                          if (
+                            loc &&
+                            pool.center_latitude != null &&
+                            pool.center_longitude != null &&
+                            pool.operation_radius_meters != null &&
+                            !isWithinPoolRadius(
+                              loc,
+                              pool.center_latitude,
+                              pool.center_longitude,
+                              pool.operation_radius_meters
+                            )
+                          ) {
+                            Alert.alert(
+                              'Fuera de zona',
+                              'Tenés que estar dentro del área del pool para iniciar el turno.'
+                            );
+                            return;
+                          }
+                        }
                         await shiftApi.checkIn(item.id);
+                        await recargarRepartidor();
                         await load();
                       } catch (e) {
                         Alert.alert('Error', e instanceof Error ? e.message : 'No se pudo iniciar el turno');
@@ -132,6 +180,7 @@ export default function MisTurnosScreen({ onBack }: Props) {
                     void (async () => {
                       try {
                         await shiftApi.checkOut(item.id);
+                        await recargarRepartidor();
                         await load();
                       } catch (e) {
                         Alert.alert('Error', e instanceof Error ? e.message : 'No se pudo finalizar el turno');
@@ -145,9 +194,11 @@ export default function MisTurnosScreen({ onBack }: Props) {
               {item.checked_in_at && (
                 <Text style={styles.checkedInLabel}>Turno iniciado</Text>
               )}
-              <TouchableOpacity style={styles.cancelBtn} onPress={() => cancel(item)}>
-                <Text style={styles.cancelText}>Cancelar reserva</Text>
-              </TouchableOpacity>
+              {item.status === 'BOOKED' && !item.checked_in_at && (
+                <TouchableOpacity style={styles.cancelBtn} onPress={() => cancel(item)}>
+                  <Text style={styles.cancelText}>Cancelar reserva</Text>
+                </TouchableOpacity>
+              )}
             </View>
           )}
         />
@@ -200,6 +251,7 @@ const styles = StyleSheet.create({
   },
   checkOutText: { color: '#fff', fontWeight: '600', fontSize: 14 },
   checkedInLabel: { marginTop: 6, fontSize: 13, color: '#2e7d32', fontWeight: '500' },
+  statusBadge: { marginTop: 6, fontSize: 12, color: '#455a64', fontWeight: '600' },
   cancelBtn: { marginTop: 10, alignSelf: 'flex-start' },
   cancelText: { color: '#c62828', fontSize: 14, fontWeight: '500' },
 });

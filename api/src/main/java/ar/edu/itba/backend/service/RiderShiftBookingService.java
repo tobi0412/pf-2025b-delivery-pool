@@ -202,6 +202,12 @@ public class RiderShiftBookingService {
 
         booking.setCheckedInAt(now);
         bookingDao.merge(booking);
+
+        Rider rider = booking.getRider();
+        if (!Boolean.TRUE.equals(rider.getAvailable())) {
+            rider.setAvailable(true);
+        }
+
         return toDto(booking);
     }
 
@@ -220,6 +226,9 @@ public class RiderShiftBookingService {
         booking.setCheckedOutAt(now);
         booking.setStatus(ShiftBookingStatus.COMPLETED);
         bookingDao.merge(booking);
+
+        booking.getRider().setAvailable(false);
+
         return toDto(booking);
     }
 
