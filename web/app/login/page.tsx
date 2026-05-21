@@ -6,7 +6,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { getSupabaseBrowserClient } from "@/lib/supabase/client"
+import { getSupabaseBrowserClient, getSupabaseSession } from "@/lib/supabase/client"
 import { isRiderAccount } from "@/lib/auth-roles"
 
 const RIDER_WEB_MSG =
@@ -37,18 +37,21 @@ export default function LoginPage() {
       setError("Falta configurar NEXT_PUBLIC_SUPABASE_URL y NEXT_PUBLIC_SUPABASE_ANON_KEY.")
       return
     }
-    sb.auth.getSession().then(async ({ data }) => {
-      const u = data.session?.user
-      if (data.session && u && isRiderAccount(u)) {
+    getSupabaseSession(sb).then(async (session) => {
+      const u = session?.user
+      if (session && u && isRiderAccount(u)) {
         await sb.auth.signOut()
         setError(RIDER_WEB_MSG)
         setChecking(false)
         return
       }
-      if (data.session) {
+      if (session) {
         router.replace("/")
         return
       }
+      setChecking(false)
+    }).catch((err) => {
+      setError(err instanceof Error ? err.message : "No se pudo leer la sesión.")
       setChecking(false)
     })
   }, [router])

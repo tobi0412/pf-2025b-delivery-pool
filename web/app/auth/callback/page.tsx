@@ -5,7 +5,7 @@ import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { getSupabaseBrowserClient } from "@/lib/supabase/client"
+import { getSupabaseBrowserClient, getSupabaseSession } from "@/lib/supabase/client"
 import { isRiderAccount } from "@/lib/auth-roles"
 
 function AuthCallbackInner() {
@@ -38,9 +38,8 @@ function AuthCallbackInner() {
           }
         }
 
-        const { data, error } = await sb.auth.getSession()
-        if (error) throw error
-        if (!data.session) {
+        const session = await getSupabaseSession(sb)
+        if (!session) {
           setStatus("error")
           setMessage(
             "No se pudo confirmar el email con este enlace. Reenviá el correo o contactá al administrador.",
@@ -48,7 +47,7 @@ function AuthCallbackInner() {
           return
         }
 
-        const rider = isRiderAccount(data.session.user)
+        const rider = isRiderAccount(session.user)
         setIsRider(rider)
         setStatus("ok")
         setMessage(
@@ -74,7 +73,7 @@ function AuthCallbackInner() {
         {status === "loading" ? "Procesando el enlace de verificación..." : message}
       </p>
       {status === "ok" && (
-        <motionlessActions isRider={isRider} />
+        <MotionlessActions isRider={isRider} />
       )}
       {status === "error" && (
         <div className="flex flex-col gap-2">
@@ -90,7 +89,7 @@ function AuthCallbackInner() {
   )
 }
 
-function motionlessActions({ isRider }: { isRider: boolean }) {
+function MotionlessActions({ isRider }: { isRider: boolean }) {
   if (isRider) {
     return (
       <p className="text-sm text-muted-foreground">

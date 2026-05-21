@@ -1,6 +1,6 @@
 "use client"
 
-import { getSupabaseBrowserClient } from "@/lib/supabase/client"
+import { getSupabaseBrowserClient, getSupabaseSession, refreshSupabaseSession } from "@/lib/supabase/client"
 
 type ApiFetchOptions = {
   baseUrl?: string
@@ -8,7 +8,7 @@ type ApiFetchOptions = {
 
 export async function apiFetch(path: string, init: RequestInit = {}, options: ApiFetchOptions = {}) {
   const sb = getSupabaseBrowserClient()
-  const session = sb ? (await sb.auth.getSession()).data.session : null
+  const session = sb ? await getSupabaseSession(sb) : null
   const token = session?.access_token
 
   if (!token) {
@@ -39,8 +39,7 @@ export async function apiFetch(path: string, init: RequestInit = {}, options: Ap
 
   // Token posiblemente vencido/rotado: intentar refresh una sola vez y reintentar.
   if (response.status === 401 && sb) {
-    const { data } = await sb.auth.refreshSession()
-    const refreshedToken = data.session?.access_token
+    const refreshedToken = (await refreshSupabaseSession(sb))?.access_token
     if (refreshedToken && refreshedToken !== token) {
       response = await doFetch(refreshedToken)
     }

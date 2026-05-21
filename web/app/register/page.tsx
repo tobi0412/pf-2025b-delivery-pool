@@ -5,7 +5,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { GeoapifyContext } from "@geoapify/react-geocoder-autocomplete"
 import "@geoapify/geocoder-autocomplete/styles/minimal.css"
-import { getSupabaseBrowserClient } from "@/lib/supabase/client"
+import { getSupabaseBrowserClient, getSupabaseSession } from "@/lib/supabase/client"
 import { readPendingBusiness, writePendingBusiness } from "@/lib/pending-business-storage"
 import { CreateBusinessForm, type BusinessFormFields } from "@/components/CreateBusinessForm"
 import { fetchPublicPoolGeo, type PoolGeoCircle } from "@/lib/public-pool-geo"
@@ -45,11 +45,14 @@ export default function RegisterCommercePage() {
       setError("Falta configurar Supabase en el frontend.")
       return
     }
-    sb.auth.getSession().then(({ data }) => {
-      if (data.session) {
+    getSupabaseSession(sb).then((session) => {
+      if (session) {
         router.replace("/")
         return
       }
+      setChecking(false)
+    }).catch((err) => {
+      setError(err instanceof Error ? err.message : "No se pudo leer la sesión.")
       setChecking(false)
     })
   }, [router])

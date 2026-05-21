@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { getSupabaseBrowserClient } from "@/lib/supabase/client"
+import { getSupabaseBrowserClient, getSupabaseSession } from "@/lib/supabase/client"
 import { apiFetch } from "@/lib/api-client"
 import { isRiderAccount } from "@/lib/auth-roles"
 
@@ -45,16 +45,16 @@ export function useCommerceAppShell() {
         setLoading(false)
         return
       }
-      const { data } = await sb.auth.getSession()
-      if (!data.session) {
+      const session = await getSupabaseSession(sb)
+      if (!session) {
         router.replace("/login")
         return
       }
-      if (isRiderAccount(data.session.user)) {
+      if (isRiderAccount(session.user)) {
         router.replace("/")
         return
       }
-      setUserEmail(data.session.user.email ?? null)
+      setUserEmail(session.user.email ?? null)
 
       const res = await authFetch("/api/businesses")
       if (res.ok) {

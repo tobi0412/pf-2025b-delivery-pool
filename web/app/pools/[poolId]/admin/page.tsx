@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
-import { getSupabaseBrowserClient } from "@/lib/supabase/client"
+import { getSupabaseBrowserClient, getSupabaseSession } from "@/lib/supabase/client"
 import { apiFetch } from "@/lib/api-client"
 import { isRiderAccount } from "@/lib/auth-roles"
 import type { ShiftSlotRow } from "@/lib/pool-shift-slot-utils"
@@ -67,16 +67,20 @@ export default function PoolAdminPage() {
     }
     setError(null)
     const sb = getSupabaseBrowserClient()
-    const { data } = await sb!.auth.getSession()
-    if (!data.session) {
+    if (!sb) {
       router.replace("/login")
       return
     }
-    if (isRiderAccount(data.session.user)) {
+    const session = await getSupabaseSession(sb)
+    if (!session) {
+      router.replace("/login")
+      return
+    }
+    if (isRiderAccount(session.user)) {
       router.replace("/")
       return
     }
-    setUserEmail(data.session.user.email ?? null)
+    setUserEmail(session.user.email ?? null)
 
     const bizRes = await authFetch("/api/businesses")
     if (!bizRes.ok) {

@@ -18,7 +18,7 @@ import {
 import { GeoapifyContext } from "@geoapify/react-geocoder-autocomplete"
 import "@geoapify/geocoder-autocomplete/styles/minimal.css"
 import { CreateBusinessForm, type BusinessFormFields } from "@/components/CreateBusinessForm"
-import { getSupabaseBrowserClient } from "@/lib/supabase/client"
+import { getSupabaseBrowserClient, getSupabaseSession } from "@/lib/supabase/client"
 import { apiFetch } from "@/lib/api-client"
 import { fetchPublicPoolGeo, type PoolGeoCircle } from "@/lib/public-pool-geo"
 import { readPendingBusiness, clearPendingBusiness } from "@/lib/pending-business-storage"
@@ -110,8 +110,12 @@ export default function DeliveryPoolPanel() {
       return
     }
 
-    sb.auth.getSession().then(({ data }) => {
-      setUser(data.session?.user ?? null)
+    getSupabaseSession(sb).then((session) => {
+      setUser(session?.user ?? null)
+      setSessionLoading(false)
+    }).catch((err) => {
+      console.warn(err instanceof Error ? err.message : "No se pudo leer la sesión.")
+      setUser(null)
       setSessionLoading(false)
     })
 

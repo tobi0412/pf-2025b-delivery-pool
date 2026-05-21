@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { getSupabaseBrowserClient } from "@/lib/supabase/client"
+import { getSupabaseBrowserClient, getSupabaseSession } from "@/lib/supabase/client"
 import { apiFetch } from "@/lib/api-client"
 import { isRiderAccount } from "@/lib/auth-roles"
 import { Button } from "@/components/ui/button"
@@ -112,16 +112,20 @@ export default function PoolsPage() {
   const load = useCallback(async () => {
     setError(null)
     const sb = getSupabaseBrowserClient()
-    const { data } = await sb!.auth.getSession()
-    if (!data.session) {
+    if (!sb) {
       router.replace("/login")
       return
     }
-    if (isRiderAccount(data.session.user)) {
+    const session = await getSupabaseSession(sb)
+    if (!session) {
+      router.replace("/login")
+      return
+    }
+    if (isRiderAccount(session.user)) {
       router.replace("/")
       return
     }
-    setUserEmail(data.session.user.email ?? null)
+    setUserEmail(session.user.email ?? null)
     const res = await authFetch("/api/businesses")
     if (!res.ok) {
       setError(await res.text())
