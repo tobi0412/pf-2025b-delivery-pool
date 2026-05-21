@@ -8,7 +8,9 @@ import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Repository
@@ -77,6 +79,38 @@ public class RiderShiftBookingJpaDao {
             .setParameter("status", ShiftBookingStatus.BOOKED)
             .getSingleResult();
         return count != null ? count : 0L;
+    }
+
+    public Map<String, Long> countBookedByPoolAndDateRange(long poolId, LocalDate from, LocalDate to) {
+        List<Object[]> rows = em.createQuery(
+                """
+                SELECT b.slot.id, b.serviceDate, COUNT(b)
+                FROM RiderShiftBooking b
+                WHERE b.slot.pool.id = :poolId
+                  AND b.serviceDate BETWEEN :from AND :to
+                  AND b.status = :status
+                GROUP BY b.slot.id, b.serviceDate
+                """,
+                Object[].class
+            )
+            .setParameter("poolId", poolId)
+            .setParameter("from", from)
+            .setParameter("to", to)
+            .setParameter("status", ShiftBookingStatus.BOOKED)
+            .getResultList();
+
+        Map<String, Long> counts = new HashMap<>();
+        for (Object[] row : rows) {
+            Long slotId = (Long) row[0];
+            LocalDate serviceDate = (LocalDate) row[1];
+            Long count = (Long) row[2];
+            counts.put(slotDateKey(slotId, serviceDate), count != null ? count : 0L);
+        }
+        return counts;
+    }
+
+    public static String slotDateKey(long slotId, LocalDate serviceDate) {
+        return slotId + "|" + serviceDate;
     }
 
     public long countBySlotId(long slotId) {

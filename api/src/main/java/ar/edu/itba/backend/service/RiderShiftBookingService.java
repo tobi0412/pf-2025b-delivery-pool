@@ -81,6 +81,7 @@ public class RiderShiftBookingService {
         List<PoolShiftSlot> slots = slotDao.findByPoolId(poolId).stream()
             .filter(s -> Boolean.TRUE.equals(s.getActive()))
             .toList();
+        var bookedCounts = bookingDao.countBookedByPoolAndDateRange(poolId, from, to);
 
         List<ShiftSlotAvailabilityDTO> result = new ArrayList<>();
         for (LocalDate date = from; !date.isAfter(to); date = date.plusDays(1)) {
@@ -88,7 +89,9 @@ public class RiderShiftBookingService {
                 if (!slotAppliesOnDate(slot, date)) {
                     continue;
                 }
-                int booked = (int) bookingDao.countBooked(slot.getId(), date);
+                int booked = bookedCounts
+                    .getOrDefault(RiderShiftBookingJpaDao.slotDateKey(slot.getId(), date), 0L)
+                    .intValue();
                 int remaining = slot.getMaxMotorcycles() - booked;
                 if (remaining > 0) {
                     result.add(new ShiftSlotAvailabilityDTO(

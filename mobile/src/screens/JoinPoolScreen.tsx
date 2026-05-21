@@ -11,6 +11,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { shiftApi, ShiftSlotAvailability } from '../services/shift.service';
 import { useAuth } from '../contexts/AuthContext';
+import { formatAppError } from '../utils/errors';
 
 type Props = {
   poolId: number;
@@ -51,7 +52,7 @@ export default function JoinPoolScreen({ poolId, invitationToken, onDone, onBack
       const list = await shiftApi.availability(poolId, fromStr, toStr, invitationToken);
       setSlots(list);
     } catch (e) {
-      Alert.alert('Error', e instanceof Error ? e.message : 'No se pudo cargar la grilla');
+      Alert.alert('Error', formatAppError(e));
     } finally {
       setLoading(false);
     }
@@ -96,10 +97,7 @@ export default function JoinPoolScreen({ poolId, invitationToken, onDone, onBack
       Alert.alert('Listo', 'Te uniste al pool con tus turnos reservados.');
       onDone();
     } catch (e) {
-      const msg =
-        axiosMessage(e) ||
-        (e instanceof Error ? e.message : 'No se pudo completar el ingreso al pool');
-      Alert.alert('Error', msg);
+      Alert.alert('Error', axiosMessage(e) || formatAppError(e));
     } finally {
       setBusy(false);
     }
