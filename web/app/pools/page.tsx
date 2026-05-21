@@ -283,7 +283,8 @@ export default function PoolsPage() {
   }
 
   const copyRiderInviteLink = (poolId: number, token: string) => {
-    const url = `deliverypool://join-pool?poolId=${poolId}&token=${encodeURIComponent(token)}`
+    const origin = typeof window !== "undefined" ? window.location.origin : ""
+    const url = `${origin}/rider/join?poolId=${poolId}&token=${encodeURIComponent(token)}`
     void navigator.clipboard.writeText(url)
   }
 

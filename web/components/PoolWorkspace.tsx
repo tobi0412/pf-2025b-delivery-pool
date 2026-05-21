@@ -451,7 +451,7 @@ export default function PoolWorkspace({
                       onClick={() => onCopyRiderInviteLink(riderInvite.token)}
                     >
                       <Copy className="h-4 w-4" />
-                      Copiar deep link móvil
+                      Copiar enlace móvil
                     </Button>
                   </div>
                 )}

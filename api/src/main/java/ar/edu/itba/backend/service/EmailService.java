@@ -31,7 +31,8 @@ public class EmailService {
         if (toEmail == null || toEmail.isBlank()) {
             return;
         }
-        String joinUrl = notificationService.buildPoolInvitationJoinUrl(token, inviteeType);
+        Long poolId = pool != null ? pool.getId() : null;
+        String joinUrl = notificationService.buildPoolInvitationJoinUrl(token, inviteeType, poolId);
         String poolName = pool != null && pool.getName() != null ? pool.getName() : "DeliveryPool";
         String subject = "Invitación al pool " + poolName;
         String body =

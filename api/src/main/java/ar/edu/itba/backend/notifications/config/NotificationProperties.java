@@ -11,8 +11,8 @@ public class NotificationProperties {
     /** Base URL del panel web para links de invitación comercio. */
     private String webBaseUrl = "http://localhost:3000";
 
-    /** Path o URL base para unirse como rider (app / deep link). */
-    private String riderJoinBaseUrl = "deliverypool://join-pool";
+    /** Path o URL base para unirse como rider (puente web que abre la app). */
+    private String riderJoinBaseUrl = "/rider/join";
 
     public String getExpoAccessToken() {
         return expoAccessToken;

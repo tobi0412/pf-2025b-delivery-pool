@@ -14,6 +14,32 @@ Lo más importante que falta cerrar está alrededor de:
 4. **Pantallas claras para casos problemáticos**: pedidos sin repartidor, direcciones inválidas, incidencias y pedidos abandonados.
 5. **Pulido de flujos de administración**: editar datos del comercio, ver historial de costos, exportar liquidaciones y limpiar pantallas legacy.
 
+## 0. Join del repartidor por invitación y deep link
+
+### Estado actualizado
+
+Este punto fue corregido en esta rama.
+
+Ahora la web copia un enlace normal y clickeable:
+
+`/rider/join?poolId=...&token=...`
+
+Ese enlace abre una página puente web que intenta abrir la app con:
+
+`deliverypool://join-pool?poolId=...&token=...`
+
+Si la app no abre, la página muestra instrucciones y permite copiar el token manualmente.
+
+### Qué queda
+
+No debería quedar como faltante de implementación, pero sí falta una prueba manual con celular real o Expo:
+
+- Copiar invitación de repartidor desde web.
+- Mandarla por WhatsApp/mail.
+- Tocarla desde el celular.
+- Llegar a la pantalla mobile de join con `poolId` y `token` precargados.
+- Completar el join y ver el pool en “Mi pool”.
+
 ## 1. Gestión del límite de efectivo de las motos
 
 ### Qué pide el informe
@@ -262,15 +288,18 @@ El comercio debería poder editar datos básicos de su local:
 
 ## 12. Datos de cobro más fáciles de encontrar
 
-### Qué falta
+### Estado actualizado
 
-La documentación indica que los datos de cobro existen, pero pueden estar escondidos dentro del panel del pool.
+El commit reciente agregó una pantalla mobile “Mi pool” y movió/ordenó datos de cobro dentro del flujo del repartidor. Eso mejora bastante este punto para mobile.
+
+Lo que queda por revisar es el lado comercio/web: que el comercio encuentre sus datos de cobro o payout sin tener que adivinar en qué pestaña del pool están.
 
 ### Flujo esperado
 
 1. El comercio entra a “Perfil” o “Mi local”.
 2. Encuentra un acceso claro a “Datos de cobro”.
 3. Puede ver o editar CBU / alias sin tener que buscar en pestañas internas.
+4. El repartidor, desde mobile, lo encuentra dentro de “Mi pool”.
 
 ## 13. Historial de costos más claro
 
@@ -383,9 +412,9 @@ Mi recomendación: mantener la opción A, porque es más coherente con el modelo
 
 El PDF habla de notificaciones al repartidor cuando recibe pedidos y al administrador cuando no hay disponibilidad.
 
-### Qué revisar
+### Estado actualizado
 
-La documentación más nueva dice que las notificaciones push/email están implementadas, pero otros documentos anteriores las marcaban como pendientes.
+Hay implementación de push/email en el backend y mejoras mobile recientes. Aun así, falta verificar el comportamiento real de punta a punta, especialmente cuando la app se restaura desde sesión o está cerrada.
 
 ### Flujo esperado mínimo
 
@@ -399,9 +428,13 @@ Si esto ya está implementado, solo falta verificarlo manualmente.
 
 ## 19. Alta de repartidor al pool y onboarding mobile
 
-### Qué revisar
+### Estado actualizado
 
-Hay documentos que dicen que el join de rider por invitación está completo y otros que lo marcan como pendiente o parcial.
+Este punto queda como **pendiente real**, no solo “a revisar”.
+
+El backend tiene `POST /api/riders/me/join-pool` y mobile tiene pantalla de join, selección de turnos y “Mi pool”. Pero el flujo todavía se corta antes: el enlace que recibe el repartidor no funciona como hipervínculo/redirección confiable.
+
+Por eso, este ítem depende directamente del punto 0.
 
 ### Flujo esperado
 
@@ -413,15 +446,22 @@ Hay documentos que dicen que el join de rider por invitación está completo y o
 6. Queda asociado al pool.
 7. Desde mobile puede ver sus turnos, hacer check-in y recibir pedidos.
 
-Si esto ya existe, conviene documentarlo con capturas o pasos claros porque es un flujo central.
+### Qué falta concretamente
+
+- Link clickeable para rider.
+- Pantalla web intermedia o universal link que abra la app.
+- Fallback manual si el deep link no abre.
+- Prueba manual completa con celular.
+- Documentar el paso a paso con capturas, porque es un flujo central para la demo.
 
 ## 20. Documentación inconsistente a limpiar
 
 Durante la revisión apareció una inconsistencia:
 
 - `documentacion/informe-alcance.md` y `specs/checklist.md` dicen que muchas cosas están implementadas.
-- `documentacion/web-checklist.md` todavía lista pendientes concretos.
-- `documentacion/implementacion-checklist.md` también tiene algunas marcas viejas de `❌` que parecen contradecir checklists más nuevos.
+- `documentacion/web-checklist.md` fue eliminado en el estado actual del repo, así que ya no hay que usarlo como fuente viva.
+- `documentacion/mobile-pendientes.md` dice “Estado: implementado”, pero adentro lista puntos críticos/parciales/opcionales. Eso confunde.
+- `documentacion/implementacion-checklist.md` todavía tiene marcas viejas de `❌`, por ejemplo join rider por invitación.
 
 ### Qué falta
 
@@ -435,7 +475,13 @@ Actualizar los documentos para que haya una sola verdad.
    - parcial,
    - pendiente,
    - fuera de alcance decidido.
-3. Actualizar `implementacion-checklist.md`, `web-checklist.md`, `informe-alcance.md` y `specs/checklist.md` para que no se contradigan.
+3. Actualizar `implementacion-checklist.md`, `mobile-pendientes.md`, `informe-alcance.md` y `specs/checklist.md` para que no se contradigan.
+
+Como `web-checklist.md` ya no está, el reemplazo práctico sería:
+
+- actualizar `implementacion-checklist.md`,
+- aclarar `mobile-pendientes.md`,
+- y mantener `informe-alcance.md` como resumen de defensa.
 
 ## Prioridad sugerida
 
@@ -461,15 +507,17 @@ Actualizar los documentos para que haya una sola verdad.
 
 13. Export CSV/PDF.
 14. Mapa conectado con lista de pedidos.
-15. CBU más visible desde perfil.
+15. CBU más visible desde perfil web.
 16. Limpiar rutas legacy.
 17. Verificar notificaciones.
 18. Unificar documentación.
 
 ## Cierre
 
-El producto parece tener bastante resuelta la base: pools, pedidos, asignación, turnos, liquidaciones y costos.
+El producto parece tener bastante resuelta la base: pools, pedidos, asignación, turnos, liquidaciones, costos y varias mejoras mobile recientes.
 
-Lo que más falta para que cierre como producto funcional es la parte de **operación real del efectivo**: configurar límites, ver saldos, rendir con confirmación, bloquear/desbloquear motos y cuadrar compensaciones entre comercios.
+El join real del rider ya tiene enlace web puente y fallback manual; queda probarlo con celular real o Expo antes de la demo.
+
+Lo más importante que sigue faltando es la parte de **operación real del efectivo**: configurar límites, ver saldos, rendir con confirmación, bloquear/desbloquear motos y cuadrar compensaciones entre comercios.
 
 Ese es el corazón antifraude del informe, así que conviene priorizarlo antes que pulidos visuales.

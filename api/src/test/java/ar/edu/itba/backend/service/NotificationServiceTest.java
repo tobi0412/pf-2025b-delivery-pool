@@ -35,7 +35,7 @@ class NotificationServiceTest {
     void setUp() {
         NotificationProperties props = new NotificationProperties();
         props.setWebBaseUrl("http://localhost:3000");
-        props.setRiderJoinBaseUrl("deliverypool://join-pool");
+        props.setRiderJoinBaseUrl("/rider/join");
         notificationService = new NotificationService(expoPushClient, props);
     }
 
@@ -89,13 +89,13 @@ class NotificationServiceTest {
     }
 
     @Test
-    void buildPoolInvitationJoinUrl_riderUsesDeepLink() {
+    void buildPoolInvitationJoinUrl_riderUsesWebBridge() {
         String url = notificationService.buildPoolInvitationJoinUrl(
             "tok123",
-            ar.edu.itba.backend.model.PoolInviteeType.RIDER
+            ar.edu.itba.backend.model.PoolInviteeType.RIDER,
+            99L
         );
-        assertTrue(url.contains("tok123"));
-        assertTrue(url.startsWith("deliverypool://"));
+        assertEquals("http://localhost:3000/rider/join?poolId=99&token=tok123", url);
     }
 
     @Test

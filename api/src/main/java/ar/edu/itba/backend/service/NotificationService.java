@@ -99,16 +99,39 @@ public class NotificationService {
     }
 
     public String buildPoolInvitationJoinUrl(String token, PoolInviteeType inviteeType) {
+        return buildPoolInvitationJoinUrl(token, inviteeType, null);
+    }
+
+    public String buildPoolInvitationJoinUrl(String token, PoolInviteeType inviteeType, Long poolId) {
         String t = token != null ? token.trim() : "";
         if (inviteeType == PoolInviteeType.RIDER) {
-            String base = properties.getRiderJoinBaseUrl();
-            if (base.contains("?")) {
-                return base + "&token=" + t;
-            }
-            return base + "?token=" + t;
+            String base = resolveRiderJoinBaseUrl();
+            String separator = base.contains("?") ? "&" : "?";
+            String poolParam = poolId != null ? "poolId=" + poolId + "&" : "";
+            return base + separator + poolParam + "token=" + t;
         }
-        String web = properties.getWebBaseUrl().replaceAll("/$", "");
+        String web = webBaseUrl();
         return web + "/pools/join?token=" + t;
+    }
+
+    private String resolveRiderJoinBaseUrl() {
+        String base = properties.getRiderJoinBaseUrl();
+        if (base == null || base.isBlank()) {
+            base = "/rider/join";
+        }
+        base = base.trim();
+        if (base.startsWith("/")) {
+            return webBaseUrl() + base;
+        }
+        return base.replaceAll("/$", "");
+    }
+
+    private String webBaseUrl() {
+        String web = properties.getWebBaseUrl();
+        if (web == null || web.isBlank()) {
+            return "http://localhost:3000";
+        }
+        return web.trim().replaceAll("/$", "");
     }
 
     public void notifyPoolInvitationCreated(Pool pool, String token, PoolInviteeType inviteeType) {
@@ -117,7 +140,7 @@ public class NotificationService {
             "invitation_created pool={} type={} join_url={}",
             pool != null ? pool.getId() : null,
             inviteeType,
-            buildPoolInvitationJoinUrl(token, inviteeType)
+            buildPoolInvitationJoinUrl(token, inviteeType, pool != null ? pool.getId() : null)
         );
     }
 }
