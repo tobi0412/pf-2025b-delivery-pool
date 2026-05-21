@@ -107,6 +107,40 @@ class RefillGateEvaluatorTest {
     }
 
     @Test
+    void rejectsRefillWhenInTravelAndPickupOffPath() {
+        var policies = PlanningTestFixtures.defaultPolicies();
+        var agent = PlanningTestFixtures.agent(1, -34.60, -58.38, 1, true);
+        var inTravelLeg = new PlanningActiveLeg(
+            false, true, -34.601, -58.381, -34.605, -58.385,
+            PlanningTestFixtures.BASE_TIME, 1L
+        );
+        var farPickup = PlanningTestFixtures.shipment(99, 2, -34.85, -58.65, 5, -34.86, -58.66);
+        assertEquals("in_travel_pickup_invalid", evaluator.evaluateRefill(
+            policies, agent, farPickup, List.of(inTravelLeg), PlanningTestFixtures.BASE_TIME
+        ).orElseThrow());
+    }
+
+    @Test
+    void acceptsRefillWhenInTravelAndPickupOnPathToDelivery() {
+        var policies = PlanningTestFixtures.defaultPolicies();
+        var agent = new PlanningAgentSnapshot(
+            1, -34.60, -58.38, -34.60, -58.38, 1, true,
+            PlanningTestFixtures.BASE_TIME.minusMinutes(10),
+            PlanningTestFixtures.BASE_TIME.minusHours(1), 0, null,
+            BigDecimal.ZERO, new BigDecimal("500000")
+        );
+        var inTravelLeg = new PlanningActiveLeg(
+            false, true, -34.601, -58.381, -34.605, -58.385,
+            PlanningTestFixtures.BASE_TIME.minusMinutes(30), 1L
+        );
+        var onPath = PlanningTestFixtures.shipment(99, 2, -34.601, -58.381, 5, -34.603, -58.383);
+        var reject = evaluator.evaluateRefill(
+            policies, agent, onPath, List.of(inTravelLeg), PlanningTestFixtures.BASE_TIME
+        );
+        assertTrue(reject.isEmpty(), () -> "unexpected reject: " + reject.orElse(""));
+    }
+
+    @Test
     void rejectsIncompleteActiveGeo() {
         var agent = PlanningTestFixtures.agent(1, -34.6, -58.38, 1, true);
         var leg = new PlanningActiveLeg(
