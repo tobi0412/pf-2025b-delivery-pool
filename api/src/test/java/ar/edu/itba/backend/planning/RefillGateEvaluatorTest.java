@@ -2,9 +2,9 @@ package ar.edu.itba.backend.planning;
 
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -27,7 +27,8 @@ class RefillGateEvaluatorTest {
         var agent = new PlanningAgentSnapshot(
             1, -34.6, -58.38, -34.6, -58.38, 1, false,
             PlanningTestFixtures.BASE_TIME.minusMinutes(5),
-            PlanningTestFixtures.BASE_TIME.minusHours(1), 0, null
+            PlanningTestFixtures.BASE_TIME.minusHours(1), 0, null,
+            BigDecimal.ZERO, new BigDecimal("500000")
         );
         var candidate = PlanningTestFixtures.shipmentNear(99, 1, -34.601, -58.381, 5);
         assertEquals("stale_gps", evaluator.evaluateRefill(
@@ -42,7 +43,8 @@ class RefillGateEvaluatorTest {
             1, -34.6, -58.38, -34.6, -58.38, 1, true,
             PlanningTestFixtures.BASE_TIME.minusMinutes(5),
             PlanningTestFixtures.BASE_TIME.minusHours(1),
-            policies.refillMaxChain(), null
+            policies.refillMaxChain(), null,
+            BigDecimal.ZERO, new BigDecimal("500000")
         );
         var candidate = PlanningTestFixtures.shipmentNear(99, 1, -34.601, -58.381, 5);
         assertEquals("refill_max_chain", evaluator.evaluateRefill(
@@ -56,7 +58,8 @@ class RefillGateEvaluatorTest {
         var agent = new PlanningAgentSnapshot(
             1, -34.6, -58.38, -34.6, -58.38, 1, true,
             PlanningTestFixtures.BASE_TIME.minusSeconds(10),
-            PlanningTestFixtures.BASE_TIME.minusHours(1), 0, null
+            PlanningTestFixtures.BASE_TIME.minusHours(1), 0, null,
+            BigDecimal.ZERO, new BigDecimal("500000")
         );
         var candidate = PlanningTestFixtures.shipmentNear(99, 1, -34.601, -58.381, 5);
         assertEquals("refill_frequency_cap", evaluator.evaluateRefill(
@@ -72,7 +75,8 @@ class RefillGateEvaluatorTest {
             null,
             PlanningTestFixtures.BASE_TIME.minusHours(1),
             0,
-            PlanningTestFixtures.BASE_TIME.plusMinutes(5)
+            PlanningTestFixtures.BASE_TIME.plusMinutes(5),
+            BigDecimal.ZERO, new BigDecimal("500000")
         );
         var farCandidate = PlanningTestFixtures.shipment(99, 2, -34.80, -58.60, 5, -34.81, -58.61);
         assertEquals("shift_end_exceeded", evaluator.evaluateAssignment(
@@ -105,7 +109,9 @@ class RefillGateEvaluatorTest {
     @Test
     void rejectsIncompleteActiveGeo() {
         var agent = PlanningTestFixtures.agent(1, -34.6, -58.38, 1, true);
-        var leg = new PlanningActiveLeg(true, -34.601, -58.381, null, null, PlanningTestFixtures.BASE_TIME);
+        var leg = new PlanningActiveLeg(
+            true, false, -34.601, -58.381, null, null, PlanningTestFixtures.BASE_TIME, 1L
+        );
         var candidate = PlanningTestFixtures.shipmentNear(99, 1, -34.602, -58.382, 5);
         assertEquals("incomplete_active_geo", evaluator.evaluateRefill(
             PlanningTestFixtures.defaultPolicies(), agent, candidate, List.of(leg), PlanningTestFixtures.BASE_TIME

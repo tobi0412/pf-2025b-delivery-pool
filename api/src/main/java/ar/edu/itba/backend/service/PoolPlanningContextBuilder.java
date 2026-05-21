@@ -129,7 +129,9 @@ public class PoolPlanningContextBuilder {
                     lastAssign,
                     lastDelivered,
                     refillSinceDelivered,
-                    slotEndByRider.get(r.getId())
+                    slotEndByRider.get(r.getId()),
+                    r.getCurrentCashAmount(),
+                    r.getCashLimit()
                 )
             );
         }
@@ -178,7 +180,8 @@ public class PoolPlanningContextBuilder {
             o.getEstimatedReadyTime(),
             o.getDestinationLatitude(),
             o.getDestinationLongitude(),
-            o.getAmount()
+            o.getAmount(),
+            o.getPaymentMethod()
         );
     }
 
@@ -187,13 +190,17 @@ public class PoolPlanningContextBuilder {
         double pickupLat = b != null && b.getLatitude() != null ? b.getLatitude() : 0;
         double pickupLon = b != null && b.getLongitude() != null ? b.getLongitude() : 0;
         boolean pickupPending = o.getStatus() == OrderStatus.ASSIGNED;
+        boolean inTravel = o.getStatus() == OrderStatus.IN_TRAVEL;
+        long businessId = b != null ? b.getId() : 0L;
         return new PlanningActiveLeg(
             pickupPending,
+            inTravel,
             pickupLat,
             pickupLon,
             o.getDestinationLatitude(),
             o.getDestinationLongitude(),
-            o.getAssignedDate()
+            o.getAssignedDate(),
+            businessId
         );
     }
 }

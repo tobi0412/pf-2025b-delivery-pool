@@ -25,6 +25,9 @@ final class PlanningTestFixtures {
             1.0,
             0.001,
             0.0001,
+            2.0,
+            5,
+            0.85,
             45,
             0.5,
             10,
@@ -37,7 +40,18 @@ final class PlanningTestFixtures {
             2,
             25,
             15,
-            15
+            15,
+            false,
+            0.01,
+            8,
+            5,
+            1500,
+            6.0,
+            9.0,
+            11,
+            15,
+            18,
+            0.85
         );
     }
 
@@ -59,7 +73,9 @@ final class PlanningTestFixtures {
             activeOrders > 0 ? BASE_TIME.minusMinutes(10) : null,
             BASE_TIME.minusHours(2),
             activeOrders,
-            null
+            null,
+            BigDecimal.ZERO,
+            new BigDecimal("500000")
         );
     }
 
@@ -81,7 +97,8 @@ final class PlanningTestFixtures {
             null,
             destLat,
             destLon,
-            BigDecimal.valueOf(1000 + orderId)
+            BigDecimal.valueOf(1000 + orderId),
+            null
         );
     }
 
@@ -114,7 +131,8 @@ final class PlanningTestFixtures {
             activePlans != null ? activePlans : Map.of(),
             BASE_TIME,
             defaultPolicies(),
-            1L
+            1L,
+            null
         );
     }
 
@@ -128,7 +146,6 @@ final class PlanningTestFixtures {
         return list;
     }
 
-    /** Pedidos en grilla alrededor de riders; edad creciente con orderId. */
     static List<PlanningShipmentSnapshot> shipmentsGrid(int count, double baseLat, double baseLon, double stepDeg) {
         List<PlanningShipmentSnapshot> list = new ArrayList<>();
         for (int i = 0; i < count; i++) {
@@ -140,7 +157,16 @@ final class PlanningTestFixtures {
     }
 
     static PlanningActiveLeg assignedLeg(double pickupLat, double pickupLon, double destLat, double destLon) {
-        return new PlanningActiveLeg(true, pickupLat, pickupLon, destLat, destLon, BASE_TIME.minusMinutes(30));
+        return new PlanningActiveLeg(
+            true,
+            false,
+            pickupLat,
+            pickupLon,
+            destLat,
+            destLon,
+            BASE_TIME.minusMinutes(30),
+            1L
+        );
     }
 
     static TravelCostsEstimator haversineEstimator() {

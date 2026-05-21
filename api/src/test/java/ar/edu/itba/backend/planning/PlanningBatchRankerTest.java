@@ -30,6 +30,54 @@ class PlanningBatchRankerTest {
     }
 
     @Test
+    void overdueReadyTimeIncreasesPriority() {
+        var policies = PlanningTestFixtures.defaultPolicies();
+        var rider = PlanningTestFixtures.agent(1, -34.6, -58.38, 0, true);
+        var overdue = new PlanningShipmentSnapshot(
+            100, 1, -34.70, -58.50,
+            PlanningTestFixtures.BASE_TIME.minusMinutes(60),
+            PlanningTestFixtures.BASE_TIME.minusMinutes(10),
+            -34.71, -58.51,
+            java.math.BigDecimal.TEN,
+            null
+        );
+        var future = new PlanningShipmentSnapshot(
+            101, 2, -34.601, -58.381,
+            PlanningTestFixtures.BASE_TIME.minusMinutes(5),
+            PlanningTestFixtures.BASE_TIME.plusHours(2),
+            -34.602, -58.382,
+            java.math.BigDecimal.TEN,
+            null
+        );
+        var batch = ranker.buildAssignmentBatch(List.of(future, overdue), List.of(rider), policies,
+            PlanningTestFixtures.BASE_TIME, 1, 0);
+        assertEquals(100L, batch.getFirst().orderId());
+    }
+
+    @Test
+    void excludesShipmentsBeforeReadyWindowWhenConfigured() {
+        var policies = new PlanningPoliciesSnapshot(
+            1.0, 0.001, 0.0, 2.0, 15, 0.85,
+            45, 0.5, 10, 8,
+            true,
+            600, 180, 300, 45, 2, 25, 15, 15,
+            false, 0.01, 8, 5, 1500, 6.0, 9.0, 11, 15, 18, 0.85
+        );
+        var rider = PlanningTestFixtures.agent(1, -34.6, -58.38, 0, true);
+        var tooEarly = new PlanningShipmentSnapshot(
+            50, 1, -34.6, -58.38,
+            PlanningTestFixtures.BASE_TIME,
+            PlanningTestFixtures.BASE_TIME.plusHours(3),
+            -34.61, -58.39,
+            java.math.BigDecimal.TEN,
+            null
+        );
+        var batch = ranker.buildAssignmentBatch(List.of(tooEarly), List.of(rider), policies,
+            PlanningTestFixtures.BASE_TIME, 5, 0);
+        assertTrue(batch.isEmpty());
+    }
+
+    @Test
     void oldPendingOrderEntersBatchDespiteDistance() {
         var now = PlanningTestFixtures.BASE_TIME;
         var policies = PlanningTestFixtures.defaultPolicies();
@@ -63,8 +111,9 @@ class PlanningBatchRankerTest {
     @Test
     void respectsMaxOrdersPerBusinessInBatch() {
         var policies = new PlanningPoliciesSnapshot(
-            1.0, 0.001, 0.0, 45, 0.5, 0, 2,
-            false, 600, 180, 300, 45, 2, 25, 15, 15
+            1.0, 0.001, 0.0, 0, 5, 0, 45, 0.5, 0, 2,
+            false, 600, 180, 300, 45, 2, 25, 15, 15,
+            false, 0.01, 8, 5, 1500, 6.0, 9.0, 11, 15, 18, 0.85
         );
         var shipments = IntStream.range(0, 20)
             .mapToObj(i -> PlanningTestFixtures.shipmentNear(i + 1, 999, -34.6 + i * 0.001, -58.38, i))

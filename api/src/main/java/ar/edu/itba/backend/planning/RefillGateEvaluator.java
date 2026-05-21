@@ -11,19 +11,13 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Validadores conservadores de refill §6.8 (haversine, cupos, frecuencia, SLA backlog).
+ * Validadores conservadores de refill §6.8 (haversine, routing de confirmación, cupos, fin de turno).
  */
 @Component
 public class RefillGateEvaluator {
 
     private static final Logger log = LoggerFactory.getLogger(RefillGateEvaluator.class);
 
-    /** ~29 km/h urbano para ETA nominal de fin de ruta. */
-    private static final double NOMINAL_SPEED_METERS_PER_SECOND = 8.0;
-
-    /**
-     * Gates comunes a assign inicial y refill: ventana ready y fin de slot (spec 013).
-     */
     public Optional<String> evaluateAssignment(
         PlanningPoliciesSnapshot policies,
         PlanningAgentSnapshot agent,
@@ -31,11 +25,14 @@ public class RefillGateEvaluator {
         List<PlanningActiveLeg> activeLegs,
         LocalDateTime now
     ) {
-        // Cola de planificación solo incluye pedidos READY; la ventana temporal ya no aplica.
+        Optional<String> readyWindow = checkReadyWindow(policies, candidate, now);
+        if (readyWindow.isPresent()) {
+            return readyWindow;
+        }
 
         if (agent.slotEndAt() != null) {
             LocalDateTime deadline = agent.slotEndAt().plusMinutes(policies.shiftEndSlackMinutes());
-            LocalDateTime etaFin = estimateRouteFinishAt(agent, candidate, activeLegs, now);
+            LocalDateTime etaFin = estimateRouteFinishAt(agent, candidate, activeLegs, now, policies);
             if (etaFin.isAfter(deadline)) {
                 log.info(
                     "planning_reject order={} rider={} reason=shift_end_exceeded eta_fin={} slot_end={}",
@@ -56,6 +53,22 @@ public class RefillGateEvaluator {
         PlanningShipmentSnapshot candidate,
         List<PlanningActiveLeg> activeLegs,
         LocalDateTime now
+    ) {
+        return evaluateRefill(policies, agent, candidate, activeLegs, now, null, 0, null);
+    }
+
+    /**
+     * @param estimator opcional; si no es haversine local y {@code refillRoutingConfirmRatio} &gt; 0, confirma Δ en casos límite
+     */
+    public Optional<String> evaluateRefill(
+        PlanningPoliciesSnapshot policies,
+        PlanningAgentSnapshot agent,
+        PlanningShipmentSnapshot candidate,
+        List<PlanningActiveLeg> activeLegs,
+        LocalDateTime now,
+        TravelCostsEstimator estimator,
+        int routingCallsSoFar,
+        PlanningOptimizationInput routingBudgetInput
     ) {
         if (agent.activeOrderCount() < 1) {
             return Optional.empty();
@@ -84,6 +97,11 @@ public class RefillGateEvaluator {
         }
 
         List<PlanningActiveLeg> legs = activeLegs != null ? activeLegs : List.of();
+        for (PlanningActiveLeg leg : legs) {
+            if (leg.inTravel() && !isPickupOnPathToActiveDelivery(agent, candidate, leg)) {
+                return Optional.of("in_travel_pickup_invalid");
+            }
+        }
         for (PlanningActiveLeg leg : legs) {
             if (leg.pickupPending()) {
                 if (leg.deliveryLat() == null || leg.deliveryLon() == null) {
@@ -119,8 +137,12 @@ public class RefillGateEvaluator {
         double base = NominalRouteHaversine.chainDistanceMeters(nominalPolyline);
         double candLat = candidate.pickupLatitude();
         double candLon = candidate.pickupLongitude();
-
         double perp = NominalRouteHaversine.minDistancePointToPolylineMeters(candLat, candLon, nominalPolyline);
+
+        double confirmRatio = policies.refillRoutingConfirmRatio();
+        boolean useRoutingConfirm = estimator != null
+            && confirmRatio > 0
+            && estimator instanceof GeoapifyRoutingTravelCostsEstimator;
 
         for (int k = 1; k <= nominalPolyline.size(); k++) {
             List<double[]> extended = new ArrayList<>(nominalPolyline.size() + 1);
@@ -128,11 +150,31 @@ public class RefillGateEvaluator {
                 extended.add(nominalPolyline.get(i));
             }
             extended.add(new double[] { candLat, candLon });
+            if (candidate.destinationLatitude() != null && candidate.destinationLongitude() != null) {
+                extended.add(
+                    new double[] { candidate.destinationLatitude(), candidate.destinationLongitude() }
+                );
+            }
             for (int i = k; i < nominalPolyline.size(); i++) {
                 extended.add(nominalPolyline.get(i));
             }
             double delta = NominalRouteHaversine.chainDistanceMeters(extended) - base;
-            long deltaSeconds = (long) Math.ceil(delta / NOMINAL_SPEED_METERS_PER_SECOND);
+            long deltaSeconds = PlanningNominalSpeed.secondsForMeters(delta, now, policies);
+
+            if (useRoutingConfirm && delta > confirmRatio * maxDetour && delta <= maxDetour) {
+                Optional<Double> routingDelta = estimateInsertionDeltaRouting(
+                    extended,
+                    nominalPolyline,
+                    estimator,
+                    routingCallsSoFar,
+                    routingBudgetInput
+                );
+                if (routingDelta.isPresent()) {
+                    delta = routingDelta.get();
+                    deltaSeconds = PlanningNominalSpeed.secondsForMeters(delta, now, policies);
+                }
+            }
+
             if (delta <= maxDetour
                 && deltaSeconds <= maxExtraSeconds
                 && perp <= policies.assignInsertMaxPerpendicularMeters()) {
@@ -157,11 +199,81 @@ public class RefillGateEvaluator {
         return Optional.of("detour_perp_or_time");
     }
 
+    private static Optional<String> checkReadyWindow(
+        PlanningPoliciesSnapshot policies,
+        PlanningShipmentSnapshot candidate,
+        LocalDateTime now
+    ) {
+        if (!policies.assignRequireReadyWindow() || candidate.estimatedReadyTime() == null) {
+            return Optional.empty();
+        }
+        LocalDateTime earliest = candidate.estimatedReadyTime()
+            .minusMinutes(policies.assignReadyWindowMinutesBefore());
+        if (now.isBefore(earliest)) {
+            return Optional.of("ready_window_not_open");
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<Double> estimateInsertionDeltaRouting(
+        List<double[]> extended,
+        List<double[]> baseNodes,
+        TravelCostsEstimator estimator,
+        int routingCallsSoFar,
+        PlanningOptimizationInput budgetInput
+    ) {
+        if (budgetInput != null
+            && budgetInput.enforceRoutingBudget()
+            && estimator.countsTowardRoutingBudget()
+            && routingCallsSoFar >= budgetInput.maxRoutingCalls()) {
+            return Optional.empty();
+        }
+        double ext = sumLegsRouting(extended, estimator, routingCallsSoFar, budgetInput);
+        double base = sumLegsRouting(baseNodes, estimator, routingCallsSoFar, budgetInput);
+        if (ext < 0 || base < 0) {
+            return Optional.empty();
+        }
+        return Optional.of(Math.max(0, ext - base));
+    }
+
+    private static double sumLegsRouting(
+        List<double[]> nodes,
+        TravelCostsEstimator estimator,
+        int callsStart,
+        PlanningOptimizationInput budgetInput
+    ) {
+        if (nodes.size() < 2) {
+            return 0;
+        }
+        double total = 0;
+        int calls = callsStart;
+        for (int i = 1; i < nodes.size(); i++) {
+            if (budgetInput != null
+                && budgetInput.enforceRoutingBudget()
+                && estimator.countsTowardRoutingBudget()
+                && calls >= budgetInput.maxRoutingCalls()) {
+                return -1;
+            }
+            double[] a = nodes.get(i - 1);
+            double[] b = nodes.get(i);
+            Optional<Double> m = estimator.estimateMeters(a[0], a[1], b[0], b[1]);
+            if (m.isEmpty()) {
+                return -1;
+            }
+            total += m.get();
+            if (estimator.countsTowardRoutingBudget()) {
+                calls++;
+            }
+        }
+        return total;
+    }
+
     private static LocalDateTime estimateRouteFinishAt(
         PlanningAgentSnapshot agent,
         PlanningShipmentSnapshot candidate,
         List<PlanningActiveLeg> activeLegs,
-        LocalDateTime now
+        LocalDateTime now,
+        PlanningPoliciesSnapshot policies
     ) {
         List<double[]> nodes = NominalRouteHaversine.nominalNodesFromLegs(
             agent.gpsLatitude(),
@@ -174,7 +286,38 @@ public class RefillGateEvaluator {
             nodes.add(new double[] { candidate.destinationLatitude(), candidate.destinationLongitude() });
         }
         double meters = NominalRouteHaversine.chainDistanceMeters(nodes);
-        long seconds = (long) Math.ceil(meters / NOMINAL_SPEED_METERS_PER_SECOND);
+        long seconds = PlanningNominalSpeed.secondsForMeters(meters, now, policies);
         return now.plusSeconds(Math.max(seconds, 0));
+    }
+
+    private static boolean isPickupOnPathToActiveDelivery(
+        PlanningAgentSnapshot agent,
+        PlanningShipmentSnapshot candidate,
+        PlanningActiveLeg inTravelLeg
+    ) {
+        if (inTravelLeg.deliveryLat() == null || inTravelLeg.deliveryLon() == null) {
+            return false;
+        }
+        double direct = ar.edu.itba.backend.util.GeoUtils.distanceMeters(
+            agent.gpsLatitude(),
+            agent.gpsLongitude(),
+            inTravelLeg.deliveryLat(),
+            inTravelLeg.deliveryLon()
+        );
+        double viaPickup = ar.edu.itba.backend.util.GeoUtils.distanceMeters(
+            agent.gpsLatitude(),
+            agent.gpsLongitude(),
+            candidate.pickupLatitude(),
+            candidate.pickupLongitude()
+        );
+        if (candidate.destinationLatitude() != null && candidate.destinationLongitude() != null) {
+            viaPickup += ar.edu.itba.backend.util.GeoUtils.distanceMeters(
+                candidate.pickupLatitude(),
+                candidate.pickupLongitude(),
+                candidate.destinationLatitude(),
+                candidate.destinationLongitude()
+            );
+        }
+        return viaPickup <= direct + 800;
     }
 }

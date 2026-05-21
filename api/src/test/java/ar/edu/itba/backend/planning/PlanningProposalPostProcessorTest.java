@@ -55,7 +55,9 @@ class PlanningProposalPostProcessorTest {
             PlanningTestFixtures.BASE_TIME.minusMinutes(20),
             PlanningTestFixtures.BASE_TIME.minusHours(1),
             0,
-            null
+            null,
+            java.math.BigDecimal.ZERO,
+            new java.math.BigDecimal("500000")
         );
         var shipment = PlanningTestFixtures.shipmentNear(10, 1, -34.601, -58.381, 5);
         var leg = PlanningTestFixtures.assignedLeg(-34.601, -58.381, -34.605, -58.385);

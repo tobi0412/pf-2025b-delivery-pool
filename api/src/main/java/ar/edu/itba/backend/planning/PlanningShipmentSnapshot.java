@@ -12,5 +12,6 @@ public record PlanningShipmentSnapshot(
     LocalDateTime estimatedReadyTime,
     Double destinationLatitude,
     Double destinationLongitude,
-    BigDecimal amount
+    BigDecimal amount,
+    String paymentMethod
 ) {}

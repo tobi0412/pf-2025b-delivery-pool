@@ -62,7 +62,11 @@ Estado del código frente a cada `.md` en `documentacion/` (revisión **mayo 202
 | Auto-assign por pool | ✅ | `PoolAutoAssignmentService` + tests integración |
 | Refill conservador §6.8 | ✅ | `RefillGateEvaluator` (+ `ASSIGN_INSERT_MAX_EXTRA_SECONDS`), `PlanningProposalPostProcessor` |
 | Greedy: costo pickup+entrega | ✅ | `PlanningAssignmentCost` |
-| Greedy: simulación posición/plan en batch | ✅ | `LocalGreedyPickupDeliveryOptimizer` |
+| Greedy: simulación posición/plan en batch | ✅ | `LocalBatchMatchingOptimizer` |
+| SLA / `estimatedReadyTime` en ranker | ✅ | `WEIGHT_SLA`, `PlanningBatchRanker` |
+| Emparejamiento min-cost (húngaro) | ✅ | `BatchMinCostMatcher`, `PlanningReducedCostMatrix` |
+| Refill confirmación routing (Geoapify) | ✅ | `RefillGateEvaluator` + `REFILL_ROUTING_CONFIRM_RATIO` |
+| Geoapify validación estricta | ✅ | `GeoapifyStrictProposalValidator` |
 | Optimizers (FIFO, greedy, Geoapify) | ✅ | `planning/*` |
 | Debounce + lock por pool | ✅ | `PoolAssignmentDebouncer`, `PoolAssignmentLock` |
 | Métricas por corrida | ✅ | `PlanningMetricsService`, `PlanningRunStats` |
@@ -71,8 +75,16 @@ Estado del código frente a cada `.md` en `documentacion/` (revisión **mayo 202
 | ETA vs fin de slot | ✅ | `RefillGateEvaluator` `shift_end_exceeded` |
 | UI admin “forzar reintento” | ✅ | `POST /pools/{id}/planning/run` (ADMIN) |
 | Algoritmo documentado §12 | ✅ | `optimizador.md` |
-| Observabilidad expuesta en web | ❌ | Solo logs servidor |
-| Peso SLA / clustering en ranker | ❌ | Fuera de alcance actual |
+| Observabilidad API última corrida | ✅ | `GET /pools/{id}/planning/metrics`, `PlanningRunReport` |
+| Prefetch inteligente | ✅ | `PlanningPrefetchSelector` |
+| Pre-filtro efectivo/geocerca en matriz | ✅ | `PlanningPairEligibilityChecker` |
+| Clustering geográfico en batch | ✅ | `PlanningGeoClusterer` |
+| Geoapify batch acotado prod | ✅ | `PLANNER_BATCH_MAX_GEOAPIFY` |
+| Colapso mismo comercio | ✅ | `SAME_BUSINESS_DISCOUNT_METERS` |
+| IN_TRAVEL en refill | ✅ | `in_travel_pickup_invalid` |
+| Velocidad nominal por franja | ✅ | `PlanningNominalSpeed` |
+| Refill pickup+delivery en Δ | ✅ | `RefillGateEvaluator` polilínea extendida |
+| Matriz haversine + routing dudoso | ✅ | `PlanningReducedCostMatrix` |
 
 ---
 

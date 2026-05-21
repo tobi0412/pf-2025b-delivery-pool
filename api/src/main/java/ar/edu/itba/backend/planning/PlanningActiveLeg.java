@@ -7,9 +7,11 @@ import java.time.LocalDateTime;
  */
 public record PlanningActiveLeg(
     boolean pickupPending,
+    boolean inTravel,
     double pickupLat,
     double pickupLon,
     Double deliveryLat,
     Double deliveryLon,
-    LocalDateTime assignedAt
+    LocalDateTime assignedAt,
+    long businessId
 ) {}

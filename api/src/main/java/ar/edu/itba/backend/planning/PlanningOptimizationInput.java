@@ -17,7 +17,8 @@ public record PlanningOptimizationInput(
     Map<Long, List<PlanningActiveLeg>> activePlansByRiderId,
     LocalDateTime optimizationClock,
     PlanningPoliciesSnapshot policiesSnapshot,
-    Long poolId
+    Long poolId,
+    PlanningPoolContext poolContext
 ) {
     public PlanningOptimizationInput {
         Objects.requireNonNull(policiesSnapshot, "policiesSnapshot");
@@ -51,6 +52,7 @@ public record PlanningOptimizationInput(
             activePlansByRiderId,
             optimizationClock,
             policiesSnapshot,
+            null,
             null
         );
     }

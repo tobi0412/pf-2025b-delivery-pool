@@ -22,7 +22,13 @@ class PlanningOptimizationHighVolumeTest {
         var ranker = new PlanningBatchRanker();
         var refill = new RefillGateEvaluator();
         var post = new PlanningProposalPostProcessor(refill);
-        greedy = new LocalGreedyPickupDeliveryOptimizer(ranker, refill, post);
+        var metrics = new PlanningMetricsService();
+        var pairCheck = new PlanningPairEligibilityChecker();
+        var matrix = new PlanningReducedCostMatrix(pairCheck, metrics);
+        var matching = new LocalBatchMatchingOptimizer(
+            ranker, refill, post, matrix, new PlanningGeoClusterer(), metrics
+        );
+        greedy = new LocalGreedyPickupDeliveryOptimizer(matching);
         fifo = new FifoPickupDeliveryOptimizer(ranker, post);
     }
 

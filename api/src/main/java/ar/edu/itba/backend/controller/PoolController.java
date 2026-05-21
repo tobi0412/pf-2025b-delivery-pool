@@ -8,7 +8,9 @@ import ar.edu.itba.backend.dto.PoolJoinPreviewDTO;
 import ar.edu.itba.backend.dto.PoolPayoutInfoDTO;
 import ar.edu.itba.backend.dto.PoolRosterDTO;
 import ar.edu.itba.backend.dto.PoolTermsDTO;
+import ar.edu.itba.backend.dto.PlanningRunReportDTO;
 import ar.edu.itba.backend.dto.PoolInvitationDTO;
+import ar.edu.itba.backend.planning.PlanningMetricsService;
 import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.model.PoolInviteeType;
 import ar.edu.itba.backend.model.mapper.PoolDTOMapper;
@@ -32,15 +34,18 @@ public class PoolController {
     private final PoolService poolService;
     private final PoolAutoAssignmentService poolAutoAssignmentService;
     private final OrderIncidentService orderIncidentService;
+    private final PlanningMetricsService planningMetricsService;
 
     public PoolController(
         PoolService poolService,
         PoolAutoAssignmentService poolAutoAssignmentService,
-        OrderIncidentService orderIncidentService
+        OrderIncidentService orderIncidentService,
+        PlanningMetricsService planningMetricsService
     ) {
         this.poolService = poolService;
         this.poolAutoAssignmentService = poolAutoAssignmentService;
         this.orderIncidentService = orderIncidentService;
+        this.planningMetricsService = planningMetricsService;
     }
 
     @GetMapping
@@ -162,6 +167,16 @@ public class PoolController {
         poolService.getPool(id);
         poolAutoAssignmentService.assignForPool(id);
         return ResponseEntity.accepted().build();
+    }
+
+    /** Última corrida de planificación del pool (§13.1 observabilidad). */
+    @PreAuthorize("@poolAuthz.canViewPoolRoster(authentication, #id)")
+    @GetMapping("/{id}/planning/metrics")
+    public ResponseEntity<PlanningRunReportDTO> lastPlanningRun(@PathVariable long id) {
+        poolService.getPool(id);
+        return planningMetricsService.getLastRun(id)
+            .map(r -> ResponseEntity.ok(planningMetricsService.toDto(r)))
+            .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
     @GetMapping("/{id}/incidents")

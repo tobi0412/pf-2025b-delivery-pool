@@ -54,7 +54,7 @@ Valores normalizados (p.ej. en \([0,1]\) o z-score dentro del pool) para compara
 | **Edad / espera** | `now - creationDate` (o `estimatedReadyTime`) | Base para anti-starvation |
 | **Proximidad** | Distancia haversine o tiempo estimado **pickup** (rider→comercio o depot→comercio) | Barato vs matriz completa cliente final |
 | **Tamaño / carga** | `amount`, volumen, o “peso operativo” (slots) | Evita batch solo de pedidos pesados |
-| **SLA explícito** | Ventana prometida, “ready by”, prioridad de negocio | Opcional si existe en modelo |
+| **SLA / urgencia** | `estimatedReadyTime`: retraso (vencido) sube prioridad; tiempo hasta ready baja prioridad leve | `WEIGHT_SLA`; ver §12.11 |
 | **Compatibilidad pool** | Dentro de geofence / mismo pool que riders disponibles | Hard filter, no score |
 
 Pedidos sin coordenadas destino pueden usar solo dirección geocodificada async; mientras tanto, **batch degradado** (solo FIFO+edad) o exclusión con métrica “missing_geo”.
@@ -337,7 +337,18 @@ Propuesta de separación (nombres orientativos):
 | `PLANNER_PREFETCH_EXTRA` | 50 | Candidatos extra para rankear (además del batch + fairness) |
 | `PLANNER_PREFETCH_BURST_MAX` | 100 | Si READY > prefetch base, suma hasta este tope extra por corrida |
 | `PLANNER_MAX_ROUTING_CALLS` | 200 | Techo de llamadas routing por corrida |
-| `WEIGHT_WAIT`, `WEIGHT_PROX`, … | tunables | Balance SLA vs eficiencia |
+| `WEIGHT_WAIT`, `WEIGHT_PROX`, `WEIGHT_SLA`, … | tunables | Balance edad / distancia / urgencia ready |
+| `ASSIGN_READY_WINDOW_MINUTES_BEFORE` | 5 | Con `ASSIGN_REQUIRE_READY_WINDOW`, no asignar antes |
+| `REFILL_ROUTING_CONFIRM_RATIO` | 0.85 | Confirmar refill con routing si Δ haversine > ratio×umbral (0=off) |
+| `PLANNER_PREFETCH_URGENT_SLOTS` | 8 | Cupo en prefetch para READY con `estimatedReadyTime` vencido |
+| `PLANNER_PREFETCH_STARVATION_SLOTS` | 5 | Cupo en prefetch para pedidos muy antiguos |
+| `PLANNING_CLUSTER_ENABLED` | true | Clustering por grilla antes del ranker |
+| `PLANNING_CLUSTER_CELL_DEGREES` | 0.01 | Tamaño de celda (~1 km) |
+| `SAME_BUSINESS_DISCOUNT_METERS` | 1500 | Descuento en matriz si mismo comercio ya en plan |
+| `PLANNER_BATCH_MAX_GEOAPIFY` | 18 | Tope de batch con Route Planner |
+| `MATRIX_ROUTING_DOUBT_RATIO` | 0.85 | Umbral para confirmar celda con routing |
+| `NOMINAL_SPEED_PEAK_MPS` / `OFFPEAK` | 6 / 9 | Velocidad para ETA/refill por franja |
+| `PEAK_TRAFFIC_HOUR_START` / `END` | 11 / 15 | Franja horaria pico |
 | `STARVATION_MINUTES` | 45 | Umbral donde dispara boost fuerte |
 | `FAIRNESS_RESERVED_SLOTS` | 5 | Slots para top-edad |
 | `POOL_STRICT` | true | Excluye pedidos fuera de pool riders activos |
@@ -446,22 +457,18 @@ rankKey = WEIGHT_PROX * minDist
 2. Recorrer el resto ordenado por `rankKey`, respetando `maxOrdersPerBusinessInBatch` (diversidad por comercio).
 3. Devolver el batch ordenado por `rankKey`.
 
-### 12.5 Micro: emparejamiento greedy (`PLANNING_OPTIMIZER_PROVIDER=local`, default)
+### 12.5 Micro: emparejamiento por costo mínimo (`PLANNING_OPTIMIZER_PROVIDER=local`, default)
 
-Para cada pedido del batch **en orden del batch**:
+Implementado en `LocalBatchMatchingOptimizer` (alias `LocalGreedyPickupDeliveryOptimizer`).
 
-1. **Presupuesto routing:** si `PLANNER_MAX_ROUTING_CALLS` agotado y el estimator cuenta llamadas → cortar corrida.
-2. Por cada rider con cupo (`activos < MAX_ACTIVE_ORDERS_PER_RIDER`):
-   - Si tiene activos → `RefillGateEvaluator.evaluateRefill` sobre el **plan simulado** acumulado en la corrida.
-   - Si está libre → `evaluateAssignment` (fin de turno).
-   - **Costo** (`PlanningAssignmentCost`): metros desde posición **nominal simulada** del rider → pickup → destino (si hay coords destino). Suma al presupuesto routing si aplica.
-   - **Score** = `costoMetros + LOAD_PENALTY_METERS * activosSimulados`.
-3. Elegir rider con menor score; si ninguno → pedido sin asignar en esta corrida.
-4. **Simulación intra-batch** (mejora crítica):
-   - Avanzar posición nominal del rider al **destino** del pedido asignado (o pickup si no hay destino).
-   - Añadir `PlanningActiveLeg` al mapa simulado del rider (para refills siguientes en la misma corrida).
+**Rondas** hasta agotar batch, cupo o presupuesto routing:
 
-Esto evita que dos asignaciones al mismo rider en una corrida se evalúen siempre desde el GPS inicial.
+1. Construir matriz **riders × pedidos no asignados** (`PlanningReducedCostMatrix`): celda = costo infinito si sin cupo, refill/assignment rechazado, o sin presupuesto routing.
+2. Costo factible = `PlanningAssignmentCost` (posición nominal → pickup → destino) + `LOAD_PENALTY_METERS × activos`.
+3. Resolver **emparejamiento bipartito de costo mínimo** (`BatchMinCostMatcher`, algoritmo húngaro): como mucho **una asignación por rider por ronda**.
+4. Aplicar matches, **simular** posición nominal (destino del pedido) y `PlanningActiveLeg` para la siguiente ronda.
+
+Ventaja frente al greedy secuencial: el primer pedido del batch no “reserva” al mejor rider para todo el resto en la misma ronda.
 
 ### 12.6 Alternativas de optimizador
 
@@ -516,14 +523,97 @@ flowchart TD
   P --> A[assignRider por propuesta]
 ```
 
-### 12.10 Limitaciones conocidas (post-mejoras)
+### 12.11 Urgencia por `estimatedReadyTime` (SLA operativo del local)
 
-- Sigue siendo **heurística greedy**, no VRP óptimo global (salvo batch Geoapify acotado).
-- Refill y costos usan **haversine** por defecto (`PLANNING_TRAVEL_COST_PROVIDER=local`); routing por calle opcional en estimator/Geoapify.
-- Pedidos READY fuera del prefetch máximo (`base + burst`) aún esperan la siguiente corrida (burst reduce el problema, no lo elimina).
-- `weight_sla` / clustering geográfico del doc original **no** están en el ranker.
-- Re-optimización online al mover GPS: **no** implementada.
+En `PlanningBatchRanker`:
+
+```
+minutesToReady = minutos(now → estimatedReadyTime)
+slaTerm = si vencido:  WEIGHT_SLA × (-minutesToReady)
+          si no:        -WEIGHT_SLA × minutesToReady × 0.25
+rankKey -= slaTerm
+```
+
+Si `ASSIGN_REQUIRE_READY_WINDOW=true`, los pedidos con `now` anterior a `estimatedReadyTime - ASSIGN_READY_WINDOW_MINUTES_BEFORE` **no entran** al pool rankeado (`ready_window_not_open` en asignación).
+
+### 12.12 Matriz de costos reducida
+
+`PlanningReducedCostMatrix` arma la matriz de una ronda con **caché** por `(riderId, orderId, posición nominal)` y respeta `PLANNER_MAX_ROUTING_CALLS` cuando el estimator cuenta cuota (`countsTowardRoutingBudget`).
+
+### 12.13 Refill con confirmación routing (casos límite)
+
+Si `REFILL_ROUTING_CONFIRM_RATIO > 0` (default `0.85`) y el estimator es `GeoapifyRoutingTravelCostsEstimator`, cuando el desvío haversine está entre `ratio×umbral` y el umbral, se **recalcula Δ** sumando tramos con routing por calle antes de aceptar/rechazar.
+
+Con `PLANNING_TRAVEL_COST_PROVIDER=local` (haversine) no se hacen llamadas extra.
+
+### 12.14 Geoapify: validación estricta
+
+Tras `POST /v1/routeplanner`, `GeoapifyStrictProposalValidator`:
+
+1. Descarta propuestas cuyo `orderId` **no** está en el batch de la corrida.
+2. Reaplica `evaluateAssignment` / `evaluateRefill` con planes activos reales.
+3. Pasa por `PlanningProposalPostProcessor` (cupo, deduplicación).
+
+Motivos de log: `not_in_batch`, `unknown_agent_or_shipment`, códigos refill estándar.
+
+### 12.15 Limitaciones conocidas
+
+- Emparejamiento por rondas + húngaro sigue siendo **heurístico** (no VRP global); Geoapify aporta VRP solo en el subconjunto batch.
+- Refill por defecto: **haversine**; confirmación routing solo en celdas dudosas con estimator Geoapify.
+- Cola READY muy grande puede seguir dejando pedidos fuera del prefetch (mitigado con slots urgentes/starvation).
+- Re-optimización online al mover GPS: no implementada.
+- Transacción atómica del batch completo: no (cada `assignRider` es independiente).
 
 ---
 
-*Última actualización: §12 algoritmo implementado; greedy con costo pickup+entrega, simulación intra-batch, gate `ASSIGN_INSERT_MAX_EXTRA_SECONDS`, prefetch burst.*
+## 13. Mejoras operativas (prioridad 1–10)
+
+### 13.1 Observabilidad
+
+- `PlanningMetricsService` guarda la **última corrida** por pool (`PlanningRunReport`).
+- API: `GET /api/pools/{id}/planning/metrics` (requiere ver roster del pool).
+- Incluye: rechazos en matriz (`matrix_infeasible_reasons`), fallos al persistir (`assign_failure_reasons`), cluster, p50/p95 espera, fallback Geoapify.
+
+### 13.2 Prefetch inteligente
+
+`PlanningPrefetchSelector`: mezcla FIFO + pedidos con `estimatedReadyTime` vencido + antigüedad > `STARVATION_MINUTES`, hasta `fetchLimit` (`PLANNER_PREFETCH_URGENT_SLOTS`, `PLANNER_PREFETCH_STARVATION_SLOTS`).
+
+### 13.3 Pre-filtro en matriz
+
+`PlanningPairEligibilityChecker` marca celda infinita antes del matching: `cash_limit`, `operation_radius`, `geofence_pickup`, `geofence_destination` (disco del pool).
+
+### 13.4 Clustering geográfico
+
+Si `PLANNING_CLUSTER_ENABLED` y hay más candidatos que el batch: `PlanningGeoClusterer` elige celda de grilla (`PLANNING_CLUSTER_CELL_DEGREES`) con más pedidos y riders cercanos; el ranker opera solo sobre ese subconjunto.
+
+### 13.5 Geoapify en producción
+
+- `PLANNER_BATCH_MAX_GEOAPIFY` (default 18) limita el batch enviado al Route Planner.
+- `PoolAutoAssignmentService.effectiveBatchMax()` aplica el tope cuando `PLANNING_OPTIMIZER_PROVIDER=geoapify`.
+- Activar: `PLANNING_OPTIMIZER_PROVIDER=geoapify`, `PLANNING_TRAVEL_COST_PROVIDER=geoapify`, `GEOAPIFY_API_KEY`.
+
+### 13.6 Colapso mismo comercio
+
+Si el rider ya tiene un `PlanningActiveLeg` del mismo `businessId`, el costo en matriz resta `SAME_BUSINESS_DISCOUNT_METERS` (default 1500 m).
+
+### 13.7 Reglas IN_TRAVEL en refill
+
+Si hay leg `inTravel`, el nuevo pickup debe estar **en el camino** hacia la entrega activa (`in_travel_pickup_invalid` si no).
+
+### 13.8 Velocidad nominal por franja
+
+`PlanningNominalSpeed`: horas `[PEAK_TRAFFIC_HOUR_START, PEAK_TRAFFIC_HOUR_END)` usan `NOMINAL_SPEED_PEAK_MPS` (default 6 m/s); resto `NOMINAL_SPEED_OFFPEAK_MPS` (9 m/s). Aplica a refill Δ segundos y `shift_end_exceeded`.
+
+### 13.9 Refill: pickup + entrega del candidato
+
+Al evaluar inserción, la polilínea extendida incluye **pickup y destino** del pedido candidato antes de continuar el plan nominal (Δ metros y Δ segundos más realistas).
+
+### 13.10 Matriz: haversine en bloque + routing dudoso
+
+1. Costo base = haversine (posición → pickup → destino) para todas las celdas.
+2. Si el estimator cuenta cuota y el costo haversine supera `MATRIX_ROUTING_DOUBT_RATIO × LOAD_PENALTY`, se confirma con routing (Geoapify).
+3. Caché por `(riderId, orderId, posición nominal)` dentro de la ronda.
+
+---
+
+*Última actualización: §13 mejoras operativas 1–10; §12 algoritmo base.*

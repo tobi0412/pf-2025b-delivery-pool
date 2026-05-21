@@ -24,6 +24,15 @@ public class PlanningProperties {
     /** {@code WEIGHT_SIZE} — fracción del monto normalizado. */
     private double weightSize = 0.0001;
 
+    /** {@code WEIGHT_SLA} — minutos hasta/vencidos de {@code estimatedReadyTime}. */
+    private double weightSla = 2.0;
+
+    /** Ventana: no asignar hasta X min antes de {@code estimatedReadyTime} (si assignRequireReadyWindow). */
+    private int assignReadyWindowMinutesBefore = 5;
+
+    /** Refill: confirmar con routing si Δ_haversine &gt; ratio × umbral (0 = desactivado). */
+    private double refillRoutingConfirmRatio = 0.85;
+
     private int starvationMinutes = 45;
     private double starvationBoostLambda = 0.5;
 
@@ -73,11 +82,26 @@ public class PlanningProperties {
     /** Spec 007: minutos en ASSIGNED sin IN_TRAVEL antes de volver a PENDING. */
     private int assignedStaleMinutes = 20;
 
+    private boolean clusterEnabled = true;
+    private double clusterCellDegrees = 0.01;
+    private int prefetchUrgentSlots = 8;
+    private int prefetchStarvationSlots = 5;
+    private int sameBusinessDiscountMeters = 1500;
+    private double nominalSpeedPeakMetersPerSecond = 6.0;
+    private double nominalSpeedOffPeakMetersPerSecond = 9.0;
+    private int peakTrafficHourStart = 11;
+    private int peakTrafficHourEnd = 15;
+    private int plannerBatchMaxGeoapify = 18;
+    private double matrixRoutingDoubtRatio = 0.85;
+
     public PlanningPoliciesSnapshot toPoliciesSnapshot(int shiftEndSlackMinutes) {
         return new PlanningPoliciesSnapshot(
             weightWait,
             weightProximity,
             weightSize,
+            weightSla,
+            assignReadyWindowMinutesBefore,
+            refillRoutingConfirmRatio,
             starvationMinutes,
             starvationBoostLambda,
             plannerPrefetchExtra,
@@ -90,7 +114,18 @@ public class PlanningProperties {
             refillMaxChain,
             refillSlaBacklogMinutes,
             assignedSlaSlackMinutes,
-            shiftEndSlackMinutes
+            shiftEndSlackMinutes,
+            clusterEnabled,
+            clusterCellDegrees,
+            prefetchUrgentSlots,
+            prefetchStarvationSlots,
+            sameBusinessDiscountMeters,
+            nominalSpeedPeakMetersPerSecond,
+            nominalSpeedOffPeakMetersPerSecond,
+            peakTrafficHourStart,
+            peakTrafficHourEnd,
+            plannerBatchMaxGeoapify,
+            matrixRoutingDoubtRatio
         );
     }
 
@@ -172,6 +207,30 @@ public class PlanningProperties {
 
     public void setWeightSize(double weightSize) {
         this.weightSize = weightSize;
+    }
+
+    public double getWeightSla() {
+        return weightSla;
+    }
+
+    public void setWeightSla(double weightSla) {
+        this.weightSla = weightSla;
+    }
+
+    public int getAssignReadyWindowMinutesBefore() {
+        return assignReadyWindowMinutesBefore;
+    }
+
+    public void setAssignReadyWindowMinutesBefore(int assignReadyWindowMinutesBefore) {
+        this.assignReadyWindowMinutesBefore = assignReadyWindowMinutesBefore;
+    }
+
+    public double getRefillRoutingConfirmRatio() {
+        return refillRoutingConfirmRatio;
+    }
+
+    public void setRefillRoutingConfirmRatio(double refillRoutingConfirmRatio) {
+        this.refillRoutingConfirmRatio = refillRoutingConfirmRatio;
     }
 
     public int getStarvationMinutes() {
@@ -324,6 +383,62 @@ public class PlanningProperties {
 
     public void setAssignedSlaSlackMinutes(int assignedSlaSlackMinutes) {
         this.assignedSlaSlackMinutes = assignedSlaSlackMinutes;
+    }
+
+    public boolean isClusterEnabled() {
+        return clusterEnabled;
+    }
+
+    public void setClusterEnabled(boolean clusterEnabled) {
+        this.clusterEnabled = clusterEnabled;
+    }
+
+    public double getClusterCellDegrees() {
+        return clusterCellDegrees;
+    }
+
+    public void setClusterCellDegrees(double clusterCellDegrees) {
+        this.clusterCellDegrees = clusterCellDegrees;
+    }
+
+    public int getPrefetchUrgentSlots() {
+        return prefetchUrgentSlots;
+    }
+
+    public void setPrefetchUrgentSlots(int prefetchUrgentSlots) {
+        this.prefetchUrgentSlots = prefetchUrgentSlots;
+    }
+
+    public int getPrefetchStarvationSlots() {
+        return prefetchStarvationSlots;
+    }
+
+    public void setPrefetchStarvationSlots(int prefetchStarvationSlots) {
+        this.prefetchStarvationSlots = prefetchStarvationSlots;
+    }
+
+    public int getSameBusinessDiscountMeters() {
+        return sameBusinessDiscountMeters;
+    }
+
+    public void setSameBusinessDiscountMeters(int sameBusinessDiscountMeters) {
+        this.sameBusinessDiscountMeters = sameBusinessDiscountMeters;
+    }
+
+    public int getPlannerBatchMaxGeoapify() {
+        return plannerBatchMaxGeoapify;
+    }
+
+    public void setPlannerBatchMaxGeoapify(int plannerBatchMaxGeoapify) {
+        this.plannerBatchMaxGeoapify = plannerBatchMaxGeoapify;
+    }
+
+    public double getMatrixRoutingDoubtRatio() {
+        return matrixRoutingDoubtRatio;
+    }
+
+    public void setMatrixRoutingDoubtRatio(double matrixRoutingDoubtRatio) {
+        this.matrixRoutingDoubtRatio = matrixRoutingDoubtRatio;
     }
 
     public boolean isPoolStrict() {

@@ -17,8 +17,13 @@ class LocalGreedyPickupDeliveryOptimizerTest {
     void setUp() {
         var ranker = new PlanningBatchRanker();
         var refill = new RefillGateEvaluator();
+        var metrics = new PlanningMetricsService();
         var post = new PlanningProposalPostProcessor(refill);
-        optimizer = new LocalGreedyPickupDeliveryOptimizer(ranker, refill, post);
+        var pairCheck = new PlanningPairEligibilityChecker();
+        var matrix = new PlanningReducedCostMatrix(pairCheck, metrics);
+        var clusterer = new PlanningGeoClusterer();
+        var matching = new LocalBatchMatchingOptimizer(ranker, refill, post, matrix, clusterer, metrics);
+        optimizer = new LocalGreedyPickupDeliveryOptimizer(matching);
     }
 
     @Test
@@ -79,14 +84,21 @@ class LocalGreedyPickupDeliveryOptimizerTest {
             Map.of(),
             PlanningTestFixtures.BASE_TIME,
             PlanningTestFixtures.defaultPolicies(),
-            1L
+            1L,
+            null
         );
         var counting = new CountingTravelCostsEstimator(PlanningTestFixtures.haversineEstimator(), true);
 
         var result = optimizer.optimize(input, counting);
 
-        assertTrue(counting.callCount() <= 5 + riders.size() * 25);
-        assertTrue(result.proposals().size() < shipments.size());
+        assertTrue(
+            result.stats().routingCallsUsed() <= input.maxRoutingCalls(),
+            "routingCallsUsed=" + result.stats().routingCallsUsed()
+        );
+        assertTrue(
+            result.proposals().size() < shipments.size(),
+            "proposals=" + result.proposals().size()
+        );
     }
 
     @Test
@@ -96,7 +108,9 @@ class LocalGreedyPickupDeliveryOptimizerTest {
             PlanningTestFixtures.BASE_TIME.minusMinutes(30),
             PlanningTestFixtures.BASE_TIME.minusHours(1),
             0,
-            null
+            null,
+            java.math.BigDecimal.ZERO,
+            new java.math.BigDecimal("500000")
         );
         var idle = PlanningTestFixtures.agent(2, -34.601, -58.381, 0, true);
         var shipment = PlanningTestFixtures.shipmentNear(10, 1, -34.602, -58.382, 5);

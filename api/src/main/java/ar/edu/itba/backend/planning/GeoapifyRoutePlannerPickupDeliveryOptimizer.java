@@ -19,18 +19,18 @@ public class GeoapifyRoutePlannerPickupDeliveryOptimizer {
     private final GeoapifyRoutePlannerClient routePlannerClient;
     private final PlanningBatchRanker batchRanker;
     private final LocalGreedyPickupDeliveryOptimizer localGreedy;
-    private final PlanningProposalPostProcessor postProcessor;
+    private final GeoapifyStrictProposalValidator strictValidator;
 
     public GeoapifyRoutePlannerPickupDeliveryOptimizer(
         GeoapifyRoutePlannerClient routePlannerClient,
         PlanningBatchRanker batchRanker,
         LocalGreedyPickupDeliveryOptimizer localGreedy,
-        PlanningProposalPostProcessor postProcessor
+        GeoapifyStrictProposalValidator strictValidator
     ) {
         this.routePlannerClient = routePlannerClient;
         this.batchRanker = batchRanker;
         this.localGreedy = localGreedy;
-        this.postProcessor = postProcessor;
+        this.strictValidator = strictValidator;
     }
 
     public PlanningResult optimize(PlanningOptimizationInput input, TravelCostsEstimator estimator) {
@@ -41,12 +41,13 @@ public class GeoapifyRoutePlannerPickupDeliveryOptimizer {
         LocalDateTime now = input.optimizationClock();
         PlanningPoliciesSnapshot policies = input.policiesSnapshot();
 
+        int batchCap = Math.min(input.maxBatchSize(), policies.plannerBatchMaxGeoapify());
         List<PlanningShipmentSnapshot> batch = batchRanker.buildAssignmentBatch(
             input.shipments().stream().sorted(Comparator.comparing(PlanningShipmentSnapshot::creationDate)).toList(),
             input.agents(),
             policies,
             now,
-            input.maxBatchSize(),
+            batchCap,
             input.fairnessReservedSlots()
         );
 
@@ -65,7 +66,7 @@ public class GeoapifyRoutePlannerPickupDeliveryOptimizer {
             );
             GeoapifyRoutePlannerClient.RoutePlannerAssignments assignments = routePlannerClient.solve(request);
             List<PlanningProposal> raw = assignments.proposals();
-            List<PlanningProposal> validated = postProcessor.filter(raw, input);
+            List<PlanningProposal> validated = strictValidator.validateAndFilter(raw, batch, input);
 
             PlanningRunStats stats = new PlanningRunStats(
                 "geoapify",

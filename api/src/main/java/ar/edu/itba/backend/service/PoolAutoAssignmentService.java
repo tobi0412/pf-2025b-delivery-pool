@@ -7,8 +7,11 @@ import ar.edu.itba.backend.persistence.RiderJpaDao;
 import ar.edu.itba.backend.planning.PickupDeliveryOptimizer;
 import ar.edu.itba.backend.planning.PlanningMetricsService;
 import ar.edu.itba.backend.planning.PlanningOptimizationInput;
+import ar.edu.itba.backend.planning.PlanningPoolContext;
+import ar.edu.itba.backend.planning.PlanningPrefetchSelector;
 import ar.edu.itba.backend.planning.PlanningProposal;
 import ar.edu.itba.backend.planning.PlanningResult;
+import ar.edu.itba.backend.planning.PlanningRunReport;
 import ar.edu.itba.backend.planning.PlanningRunStats;
 import ar.edu.itba.backend.planning.TravelCostsEstimator;
 import ar.edu.itba.backend.planning.config.PlanningProperties;
@@ -20,7 +23,9 @@ import org.springframework.stereotype.Service;
 import jakarta.transaction.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class PoolAutoAssignmentService {
@@ -38,6 +43,8 @@ public class PoolAutoAssignmentService {
     private final PoolAssignmentLock poolAssignmentLock;
     private final PlanningMetricsService planningMetricsService;
     private final RiderAssignmentEligibilityService riderEligibilityService;
+    private final PlanningPrefetchSelector prefetchSelector;
+    private final PlanningPoolContextFactory poolContextFactory;
 
     public PoolAutoAssignmentService(
         PlanningProperties props,
@@ -50,7 +57,9 @@ public class PoolAutoAssignmentService {
         PoolPlanningContextBuilder contextBuilder,
         PoolAssignmentLock poolAssignmentLock,
         PlanningMetricsService planningMetricsService,
-        RiderAssignmentEligibilityService riderEligibilityService
+        RiderAssignmentEligibilityService riderEligibilityService,
+        PlanningPrefetchSelector prefetchSelector,
+        PlanningPoolContextFactory poolContextFactory
     ) {
         this.props = props;
         this.shiftsProperties = shiftsProperties;
@@ -63,6 +72,8 @@ public class PoolAutoAssignmentService {
         this.poolAssignmentLock = poolAssignmentLock;
         this.planningMetricsService = planningMetricsService;
         this.riderEligibilityService = riderEligibilityService;
+        this.prefetchSelector = prefetchSelector;
+        this.poolContextFactory = poolContextFactory;
     }
 
     /**
@@ -74,47 +85,61 @@ public class PoolAutoAssignmentService {
             return;
         }
         poolAssignmentLock.runExclusive(poolId, () -> {
-            int fetchLimit = resolveReadyFetchLimit(poolId);
-            List<Order> pendingOrders = orderDao.findReadyByPoolId(poolId, fetchLimit);
+            long readyTotal = orderDao.countReadyByPoolId(poolId);
+            if (readyTotal == 0) {
+                return;
+            }
+            int fetchLimit = resolveReadyFetchLimit(poolId, readyTotal);
+            LocalDateTime now = LocalDateTime.now();
+            List<Order> pendingOrders = prefetchSelector.selectReadyOrders(poolId, fetchLimit, now);
             if (pendingOrders.isEmpty()) {
                 return;
             }
 
-            List<Rider> riders = riderEligibilityService.findEligibleForAssignment(poolId, LocalDateTime.now());
+            List<Rider> riders = riderEligibilityService.findEligibleForAssignment(poolId, now);
             PoolPlanningContextBuilder.PlanningContext ctx = contextBuilder.build(pendingOrders, riders);
             if (ctx.agents().isEmpty() || ctx.shipments().isEmpty()) {
                 log.debug("planning_skip pool={} agents={} shipments={}", poolId, ctx.agents().size(), ctx.shipments().size());
                 return;
             }
 
+            PlanningPoolContext poolContext = poolContextFactory.forPool(poolId);
+            int batchMax = effectiveBatchMax();
+
             PlanningOptimizationInput input = new PlanningOptimizationInput(
                 ctx.agents(),
                 ctx.shipments(),
-                props.getPlannerBatchMax(),
+                batchMax,
                 props.getPlannerMaxRoutingCalls(),
                 props.getMaxActiveOrdersPerRider(),
                 props.getLoadPenaltyMeters(),
                 props.getFairnessReservedSlots(),
                 true,
                 ctx.activePlansByRiderId(),
-                LocalDateTime.now(),
+                now,
                 props.toPoliciesSnapshot(shiftsProperties.getEndSlackMinutes()),
-                poolId
+                poolId,
+                poolContext
             );
 
+            planningMetricsService.beginMatrixTracking();
             PlanningResult result = optimizer.optimize(input, travelCostsEstimator);
             PlanningRunStats stats = planningMetricsService.enrichWithWaitStats(
                 ctx.shipments(),
                 input.optimizationClock(),
                 result.stats()
             );
-            planningMetricsService.logRun(poolId, stats, pendingOrders.size());
 
+            Map<String, Integer> assignFailures = new HashMap<>();
+            int persisted = 0;
             for (PlanningProposal p : result.proposals()) {
                 try {
                     orderService.assignRider(p.orderId(), p.riderId(), null);
+                    persisted++;
                     log.info("planning_assigned pool={} order={} rider={}", poolId, p.orderId(), p.riderId());
                 } catch (Exception ex) {
+                    String reason = classifyAssignFailure(ex.getMessage());
+                    assignFailures.merge(reason, 1, Integer::sum);
                     log.debug(
                         "planning_assign_skipped pool={} order={} rider={} reason={}",
                         poolId,
@@ -124,6 +149,29 @@ public class PoolAutoAssignmentService {
                     );
                 }
             }
+
+            PlanningRunReport report = new PlanningRunReport(
+                poolId,
+                now,
+                stats.optimizerUsed(),
+                readyTotal,
+                fetchLimit,
+                pendingOrders.size(),
+                stats.batchSize(),
+                stats.proposalsBeforeValidation(),
+                stats.proposalsAfterValidation(),
+                persisted,
+                stats.proposalsAfterValidation() - persisted,
+                stats.externalPlannerCalled(),
+                stats.fellBackToLocalGreedy(),
+                stats.routingCallsUsed(),
+                stats.pendingWaitP50Minutes(),
+                stats.pendingWaitP95Minutes(),
+                result.primaryClusterCell(),
+                Map.copyOf(assignFailures),
+                planningMetricsService.drainMatrixReasons()
+            );
+            planningMetricsService.recordRun(report);
         });
     }
 
@@ -131,18 +179,42 @@ public class PoolAutoAssignmentService {
         return orderDao.findDistinctPoolIdsWithReadyOrders();
     }
 
-    /**
-     * Prefetch base + burst si la cola READY supera el tope: más candidatos entran al ranker sin traer todo el pool.
-     */
-    int resolveReadyFetchLimit(long poolId) {
+    int resolveReadyFetchLimit(long poolId, long readyCount) {
         int base = props.getPlannerBatchMax()
             + props.getFairnessReservedSlots()
             + props.getPlannerPrefetchExtra();
-        long readyCount = orderDao.countReadyByPoolId(poolId);
         if (readyCount <= base) {
             return base;
         }
         long extra = Math.min(readyCount - base, props.getPlannerPrefetchBurstMax());
         return (int) Math.min(readyCount, base + extra);
+    }
+
+    private int effectiveBatchMax() {
+        String provider = props.getPlanningOptimizerProvider();
+        if (provider != null && provider.equalsIgnoreCase("geoapify")) {
+            return Math.min(props.getPlannerBatchMax(), props.getPlannerBatchMaxGeoapify());
+        }
+        return props.getPlannerBatchMax();
+    }
+
+    private static String classifyAssignFailure(String message) {
+        if (message == null) {
+            return "unknown";
+        }
+        String m = message.toLowerCase();
+        if (m.contains("efectivo") || m.contains("cash")) {
+            return "cash_limit";
+        }
+        if (m.contains("radio operativo")) {
+            return "operation_radius";
+        }
+        if (m.contains("geocerca") || m.contains("radio operativo del pool") || m.contains("fuera del")) {
+            return "geofence";
+        }
+        if (m.contains("turno") || m.contains("shift")) {
+            return "shift";
+        }
+        return "other";
     }
 }
