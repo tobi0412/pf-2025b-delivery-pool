@@ -7,9 +7,33 @@ import { AlertCircle, Check, Copy, ExternalLink, Smartphone } from "lucide-react
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 
-function copyText(value: string, onCopied: () => void) {
+async function copyText(value: string, onCopied: () => void) {
   if (!value) return
-  void navigator.clipboard.writeText(value).then(onCopied).catch(() => {})
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(value)
+      onCopied()
+      return
+    }
+  } catch {
+    // fallback abajo
+  }
+
+  const textarea = document.createElement("textarea")
+  textarea.value = value
+  textarea.setAttribute("readonly", "")
+  textarea.style.position = "fixed"
+  textarea.style.left = "-9999px"
+  textarea.style.top = "0"
+  document.body.appendChild(textarea)
+  textarea.focus()
+  textarea.select()
+  try {
+    document.execCommand("copy")
+    onCopied()
+  } finally {
+    document.body.removeChild(textarea)
+  }
 }
 
 export default function RiderJoinClient() {

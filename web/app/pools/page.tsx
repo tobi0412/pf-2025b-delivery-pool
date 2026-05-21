@@ -35,6 +35,13 @@ const API_BASE =
       "http://localhost:8080"
     : "http://localhost:8080"
 
+const configuredSiteUrl = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "")
+
+function webInviteOrigin() {
+  if (configuredSiteUrl) return configuredSiteUrl
+  return typeof window !== "undefined" ? window.location.origin : ""
+}
+
 type BusinessRow = {
   id: number
   name: string
@@ -278,13 +285,12 @@ export default function PoolsPage() {
   }
 
   const copyInviteLink = (token: string) => {
-    const url = `${typeof window !== "undefined" ? window.location.origin : ""}/pools/join?token=${token}`
+    const url = `${webInviteOrigin()}/pools/join?token=${token}`
     void navigator.clipboard.writeText(url)
   }
 
   const copyRiderInviteLink = (poolId: number, token: string) => {
-    const origin = typeof window !== "undefined" ? window.location.origin : ""
-    const url = `${origin}/rider/join?poolId=${poolId}&token=${encodeURIComponent(token)}`
+    const url = `${webInviteOrigin()}/rider/join?poolId=${poolId}&token=${encodeURIComponent(token)}`
     void navigator.clipboard.writeText(url)
   }
 

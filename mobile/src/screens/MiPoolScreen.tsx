@@ -179,13 +179,13 @@ export default function MiPoolScreen({ onBack }: Props) {
           <View style={styles.poolJoinCard}>
             <Text style={styles.poolJoinTitle}>Unirse a un pool</Text>
             <Text style={styles.poolJoinHint}>
-              Pegá el link de invitación que te envió el administrador del pool.
+              Pegá el código de invitación o el link que te envió el administrador del pool.
             </Text>
             <TextInput
               style={styles.poolJoinInput}
               value={inviteInput}
               onChangeText={setInviteInput}
-              placeholder="https://… o deliverypool://…"
+              placeholder="Código o link de invitación"
               placeholderTextColor="#9ca3af"
               autoCapitalize="none"
               autoCorrect={false}

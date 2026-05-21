@@ -51,7 +51,22 @@ export type RiderShiftBooking = {
   checked_out_at?: string | null;
 };
 
+export type PoolJoinPreview = {
+  pool_id: number;
+  pool_name: string;
+  invitee_type: string;
+  terms_version: string;
+  terms_text: string | null;
+};
+
 export const shiftApi = {
+  joinPreview: async (invitationToken: string): Promise<PoolJoinPreview> => {
+    const { data } = await api.get<PoolJoinPreview>('/pools/join-preview', {
+      params: { token: invitationToken },
+    });
+    return data;
+  },
+
   availability: async (
     poolId: number,
     from: string,
