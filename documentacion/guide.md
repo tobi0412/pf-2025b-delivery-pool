@@ -32,6 +32,7 @@
 | **[gobierno-pool.md](./gobierno-pool.md)** | Invitaciones, expulsiones, tarifas, α | `PoolController`, admin UI |
 | **[realtime.md](./realtime.md)** | Supabase sí, STOMP no; qué tablas publicar | Migración realtime |
 | **[notificaciones.md](./notificaciones.md)** | Push Expo + email | Jobs de turno y asignación |
+| **[arquitectura-produccion.md](./arquitectura-produccion.md)** | Prod AWS, escalado N instancias, ElastiCache | Antes de cambiar `infra/` o coordinación multi-instancia |
 
 ---
 

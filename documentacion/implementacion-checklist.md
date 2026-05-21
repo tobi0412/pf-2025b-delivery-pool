@@ -42,7 +42,7 @@ Estado del código frente a cada `.md` en `documentacion/` (revisión **mayo 202
 
 | Ítem | Estado | Notas |
 |------|--------|--------|
-| Asignación automática en backend | ✅ | `PoolAutoAssignmentService`, eventos, debounce, scheduler |
+| Asignación automática en backend | ✅ | `PoolAutoAssignmentService`, eventos, scheduler |
 | Sin botón “Asignar pedidos” en web | ✅ | No encontrado en `web/` |
 | Comercio **no** asigna manual | ✅ | `ConflictException` 409 si pool + auto-assign (`OrderService.assertManualAssignPermitted`) |
 | Rider puede **ver** `PENDING` | ✅ | Mobile lista pendientes + banner pool |
@@ -68,7 +68,7 @@ Estado del código frente a cada `.md` en `documentacion/` (revisión **mayo 202
 | Refill confirmación routing (Geoapify) | ✅ | `RefillGateEvaluator` + `REFILL_ROUTING_CONFIRM_RATIO` |
 | Geoapify validación estricta | ✅ | `GeoapifyStrictProposalValidator` |
 | Optimizers (FIFO, greedy, Geoapify) | ✅ | `planning/*` |
-| Debounce + lock por pool | ✅ | `PoolAssignmentDebouncer`, `PoolAssignmentLock` |
+| Lock por pool | ✅ | `PoolAssignmentLock` |
 | Métricas por corrida | ✅ | `PlanningMetricsService`, `PlanningRunStats` |
 | Geocode en planning si falta coords | ✅ | `PlanningCoordinatesHydrationService` |
 | Filtro por turno/booking | ✅ | `RiderAssignmentEligibilityService` + `slotEndAt` en planning |

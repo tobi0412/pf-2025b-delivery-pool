@@ -2,7 +2,8 @@ package ar.edu.itba.backend.listener;
 
 import ar.edu.itba.backend.event.PoolPlanningTriggerEvent;
 import ar.edu.itba.backend.planning.config.PlanningProperties;
-import ar.edu.itba.backend.service.PoolAssignmentDebouncer;
+import ar.edu.itba.backend.service.PoolAutoAssignmentService;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -11,11 +12,14 @@ import org.springframework.transaction.event.TransactionalEventListener;
 public class PoolPlanningTriggerListener {
 
     private final PlanningProperties planningProperties;
-    private final PoolAssignmentDebouncer debouncer;
+    private final PoolAutoAssignmentService assignmentService;
 
-    public PoolPlanningTriggerListener(PlanningProperties planningProperties, PoolAssignmentDebouncer debouncer) {
+    public PoolPlanningTriggerListener(
+        PlanningProperties planningProperties,
+        @Lazy PoolAutoAssignmentService assignmentService
+    ) {
         this.planningProperties = planningProperties;
-        this.debouncer = debouncer;
+        this.assignmentService = assignmentService;
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
@@ -23,6 +27,6 @@ public class PoolPlanningTriggerListener {
         if (!planningProperties.isAutoAssignEnabled()) {
             return;
         }
-        debouncer.scheduleAssign(event.poolId());
+        assignmentService.assignForPool(event.poolId());
     }
 }

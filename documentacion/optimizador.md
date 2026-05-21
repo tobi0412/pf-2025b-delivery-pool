@@ -184,7 +184,7 @@ Implementación típica en Spring:
 
 ### 6.4 Concurrencia e idempotencia
 
-- Varios eventos seguidos pueden disparar la misma corrida: usar **debounce por `poolId`** (ventana de unos segundos) o lock distribuido / “singleton por pool” para una ejecución a la vez.
+- Varios eventos seguidos pueden disparar la misma corrida: usar **lock por `poolId`** (`PoolAssignmentLock`) para una ejecución a la vez; el scheduler de respaldo cubre eventos perdidos.
 - Cada asignación sigue siendo `assignRider(orderId, riderId)` con validaciones actuales; si otro hilo ya asignó el pedido, la operación falla de forma controlada y se continúa con el siguiente candidato.
 
 ### 6.5 Relación con la pre-optimización (secciones 4–5)
@@ -285,7 +285,7 @@ Esto encaja con la propuesta del doc: el backend **no** manda todos los `PENDING
 
 1. **Congelar “a quién” está asignado:** la propia doc de Geoapify describe **modificar un plan** dando a cada agent un **id en `capabilities`** y poniendo ese mismo valor en **`requirements`** de los trabajos que **ya están asignados** a ese rider (“Modifying the Execution Plan”). Así los envíos vigentes **no saltan a otro agent** al reoptimizar cuando se agrega un `shipment` nuevo.
 2. **Congelar “orden” y no retrabar entregas viejas:** el planner **sigue pudiendo reordenar paradas dentro del mismo agente** salvo que lo ate **time_windows** muy ajustados, prioridades, o duraciones. Por eso §6.8 sigue siendo obligatorio: tras una respuesta del API hay que **validar** contra `ASSIGN_INSERT_*`, `ASSIGNED_SLA_SLACK_*`, anti-inanición (§6.8.4); si falla, **no persistir** la asignación del nuevo pedido (o no usar planner para ese paso).
-3. **Refill barato y conservador (recomendado en primera iteración):** evaluar inserción con **haversine / pocas llamadas Routing**; usar **Route Planner solo** en corridas menos frecuentes (batch inicial, recomputo cada \(k\) minutos con debounce) para no disparar costo ni latencia en cada evento STOMP.
+3. **Refill barato y conservador (recomendado en primera iteración):** evaluar inserción con **haversine / pocas llamadas Routing**; usar **Route Planner solo** en corridas menos frecuentes (batch inicial, recomputo periódico vía scheduler de respaldo) para no disparar costo ni latencia en cada evento.
 4. **Geometría:** la respuesta del Route Planner da **orden de waypoints** y tiempos; la **polyline** sigue viniendo de encadenar la **Routing API** sobre esa secuencia (lo indican en sus ejemplos).
 
 **Limitaciones a tener en cuenta**
@@ -353,7 +353,7 @@ Propuesta de separación (nombres orientativos):
 | `FAIRNESS_RESERVED_SLOTS` | 5 | Slots para top-edad |
 | `POOL_STRICT` | true | Excluye pedidos fuera de pool riders activos |
 | `AUTO_ASSIGN_ENABLED` | true/false | Kill switch por entorno |
-| `AUTO_ASSIGN_DEBOUNCE_MS` | 2000 | Anti-thrash por pool tras ráfaga de eventos |
+| `AUTO_ASSIGN_BACKUP_INTERVAL_MS` | 60000 | Scheduler de respaldo por pool con pedidos READY |
 | `MAX_ACTIVE_ORDERS_PER_RIDER` | 1 o N | Cupo de pedidos activos por rider; política ronda vs refill en §6.8 |
 | `ASSIGN_INSERT_MAX_DETOUR_METERS` | 400–800 | Máx. metros extra en la ruta nominal al insertar pickup refill |
 | `ASSIGN_INSERT_MAX_EXTRA_SECONDS` | 120–300 | Máx. tiempo extra estimado (si se usa ETA en gate) |
@@ -381,7 +381,7 @@ Propuesta de separación (nombres orientativos):
 
 - Solver **propio** VRP embebido (OR-Tools local, etc.) — opcional como **otra implementación** de `PickupDeliveryOptimizer` (§7.1), no como única vía.
 - Predicción ML de tiempos; puede reemplazar \(f_{\text{prox}}\) más adelante.
-- Re-optimización online cada movimiento del rider (requiere debounce y estado incremental).
+- Re-optimización online cada movimiento del rider (requiere lock por pool y estado incremental).
 
 ---
 
@@ -404,7 +404,7 @@ Esta sección describe **exactamente** lo que hace el código hoy. Clases princi
 
 Por cada `poolId`:
 
-1. **Lock** exclusivo (`PoolAssignmentLock`) + **debounce** (`PoolAssignmentDebouncer`) tras eventos (pedido READY, rider disponible, entrega) y **scheduler** de respaldo (~60 s).
+1. **Lock** exclusivo (`PoolAssignmentLock`) tras eventos (pedido READY, rider disponible, entrega) y **scheduler** de respaldo (~60 s).
 2. Si `AUTO_ASSIGN_ENABLED=false` → no-op.
 3. Condición: al menos un pedido **READY** con destino geocodificado y al menos un rider **elegible** (`RiderAssignmentEligibilityService`: `active`, `available`, mismo pool, sin bloqueo de efectivo; si `POOL_ENFORCE_SHIFT_ON_ASSIGN`, booking con check-in en slot actual).
 
@@ -508,7 +508,7 @@ Métricas: `PlanningMetricsService` loguea `planning_metrics` (batch, propuestas
 
 ```mermaid
 flowchart TD
-  E[Evento / scheduler] --> D[Debounce + lock por pool]
+  E[Evento / scheduler] --> D[Lock por pool]
   D --> F[Prefetch READY dinámico]
   F --> C[ContextBuilder: agents + shipments + planes activos]
   C --> B[PlanningBatchRanker → batch ≤ N]

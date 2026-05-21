@@ -41,7 +41,7 @@ Parámetro: `POOL_ENFORCE_SHIFT_ON_ASSIGN = true`.
 - No hay planificación global 8–21: solo importa si **ahora** cae dentro de un slot reservado y cumplido.
 - Pools sin riders elegibles o sin `PENDING` → no-op barato.
 
-Disparadores (ver `optimizador.md` §6.3): eventos de pedido/rider + debounce + scheduler backup.
+Disparadores (ver `optimizador.md` §6.3): eventos de pedido/rider + scheduler backup.
 
 ---
 

@@ -7,7 +7,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public class PlanningProperties {
 
     private boolean autoAssignEnabled = true;
-    private long autoAssignDebounceMs = 2000;
     private long autoAssignBackupIntervalMs = 60_000;
 
     private int plannerBatchMax = 25;
@@ -135,14 +134,6 @@ public class PlanningProperties {
 
     public void setAutoAssignEnabled(boolean autoAssignEnabled) {
         this.autoAssignEnabled = autoAssignEnabled;
-    }
-
-    public long getAutoAssignDebounceMs() {
-        return autoAssignDebounceMs;
-    }
-
-    public void setAutoAssignDebounceMs(long autoAssignDebounceMs) {
-        this.autoAssignDebounceMs = autoAssignDebounceMs;
     }
 
     public long getAutoAssignBackupIntervalMs() {

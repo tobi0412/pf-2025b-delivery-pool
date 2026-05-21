@@ -162,6 +162,7 @@ pf-2025b-delivery-pool/
 ## Documentación y tareas
 
 - [SPEC.md](SPEC.md) — contrato conceptual, reglas de negocio y arquitectura objetivo.
+- [documentacion/arquitectura-produccion.md](documentacion/arquitectura-produccion.md) — arquitectura en prod, escalado N instancias y ElastiCache.
 - [TASK.md](TASK.md) — seguimiento de tareas del proyecto (si está en uso en tu fork).
 
 ---
