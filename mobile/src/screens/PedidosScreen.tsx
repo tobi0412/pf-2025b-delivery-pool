@@ -259,7 +259,9 @@ export default function PedidosScreen() {
 
   useEffect(() => {
     if (repartidor) {
-      void loadComerciosLiquidacion();
+      void loadComerciosLiquidacion().catch((err) =>
+        console.warn('No se pudieron precargar comercios para liquidación:', err)
+      );
     }
   }, [repartidor, pedidos, loadComerciosLiquidacion]);
 
@@ -398,7 +400,9 @@ export default function PedidosScreen() {
   };
 
   const handleLiquidarEfectivo = () => {
-    void loadComerciosLiquidacion().finally(() => setMostrarModalEfectivo(true));
+    void loadComerciosLiquidacion()
+      .catch((err) => console.warn('No se pudieron cargar comercios para liquidación:', err))
+      .finally(() => setMostrarModalEfectivo(true));
   };
 
   const verMapa = async (pedido: PedidoResponse) => {

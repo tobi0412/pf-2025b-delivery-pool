@@ -36,12 +36,15 @@ export const paymentApi = {
     riderId: number,
     activeOrders: PedidoResponse[] = []
   ): Promise<BusinessInfo[]> => {
-    const [historyRes, payments] = await Promise.all([
-      api.get<PedidoResponse[]>('/orders', { params: { riderId } }),
+    const [historyOrders, payments] = await Promise.all([
+      api
+        .get<PedidoResponse[]>('/orders', { params: { riderId } })
+        .then((res) => res.data)
+        .catch(() => [] as PedidoResponse[]),
       paymentApi.listPayments(riderId).catch(() => [] as PaymentRecord[]),
     ]);
 
-    const orderBusinesses = [...activeOrders, ...historyRes.data]
+    const orderBusinesses = [...activeOrders, ...historyOrders]
       .map((o) => o.business)
       .filter((b): b is BusinessInfo => Boolean(b?.id));
 
