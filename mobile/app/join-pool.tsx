@@ -4,9 +4,11 @@ import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'rea
 import JoinPoolScreen from '../src/screens/JoinPoolScreen';
 import { shiftApi } from '../src/services/shift.service';
 import { formatAppError } from '../src/utils/errors';
+import { useAuth } from '../src/contexts/AuthContext';
 
 export default function JoinPoolRoute() {
   const router = useRouter();
+  const { session, repartidor, loading: authLoading } = useAuth();
   const params = useLocalSearchParams<{ poolId?: string; token?: string }>();
   const initialPoolId = Number(params.poolId);
   const token = typeof params.token === 'string' ? params.token : '';
@@ -17,6 +19,7 @@ export default function JoinPoolRoute() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (authLoading || !session || !repartidor) return;
     if (!token || initialPoolId) return;
     let cancelled = false;
     setLoading(true);
@@ -35,7 +38,7 @@ export default function JoinPoolRoute() {
     return () => {
       cancelled = true;
     };
-  }, [initialPoolId, token]);
+  }, [authLoading, initialPoolId, repartidor, session, token]);
 
   if (!token) {
     return (
@@ -44,6 +47,33 @@ export default function JoinPoolRoute() {
         <Text style={styles.text}>Pegá el código de invitación desde la pantalla principal.</Text>
         <TouchableOpacity style={styles.button} onPress={() => router.replace('/')}>
           <Text style={styles.buttonText}>Volver</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  if (authLoading) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator size="large" color="#667eea" />
+        <Text style={styles.text}>Abriendo la app…</Text>
+      </View>
+    );
+  }
+
+  if (!session || !repartidor) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.title}>Iniciá sesión para unirte</Text>
+        <Text style={styles.text}>
+          Expo abrió la invitación, pero necesitás iniciar sesión como repartidor antes de reservar turnos.
+          Después podés pegar este mismo código desde la app.
+        </Text>
+        <View style={styles.tokenBox}>
+          <Text selectable style={styles.tokenText}>{token}</Text>
+        </View>
+        <TouchableOpacity style={styles.button} onPress={() => router.replace('/')}>
+          <Text style={styles.buttonText}>Ir a iniciar sesión</Text>
         </TouchableOpacity>
       </View>
     );
@@ -75,7 +105,7 @@ export default function JoinPoolRoute() {
       poolId={resolvedPoolId}
       invitationToken={token}
       onDone={() => router.replace('/')}
-      onBack={() => router.back()}
+      onBack={() => router.replace('/')}
     />
   );
 }
@@ -111,5 +141,19 @@ const styles = StyleSheet.create({
   buttonText: {
     color: '#fff',
     fontWeight: '700',
+  },
+  tokenBox: {
+    marginTop: 14,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#d1d5db',
+    backgroundColor: '#fff',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  tokenText: {
+    color: '#374151',
+    fontSize: 12,
+    textAlign: 'center',
   },
 });

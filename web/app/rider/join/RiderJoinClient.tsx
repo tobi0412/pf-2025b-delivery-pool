@@ -7,18 +7,8 @@ import { AlertCircle, Check, Copy, ExternalLink, Smartphone } from "lucide-react
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 
-async function copyText(value: string, onCopied: () => void) {
+function copyText(value: string, onCopied: () => void) {
   if (!value) return
-  try {
-    if (navigator.clipboard && window.isSecureContext) {
-      await navigator.clipboard.writeText(value)
-      onCopied()
-      return
-    }
-  } catch {
-    // fallback abajo
-  }
-
   const textarea = document.createElement("textarea")
   textarea.value = value
   textarea.setAttribute("readonly", "")
@@ -36,24 +26,46 @@ async function copyText(value: string, onCopied: () => void) {
   }
 }
 
+function invitationQuery(poolId: string, token: string) {
+  return `poolId=${encodeURIComponent(poolId)}&token=${encodeURIComponent(token)}`
+}
+
+function defaultExpoJoinBaseUrl() {
+  if (typeof window === "undefined") return ""
+  const host = window.location.hostname
+  if (!host) return ""
+  return `exp://${host}:8081/--/join-pool`
+}
+
 export default function RiderJoinClient() {
   const params = useSearchParams()
   const poolId = params.get("poolId") || params.get("pool_id") || ""
   const token = params.get("token") || ""
   const [copied, setCopied] = useState<"link" | "token" | null>(null)
 
-  const deepLink = useMemo(() => {
+  const installedAppLink = useMemo(() => {
     if (!poolId || !token) return ""
-    return `deliverypool://join-pool?poolId=${encodeURIComponent(poolId)}&token=${encodeURIComponent(token)}`
+    return `deliverypool://join-pool?${invitationQuery(poolId, token)}`
   }, [poolId, token])
 
+  const developmentAppLink = useMemo(() => {
+    if (!poolId || !token) return ""
+    const configured = process.env.NEXT_PUBLIC_EXPO_JOIN_BASE_URL?.replace(/\/$/, "")
+    const base = configured || defaultExpoJoinBaseUrl()
+    if (!base) return ""
+    const separator = base.includes("?") ? "&" : "?"
+    return `${base}${separator}${invitationQuery(poolId, token)}`
+  }, [poolId, token])
+
+  const appLink = developmentAppLink || installedAppLink
+
   useEffect(() => {
-    if (!deepLink) return
+    if (!appLink) return
     const timeout = window.setTimeout(() => {
-      window.location.href = deepLink
-    }, 350)
+      window.location.href = appLink
+    }, 450)
     return () => window.clearTimeout(timeout)
-  }, [deepLink])
+  }, [appLink])
 
   const currentUrl = typeof window !== "undefined" ? window.location.href : ""
 
@@ -86,18 +98,18 @@ export default function RiderJoinClient() {
           </div>
           <h1 className="text-2xl font-bold">Unite al pool como repartidor</h1>
           <p className="text-sm text-muted-foreground">
-            Estamos intentando abrir la app DeliveryPool Repartidor con tu invitación.
+            Estamos abriendo DeliveryPool Repartidor con tu invitación.
           </p>
         </div>
 
         <div className="rounded-lg border bg-muted/30 p-4 text-sm text-muted-foreground">
-          Si la app no se abre sola, tocá el botón. Si seguís en el navegador, copiá el token y abrí la app
-          manualmente.
+          Si la app no se abre sola, tocá “Abrir app”. Si seguís en el navegador, abrí la app manualmente
+          y pegá el código de invitación.
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
           <Button asChild className="font-bold">
-            <a href={deepLink}>
+            <a href={appLink}>
               <ExternalLink className="h-4 w-4" />
               Abrir app
             </a>
@@ -132,7 +144,7 @@ export default function RiderJoinClient() {
         <ol className="space-y-2 rounded-lg border bg-card p-4 text-sm text-muted-foreground">
           <li>1. Abrí DeliveryPool Repartidor en el celular.</li>
           <li>2. Iniciá sesión con tu usuario de repartidor.</li>
-          <li>3. Si no entró automáticamente, pegá este token en el flujo de invitación.</li>
+          <li>3. Si no entró automáticamente, pegá este código en el flujo de invitación.</li>
           <li>4. Aceptá términos, elegí turnos y confirmá la unión al pool.</li>
         </ol>
       </Card>

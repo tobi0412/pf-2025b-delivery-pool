@@ -11,6 +11,8 @@ import { joinPoolRoute, parseJoinPoolUrl } from '../src/utils/join-pool-url';
 
 type AuthScreen = 'login' | 'register';
 
+const handledJoinTokens = new Set<string>();
+
 function AppContent() {
   const router = useRouter();
   const { session, repartidor, loading } = useAuth();
@@ -23,6 +25,9 @@ function AppContent() {
       if (!url) return;
       const parsed = parseJoinPoolUrl(url);
       if (parsed) {
+        const key = parsed.token;
+        if (handledJoinTokens.has(key)) return;
+        handledJoinTokens.add(key);
         router.push(joinPoolRoute(parsed));
       }
     };
