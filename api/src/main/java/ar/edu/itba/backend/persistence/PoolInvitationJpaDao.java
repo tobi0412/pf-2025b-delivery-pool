@@ -22,13 +22,14 @@ public class PoolInvitationJpaDao {
         if (token == null || token.isBlank()) {
             return Optional.empty();
         }
-        return em.createQuery(
+        var found = em.createQuery(
                 "SELECT i FROM PoolInvitation i JOIN FETCH i.pool WHERE i.token = :t",
                 PoolInvitation.class
             )
             .setParameter("t", token.trim())
-            .getResultStream()
-            .findFirst();
+            .setMaxResults(1)
+            .getResultList();
+        return found.isEmpty() ? Optional.empty() : Optional.of(found.get(0));
     }
 
     public PoolInvitation merge(PoolInvitation invitation) {

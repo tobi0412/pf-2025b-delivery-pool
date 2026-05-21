@@ -27,7 +27,7 @@ public class RiderShiftBookingJpaDao {
     }
 
     public Optional<RiderShiftBooking> findById(long id) {
-        return em.createQuery(
+        var found = em.createQuery(
                 """
                 SELECT b FROM RiderShiftBooking b
                 JOIN FETCH b.rider
@@ -38,8 +38,9 @@ public class RiderShiftBookingJpaDao {
                 RiderShiftBooking.class
             )
             .setParameter("id", id)
-            .getResultStream()
-            .findFirst();
+            .setMaxResults(1)
+            .getResultList();
+        return found.isEmpty() ? Optional.empty() : Optional.of(found.get(0));
     }
 
     public boolean existsBookedForRider(long riderId, long slotId, LocalDate serviceDate) {

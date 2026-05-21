@@ -91,6 +91,7 @@ credentials.json
 !.vscode/extensions.json
 !.vscode/settings.json.example
 .cursor/
+.cursorignore
 *.iml
 *.ipr
 *.iws

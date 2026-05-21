@@ -36,13 +36,14 @@ public class RiderJpaDao {
         if (authUserId == null || authUserId.isBlank()) {
             return Optional.empty();
         }
-        return em.createQuery(
+        List<Rider> found = em.createQuery(
                 "SELECT r FROM Rider r LEFT JOIN FETCH r.pool WHERE r.authUserId = :uid",
                 Rider.class
             )
             .setParameter("uid", authUserId)
-            .getResultStream()
-            .findFirst();
+            .setMaxResults(1)
+            .getResultList();
+        return found.isEmpty() ? Optional.empty() : Optional.of(found.get(0));
     }
 
     public List<Rider> findByEmailIgnoreCaseUnlinked(String email) {

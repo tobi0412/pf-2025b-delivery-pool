@@ -82,29 +82,12 @@ public class OrderJpaDao {
         int offset,
         int limit
     ) {
-        return findAll(status, statuses, businessId, riderId, restrictBusinessIds, offset, limit, "creation_date", "desc");
-    }
-
-    public List<Order> findAll(
-        OrderStatus status,
-        List<OrderStatus> statuses,
-        Long businessId,
-        Long riderId,
-        Collection<Long> restrictBusinessIds,
-        int offset,
-        int limit,
-        String sortBy,
-        String sortDir
-    ) {
-        String orderClause = buildOrderClause(sortBy, sortDir);
-        String jpqlOrderClause = buildJpqlOrderClause(sortBy, sortDir);
-
         StringBuilder nativeQueryStr = new StringBuilder();
         Map<String, Object> params = new HashMap<>();
 
         nativeQueryStr.append("SELECT o.id FROM orders o ");
         prepareSearchParams(nativeQueryStr, params, status, statuses, businessId, riderId, restrictBusinessIds);
-        nativeQueryStr.append(" ORDER BY ").append(orderClause);
+        nativeQueryStr.append(" ORDER BY o.creation_date DESC, o.id DESC ");
 
         Query nativeQuery = em.createNativeQuery(nativeQueryStr.toString());
         for (Map.Entry<String, Object> entry : params.entrySet()) {
@@ -117,30 +100,10 @@ public class OrderJpaDao {
             LEFT JOIN FETCH b.pool
             LEFT JOIN FETCH o.rider r
             LEFT JOIN FETCH r.pool
-            WHERE o.id IN :idList ORDER BY """
-            + jpqlOrderClause, Order.class);
+            WHERE o.id IN :idList ORDER BY o.creationDate DESC, o.id DESC
+            """, Order.class);
 
         return DaoUtils.paginatedQuery(em, nativeQuery, query, offset, limit);
-    }
-
-    private static String buildOrderClause(String sortBy, String sortDir) {
-        String column = "amount".equalsIgnoreCase(normalizeSortBy(sortBy)) ? "o.amount" : "o.creation_date";
-        String direction = "asc".equalsIgnoreCase(normalizeSortDir(sortDir)) ? "ASC" : "DESC";
-        return column + " " + direction + ", o.id " + direction;
-    }
-
-    private static String buildJpqlOrderClause(String sortBy, String sortDir) {
-        String field = "amount".equalsIgnoreCase(normalizeSortBy(sortBy)) ? "o.amount" : "o.creationDate";
-        String direction = "asc".equalsIgnoreCase(normalizeSortDir(sortDir)) ? "ASC" : "DESC";
-        return field + " " + direction + ", o.id " + direction;
-    }
-
-    private static String normalizeSortBy(String sortBy) {
-        return sortBy == null || sortBy.isBlank() ? "creation_date" : sortBy.trim().toLowerCase();
-    }
-
-    private static String normalizeSortDir(String sortDir) {
-        return sortDir == null || sortDir.isBlank() ? "desc" : sortDir.trim().toLowerCase();
     }
 
     public Order create(Order order){
@@ -173,36 +136,35 @@ public class OrderJpaDao {
      * Pedidos visibles para un repartidor: asignados a él o PENDING del mismo pool.
      */
     public List<Order> findForRiderScope(OrderStatus status, long riderId, Long poolId, int offset, int limit) {
-        StringBuilder nativeSql = new StringBuilder(
-            "SELECT o.id FROM orders o LEFT JOIN businesses b ON o.business_id = b.id WHERE (o.rider_id = :riderId"
-        );
-        if (poolId != null) {
-            nativeSql.append(" OR (o.status IN ('READY') AND b.pool_id = :poolId)");
-        }
-        nativeSql.append(")");
-        if (status != null) {
-            nativeSql.append(" AND o.status = :orderStatus");
-        }
-        nativeSql.append(" ORDER BY o.id DESC");
-
-        Query nativeQuery = em.createNativeQuery(nativeSql.toString());
-        nativeQuery.setParameter("riderId", riderId);
-        if (poolId != null) {
-            nativeQuery.setParameter("poolId", poolId);
-        }
-        if (status != null) {
-            nativeQuery.setParameter("orderStatus", status.name());
-        }
-
-        TypedQuery<Order> query = em.createQuery("""
+        StringBuilder jpql = new StringBuilder("""
             SELECT DISTINCT o FROM Order o
             LEFT JOIN FETCH o.business b
             LEFT JOIN FETCH b.pool
             LEFT JOIN FETCH o.rider r
             LEFT JOIN FETCH r.pool
-            WHERE o.id IN :idList ORDER BY o.id DESC
-            """, Order.class);
-        return DaoUtils.paginatedQuery(em, nativeQuery, query, offset, limit);
+            WHERE (o.rider.id = :riderId
+            """);
+        if (poolId != null) {
+            jpql.append(" OR (o.status = :readyStatus AND b.pool.id = :poolId)");
+        }
+        jpql.append(")");
+        if (status != null) {
+            jpql.append(" AND o.status = :orderStatus");
+        }
+        jpql.append(" ORDER BY o.id DESC");
+
+        TypedQuery<Order> query = em.createQuery(jpql.toString(), Order.class);
+        query.setParameter("riderId", riderId);
+        if (poolId != null) {
+            query.setParameter("readyStatus", OrderStatus.READY);
+            query.setParameter("poolId", poolId);
+        }
+        if (status != null) {
+            query.setParameter("orderStatus", status);
+        }
+        query.setFirstResult(offset);
+        query.setMaxResults(limit);
+        return query.getResultList();
     }
 
     public List<Order> findReadyByPoolId(long poolId, int limit) {

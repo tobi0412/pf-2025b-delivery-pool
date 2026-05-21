@@ -1,32 +1,90 @@
-import { createClient } from '@supabase/supabase-js';
+import type { RealtimeChannel } from '@supabase/supabase-js';
+import { supabase } from '../lib/supabaseClient';
+import { debounceTrailing } from '../utils/debounce';
+
+export type RealtimeConnectionStatus = 'connected' | 'disconnected' | 'unconfigured';
+
+export type DeliveryRealtimeSubscription = {
+  unsubscribe: () => void;
+  isConfigured: boolean;
+};
+
+type PostgresChangePayload = {
+  new?: { pool_id?: number | null };
+  old?: { pool_id?: number | null };
+};
 
 /**
- * Suscripción Supabase Realtime a `orders` y `riders`.
- * Si faltan EXPO_PUBLIC_SUPABASE_URL / EXPO_PUBLIC_SUPABASE_ANON_KEY, devuelve un no-op.
+ * Suscripción Supabase Realtime a `orders` y `riders` (solo el rider logueado).
+ * Debounce interno: orders 2s, rider-profile 5s.
  */
-export function subscribeDeliveryPool(onChange: () => void): () => void {
-  const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !anonKey) {
-    return () => {};
+export function subscribeDeliveryRealtime(options: {
+  riderId: number;
+  poolId: number | null;
+  onOrdersChange: () => void;
+  onRiderProfileChange: () => void;
+  onConnectionStatus?: (status: RealtimeConnectionStatus) => void;
+}): DeliveryRealtimeSubscription {
+  const { riderId, poolId, onOrdersChange, onRiderProfileChange, onConnectionStatus } =
+    options;
+
+  if (!supabase) {
+    onConnectionStatus?.('unconfigured');
+    return { unsubscribe: () => {}, isConfigured: false };
   }
 
-  const client = createClient(url, anonKey);
-  const channel = client
-    .channel('deliverypool-mobile')
+  const emitOrders = debounceTrailing(onOrdersChange, 2000);
+  const emitRiderProfile = debounceTrailing(onRiderProfileChange, 5000);
+
+  const shouldHandleOrderEvent = (payload: PostgresChangePayload) => {
+    if (poolId == null) return true;
+    const eventPoolId = payload.new?.pool_id ?? payload.old?.pool_id;
+    if (eventPoolId == null) return true;
+    return eventPoolId === poolId;
+  };
+
+  let channel: RealtimeChannel | null = null;
+
+  channel = supabase
+    .channel(`deliverypool-mobile-${riderId}`)
     .on(
       'postgres_changes',
       { event: '*', schema: 'public', table: 'orders' },
-      () => onChange()
+      (payload) => {
+        if (shouldHandleOrderEvent(payload as PostgresChangePayload)) {
+          emitOrders();
+        }
+      }
     )
     .on(
       'postgres_changes',
-      { event: '*', schema: 'public', table: 'riders' },
-      () => onChange()
+      {
+        event: '*',
+        schema: 'public',
+        table: 'riders',
+        filter: `id=eq.${riderId}`,
+      },
+      () => emitRiderProfile()
     )
-    .subscribe();
+    .subscribe((status) => {
+      if (status === 'SUBSCRIBED') {
+        onConnectionStatus?.('connected');
+      } else if (
+        status === 'CHANNEL_ERROR' ||
+        status === 'TIMED_OUT' ||
+        status === 'CLOSED'
+      ) {
+        onConnectionStatus?.('disconnected');
+      }
+    });
 
-  return () => {
-    void client.removeChannel(channel);
+  return {
+    isConfigured: true,
+    unsubscribe: () => {
+      if (channel) {
+        void supabase.removeChannel(channel);
+        channel = null;
+      }
+    },
   };
 }

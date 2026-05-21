@@ -15,9 +15,12 @@ import { useRouter } from 'expo-router';
 import { MaterialCommunityIcons, Ionicons } from '@expo/vector-icons';
 import { PedidoResponse, OrderStatus, pedidoAmount, BusinessInfo } from '../types/pedido';
 import { pedidosApi } from '../services/api.service';
-import { subscribeDeliveryPool } from '../services/supabase-realtime.service';
 import { repartidorApi } from '../services/repartidor.service';
 import { useAuth } from '../contexts/AuthContext';
+import {
+  useDeliverySync,
+  useDeliveryRealtimeStatus,
+} from '../contexts/DeliverySyncContext';
 import { usePushNavigation } from '../contexts/PushNavigationContext';
 import { riderCashAmount, riderCashLimit } from '../types/repartidor';
 import { paymentApi } from '../services/payment.service';
@@ -36,7 +39,9 @@ export default function PedidosScreen() {
   const repartidorIdRef = useRef<number | null>(null);
   const [pedidos, setPedidos] = useState<PedidoResponse[]>([]);
   const [loading, setLoading] = useState(true);
-  const [connected, setConnected] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const realtimeStatus = useDeliveryRealtimeStatus();
+  const connected = realtimeStatus === 'connected';
   const [mostrarMapa, setMostrarMapa] = useState(false);
   const [pedidoSeleccionado, setPedidoSeleccionado] = useState<PedidoResponse | null>(null);
   const [mostrarModalEfectivo, setMostrarModalEfectivo] = useState(false);
@@ -112,44 +117,57 @@ export default function PedidosScreen() {
     };
   }, [repartidor?.id]);
 
+  const riderId = repartidor?.id;
+
+  const cargarPedidos = useCallback(
+    async (opts?: { silent?: boolean; refresh?: boolean }): Promise<PedidoResponse[]> => {
+      if (riderId == null) return [];
+
+      const silent = opts?.silent ?? false;
+      const refresh = opts?.refresh ?? false;
+
+      try {
+        if (!silent) {
+          if (refresh) {
+            setRefreshing(true);
+          } else {
+            setLoading(true);
+          }
+        }
+        const activos = await pedidosApi.obtenerActivosPorRepartidor(riderId);
+        setPedidos(activos);
+        return activos;
+      } catch (error) {
+        console.error('Error al cargar pedidos:', error);
+        return [];
+      } finally {
+        if (!silent) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      }
+    },
+    [riderId]
+  );
+
   useEffect(() => {
-    if (repartidor) {
-      void recargarRepartidor().catch((err) =>
-        console.error('Error cargando saldo de efectivo:', err)
+    if (riderId == null) return;
+    void recargarRepartidorRef.current().catch((err) =>
+      console.error('Error cargando saldo de efectivo:', err)
+    );
+    void cargarPedidos();
+  }, [riderId, cargarPedidos]);
+
+  useDeliverySync({
+    onOrdersChange: () => {
+      void cargarPedidos({ silent: true });
+    },
+    onRiderProfileChange: () => {
+      void recargarRepartidorRef.current().catch((err) =>
+        console.error('Error recargando repartidor tras realtime:', err)
       );
-      cargarPedidos();
-    }
-
-    setConnected(!!process.env.EXPO_PUBLIC_SUPABASE_URL && !!process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY);
-    const unsubscribe = subscribeDeliveryPool(() => {
-      void cargarPedidos();
-      setTimeout(() => {
-        void recargarRepartidorRef.current().catch((err) =>
-          console.error('Error recargando repartidor tras realtime:', err)
-        );
-      }, 400);
-    });
-
-    return () => {
-      unsubscribe();
-    };
-  }, [repartidor]);
-
-  const cargarPedidos = async (): Promise<PedidoResponse[]> => {
-    if (!repartidor) return [];
-
-    try {
-      setLoading(true);
-      const activos = await pedidosApi.obtenerActivosPorRepartidor(repartidor.id);
-      setPedidos(activos);
-      return activos;
-    } catch (error) {
-      console.error('Error al cargar pedidos:', error);
-      return [];
-    } finally {
-      setLoading(false);
-    }
-  };
+    },
+  });
 
   const loadComerciosLiquidacion = useCallback(
     async (orders: PedidoResponse[] = pedidos) => {
@@ -180,7 +198,7 @@ export default function PedidosScreen() {
     if (intent.type === 'ORDER_ASSIGNED') {
       void (async () => {
         try {
-          const activos = await cargarPedidos();
+          const activos = await cargarPedidos({ silent: true });
           const pedido =
             activos.find((p) => p.id === intent.orderId) ??
             (await pedidosApi.obtenerPorId(intent.orderId));
@@ -235,7 +253,7 @@ export default function PedidosScreen() {
             void (async () => {
               try {
                 await pedidosApi.reportarIncidencia(pedidoId, o.code);
-                await cargarPedidos();
+                await cargarPedidos({ silent: true });
                 if (pedidoSeleccionado?.id === pedidoId) {
                   setMostrarMapa(false);
                   setPedidoSeleccionado(null);
@@ -560,9 +578,9 @@ export default function PedidosScreen() {
       {/* Título de sección de pedidos */}
       <View style={styles.ordersHeader}>
         <Text style={styles.ordersTitle}>Pedidos</Text>
-        <TouchableOpacity 
+        <TouchableOpacity
           style={styles.refreshButton}
-          onPress={cargarPedidos}
+          onPress={() => void cargarPedidos({ refresh: true })}
         >
           <Ionicons name="refresh" size={16} color="#6b7280" />
           <Text style={styles.refreshText}>Refrescar</Text>
@@ -575,7 +593,10 @@ export default function PedidosScreen() {
         keyExtractor={(item) => item.id.toString()}
         contentContainerStyle={styles.listContent}
         refreshControl={
-          <RefreshControl refreshing={loading} onRefresh={cargarPedidos} />
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void cargarPedidos({ refresh: true })}
+          />
         }
         ListEmptyComponent={
           <View style={styles.emptyState}>
