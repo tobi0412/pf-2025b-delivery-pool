@@ -51,6 +51,17 @@ public class HonorarioAdjustmentController {
         return ResponseEntity.ok(adjustmentService.createManual(id, dto));
     }
 
+    @GetMapping("/{id}/honorario-adjustments")
+    public ResponseEntity<List<HonorarioAdjustmentDTO>> list(
+        @PathVariable long id,
+        @RequestParam("period_start") java.time.LocalDateTime periodStart,
+        @RequestParam("period_end") java.time.LocalDateTime periodEnd,
+        Authentication authentication
+    ) {
+        assertManagePool(authentication, id);
+        return ResponseEntity.ok(adjustmentService.listForPoolPeriod(id, periodStart, periodEnd));
+    }
+
     @GetMapping("/{id}/compliance-events")
     public ResponseEntity<List<RiderComplianceEventDTO>> complianceEvents(
         @PathVariable long id,

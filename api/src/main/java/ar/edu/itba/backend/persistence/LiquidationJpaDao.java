@@ -58,4 +58,46 @@ public class LiquidationJpaDao {
             .getSingleResult();
         return count != null && count > 0;
     }
+
+    public Optional<Liquidation> findOpenOverlappingPeriod(
+        long poolId,
+        LocalDateTime periodStart,
+        LocalDateTime periodEnd
+    ) {
+        List<Liquidation> matches = em.createQuery(
+                """
+                SELECT l FROM Liquidation l
+                WHERE l.pool.id = :pid
+                  AND l.status = :open
+                  AND l.periodStart <= :periodEnd
+                  AND l.periodEnd >= :periodStart
+                ORDER BY l.periodStart DESC
+                """,
+                Liquidation.class
+            )
+            .setParameter("pid", poolId)
+            .setParameter("open", LiquidationStatus.OPEN)
+            .setParameter("periodStart", periodStart)
+            .setParameter("periodEnd", periodEnd)
+            .setMaxResults(1)
+            .getResultList();
+        return matches.isEmpty() ? Optional.empty() : Optional.of(matches.getFirst());
+    }
+
+    public Optional<Liquidation> findOpenForPool(long poolId) {
+        List<Liquidation> matches = em.createQuery(
+                """
+                SELECT l FROM Liquidation l
+                WHERE l.pool.id = :pid
+                  AND l.status = :open
+                ORDER BY l.periodStart DESC
+                """,
+                Liquidation.class
+            )
+            .setParameter("pid", poolId)
+            .setParameter("open", LiquidationStatus.OPEN)
+            .setMaxResults(1)
+            .getResultList();
+        return matches.isEmpty() ? Optional.empty() : Optional.of(matches.getFirst());
+    }
 }

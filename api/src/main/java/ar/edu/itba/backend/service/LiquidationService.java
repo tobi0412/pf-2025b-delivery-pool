@@ -11,11 +11,13 @@ import ar.edu.itba.backend.model.Liquidation;
 import ar.edu.itba.backend.model.LiquidationStatus;
 import ar.edu.itba.backend.model.PaymentType;
 import ar.edu.itba.backend.model.Pool;
+import ar.edu.itba.backend.model.RiderHonorarioAdjustment;
 import ar.edu.itba.backend.persistence.BusinessJpaDao;
 import ar.edu.itba.backend.persistence.LiquidationJpaDao;
 import ar.edu.itba.backend.persistence.OrderJpaDao;
 import ar.edu.itba.backend.persistence.PaymentJpaDao;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
+import ar.edu.itba.backend.persistence.RiderHonorarioAdjustmentJpaDao;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,6 +34,8 @@ public class LiquidationService {
     private final OrderJpaDao orderJpaDao;
     private final PaymentJpaDao paymentJpaDao;
     private final HonorarioService honorarioService;
+    private final HonorarioAdjustmentService honorarioAdjustmentService;
+    private final RiderHonorarioAdjustmentJpaDao adjustmentJpaDao;
     private final EmailService emailService;
     private final BusinessJpaDao businessJpaDao;
 
@@ -41,6 +45,8 @@ public class LiquidationService {
         OrderJpaDao orderJpaDao,
         PaymentJpaDao paymentJpaDao,
         HonorarioService honorarioService,
+        HonorarioAdjustmentService honorarioAdjustmentService,
+        RiderHonorarioAdjustmentJpaDao adjustmentJpaDao,
         EmailService emailService,
         BusinessJpaDao businessJpaDao
     ) {
@@ -49,6 +55,8 @@ public class LiquidationService {
         this.orderJpaDao = orderJpaDao;
         this.paymentJpaDao = paymentJpaDao;
         this.honorarioService = honorarioService;
+        this.honorarioAdjustmentService = honorarioAdjustmentService;
+        this.adjustmentJpaDao = adjustmentJpaDao;
         this.emailService = emailService;
         this.businessJpaDao = businessJpaDao;
     }
@@ -142,6 +150,12 @@ public class LiquidationService {
             l.getPeriodEnd(),
             l.getId()
         );
+        List<RiderHonorarioAdjustment> periodAdjustments = adjustmentJpaDao.findForPoolInPeriod(
+            l.getPool().getId(),
+            l.getPeriodStart(),
+            l.getPeriodEnd()
+        );
+        honorarioAdjustmentService.attachToLiquidation(l.getId(), periodAdjustments);
         l.setHonorarioSnapshot(snapshot);
         l.setStatus(LiquidationStatus.CLOSED);
         l.setClosedAt(LocalDateTime.now());

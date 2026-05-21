@@ -10,12 +10,15 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.DayOfWeek;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @ActiveProfiles("test")
@@ -35,12 +38,38 @@ class LiquidationSchedulerIntegrationTest {
     private EntityManager entityManager;
 
     @Test
-    void closeWeekIfNeeded_createsClosedLiquidation_idempotentOnSecondRun() {
+    void openWeekIfNeeded_createsOpenLiquidation_idempotentOnSecondRun() {
         var scenario = fixture.seedPoolWithRiderAndBusiness();
         entityManager.flush();
 
-        LocalDateTime start = LocalDateTime.now().minusWeeks(1).with(java.time.DayOfWeek.MONDAY).toLocalDate().atStartOfDay();
+        LocalDate monday = LocalDate.now().with(DayOfWeek.MONDAY);
+        LocalDateTime start = monday.atStartOfDay();
+        LocalDateTime end = monday.plusDays(6).atTime(LocalTime.of(23, 59, 59));
+
+        scheduler.openWeekIfNeeded(scenario.poolId(), start, end);
+        entityManager.flush();
+
+        var open = liquidationJpaDao.findOpenOverlappingPeriod(scenario.poolId(), start, end);
+        assertTrue(open.isPresent());
+        assertEquals(LiquidationStatus.OPEN, open.get().getStatus());
+
+        scheduler.openWeekIfNeeded(scenario.poolId(), start, end);
+        entityManager.flush();
+        assertEquals(1, liquidationJpaDao.findByPoolId(scenario.poolId(), 10).stream()
+            .filter(l -> l.getStatus() == LiquidationStatus.OPEN)
+            .count());
+    }
+
+    @Test
+    void closeWeekIfNeeded_closesOpenLiquidation_idempotentOnSecondRun() {
+        var scenario = fixture.seedPoolWithRiderAndBusiness();
+        entityManager.flush();
+
+        LocalDateTime start = LocalDateTime.now().minusWeeks(1).with(DayOfWeek.MONDAY).toLocalDate().atStartOfDay();
         LocalDateTime end = start.toLocalDate().plusDays(6).atTime(LocalTime.of(23, 59, 59));
+
+        scheduler.openWeekIfNeeded(scenario.poolId(), start, end);
+        entityManager.flush();
 
         scheduler.closeWeekIfNeeded(scenario.poolId(), start, end);
         entityManager.flush();
@@ -56,6 +85,19 @@ class LiquidationSchedulerIntegrationTest {
     }
 
     @Test
+    void closeWeekIfNeeded_catchUpWhenNoOpenNorClosed() {
+        var scenario = fixture.seedPoolWithRiderAndBusiness();
+        LocalDateTime start = LocalDateTime.of(2026, 5, 5, 0, 0);
+        LocalDateTime end = LocalDateTime.of(2026, 5, 11, 23, 59, 59);
+        assertFalse(liquidationJpaDao.existsClosedOverlappingPeriod(scenario.poolId(), start, end));
+
+        scheduler.closeWeekIfNeeded(scenario.poolId(), start, end);
+        entityManager.flush();
+
+        assertTrue(liquidationJpaDao.existsClosedOverlappingPeriod(scenario.poolId(), start, end));
+    }
+
+    @Test
     void existsClosedOverlappingPeriod_detectsOverlap() {
         var scenario = fixture.seedPoolWithRiderAndBusiness();
         LocalDateTime start = LocalDateTime.of(2026, 5, 5, 0, 0);
@@ -63,8 +105,6 @@ class LiquidationSchedulerIntegrationTest {
         assertFalse(liquidationJpaDao.existsClosedOverlappingPeriod(scenario.poolId(), start, end));
         scheduler.closeWeekIfNeeded(scenario.poolId(), start, end);
         entityManager.flush();
-        org.junit.jupiter.api.Assertions.assertTrue(
-            liquidationJpaDao.existsClosedOverlappingPeriod(scenario.poolId(), start, end)
-        );
+        assertTrue(liquidationJpaDao.existsClosedOverlappingPeriod(scenario.poolId(), start, end));
     }
 }

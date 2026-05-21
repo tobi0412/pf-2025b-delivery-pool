@@ -90,8 +90,8 @@ export default function PoolAdminWorkspace({
               <p className="text-sm font-bold text-foreground">Liquidaciones y ajustes</p>
               <div className="mt-2 h-0.5 w-10 rounded-full bg-gradient-to-r from-primary to-accent" />
               <p className="mt-2 text-xs text-muted-foreground">
-                Los períodos se generan y cierran automáticamente. Podés registrar ajustes manuales de
-                honorario.
+                Cada lunes se abre la liquidación de la semana en curso (preview en vivo). Los ajustes manuales
+                impactan el neto mientras esté EN CURSO; al cerrar queda congelada.
               </p>
             </div>
             <Separator className="my-3" />

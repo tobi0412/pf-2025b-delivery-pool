@@ -117,11 +117,15 @@ export default function PoolLiquidationsSection({
     if (res.ok) {
       const rows: LiquidationRow[] = await res.json()
       setLiquidations(rows)
-      if (rows.length > 0 && selectedId == null) {
-        setSelectedId(rows[0].id)
+      if (rows.length > 0) {
+        setSelectedId((prev) => {
+          if (prev != null && rows.some((l) => l.id === prev)) return prev
+          const open = rows.find((l) => l.status === "OPEN")
+          return open?.id ?? rows[0].id
+        })
       }
     }
-  }, [authFetch, poolId, selectedId])
+  }, [authFetch, poolId])
 
   const loadDetail = useCallback(
     async (id: number) => {
@@ -213,6 +217,10 @@ export default function PoolLiquidationsSection({
   }
 
   const handleCreateAdjustment = async () => {
+    if (selected?.status !== "OPEN") {
+      setError("Solo podés registrar penalizaciones en la liquidación OPEN de la semana en curso.")
+      return
+    }
     if (!adjRiderId || !adjAmount) {
       setError("Indicá rider y monto del ajuste.")
       return
@@ -246,6 +254,7 @@ export default function PoolLiquidationsSection({
   }
 
   const selected = liquidations.find((l) => l.id === selectedId)
+  const isOpenSelected = selected?.status === "OPEN"
 
   return (
     <div className="border-t px-5 py-4 space-y-4" data-testid="liquidation-section">
@@ -290,8 +299,11 @@ export default function PoolLiquidationsSection({
                 onClick={() => setSelectedId(l.id)}
               >
                 #{l.id}{" "}
-                <Badge variant="secondary" className="ml-1 text-[10px] font-normal">
-                  {l.status}
+                <Badge
+                  variant={l.status === "OPEN" ? "default" : "secondary"}
+                  className="ml-1 text-[10px] font-normal"
+                >
+                  {l.status === "OPEN" ? "EN CURSO" : l.status}
                 </Badge>
               </Button>
             ))}
@@ -311,7 +323,17 @@ export default function PoolLiquidationsSection({
                 >
                   <AlertTriangle className="h-4 w-4 text-amber-600" />
                   <AlertDescription className="text-amber-900 dark:text-amber-100">
-                    Valores provisorios — preview sin cerrar. Pueden cambiar hasta que confirmes el cierre.
+                    Liquidación en curso — valores parciales según turnos check-in/completados, entregas y
+                    penalizaciones cargadas. Se congelan al cerrar el período (lunes).
+                  </AlertDescription>
+                </Alert>
+              )}
+
+              {!isOpenSelected && (
+                <Alert variant="default" className="border-muted bg-muted/30">
+                  <AlertDescription className="text-muted-foreground">
+                    Período cerrado: snapshot inmutable. Para cargar penalizaciones usá la liquidación{" "}
+                    <strong>EN CURSO</strong>.
                   </AlertDescription>
                 </Alert>
               )}
@@ -380,7 +402,7 @@ export default function PoolLiquidationsSection({
                     </div>
                   )}
 
-                  {allowManualAdjustments && (
+                  {allowManualAdjustments && isOpenSelected && (
                   <div className="rounded-lg border bg-muted/20 p-3 space-y-2">
                     <p className="text-xs font-medium text-muted-foreground uppercase">Ajuste manual</p>
                     <div className="grid gap-2 sm:grid-cols-3">
