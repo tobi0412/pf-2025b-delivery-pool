@@ -9,6 +9,71 @@ variable "project_name" {
   default = "deliverypool"
 }
 
+variable "supabase_provision" {
+  type        = bool
+  description = "Si true, Terraform crea/gestiona el proyecto Supabase y llena keys/DB automáticamente."
+  default     = false
+}
+
+variable "supabase_access_token" {
+  type        = string
+  description = "Access token de Supabase (Organization Settings → Access Tokens) para usar el provider."
+  default     = ""
+  sensitive   = true
+
+  validation {
+    condition     = var.supabase_provision == false || length(trim(var.supabase_access_token)) > 0
+    error_message = "Si supabase_provision=true tenés que definir supabase_access_token."
+  }
+}
+
+variable "supabase_endpoint" {
+  type        = string
+  description = "Endpoint del Management API de Supabase (dejar vacío para default)."
+  default     = ""
+}
+
+variable "supabase_organization_id" {
+  type        = string
+  description = "Organization slug/ID (Supabase Dashboard → Organization settings) para crear el proyecto."
+  default     = ""
+
+  validation {
+    condition     = var.supabase_provision == false || var.supabase_project_ref != "" || length(trim(var.supabase_organization_id)) > 0
+    error_message = "Si supabase_provision=true y supabase_project_ref está vacío, tenés que definir supabase_organization_id para poder crear el proyecto."
+  }
+}
+
+variable "supabase_project_ref" {
+  type        = string
+  description = "Project ref existente. Si está vacío y supabase_provision=true, se crea un proyecto nuevo."
+  default     = ""
+}
+
+variable "supabase_project_name" {
+  type        = string
+  description = "Nombre del proyecto Supabase si se crea desde Terraform."
+  default     = ""
+}
+
+variable "supabase_region" {
+  type        = string
+  description = "Región de Supabase para el proyecto (si se crea). Ej: us-east-1, sa-east-1."
+  default     = "us-east-1"
+}
+
+variable "supabase_instance_size" {
+  type        = string
+  description = "Tamaño de instancia Supabase (si se crea). Ej: micro."
+  default     = "micro"
+}
+
+variable "supabase_legacy_api_keys_enabled" {
+  type        = bool
+  description = "Habilita keys legacy anon/service_role (JWT). El código actual del repo espera estas keys."
+  default     = true
+}
+
 variable "supabase_url" {
   type        = string
   description = "URL del proyecto Supabase (pública)"
@@ -47,6 +112,11 @@ variable "database_password" {
   description = "Contraseña de PostgreSQL (Supabase)"
   default     = ""
   sensitive   = true
+
+  validation {
+    condition     = var.supabase_provision == false || length(trim(var.database_password)) > 0
+    error_message = "Si supabase_provision=true, tenés que definir database_password (se usa para crear el proyecto Supabase y para el acceso JDBC)."
+  }
 }
 
 variable "supabase_jwt_secret" {

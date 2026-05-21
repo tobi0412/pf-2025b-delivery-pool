@@ -1,9 +1,24 @@
 aws_region      = "us-east-1"
 project_name    = "deliverypool"
-database_url    = "jdbc:postgresql://db.xcojdfwbtexnfoeiqvxz.supabase.co:5432/postgres?sslmode=require"
+
+# --- Supabase (opción A: provisionado automático con Terraform) ---
+# Requiere un access token de Supabase con permisos de Management API.
+# supabase_provision        = true
+# supabase_access_token     = "sbp_..."
+# supabase_organization_id  = "my-org-slug"
+# supabase_project_ref      = "" # vacío => crea un proyecto nuevo
+# supabase_project_name     = "deliverypool-prod"
+# supabase_region           = "us-east-1"
+# supabase_instance_size    = "micro"
+# supabase_legacy_api_keys_enabled = true
+
+# La password se usa tanto para crear el proyecto como para el acceso JDBC del backend.
 database_username = "postgres"
 database_password = ""
 
+# --- Supabase (opción B: proyecto existente / manual) ---
+# supabase_provision        = false
+database_url    = "jdbc:postgresql://db.xcojdfwbtexnfoeiqvxz.supabase.co:5432/postgres?sslmode=require"
 supabase_url              = "https://xcojdfwbtexnfoeiqvxz.supabase.co"
 supabase_anon_key         = ""
 supabase_service_role_key = ""

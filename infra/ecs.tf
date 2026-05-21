@@ -11,13 +11,13 @@ locals {
   backend_environment = concat(
     [
       { name = "SPRING_PROFILES_ACTIVE", value = "prod" },
-      { name = "SPRING_DATASOURCE_URL", value = var.database_url },
+      { name = "SPRING_DATASOURCE_URL", value = local.database_url_effective },
       { name = "SPRING_DATASOURCE_USERNAME", value = var.database_username },
       { name = "SPRING_DATASOURCE_PASSWORD", value = var.database_password },
       { name = "SPRING_JPA_HIBERNATE_DDL_AUTO", value = "validate" },
-      { name = "SUPABASE_URL", value = var.supabase_url },
-      { name = "SUPABASE_ANON_KEY", value = var.supabase_anon_key },
-      { name = "SUPABASE_SERVICE_ROLE_KEY", value = var.supabase_service_role_key },
+      { name = "SUPABASE_URL", value = local.supabase_url_effective },
+      { name = "SUPABASE_ANON_KEY", value = local.supabase_anon_key_effective },
+      { name = "SUPABASE_SERVICE_ROLE_KEY", value = local.supabase_service_role_key_effective },
       { name = "CORS_ALLOWED_ORIGINS", value = var.cors_allowed_origins },
     ],
     var.supabase_jwt_secret != "" ? [{ name = "APP_SECURITY_SUPABASE_JWT_SECRET", value = var.supabase_jwt_secret }] : []
