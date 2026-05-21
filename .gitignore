@@ -39,7 +39,7 @@ web/tsconfig.tsbuildinfo
 web/.env*.local
 # Artefactos accidentales (no commitear)
 web/next
-web/my-v0-project@*
+web/deliverypool@*
 
 # ============ Frontend Mobile (Expo / RN) ============
 mobile/node_modules/

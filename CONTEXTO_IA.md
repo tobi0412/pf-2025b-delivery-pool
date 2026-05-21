@@ -285,7 +285,7 @@ Dominio principal:
    - menciona Java 17, pero `pom.xml` usa Java 21.
    - muestra rutas en español (`/api/pedidos`, `/api/repartidores`) pero el backend usa `/api/orders` y `/api/riders`.
 2. Existen archivos vacíos no versionados en `web/`:
-   - `web/my-v0-project@0.1.0`
+   - `web/deliverypool@0.1.0`
    - `web/next`
    (probablemente artefactos locales; validar antes de limpiar o commitear).
 3. Hay componentes y pantallas que parecen coexistir entre prototipo y versión operativa; conviene elegir `PedidosScreen.tsx` como fuente principal en mobile.
