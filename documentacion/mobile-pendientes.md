@@ -26,6 +26,10 @@ Contraste entre lo que piden `documentacion/`, `specs/` y el código en `mobile/
 8. Push al restaurar sesión  
 9. Avisos compliance in-app (+ API rider)
 
+## Offline (spec 019 — implementado)
+
+13. **Cola offline** — `mobile/src/offline/`: mutaciones `ORDER_STATUS` / `ORDER_INCIDENT` en AsyncStorage, flush vía `OfflineSyncEngine`, banner y modal de conflicto en `PedidosScreen`. Ver [`mobile-offline-sync.md`](mobile-offline-sync.md).
+
 ## Onboarding
 
 10. Sin `DEFAULT_POOL_ID` en registro  

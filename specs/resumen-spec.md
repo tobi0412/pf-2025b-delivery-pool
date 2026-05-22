@@ -1,6 +1,6 @@
-# Resumen de implementación — Specs 001–017
+# Resumen de implementación — Specs 001–019
 
-Documento breve para el equipo. Detalle por spec en [`001-*.md`](./001-pool-operativa-asignacion-automatica.md) … [`017-*.md`](./017-informe-cierre-cbu-liquidacion.md). Estado actualizado: **mayo 2026**.
+Documento breve para el equipo. Detalle por spec en [`001-*.md`](./001-pool-operativa-asignacion-automatica.md) … [`019-*.md`](./019-mobile-offline-sync.md). Estado actualizado: **mayo 2026**.
 
 Alcance vs informe PDF: [`documentacion/informe-alcance.md`](../documentacion/informe-alcance.md).
 
@@ -58,6 +58,12 @@ Alcance vs informe PDF: [`documentacion/informe-alcance.md`](../documentacion/in
 | **015** | Mobile usa Supabase Realtime (lectura); STOMP eliminado. |
 | **016** | Push Expo al assign/recordatorio turno; registro de token en login mobile. |
 
+### Mobile y offline (019)
+
+| # | En una línea |
+|---|--------------|
+| **019** | Cola offline: IN_TRAVEL / DELIVERED / incidencias encoladas; flush y reconciliación al reconectar. |
+
 ---
 
 ## Flujos clave (E2E mental)
@@ -76,6 +82,7 @@ Alcance vs informe PDF: [`documentacion/informe-alcance.md`](../documentacion/in
 | Auto-assign | `PoolAutoAssignmentService`, `RiderAssignmentEligibilityService` |
 | Honorarios | `HonorarioService`, `LiquidationService.close` |
 | Mobile rider | `PedidosScreen`, `MisTurnosScreen`, `JoinPoolScreen`, `supabase-realtime.service.ts` |
+| Offline mobile (019) | `mobile/src/offline/*` (al implementar), [`mobile-offline-sync.md`](../documentacion/mobile-offline-sync.md) |
 | Web admin pool | `web/app/pools/page.tsx`, `PoolLiquidationsSection`, `PoolPayoutSection`, `PoolIncidentsSection` |
 | Liquidación auto | `LiquidationPeriodScheduler` |
 

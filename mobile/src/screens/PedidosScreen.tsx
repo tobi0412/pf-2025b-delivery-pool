@@ -31,6 +31,16 @@ import RiderOrdersSheet from '../components/RiderOrdersSheet';
 import RiderInicioPanel from '../components/RiderInicioPanel';
 import RiderDraggableSheet from '../components/RiderDraggableSheet';
 import ModalLiquidarEfectivo from '../components/ModalLiquidarEfectivo';
+import OfflineSyncBanner from '../components/OfflineSyncBanner';
+import OfflineConflictModal from '../components/OfflineConflictModal';
+import {
+  orderCommandService,
+  offlineSyncEngine,
+  fetchConnectivity,
+  QueueFullError,
+  type OrderSnapshot,
+} from '../offline';
+import { isAxiosNetworkError } from '../utils/dev-api-hint';
 import {
   isActivePedido,
   riderRoutePlanSignature,
@@ -51,7 +61,7 @@ export default function PedidosScreen() {
   const recargarRepartidorRef = useRef(recargarRepartidor);
   const lastLocationSyncRef = useRef(0);
   const repartidorIdRef = useRef<number | null>(null);
-  const [pedidos, setPedidos] = useState<PedidoResponse[]>([]);
+  const [pedidos, setPedidos] = useState<OrderSnapshot[]>([]);
   const [pendientes, setPendientes] = useState<PedidoResponse[]>([]);
   const [incidentModalVisible, setIncidentModalVisible] = useState(false);
   const [incidentPedidoId, setIncidentPedidoId] = useState<number | null>(null);
@@ -194,7 +204,7 @@ export default function PedidosScreen() {
   const riderId = repartidor?.id;
 
   const cargarPedidos = useCallback(
-    async (opts?: { silent?: boolean; refresh?: boolean }): Promise<PedidoResponse[]> => {
+    async (opts?: { silent?: boolean; refresh?: boolean }): Promise<OrderSnapshot[]> => {
       if (riderId == null) return [];
 
       const silent = opts?.silent ?? false;
@@ -208,8 +218,19 @@ export default function PedidosScreen() {
             setLoading(true);
           }
         }
+
+        const connectivity = await fetchConnectivity();
+        if (connectivity === 'offline') {
+          const cached = await offlineSyncEngine.loadOrdersCache();
+          const merged = offlineSyncEngine.mergeWithServer(cached);
+          setPedidos(merged);
+          return merged;
+        }
+
         const activos = await pedidosApi.obtenerActivosPorRepartidor(riderId);
-        setPedidos(activos);
+        const merged = offlineSyncEngine.mergeWithServer(activos);
+        await offlineSyncEngine.persistOrdersCache(activos);
+        setPedidos(merged);
         if (enPool) {
           try {
             const pending = await pedidosApi.obtenerPendientesPool(riderId);
@@ -220,9 +241,17 @@ export default function PedidosScreen() {
         } else {
           setPendientes([]);
         }
-        return activos;
+        return merged;
       } catch (error) {
-        console.error('Error al cargar pedidos:', error);
+        if (!isAxiosNetworkError(error)) {
+          console.error('Error al cargar pedidos:', error);
+        }
+        const cached = await offlineSyncEngine.loadOrdersCache();
+        if (cached.length > 0) {
+          const merged = offlineSyncEngine.mergeWithServer(cached);
+          setPedidos(merged);
+          return merged;
+        }
         return [];
       } finally {
         if (!silent) {
@@ -299,22 +328,24 @@ export default function PedidosScreen() {
 
   const iniciarEntrega = async (pedidoId: number) => {
     if (!repartidor) return;
-    
+    const current = pedidos.find((p) => p.id === pedidoId);
+    if (!current) return;
+
     try {
-      const pedidoActualizado = await pedidosApi.actualizarEstado(
-        pedidoId,
+      const result = await orderCommandService.transitionStatus(
+        current,
         OrderStatus.IN_TRAVEL
       );
-      
-      // Actualizar el pedido en la lista
       setPedidos((prev) =>
-        prev.map((p) => (p.id === pedidoId ? pedidoActualizado : p))
+        prev.map((p) => (p.id === pedidoId ? result.order : p))
       );
-      
-      // Si el modal está abierto y es el mismo pedido, actualizar el pedido seleccionado
-      // La ubicación se actualiza automáticamente desde el seguimiento continuo
     } catch (error) {
-      console.error('Error al iniciar entrega:', error);
+      if (error instanceof QueueFullError) {
+        Alert.alert('Cola llena', error.message);
+      } else {
+        console.error('Error al iniciar entrega:', error);
+        Alert.alert('Error', 'No se pudo iniciar la entrega');
+      }
     }
   };
 
@@ -336,13 +367,24 @@ export default function PedidosScreen() {
 
   const enviarIncidencia = async () => {
     if (incidentPedidoId == null) return;
+    const current = pedidos.find((p) => p.id === incidentPedidoId);
+    if (!current) return;
+
     setIncidentSubmitting(true);
     try {
-      await pedidosApi.reportarIncidencia(incidentPedidoId, incidentCode, incidentNotes.trim());
+      await orderCommandService.reportIncident(
+        current,
+        incidentCode,
+        incidentNotes.trim()
+      );
       setIncidentModalVisible(false);
       await cargarPedidos({ silent: true });
     } catch (e) {
-      Alert.alert('Error', e instanceof Error ? e.message : 'No se pudo reportar la incidencia');
+      if (e instanceof QueueFullError) {
+        Alert.alert('Cola llena', e.message);
+      } else {
+        Alert.alert('Error', e instanceof Error ? e.message : 'No se pudo reportar la incidencia');
+      }
     } finally {
       setIncidentSubmitting(false);
     }
@@ -350,7 +392,9 @@ export default function PedidosScreen() {
 
   const completarEntrega = async (pedidoId: number) => {
     if (!repartidor) return;
-    
+    const current = pedidos.find((p) => p.id === pedidoId);
+    if (!current) return;
+
     Alert.alert(
       'Confirmar entrega',
       '¿Confirmas que el pedido fue entregado?',
@@ -360,23 +404,26 @@ export default function PedidosScreen() {
           text: 'Confirmar',
           onPress: async () => {
             try {
-              const pedidoEntregado = await pedidosApi.actualizarEstado(
-                pedidoId,
+              const result = await orderCommandService.transitionStatus(
+                current,
                 OrderStatus.DELIVERED
               );
-              console.log('📦 Pedido entregado:', pedidoEntregado);
-              
-              // Recargar el repartidor para actualizar el efectivo en la UI
-              console.log('🔄 Recargando repartidor después de entrega...');
-              await recargarRepartidor();
-              
-              // Actualizar el pedido en la lista
-              setPedidos((prev) =>
-                prev.filter((p) => p.id !== pedidoId)
-              );
-              
+
+              if (result.queued) {
+                setPedidos((prev) =>
+                  prev.map((p) => (p.id === pedidoId ? result.order : p))
+                );
+              } else {
+                await recargarRepartidor();
+                setPedidos((prev) => prev.filter((p) => p.id !== pedidoId));
+              }
             } catch (error) {
-              console.error('Error al completar entrega:', error);
+              if (error instanceof QueueFullError) {
+                Alert.alert('Cola llena', error.message);
+              } else {
+                console.error('Error al completar entrega:', error);
+                Alert.alert('Error', 'No se pudo marcar como entregado');
+              }
             }
           },
         },
@@ -457,7 +504,14 @@ export default function PedidosScreen() {
     return textos[estado] || estado;
   };
 
-  const renderPedido = ({ item }: { item: PedidoResponse }) => (
+  const getOrderStatusLabel = (item: OrderSnapshot) => {
+    if (item._syncPendingDelivered) {
+      return 'Entregado (pendiente de sync)';
+    }
+    return getEstadoTexto(item.status);
+  };
+
+  const renderPedido = ({ item }: { item: OrderSnapshot }) => (
     <View style={[styles.pedidoCard, { borderColor: getEstadoBorderColor(item.status) }]}>
       {/* Header del pedido */}
       <View style={styles.pedidoHeader}>
@@ -465,13 +519,20 @@ export default function PedidosScreen() {
           <Text style={styles.comercioNombre}>{item.business.name}</Text>
           <Text style={styles.pedidoId}>Pedido #{item.id}</Text>
         </View>
-        <View
-          style={[
-            styles.estadoBadge,
-            { backgroundColor: getEstadoColor(item.status) },
-          ]}
-        >
-          <Text style={styles.estadoText}>{getEstadoTexto(item.status)}</Text>
+        <View style={styles.pedidoHeaderBadges}>
+          {(item._pendingMutations ?? 0) > 0 && (
+            <View style={styles.pendingChip}>
+              <Text style={styles.pendingChipText}>Pendiente de envío</Text>
+            </View>
+          )}
+          <View
+            style={[
+              styles.estadoBadge,
+              { backgroundColor: getEstadoColor(item.status) },
+            ]}
+          >
+            <Text style={styles.estadoText}>{getOrderStatusLabel(item)}</Text>
+          </View>
         </View>
       </View>
 
@@ -713,6 +774,8 @@ export default function PedidosScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
+      <OfflineSyncBanner />
+      <OfflineConflictModal onRefreshOrders={() => void cargarPedidos({ silent: true })} />
       {tieneActivos ? (
         <View style={styles.mapModeRoot}>
           <View style={styles.headerCompact}>
@@ -1349,6 +1412,23 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'flex-start',
     marginBottom: 12,
+  },
+  pedidoHeaderBadges: {
+    alignItems: 'flex-end',
+    gap: 6,
+  },
+  pendingChip: {
+    backgroundColor: '#fef3c7',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#fcd34d',
+  },
+  pendingChipText: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: '#92400e',
   },
   comercioNombre: {
     fontSize: 18,

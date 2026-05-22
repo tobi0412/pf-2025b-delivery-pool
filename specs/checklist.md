@@ -23,8 +23,10 @@ Estado del código frente a cada spec en [`specs/`](./). Actualizado **mayo 2026
 | 015 | [realtime-mobile-supabase](./015-realtime-mobile-supabase.md) | ✅ | Supabase realtime; STOMP eliminado de mobile |
 | 016 | [notificaciones-push-y-email](./016-notificaciones-push-y-email.md) | ✅ | `NotificationServiceTest` |
 | 017 | [informe-cierre-cbu-liquidacion](./017-informe-cierre-cbu-liquidacion.md) | ✅ | `PaymentServiceIntegrationTest`, `PayoutDetailsIntegrationTest`, `LiquidationSchedulerIntegrationTest`, `HonorarioInformeBoundaryIntegrationTest`, … |
+| 018 | [shift-reservations-vs-history](./018-shift-reservations-vs-history.md) | ✅ | Migración reservas + eventos (ver spec) |
+| 019 | [mobile-offline-sync](./019-mobile-offline-sync.md) | ✅ | `npm test` en `mobile/` (Jest offline), manual M1–M7 |
 
-**Progreso:** 17 completos · 0 parciales · 0 pendientes (de 17)
+**Progreso:** 18 completos · 0 parciales · 1 pendiente (de 19)
 
 Alcance vs PDF del informe: [`documentacion/informe-alcance.md`](../documentacion/informe-alcance.md).
 
@@ -38,4 +40,4 @@ cd mobile && npx tsc --noEmit  # requiere node_modules con @expo/vector-icons
 
 ---
 
-*Actualizado tras spec 017 (cierre gaps informe, mayo 2026).*
+*Actualizado tras spec 019 (offline mobile, fases A+B implementadas).*

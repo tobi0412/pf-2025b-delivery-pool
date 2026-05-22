@@ -26,6 +26,9 @@ Al completar **001 → 016** (en orden) se cubre la documentación en [`document
 | 014 | [terminos-join-y-cumplimiento](./014-terminos-join-y-cumplimiento.md) | `honorario.md` §5.12, `gobierno-pool.md` |
 | 015 | [realtime-mobile-supabase](./015-realtime-mobile-supabase.md) | `realtime.md` |
 | 016 | [notificaciones-push-y-email](./016-notificaciones-push-y-email.md) | `notificaciones.md` |
+| 017 ✅ | [informe-cierre-cbu-liquidacion](./017-informe-cierre-cbu-liquidacion.md) | `informe-alcance.md` |
+| 018 ✅ | [shift-reservations-vs-history](./018-shift-reservations-vs-history.md) | `turnos-planificacion.md` |
+| 019 | [mobile-offline-sync](./019-mobile-offline-sync.md) | `mobile-offline-sync.md` |
 
 ## Reglas entre specs
 
@@ -51,6 +54,7 @@ Al completar **001 → 016** (en orden) se cubre la documentación en [`document
 | `gobierno-pool.md` | 002, 003, 008, 014 |
 | `realtime.md` | 015 (+ web existente) |
 | `notificaciones.md` | 016 |
+| `mobile-offline-sync.md` | 019 |
 | `implementacion-checklist.md` | Mantenimiento tras cada spec |
 
 ## Commit sugerido

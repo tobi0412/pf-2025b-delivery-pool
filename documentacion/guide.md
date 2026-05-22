@@ -12,7 +12,7 @@
 2. **Producto y reglas de negocio** → `pool-operativa.md` y `dinero-liquidacion.md`.
 3. **Implementar asignación / planning** → `optimizador.md` + `turnos-planificacion.md`.
 4. **Implementar honorarios / liquidación** → `honorario.md` + `dinero-liquidacion.md`.
-5. **Mobile / auth / realtime** → `auth-roles.md`, `realtime.md`, `notificaciones.md`.
+5. **Mobile / auth / realtime / offline** → `auth-roles.md`, `realtime.md`, `notificaciones.md`, `mobile-offline-sync.md`.
 
 ---
 
@@ -33,7 +33,10 @@
 | **[realtime.md](./realtime.md)** | Supabase sí, STOMP no; qué tablas publicar | Migración realtime |
 | **[notificaciones.md](./notificaciones.md)** | Push Expo + email | Jobs de turno y asignación |
 | **[arquitectura-produccion.md](./arquitectura-produccion.md)** | Prod AWS, escalado N instancias, ElastiCache | Antes de cambiar `infra/` o coordinación multi-instancia |
-| **[web-checklist.md](./web-checklist.md)** | Pendientes UI web vs informe PDF | Antes de cerrar flujos comercio/admin en `web/` |
+| **[mobile-offline-sync.md](./mobile-offline-sync.md)** | Diseño cola offline mobile (mutaciones, flush, reconciliación) | Antes de implementar soporte sin conexión en rider app |
+| **[pendientes-3er-ciclo.md](./pendientes-3er-ciclo.md)** | Pendientes detallados vs informe 3er ciclo (backend/web/mobile) | Antes de la defensa o para planificar sprints finales |
+| **[informe-alcance.md](./informe-alcance.md)** | REQ 1–7 cubiertos vs informe (resumen defensa) | Cruce rápido con casos de prueba §30–31 |
+| **[correcciones-informe-3er-ciclo.md](./correcciones-informe-3er-ciclo.md)** | Correcciones recomendadas al informe académico (gaps, casos de prueba, arquitectura) | Antes de revisar o entregar `3er ciclo de entregables.md` |
 
 ---
 
