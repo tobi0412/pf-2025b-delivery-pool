@@ -57,6 +57,15 @@ public record RiderDTO(
     @JsonProperty("cash_settlement_blocked")
     Boolean cashSettlementBlocked,
 
+    @JsonProperty("settlement_required")
+    Boolean settlementRequired,
+
+    @JsonProperty("settlement_hint_message")
+    String settlementHintMessage,
+
+    @JsonProperty("settlement_hint_business_name")
+    String settlementHintBusinessName,
+
     @JsonProperty("payout_cbu")
     String payoutCbu,
 

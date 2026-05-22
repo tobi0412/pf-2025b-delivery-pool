@@ -9,7 +9,7 @@ Cómo se relacionan **efectivo del cliente**, **honorarios** y **liquidación**.
 | Flujo | Qué es | Registro |
 |-------|--------|----------|
 | **Cliente → rider** | Pago del pedido en efectivo (si aplica) | `Order.amount`, `CASH_COLLECTED` |
-| **Rider → comercio** | Rendición de efectivo | `CASH_SETTLED` |
+| **Rider → comercio** | Rendición de efectivo bilateral (spec 020) | `CASH_SETTLED` + `PENDING` → confirmación → `CONFIRMED` |
 | **Pool → rider** | Honorario por horas trabajadas | Cálculo en cierre de liquidación |
 
 El **honorario no es** el `Order.amount`.
@@ -65,6 +65,18 @@ El informe académico (REQ 6–7) define **liquidaciones** y **distribución de 
 
 - El faltante de rendición se **descuenta del honorario neto** del rider en la liquidación (no deuda contable separada en MVP).
 - Una sola vez por hecho: `CASH_SHORTAGE` **o** línea en \(C_r^{\text{efectivo}}\), no ambos (`honorario.md` §6.1).
+
+---
+
+## 6bis. Balance inter-comercio (spec 021)
+
+Cuando la moto cobra pedidos del Comercio A pero rinde en Comercio B, al cierre de liquidación cada comercio ve:
+
+- **Cobrado por mis pedidos** (`cash_origin`) — efectivo que salió de pedidos propios.
+- **Recibido en mi local** (`cash_destination`) — rendiciones **confirmadas** en mi caja.
+- **Balance neto** — positivo = transferir al admin; negativo = admin te compensa.
+
+Diseño completo: [`antifraude-efectivo-bilateral.md`](./antifraude-efectivo-bilateral.md). Implementación: spec **021** — snapshot `cash_balance_snapshot` al cerrar; endpoints `/api/liquidations/{id}/cash-balances` (miembro) y `/cash-balances/matrix` (admin). Los pagos reales entre comercios y admin siguen siendo **fuera del sistema** (CBU spec 017).
 
 ---
 

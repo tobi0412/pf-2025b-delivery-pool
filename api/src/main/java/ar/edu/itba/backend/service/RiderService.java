@@ -209,6 +209,9 @@ public class RiderService {
         shiftReservationService.reserveAllForJoin(rider, target, dto.reservationRequests());
         PoolTermsAcceptance.requireAndRecordRider(target, rider, dto.termsVersion(), dto.termsAccepted());
         rider.setPool(target);
+        if (target.getCashLimitDefault() != null) {
+            rider.setCashLimit(target.getCashLimitDefault());
+        }
         inv.setConsumedAt(LocalDateTime.now());
         poolInvitationJpaDao.merge(inv);
     }

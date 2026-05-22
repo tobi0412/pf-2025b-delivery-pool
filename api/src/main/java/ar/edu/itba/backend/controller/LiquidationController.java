@@ -1,10 +1,12 @@
 package ar.edu.itba.backend.controller;
 
 import ar.edu.itba.backend.dto.BusinessCostosDTO;
+import ar.edu.itba.backend.dto.CashBalancePreviewDTO;
 import ar.edu.itba.backend.dto.HonorarioPreviewDTO;
 import ar.edu.itba.backend.dto.LiquidationCreateDTO;
 import ar.edu.itba.backend.dto.LiquidationDTO;
 import ar.edu.itba.backend.dto.LiquidationSummaryDTO;
+import ar.edu.itba.backend.persistence.BusinessJpaDao;
 import ar.edu.itba.backend.security.AuthUserIds;
 import ar.edu.itba.backend.security.PoolAuthorization;
 import ar.edu.itba.backend.service.LiquidationService;
@@ -24,10 +26,16 @@ public class LiquidationController {
 
     private final LiquidationService liquidationService;
     private final PoolAuthorization poolAuthorization;
+    private final BusinessJpaDao businessJpaDao;
 
-    public LiquidationController(LiquidationService liquidationService, PoolAuthorization poolAuthorization) {
+    public LiquidationController(
+        LiquidationService liquidationService,
+        PoolAuthorization poolAuthorization,
+        BusinessJpaDao businessJpaDao
+    ) {
         this.liquidationService = liquidationService;
         this.poolAuthorization = poolAuthorization;
+        this.businessJpaDao = businessJpaDao;
     }
 
     private void assertPoolAccess(Authentication auth, long poolId) {
@@ -79,6 +87,55 @@ public class LiquidationController {
         LiquidationDTO dto = liquidationService.get(id);
         assertPoolAccess(authentication, dto.poolId());
         return ResponseEntity.ok(liquidationService.costosComercio(id));
+    }
+
+    @GetMapping("/{id}/cash-balances")
+    public ResponseEntity<CashBalancePreviewDTO> cashBalances(
+        @PathVariable long id,
+        Authentication authentication
+    ) {
+        LiquidationDTO dto = liquidationService.get(id);
+        assertPoolAccess(authentication, dto.poolId());
+        CashBalancePreviewDTO full = liquidationService.cashBalances(id);
+        if (poolAuthorization.isPoolAdmin(authentication, dto.poolId())) {
+            return ResponseEntity.ok(full);
+        }
+        List<Long> myBusinessIds = resolveMyBusinessIds(authentication, dto.poolId());
+        var filtered = full.lines().stream()
+            .filter(line -> myBusinessIds.contains(line.businessId()))
+            .toList();
+        return ResponseEntity.ok(new CashBalancePreviewDTO(
+            full.poolId(),
+            full.liquidationId(),
+            full.periodStart(),
+            full.periodEnd(),
+            full.preview(),
+            filtered,
+            full.poolCashCollectedTotal(),
+            full.poolCashSettledConfirmedTotal(),
+            full.reconciliationOk()
+        ));
+    }
+
+    @GetMapping("/{id}/cash-balances/matrix")
+    public ResponseEntity<CashBalancePreviewDTO> cashBalanceMatrix(
+        @PathVariable long id,
+        Authentication authentication
+    ) {
+        LiquidationDTO dto = liquidationService.get(id);
+        if (!poolAuthorization.isPoolAdmin(authentication, dto.poolId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        return ResponseEntity.ok(liquidationService.cashBalanceMatrix(id));
+    }
+
+    private List<Long> resolveMyBusinessIds(Authentication authentication, long poolId) {
+        String sub = AuthUserIds.jwtSubject(authentication)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        return businessJpaDao.findByAuthUserId(sub).stream()
+            .filter(b -> b.getPool() != null && b.getPool().getId().equals(poolId))
+            .map(b -> b.getId())
+            .toList();
     }
 
     @PostMapping

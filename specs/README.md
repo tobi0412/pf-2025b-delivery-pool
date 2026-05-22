@@ -28,7 +28,9 @@ Al completar **001 → 016** (en orden) se cubre la documentación en [`document
 | 016 | [notificaciones-push-y-email](./016-notificaciones-push-y-email.md) | `notificaciones.md` |
 | 017 ✅ | [informe-cierre-cbu-liquidacion](./017-informe-cierre-cbu-liquidacion.md) | `informe-alcance.md` |
 | 018 ✅ | [shift-reservations-vs-history](./018-shift-reservations-vs-history.md) | `turnos-planificacion.md` |
-| 019 | [mobile-offline-sync](./019-mobile-offline-sync.md) | `mobile-offline-sync.md` |
+| 019 ✅ | [mobile-offline-sync](./019-mobile-offline-sync.md) | `mobile-offline-sync.md` |
+| 020 ✅ | [antifraude-rendicion-bilateral](./020-antifraude-rendicion-bilateral.md) | `antifraude-efectivo-bilateral.md` |
+| 021 | [rendicion-proximo-local-y-saldos](./021-rendicion-proximo-local-y-saldos.md) | `antifraude-efectivo-bilateral.md` |
 
 ## Reglas entre specs
 
@@ -55,6 +57,7 @@ Al completar **001 → 016** (en orden) se cubre la documentación en [`document
 | `realtime.md` | 015 (+ web existente) |
 | `notificaciones.md` | 016 |
 | `mobile-offline-sync.md` | 019 |
+| `antifraude-efectivo-bilateral.md` | 020, 021 |
 | `implementacion-checklist.md` | Mantenimiento tras cada spec |
 
 ## Commit sugerido

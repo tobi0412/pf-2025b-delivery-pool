@@ -25,7 +25,7 @@ import {
 } from '../contexts/DeliverySyncContext';
 import { usePushNavigation } from '../contexts/PushNavigationContext';
 import { riderCashAmount, riderCashLimit } from '../types/repartidor';
-import { paymentApi } from '../services/payment.service';
+import { paymentApi, type CashSettlementRecord } from '../services/payment.service';
 import RiderMapView from '../components/RiderMapView';
 import RiderOrdersSheet from '../components/RiderOrdersSheet';
 import RiderInicioPanel from '../components/RiderInicioPanel';
@@ -52,6 +52,7 @@ import { shiftApi, ShiftReservation } from '../services/shift.service';
 import { getCachedQuery } from '../services/query-cache';
 import { summarizeShiftBookings } from '../utils/shift-summary';
 import { joinPoolRoute, parseJoinPoolUrl } from '../utils/join-pool-url';
+import { INCIDENT_CODES } from '../constants/incident-codes';
 
 export default function PedidosScreen() {
   const router = useRouter();
@@ -79,6 +80,7 @@ export default function PedidosScreen() {
   const [mapStageHeight, setMapStageHeight] = useState(0);
   const [mostrarModalEfectivo, setMostrarModalEfectivo] = useState(false);
   const [comerciosLiquidacion, setComerciosLiquidacion] = useState<BusinessInfo[]>([]);
+  const [cashSettlements, setCashSettlements] = useState<CashSettlementRecord[]>([]);
   const [repartidorLocation, setRepartidorLocation] = useState<Coordinates | null>(null);
   const [turnosHint, setTurnosHint] = useState('');
   const [availableOptimistic, setAvailableOptimistic] = useState(false);
@@ -87,6 +89,28 @@ export default function PedidosScreen() {
   const locationSubscriptionRef = useRef<any>(null);
 
   const blockedSettlement = repartidor?.cash_settlement_blocked === true;
+  const settlementRequired =
+    repartidor?.settlement_required === true ||
+    (riderCashAmount(repartidor) >= riderCashLimit(repartidor) &&
+      riderCashLimit(repartidor) > 0 &&
+      riderCashAmount(repartidor) > 0);
+  const pendingSettlement = useMemo(
+    () => cashSettlements.find((s) => s.status === 'PENDING') ?? null,
+    [cashSettlements],
+  );
+
+  const cargarRendiciones = useCallback(async () => {
+    if (!repartidor?.id) {
+      setCashSettlements([]);
+      return;
+    }
+    try {
+      const list = await paymentApi.listMyCashSettlements();
+      setCashSettlements(list);
+    } catch {
+      setCashSettlements([]);
+    }
+  }, [repartidor?.id]);
 
   const cerrarMenu = () => setMenuVisible(false);
 
@@ -141,6 +165,10 @@ export default function PedidosScreen() {
   useEffect(() => {
     void cargarResumenTurnos();
   }, [cargarResumenTurnos]);
+
+  useEffect(() => {
+    void cargarRendiciones();
+  }, [cargarRendiciones]);
 
   // Iniciar seguimiento de ubicación cuando se monta el componente
   useEffect(() => {
@@ -331,22 +359,24 @@ export default function PedidosScreen() {
     const current = pedidos.find((p) => p.id === pedidoId);
     if (!current) return;
 
-    try {
-      const result = await orderCommandService.transitionStatus(
-        current,
-        OrderStatus.IN_TRAVEL
-      );
-      setPedidos((prev) =>
-        prev.map((p) => (p.id === pedidoId ? result.order : p))
-      );
-    } catch (error) {
-      if (error instanceof QueueFullError) {
-        Alert.alert('Cola llena', error.message);
-      } else {
-        console.error('Error al iniciar entrega:', error);
-        Alert.alert('Error', 'No se pudo iniciar la entrega');
+    guardCashAction(current, async () => {
+      try {
+        const result = await orderCommandService.transitionStatus(
+          current,
+          OrderStatus.IN_TRAVEL
+        );
+        setPedidos((prev) =>
+          prev.map((p) => (p.id === pedidoId ? result.order : p))
+        );
+      } catch (error) {
+        if (error instanceof QueueFullError) {
+          Alert.alert('Cola llena', error.message);
+        } else {
+          console.error('Error al iniciar entrega:', error);
+          Alert.alert('Error', 'No se pudo iniciar la entrega');
+        }
       }
-    }
+    });
   };
 
   const iniciarEntregasEnComercio = async (businessId: number, orderIds: number[]) => {
@@ -395,40 +425,42 @@ export default function PedidosScreen() {
     const current = pedidos.find((p) => p.id === pedidoId);
     if (!current) return;
 
-    Alert.alert(
-      'Confirmar entrega',
-      '¿Confirmas que el pedido fue entregado?',
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Confirmar',
-          onPress: async () => {
-            try {
-              const result = await orderCommandService.transitionStatus(
-                current,
-                OrderStatus.DELIVERED
-              );
-
-              if (result.queued) {
-                setPedidos((prev) =>
-                  prev.map((p) => (p.id === pedidoId ? result.order : p))
+    guardCashAction(current, () => {
+      Alert.alert(
+        'Confirmar entrega',
+        '¿Confirmas que el pedido fue entregado?',
+        [
+          { text: 'Cancelar', style: 'cancel' },
+          {
+            text: 'Confirmar',
+            onPress: async () => {
+              try {
+                const result = await orderCommandService.transitionStatus(
+                  current,
+                  OrderStatus.DELIVERED
                 );
-              } else {
-                await recargarRepartidor();
-                setPedidos((prev) => prev.filter((p) => p.id !== pedidoId));
+
+                if (result.queued) {
+                  setPedidos((prev) =>
+                    prev.map((p) => (p.id === pedidoId ? result.order : p))
+                  );
+                } else {
+                  await recargarRepartidor();
+                  setPedidos((prev) => prev.filter((p) => p.id !== pedidoId));
+                }
+              } catch (error) {
+                if (error instanceof QueueFullError) {
+                  Alert.alert('Cola llena', error.message);
+                } else {
+                  console.error('Error al completar entrega:', error);
+                  Alert.alert('Error', 'No se pudo marcar como entregado');
+                }
               }
-            } catch (error) {
-              if (error instanceof QueueFullError) {
-                Alert.alert('Cola llena', error.message);
-              } else {
-                console.error('Error al completar entrega:', error);
-                Alert.alert('Error', 'No se pudo marcar como entregado');
-              }
-            }
+            },
           },
-        },
-      ]
-    );
+        ]
+      );
+    });
   };
 
   const onToggleAvailable = (value: boolean) => {
@@ -448,9 +480,36 @@ export default function PedidosScreen() {
   };
 
   const handleLiquidarEfectivo = () => {
+    if (pendingSettlement) {
+      Alert.alert(
+        'Rendición pendiente',
+        `Esperando confirmación de ${pendingSettlement.business_name ?? 'el comercio'} por $${Number(pendingSettlement.amount).toFixed(2)}.`
+      );
+      return;
+    }
     void loadComerciosLiquidacion()
       .catch((err) => console.warn('No se pudieron cargar comercios para liquidación:', err))
       .finally(() => setMostrarModalEfectivo(true));
+  };
+
+  const isCashOrder = (order: OrderSnapshot | PedidoResponse) =>
+    (order.payment_method ?? '').trim().toUpperCase() === 'CASH';
+
+  const guardCashAction = (order: OrderSnapshot | PedidoResponse, action: () => void | Promise<void>) => {
+    if (settlementRequired && isCashOrder(order)) {
+      Alert.alert(
+        'Rendí efectivo primero',
+        repartidor?.settlement_hint_business_name
+          ? `Alcanzaste el tope. Rendí en ${repartidor.settlement_hint_business_name} antes de continuar con pedidos en efectivo.`
+          : 'Alcanzaste el tope de efectivo. Rendí antes de continuar con pedidos en efectivo.',
+        [
+          { text: 'Cancelar', style: 'cancel' },
+          { text: 'Liquidar', onPress: () => void handleLiquidarEfectivo() },
+        ]
+      );
+      return;
+    }
+    void action();
   };
 
   const pedidosActivos = useMemo(
@@ -747,6 +806,32 @@ export default function PedidosScreen() {
           ))}
         </View>
       ) : null}
+      {cashSettlements.length > 0 ? (
+        <View style={styles.historialSection}>
+          <Text style={styles.historialToggle}>Mis rendiciones</Text>
+          {cashSettlements.slice(0, 5).map((s) => (
+            <View key={s.id} style={styles.settlementRow}>
+              <Text style={styles.historialItem}>
+                ${Number(s.amount).toFixed(2)} · {s.business_name ?? 'Comercio'}
+              </Text>
+              <Text
+                style={[
+                  styles.settlementStatus,
+                  s.status === 'PENDING' && styles.settlementPending,
+                  s.status === 'CONFIRMED' && styles.settlementConfirmed,
+                  s.status === 'REJECTED' && styles.settlementRejected,
+                ]}
+              >
+                {s.status === 'PENDING'
+                  ? 'Pendiente'
+                  : s.status === 'CONFIRMED'
+                    ? 'Confirmada'
+                    : 'Rechazada'}
+              </Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
       {riderId != null && (
         <View style={styles.historialSection}>
           <TouchableOpacity
@@ -775,6 +860,24 @@ export default function PedidosScreen() {
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <OfflineSyncBanner />
+      {pendingSettlement ? (
+        <View style={styles.pendingSettlementBanner}>
+          <MaterialCommunityIcons name="clock-outline" size={18} color="#92400e" />
+          <Text style={styles.pendingSettlementText}>
+            Esperando confirmación de {pendingSettlement.business_name ?? 'comercio'} (${Number(pendingSettlement.amount).toFixed(0)})
+          </Text>
+        </View>
+      ) : null}
+      {enPool && settlementRequired && !pendingSettlement && !blockedSettlement ? (
+        <TouchableOpacity style={styles.settlementRequiredBanner} onPress={handleLiquidarEfectivo}>
+          <MaterialCommunityIcons name="alert-circle-outline" size={18} color="#b45309" />
+          <Text style={styles.settlementRequiredText}>
+            {repartidor?.settlement_hint_business_name
+              ? `Alcanzaste el tope. Rendí en ${repartidor.settlement_hint_business_name} antes de seguir con pedidos en efectivo.`
+              : 'Alcanzaste el tope de efectivo. Rendí antes de seguir con pedidos en efectivo.'}
+          </Text>
+        </TouchableOpacity>
+      ) : null}
       <OfflineConflictModal onRefreshOrders={() => void cargarPedidos({ silent: true })} />
       {tieneActivos ? (
         <View style={styles.mapModeRoot}>
@@ -921,13 +1024,7 @@ export default function PedidosScreen() {
             <Text style={styles.incidentHint}>
               El pedido se cancelará sin penalización de honorario.
             </Text>
-            {[
-              { code: 'CLIENT_ABSENT', label: 'Cliente ausente' },
-              { code: 'WRONG_ADDRESS', label: 'Dirección incorrecta' },
-              { code: 'MERCHANT_CLOSED', label: 'Comercio cerrado' },
-              { code: 'ORDER_DAMAGED', label: 'Pedido dañado' },
-              { code: 'RIDER_EMERGENCY', label: 'Emergencia del rider' },
-            ].map((o) => (
+            {INCIDENT_CODES.map((o) => (
               <TouchableOpacity
                 key={o.code}
                 style={[
@@ -967,8 +1064,13 @@ export default function PedidosScreen() {
         visible={mostrarModalEfectivo}
         repartidor={repartidor}
         businesses={comerciosLiquidacion}
+        hasPendingSettlement={pendingSettlement != null}
         onClose={() => setMostrarModalEfectivo(false)}
-        onLiquidado={recargarRepartidor}
+        onLiquidado={async () => {
+          await recargarRepartidor();
+          await cargarRendiciones();
+        }}
+        onSettlementRequested={() => void cargarRendiciones()}
       />
 
       <Modal
@@ -1341,7 +1443,34 @@ const styles = StyleSheet.create({
   incidentCancel: { textAlign: 'center', color: '#667eea', marginTop: 12 },
   historialSection: { marginBottom: 12 },
   historialToggle: { fontSize: 14, fontWeight: '600', color: '#667eea' },
-  historialItem: { fontSize: 13, color: '#555', marginTop: 4 },
+  historialItem: { fontSize: 13, color: '#555', marginTop: 4, flex: 1 },
+  settlementRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  settlementStatus: { fontSize: 11, fontWeight: '700', marginTop: 4 },
+  settlementPending: { color: '#d97706' },
+  settlementConfirmed: { color: '#059669' },
+  settlementRejected: { color: '#dc2626' },
+  pendingSettlementBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#fef3c7',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#fde68a',
+  },
+  pendingSettlementText: { flex: 1, fontSize: 13, color: '#92400e', fontWeight: '600' },
+  settlementRequiredBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#fffbeb',
+    borderBottomWidth: 1,
+    borderBottomColor: '#fde68a',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  settlementRequiredText: { flex: 1, fontSize: 13, color: '#b45309', fontWeight: '600' },
   vehicleRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',

@@ -61,6 +61,34 @@ public class RiderComplianceService {
         );
     }
 
+    public void recordCashSettlementRejectedBlock(Rider rider, Pool pool, long rejectCount) {
+        record(
+            rider,
+            pool,
+            ComplianceEventCode.CASH_SETTLEMENT_REJECTED,
+            "{\"reject_count\":" + rejectCount + "}"
+        );
+    }
+
+    public void recordCashSettlementOverdueBlock(Rider rider, Pool pool) {
+        record(
+            rider,
+            pool,
+            ComplianceEventCode.CASH_SETTLEMENT_OVERDUE,
+            "{\"overdue_hours\":" + true + "}"
+        );
+    }
+
+    public void recordCashSettlementManualBlock(Rider rider, Pool pool, String reason) {
+        String safe = reason != null ? reason.replace("\"", "'") : "";
+        record(
+            rider,
+            pool,
+            ComplianceEventCode.CASH_SETTLEMENT_REJECTED,
+            "{\"manual\":true,\"reason\":\"" + safe + "\"}"
+        );
+    }
+
     @Transactional(readOnly = true)
     public List<RiderComplianceEventDTO> listByPool(long poolId, int limit) {
         return eventDao.findByPoolId(poolId, limit).stream()

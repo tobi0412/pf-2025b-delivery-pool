@@ -54,6 +54,9 @@ public class Rider {
     @Column(name = "cash_settlement_blocked")
     private Boolean cashSettlementBlocked;
 
+    @Column(name = "cash_limit_exceeded_at")
+    private LocalDateTime cashLimitExceededAt;
+
     /** Supabase auth.users.id vinculado al repartidor (SPEC §16.3). */
     @Column(name = "auth_user_id", length = 64)
     private String authUserId;
@@ -243,6 +246,14 @@ public class Rider {
 
     public void setCashSettlementBlocked(Boolean cashSettlementBlocked) {
         this.cashSettlementBlocked = cashSettlementBlocked;
+    }
+
+    public LocalDateTime getCashLimitExceededAt() {
+        return cashLimitExceededAt;
+    }
+
+    public void setCashLimitExceededAt(LocalDateTime cashLimitExceededAt) {
+        this.cashLimitExceededAt = cashLimitExceededAt;
     }
 
     public String getAuthUserId() {

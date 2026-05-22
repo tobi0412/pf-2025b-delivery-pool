@@ -8,6 +8,7 @@ type Incident = {
   order_id: number
   rider_id: number
   code: string
+  code_label?: string | null
   notes: string | null
   created_at: string
 }
@@ -61,7 +62,7 @@ export default function PoolIncidentsSection({ poolId, authFetch }: Props) {
         <ul className="space-y-2 text-sm">
           {incidents.map((i) => (
             <li key={i.id} className="rounded border p-2">
-              <span className="font-medium">{i.code}</span>
+              <span className="font-medium">{i.code_label ?? i.code}</span>
               {" · "}
               Pedido #{i.order_id}
               {" · "}

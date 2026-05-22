@@ -64,6 +64,7 @@ public class PoolService {
     private final GeoapifyGeocodeService geoapifyGeocodeService;
     private final EmailService emailService;
     private final NotificationService notificationService;
+    private final RiderComplianceService complianceService;
 
     public PoolService(
         PoolJpaDao poolJpaDao,
@@ -74,7 +75,8 @@ public class PoolService {
         PoolAuthorization poolAuthorization,
         GeoapifyGeocodeService geoapifyGeocodeService,
         EmailService emailService,
-        NotificationService notificationService
+        NotificationService notificationService,
+        RiderComplianceService complianceService
     ) {
         this.poolJpaDao = poolJpaDao;
         this.businessJpaDao = businessJpaDao;
@@ -85,6 +87,7 @@ public class PoolService {
         this.geoapifyGeocodeService = geoapifyGeocodeService;
         this.emailService = emailService;
         this.notificationService = notificationService;
+        this.complianceService = complianceService;
     }
 
     public List<Pool> listPools() {
@@ -229,7 +232,14 @@ public class PoolService {
             ))
             .toList();
         List<PoolRosterRiderDTO> riders = riderJpaDao.findByPoolIdOrdered(poolId).stream()
-            .map(r -> new PoolRosterRiderDTO(r.getId(), riderDisplayName(r)))
+            .map(r -> new PoolRosterRiderDTO(
+                r.getId(),
+                riderDisplayName(r),
+                r.getCurrentCashAmount() != null ? r.getCurrentCashAmount() : BigDecimal.ZERO,
+                r.getCashLimit() != null ? r.getCashLimit() : new BigDecimal("500000"),
+                Boolean.TRUE.equals(r.getCashSettlementBlocked()),
+                RiderCashBalanceHelper.isSettlementRequired(r)
+            ))
             .toList();
         return new PoolRosterDTO(PoolDTOMapper.map(pool), businesses, riders);
     }
@@ -514,6 +524,7 @@ public class PoolService {
         }
         if (dto.cashLimitDefault() != null) {
             pool.setCashLimitDefault(dto.cashLimitDefault());
+            riderJpaDao.syncCashLimitForPool(id, dto.cashLimitDefault());
         }
         if (dto.operationRadiusMeters() != null) {
             pool.setOperationRadiusMeters(dto.operationRadiusMeters());
@@ -556,6 +567,9 @@ public class PoolService {
         Pool pool = getPool(poolId);
         Rider rider = riderJpaDao.findById(riderId).orElseThrow(NotFoundException::new);
         rider.setPool(pool);
+        if (pool.getCashLimitDefault() != null) {
+            rider.setCashLimit(pool.getCashLimitDefault());
+        }
     }
 
     public void removeRiderFromPool(long poolId, long riderId) {
@@ -564,5 +578,16 @@ public class PoolService {
             throw new IllegalArgumentException("El rider no pertenece a este pool");
         }
         rider.setPool(null);
+    }
+
+    public void setRiderCashSettlementBlocked(long poolId, long riderId, boolean blocked, String reason) {
+        Rider rider = riderJpaDao.findById(riderId).orElseThrow(NotFoundException::new);
+        if (rider.getPool() == null || !rider.getPool().getId().equals(poolId)) {
+            throw new IllegalArgumentException("El rider no pertenece a este pool");
+        }
+        rider.setCashSettlementBlocked(blocked);
+        if (blocked && rider.getPool() != null) {
+            complianceService.recordCashSettlementManualBlock(rider, rider.getPool(), reason);
+        }
     }
 }

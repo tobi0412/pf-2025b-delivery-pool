@@ -40,6 +40,18 @@ public class Payment {
     @Column(name = "confirmed_at")
     private LocalDateTime confirmedAt;
 
+    @Column(name = "rejected_at")
+    private LocalDateTime rejectedAt;
+
+    @Column(name = "rejection_reason", length = 500)
+    private String rejectionReason;
+
+    @Column(name = "confirmed_by_business_id")
+    private Long confirmedByBusinessId;
+
+    @Column(name = "suggested_business_id")
+    private Long suggestedBusinessId;
+
     public Payment() {
     }
 
@@ -51,7 +63,7 @@ public class Payment {
         if (status == null) {
             status = PaymentStatus.CONFIRMED;
         }
-        if (confirmedAt == null) {
+        if (status == PaymentStatus.CONFIRMED && confirmedAt == null) {
             confirmedAt = LocalDateTime.now();
         }
     }
@@ -122,5 +134,41 @@ public class Payment {
 
     public LocalDateTime getConfirmedAt() {
         return confirmedAt;
+    }
+
+    public void setConfirmedAt(LocalDateTime confirmedAt) {
+        this.confirmedAt = confirmedAt;
+    }
+
+    public LocalDateTime getRejectedAt() {
+        return rejectedAt;
+    }
+
+    public void setRejectedAt(LocalDateTime rejectedAt) {
+        this.rejectedAt = rejectedAt;
+    }
+
+    public String getRejectionReason() {
+        return rejectionReason;
+    }
+
+    public void setRejectionReason(String rejectionReason) {
+        this.rejectionReason = rejectionReason;
+    }
+
+    public Long getConfirmedByBusinessId() {
+        return confirmedByBusinessId;
+    }
+
+    public void setConfirmedByBusinessId(Long confirmedByBusinessId) {
+        this.confirmedByBusinessId = confirmedByBusinessId;
+    }
+
+    public Long getSuggestedBusinessId() {
+        return suggestedBusinessId;
+    }
+
+    public void setSuggestedBusinessId(Long suggestedBusinessId) {
+        this.suggestedBusinessId = suggestedBusinessId;
     }
 }

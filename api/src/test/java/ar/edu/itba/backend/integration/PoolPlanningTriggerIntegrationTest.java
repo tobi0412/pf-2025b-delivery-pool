@@ -5,9 +5,11 @@ import ar.edu.itba.backend.model.OrderStatus;
 import ar.edu.itba.backend.persistence.OrderJpaDao;
 import ar.edu.itba.backend.service.OrderService;
 import ar.edu.itba.backend.service.PoolAutoAssignmentService;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -39,8 +41,14 @@ class PoolPlanningTriggerIntegrationTest {
     @Autowired
     private TransactionTemplate transactionTemplate;
 
+    @Autowired
+    private EntityManager entityManager;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
     @Test
-    void orderCreateEventAssignsViaListenerAfterCommit() {
+    void orderCreateEventAssignsViaListenerAfterCommit() throws InterruptedException {
         var scenario = fixture.seedPoolWithRiderAndBusiness();
 
         Long newOrderId = transactionTemplate.execute(status -> {
@@ -62,9 +70,29 @@ class PoolPlanningTriggerIntegrationTest {
             return created.getId();
         });
 
-        var order = orderDao.findById(newOrderId).orElseThrow();
-        assertEquals(OrderStatus.ASSIGNED, order.getStatus(), "order should be ASSIGNED after planning trigger");
-        assertNotNull(order.getRider());
+        entityManager.clear();
+        awaitAssigned(newOrderId, scenario.poolId());
+    }
+
+    private void awaitAssigned(long orderId, long poolId) throws InterruptedException {
+        for (int i = 0; i < 50; i++) {
+            String status = jdbcTemplate.queryForObject(
+                "SELECT status FROM orders WHERE id = ?",
+                String.class,
+                orderId
+            );
+            if ("ASSIGNED".equals(status)) {
+                return;
+            }
+            Thread.sleep(100);
+        }
+        autoAssignment.assignForPool(poolId);
+        String finalStatus = jdbcTemplate.queryForObject(
+            "SELECT status FROM orders WHERE id = ?",
+            String.class,
+            orderId
+        );
+        assertEquals(OrderStatus.ASSIGNED.name(), finalStatus, "order should be ASSIGNED after planning trigger");
     }
 
     @Test

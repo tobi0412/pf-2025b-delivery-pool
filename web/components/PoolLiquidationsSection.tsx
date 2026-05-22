@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Receipt, AlertTriangle } from "lucide-react"
+import { Receipt, AlertTriangle, Copy, Banknote } from "lucide-react"
 
 type LiquidationRow = {
   id: number
@@ -68,6 +68,25 @@ type HonorarioPreview = {
   adjustments: AdjustmentLine[]
 }
 
+type CashBalanceLine = {
+  business_id: number
+  business_name: string
+  cash_origin_total: number
+  cash_destination_total: number
+  net_balance: number
+  action: "PAY_TO_ADMIN" | "RECEIVE_FROM_ADMIN" | "BALANCED"
+}
+
+type CashBalancePreview = {
+  preview: boolean
+  reconciliation_ok: boolean
+  pool_cash_collected_total: number
+  pool_cash_settled_confirmed_total: number
+  lines: CashBalanceLine[]
+}
+
+type LiquidationTab = "honorarios" | "cash"
+
 type Props = {
   poolId: number
   isAdmin: boolean
@@ -90,6 +109,17 @@ function formatDateTime(iso: string): string {
   return new Date(iso).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" })
 }
 
+function cashActionLabel(line: CashBalanceLine): string {
+  const amount = Math.abs(line.net_balance)
+  if (line.action === "RECEIVE_FROM_ADMIN") {
+    return `Te corresponde recibir ${formatMoney(amount)} del administrador del pool (efectivo cobrado en tus pedidos y rendido en otro local).`
+  }
+  if (line.action === "PAY_TO_ADMIN") {
+    return `Debes transferir ${formatMoney(amount)} al administrador del pool (recibiste efectivo de pedidos de otros comercios).`
+  }
+  return "Sin compensación pendiente en este período."
+}
+
 export default function PoolLiquidationsSection({
   poolId,
   isAdmin,
@@ -102,6 +132,9 @@ export default function PoolLiquidationsSection({
   const [liquidations, setLiquidations] = useState<LiquidationRow[]>([])
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [honorarios, setHonorarios] = useState<HonorarioPreview | null>(null)
+  const [cashBalances, setCashBalances] = useState<CashBalancePreview | null>(null)
+  const [activeTab, setActiveTab] = useState<LiquidationTab>("honorarios")
+  const [adminPayoutCbu, setAdminPayoutCbu] = useState<string | null>(null)
   const [summary, setSummary] = useState<LiquidationSummary | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -129,15 +162,32 @@ export default function PoolLiquidationsSection({
 
   const loadDetail = useCallback(
     async (id: number) => {
-      const [hRes, sRes] = await Promise.all([
+      const cashPath = isAdmin
+        ? `/api/liquidations/${id}/cash-balances/matrix`
+        : `/api/liquidations/${id}/cash-balances`
+      const [hRes, sRes, cRes] = await Promise.all([
         authFetch(`/api/liquidations/${id}/honorarios`),
         authFetch(`/api/liquidations/${id}/summary`),
+        authFetch(cashPath),
       ])
       if (hRes.ok) setHonorarios(await hRes.json())
       if (sRes.ok) setSummary(await sRes.json())
+      if (cRes.ok) setCashBalances(await cRes.json())
+      else setCashBalances(null)
     },
-    [authFetch]
+    [authFetch, isAdmin]
   )
+
+  useEffect(() => {
+    void authFetch(`/api/pools/${poolId}/payout-info`)
+      .then(async (res) => {
+        if (res.ok) {
+          const data = await res.json()
+          setAdminPayoutCbu(data.admin_payout_cbu ?? null)
+        }
+      })
+      .catch(() => setAdminPayoutCbu(null))
+  }, [authFetch, poolId])
 
   useEffect(() => {
     void loadList()
@@ -164,6 +214,21 @@ export default function PoolLiquidationsSection({
     if (isAdmin) return honorarios.businesses
     return honorarios.businesses.filter((b) => myBusinessIds.includes(b.business_id))
   }, [honorarios, isAdmin, myBusinessIds])
+
+  const visibleCashLines = useMemo(() => {
+    if (!cashBalances) return []
+    if (isAdmin) return cashBalances.lines
+    return cashBalances.lines.filter((l) => myBusinessIds.includes(l.business_id))
+  }, [cashBalances, isAdmin, myBusinessIds])
+
+  const handleCopyCbu = async () => {
+    if (!adminPayoutCbu) return
+    try {
+      await navigator.clipboard.writeText(adminPayoutCbu)
+    } catch {
+      /* ignore */
+    }
+  }
 
   const handleCreate = async () => {
     if (!periodStart || !periodEnd) {
@@ -352,6 +417,28 @@ export default function PoolLiquidationsSection({
                 </div>
               )}
 
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={activeTab === "honorarios" ? "default" : "outline"}
+                  onClick={() => setActiveTab("honorarios")}
+                >
+                  Honorarios
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={activeTab === "cash" ? "default" : "outline"}
+                  onClick={() => setActiveTab("cash")}
+                >
+                  <Banknote className="h-3.5 w-3.5 mr-1" />
+                  Balance de efectivo
+                </Button>
+              </div>
+
+              {activeTab === "honorarios" && (
+              <>
               <div data-testid="liquidation-business-costs">
                 <p className="text-sm font-medium mb-2">
                   {isAdmin ? "Costos por comercio" : "Tu costo del servicio"}
@@ -449,6 +536,97 @@ export default function PoolLiquidationsSection({
                     </Button>
                   )}
                 </>
+              )}
+              </>
+              )}
+
+              {activeTab === "cash" && cashBalances && (
+                <div className="space-y-3" data-testid="liquidation-cash-balances">
+                  {cashBalances.preview && (
+                    <Alert variant="default" className="border-amber-500/40 bg-amber-500/5">
+                      <AlertTriangle className="h-4 w-4 text-amber-600" />
+                      <AlertDescription className="text-amber-900 dark:text-amber-100">
+                        Valores parciales del período en curso. Se congelan al cerrar la liquidación.
+                      </AlertDescription>
+                    </Alert>
+                  )}
+
+                  {isAdmin && !cashBalances.reconciliation_ok && (
+                    <Alert variant="destructive">
+                      <AlertTriangle className="h-4 w-4" />
+                      <AlertDescription>
+                        El efectivo cobrado y el rendido confirmado no cuadran en el pool. Revisá rendiciones
+                        pendientes o efectivo en mano de repartidores.
+                      </AlertDescription>
+                    </Alert>
+                  )}
+
+                  <div className="overflow-x-auto rounded-lg border">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b bg-muted/40 text-left text-xs text-muted-foreground">
+                          <th className="px-3 py-2 font-medium">Comercio</th>
+                          <th className="px-3 py-2 font-medium">Cobrado (origen)</th>
+                          <th className="px-3 py-2 font-medium">Recibido (destino)</th>
+                          <th className="px-3 py-2 font-medium">Balance</th>
+                          <th className="px-3 py-2 font-medium">Qué hacer</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {visibleCashLines.map((line) => (
+                          <tr key={line.business_id} className="border-b last:border-0">
+                            <td className="px-3 py-2 font-medium">{line.business_name}</td>
+                            <td className="px-3 py-2">{formatMoney(line.cash_origin_total)}</td>
+                            <td className="px-3 py-2">{formatMoney(line.cash_destination_total)}</td>
+                            <td
+                              className={`px-3 py-2 font-semibold ${
+                                line.net_balance < 0
+                                  ? "text-red-600"
+                                  : line.net_balance > 0
+                                    ? "text-emerald-600"
+                                    : ""
+                              }`}
+                            >
+                              {formatMoney(line.net_balance)}
+                            </td>
+                            <td className="px-3 py-2 text-xs text-muted-foreground max-w-xs">
+                              {cashActionLabel(line)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      {isAdmin && (
+                        <tfoot>
+                          <tr className="bg-muted/30 text-xs font-medium">
+                            <td className="px-3 py-2">Totales hub</td>
+                            <td className="px-3 py-2">{formatMoney(cashBalances.pool_cash_collected_total)}</td>
+                            <td className="px-3 py-2">
+                              {formatMoney(cashBalances.pool_cash_settled_confirmed_total)}
+                            </td>
+                            <td className="px-3 py-2" colSpan={2}>
+                              {cashBalances.reconciliation_ok ? "Cuadra ✓" : "No cuadra"}
+                            </td>
+                          </tr>
+                        </tfoot>
+                      )}
+                    </table>
+                  </div>
+
+                  {adminPayoutCbu && (
+                    <div className="rounded-lg border bg-muted/20 px-3 py-2 text-sm">
+                      <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                        CBU administrador del pool
+                      </p>
+                      <div className="mt-1 flex items-center gap-2">
+                        <span className="font-mono text-xs break-all">{adminPayoutCbu}</span>
+                        <Button type="button" size="sm" variant="outline" onClick={() => void handleCopyCbu()}>
+                          <Copy className="h-3.5 w-3.5 mr-1" />
+                          Copiar
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               )}
             </div>
           )}

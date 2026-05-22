@@ -7,6 +7,12 @@ describe('parsePushNavigationIntent', () => {
     ).toEqual({ type: 'ORDER_ASSIGNED', orderId: 42 });
   });
 
+  it('parsea CASH_SETTLEMENT_CONFIRMED', () => {
+    expect(
+      parsePushNavigationIntent({ type: 'CASH_SETTLEMENT_CONFIRMED', payment_id: 9 })
+    ).toEqual({ type: 'CASH_SETTLEMENT', paymentId: 9 });
+  });
+
   it('ignora ORDER_ASSIGNED sin order_id válido', () => {
     expect(parsePushNavigationIntent({ type: 'ORDER_ASSIGNED' })).toBeNull();
   });

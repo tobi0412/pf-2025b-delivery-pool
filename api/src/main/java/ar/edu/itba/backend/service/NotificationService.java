@@ -1,6 +1,8 @@
 package ar.edu.itba.backend.service;
 
+import ar.edu.itba.backend.model.Business;
 import ar.edu.itba.backend.model.Order;
+import ar.edu.itba.backend.model.Payment;
 import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.model.PoolInviteeType;
 import ar.edu.itba.backend.model.Rider;
@@ -87,6 +89,66 @@ public class NotificationService {
                 pushData("SHIFT_NO_SHOW", reservationId)
             )
         ));
+    }
+
+    public void notifyCashSettlementPending(Business business, Rider rider, Payment payment) {
+        if (business == null || rider == null || payment == null) {
+            return;
+        }
+        log.info(
+            "cash_settlement_pending business={} rider={} payment={} amount={}",
+            business.getId(),
+            rider.getId(),
+            payment.getId(),
+            payment.getAmount()
+        );
+    }
+
+    public void notifyCashSettlementConfirmed(Rider rider, Payment payment) {
+        if (rider == null || payment == null) {
+            return;
+        }
+        String token = rider.getExpoPushToken();
+        if (token == null || token.isBlank()) {
+            return;
+        }
+        expoPushClient.sendMessages(List.of(
+            new ExpoPushMessage(
+                token.trim(),
+                "Rendición confirmada",
+                "El comercio confirmó tu rendición de $" + payment.getAmount(),
+                cashSettlementPushData("CASH_SETTLEMENT_CONFIRMED", payment.getId())
+            )
+        ));
+    }
+
+    public void notifyCashSettlementRejected(Rider rider, Payment payment) {
+        if (rider == null || payment == null) {
+            return;
+        }
+        String token = rider.getExpoPushToken();
+        if (token == null || token.isBlank()) {
+            return;
+        }
+        String reason = payment.getRejectionReason();
+        String detail = reason != null && !reason.isBlank() ? reason : "Contactá al comercio o al administrador.";
+        expoPushClient.sendMessages(List.of(
+            new ExpoPushMessage(
+                token.trim(),
+                "Rendición rechazada",
+                detail,
+                cashSettlementPushData("CASH_SETTLEMENT_REJECTED", payment.getId())
+            )
+        ));
+    }
+
+    private static Map<String, Object> cashSettlementPushData(String type, Long paymentId) {
+        Map<String, Object> data = new HashMap<>();
+        data.put("type", type);
+        if (paymentId != null) {
+            data.put("payment_id", paymentId);
+        }
+        return Map.copyOf(data);
     }
 
     private static Map<String, Object> pushData(String type, Long reservationId) {

@@ -1,5 +1,6 @@
 export type PushNavigationIntent =
   | { type: 'ORDER_ASSIGNED'; orderId: number }
+  | { type: 'CASH_SETTLEMENT'; paymentId?: number }
   | { type: 'SHIFT'; bookingId?: number }
   | null;
 
@@ -15,6 +16,16 @@ export function parsePushNavigationIntent(data: unknown): PushNavigationIntent {
       return { type: 'ORDER_ASSIGNED', orderId };
     }
     return null;
+  }
+  if (type === 'CASH_SETTLEMENT_CONFIRMED' || type === 'CASH_SETTLEMENT_REJECTED') {
+    const paymentIdRaw = record.payment_id;
+    const paymentId =
+      paymentIdRaw == null ? undefined : Number(paymentIdRaw);
+    return {
+      type: 'CASH_SETTLEMENT',
+      paymentId:
+        paymentId != null && Number.isFinite(paymentId) ? paymentId : undefined,
+    };
   }
   if (type === 'SHIFT_CHECK_IN_REMINDER' || type === 'SHIFT_NO_SHOW') {
     const bookingIdRaw = record.booking_id;

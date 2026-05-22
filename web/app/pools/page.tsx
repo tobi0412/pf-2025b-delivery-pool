@@ -73,6 +73,7 @@ export default function PoolsPage() {
   const [createOpen, setCreateOpen] = useState(false)
   const [createName, setCreateName] = useState("")
   const [createRadius, setCreateRadius] = useState("50000")
+  const [createCashLimit, setCreateCashLimit] = useState("500000")
   const [createAdminBizId, setCreateAdminBizId] = useState<number | "">("")
 
   const [inviteByPool, setInviteByPool] = useState<
@@ -207,6 +208,7 @@ export default function PoolsPage() {
     setError(null)
     try {
       const radius = Number(createRadius) || 50000
+      const cashLimit = Number(createCashLimit) || 500000
       const res = await authFetch("/api/pools", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -214,6 +216,7 @@ export default function PoolsPage() {
           name: createName.trim(),
           admin_business_id: adminId,
           operation_radius_meters: radius,
+          cash_limit_default: cashLimit,
           active: true,
         }),
       })
@@ -497,6 +500,7 @@ export default function PoolsPage() {
                 onLeavePool={() => void handleLeavePool(activePoolId)}
                 onCopyInviteLink={copyInviteLink}
                 onCopyRiderInviteLink={(token) => copyRiderInviteLink(activePoolId, token)}
+                onRosterRefresh={() => void load()}
               />
             )}
           </>
@@ -559,6 +563,17 @@ export default function PoolsPage() {
                 onChange={(e) => setCreateRadius(e.target.value)}
               />
               <p className="text-xs text-muted-foreground">En metros (ej. 50000 = 50 km).</p>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="cash-limit">Tope de efectivo (ARS)</Label>
+              <Input
+                id="cash-limit"
+                type="number"
+                min={1}
+                value={createCashLimit}
+                onChange={(e) => setCreateCashLimit(e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">Máximo en mano por repartidor (default $500.000).</p>
             </div>
           </div>
           <DialogFooter>

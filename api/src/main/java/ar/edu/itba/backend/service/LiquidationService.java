@@ -1,11 +1,13 @@
 package ar.edu.itba.backend.service;
 
 import ar.edu.itba.backend.dto.BusinessCostosDTO;
+import ar.edu.itba.backend.dto.CashBalancePreviewDTO;
 import ar.edu.itba.backend.dto.HonorarioPreviewDTO;
 import ar.edu.itba.backend.dto.LiquidationCreateDTO;
 import ar.edu.itba.backend.dto.LiquidationDTO;
 import ar.edu.itba.backend.dto.LiquidationSummaryDTO;
 import ar.edu.itba.backend.exception.NotFoundException;
+import ar.edu.itba.backend.model.CashBalanceSnapshot;
 import ar.edu.itba.backend.model.HonorarioSnapshot;
 import ar.edu.itba.backend.model.Liquidation;
 import ar.edu.itba.backend.model.LiquidationStatus;
@@ -38,6 +40,7 @@ public class LiquidationService {
     private final RiderHonorarioAdjustmentJpaDao adjustmentJpaDao;
     private final EmailService emailService;
     private final BusinessJpaDao businessJpaDao;
+    private final CashBalanceService cashBalanceService;
 
     public LiquidationService(
         LiquidationJpaDao liquidationJpaDao,
@@ -48,7 +51,8 @@ public class LiquidationService {
         HonorarioAdjustmentService honorarioAdjustmentService,
         RiderHonorarioAdjustmentJpaDao adjustmentJpaDao,
         EmailService emailService,
-        BusinessJpaDao businessJpaDao
+        BusinessJpaDao businessJpaDao,
+        CashBalanceService cashBalanceService
     ) {
         this.liquidationJpaDao = liquidationJpaDao;
         this.poolJpaDao = poolJpaDao;
@@ -59,6 +63,7 @@ public class LiquidationService {
         this.adjustmentJpaDao = adjustmentJpaDao;
         this.emailService = emailService;
         this.businessJpaDao = businessJpaDao;
+        this.cashBalanceService = cashBalanceService;
     }
 
     public LiquidationDTO create(LiquidationCreateDTO dto) {
@@ -139,6 +144,26 @@ public class LiquidationService {
         return BusinessCostosDTO.fromSnapshot(snapshot);
     }
 
+    @Transactional(readOnly = true)
+    public CashBalancePreviewDTO cashBalances(long liquidationId) {
+        Liquidation l = liquidationJpaDao.findById(liquidationId).orElseThrow(NotFoundException::new);
+        if (l.getStatus() == LiquidationStatus.CLOSED && l.getCashBalanceSnapshot() != null) {
+            return CashBalancePreviewDTO.fromSnapshot(l.getCashBalanceSnapshot(), false);
+        }
+        CashBalanceSnapshot snapshot = cashBalanceService.compute(
+            l.getPool().getId(),
+            l.getPeriodStart(),
+            l.getPeriodEnd(),
+            l.getId()
+        );
+        return CashBalancePreviewDTO.fromSnapshot(snapshot, true);
+    }
+
+    @Transactional(readOnly = true)
+    public CashBalancePreviewDTO cashBalanceMatrix(long liquidationId) {
+        return cashBalances(liquidationId);
+    }
+
     public LiquidationDTO close(long id) {
         Liquidation l = liquidationJpaDao.findById(id).orElseThrow(NotFoundException::new);
         if (l.getStatus() == LiquidationStatus.CLOSED) {
@@ -157,6 +182,13 @@ public class LiquidationService {
         );
         honorarioAdjustmentService.attachToLiquidation(l.getId(), periodAdjustments);
         l.setHonorarioSnapshot(snapshot);
+        CashBalanceSnapshot cashSnapshot = cashBalanceService.compute(
+            l.getPool().getId(),
+            l.getPeriodStart(),
+            l.getPeriodEnd(),
+            l.getId()
+        );
+        l.setCashBalanceSnapshot(cashSnapshot);
         l.setStatus(LiquidationStatus.CLOSED);
         l.setClosedAt(LocalDateTime.now());
         liquidationJpaDao.merge(l);

@@ -13,27 +13,34 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { RepartidorResponse, riderCashAmount, riderCashLimit } from '../types/repartidor';
 import { BusinessInfo } from '../types/pedido';
-import { paymentApi } from '../services/payment.service';
+import { paymentApi, SettlementSuggestion } from '../services/payment.service';
+import type { CashSettlementRecord } from '../services/payment.service';
 
 interface ModalLiquidarEfectivoProps {
   visible: boolean;
   repartidor: RepartidorResponse | null;
   businesses: BusinessInfo[];
+  hasPendingSettlement?: boolean;
   onClose: () => void;
   onLiquidado: () => Promise<void>;
+  onSettlementRequested?: (record: CashSettlementRecord) => void;
 }
 
 export default function ModalLiquidarEfectivo({
   visible,
   repartidor,
   businesses,
+  hasPendingSettlement = false,
   onClose,
   onLiquidado,
+  onSettlementRequested,
 }: ModalLiquidarEfectivoProps) {
   const [selectedBusinessId, setSelectedBusinessId] = useState<number | null>(null);
   const [amount, setAmount] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [suggestion, setSuggestion] = useState<SettlementSuggestion | null>(null);
+  const [loadingSuggestion, setLoadingSuggestion] = useState(false);
 
   useEffect(() => {
     if (visible && repartidor) {
@@ -41,6 +48,21 @@ export default function ModalLiquidarEfectivo({
       setAmount(saldo > 0 ? saldo.toString() : '');
       setSelectedBusinessId(businesses.length === 1 ? businesses[0].id : null);
       setError('');
+      setSuggestion(null);
+      setLoadingSuggestion(true);
+      paymentApi
+        .getSettlementSuggestion()
+        .then((s) => {
+          setSuggestion(s);
+          const inList = businesses.some((b) => b.id === s.suggested_business_id);
+          if (inList) {
+            setSelectedBusinessId(s.suggested_business_id);
+          }
+        })
+        .catch(() => {
+          setSuggestion(null);
+        })
+        .finally(() => setLoadingSuggestion(false));
     }
   }, [visible, repartidor, businesses]);
 
@@ -51,9 +73,30 @@ export default function ModalLiquidarEfectivo({
   const progressPercentage = cashLimit > 0 ? (currentBalance / cashLimit) * 100 : 0;
   const blocked = repartidor.cash_settlement_blocked === true;
 
+  const handleSelectBusiness = (businessId: number) => {
+    if (
+      suggestion &&
+      businessId !== suggestion.suggested_business_id &&
+      selectedBusinessId === suggestion.suggested_business_id
+    ) {
+      Alert.alert(
+        'Comercio distinto al sugerido',
+        `Se recomienda rendir en ${suggestion.suggested_business_name}. Podés continuar, pero el comercio elegido debe confirmar la rendición.`
+      );
+    }
+    setSelectedBusinessId(businessId);
+  };
+
   const handleLiquidar = async () => {
     if (blocked) {
       Alert.alert('Liquidación bloqueada', 'Contactá al administrador del pool para desbloquear la liquidación de efectivo.');
+      return;
+    }
+    if (hasPendingSettlement) {
+      Alert.alert(
+        'Rendición pendiente',
+        'Ya tenés una rendición esperando confirmación del comercio. No podés solicitar otra hasta que la confirmen o rechacen.'
+      );
       return;
     }
     if (!selectedBusinessId) {
@@ -73,13 +116,19 @@ export default function ModalLiquidarEfectivo({
     setLoading(true);
     setError('');
     try {
-      await paymentApi.liquidarEfectivo({
+      const record = await paymentApi.createCashSettlement({
         rider_id: repartidor.id,
         business_id: selectedBusinessId,
         amount: numAmount,
+        suggested_business_id: suggestion?.suggested_business_id ?? null,
       });
+      onSettlementRequested?.(record);
       await onLiquidado();
       onClose();
+      Alert.alert(
+        'Pendiente de confirmación',
+        `El comercio debe confirmar la rendición de $${numAmount.toFixed(2)}. Tu efectivo en mano no cambia hasta que la confirmen.`
+      );
     } catch (err: unknown) {
       const msg =
         (err as { response?: { data?: { message?: string } } })?.response?.data?.message ??
@@ -120,6 +169,15 @@ export default function ModalLiquidarEfectivo({
             </View>
           </View>
 
+          {loadingSuggestion ? (
+            <ActivityIndicator size="small" color="#3b82f6" style={styles.suggestionLoader} />
+          ) : suggestion ? (
+            <View style={styles.suggestionBanner}>
+              <Ionicons name="navigate-outline" size={18} color="#1d4ed8" />
+              <Text style={styles.suggestionText}>{suggestion.message}</Text>
+            </View>
+          ) : null}
+
           {blocked && (
             <Text style={styles.blockedText}>
               Tenés la liquidación bloqueada. No podés registrar entregas de efectivo hasta regularizar la situación.
@@ -139,8 +197,9 @@ export default function ModalLiquidarEfectivo({
                   style={[
                     styles.businessChip,
                     selectedBusinessId === b.id && styles.businessChipSelected,
+                    suggestion?.suggested_business_id === b.id && styles.businessChipSuggested,
                   ]}
-                  onPress={() => setSelectedBusinessId(b.id)}
+                  onPress={() => handleSelectBusiness(b.id)}
                 >
                   <Text
                     style={[
@@ -182,9 +241,9 @@ export default function ModalLiquidarEfectivo({
               style={[
                 styles.button,
                 styles.updateButton,
-                (loading || blocked || businesses.length === 0) && styles.buttonDisabled,
+                (loading || blocked || businesses.length === 0 || hasPendingSettlement) && styles.buttonDisabled,
               ]}
-              disabled={loading || blocked || businesses.length === 0}
+              disabled={loading || blocked || businesses.length === 0 || hasPendingSettlement}
             >
               {loading ? (
                 <ActivityIndicator color="white" />
@@ -264,6 +323,26 @@ const styles = StyleSheet.create({
     height: '100%',
     borderRadius: 6,
   },
+  suggestionLoader: {
+    marginBottom: 12,
+  },
+  suggestionBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    backgroundColor: '#eff6ff',
+    borderRadius: 10,
+    padding: 12,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#bfdbfe',
+  },
+  suggestionText: {
+    flex: 1,
+    fontSize: 13,
+    color: '#1e40af',
+    fontWeight: '500',
+  },
   blockedText: {
     color: '#b45309',
     fontSize: 13,
@@ -293,6 +372,9 @@ const styles = StyleSheet.create({
   businessChipSelected: {
     borderColor: '#3b82f6',
     backgroundColor: '#eff6ff',
+  },
+  businessChipSuggested: {
+    borderColor: '#93c5fd',
   },
   businessChipText: {
     fontSize: 13,

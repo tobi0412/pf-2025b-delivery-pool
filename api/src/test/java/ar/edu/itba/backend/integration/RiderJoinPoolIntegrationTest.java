@@ -4,8 +4,10 @@ import ar.edu.itba.backend.dto.PoolShiftSlotCreateDTO;
 import ar.edu.itba.backend.dto.RiderJoinPoolDTO;
 import ar.edu.itba.backend.dto.ShiftReservationCreateDTO;
 import ar.edu.itba.backend.dto.ShiftReservationRequestDTO;
+import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.model.PoolInviteeType;
 import ar.edu.itba.backend.model.Rider;
+import ar.edu.itba.backend.persistence.PoolJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
 import ar.edu.itba.backend.service.PoolService;
 import ar.edu.itba.backend.service.PoolShiftSlotService;
@@ -53,6 +55,9 @@ class RiderJoinPoolIntegrationTest {
     private RiderJpaDao riderDao;
 
     @Autowired
+    private PoolJpaDao poolDao;
+
+    @Autowired
     private EntityManager entityManager;
 
     @Test
@@ -98,6 +103,11 @@ class RiderJoinPoolIntegrationTest {
         Rider rider = riderDao.findById(scenario.riderId()).orElseThrow();
         assertNotNull(rider.getPool());
         assertEquals(scenario.poolId(), rider.getPool().getId());
+
+        Pool pool = poolDao.findById(scenario.poolId()).orElseThrow();
+        if (pool.getCashLimitDefault() != null) {
+            assertEquals(0, pool.getCashLimitDefault().compareTo(rider.getCashLimit()));
+        }
 
         var reservations = shiftReservationService.listUpcomingForRider(scenario.riderId());
         assertEquals(1, reservations.size());

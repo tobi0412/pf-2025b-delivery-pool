@@ -38,6 +38,10 @@ public class Liquidation {
     @Column(name = "honorario_snapshot", columnDefinition = "jsonb")
     private HonorarioSnapshot honorarioSnapshot;
 
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "cash_balance_snapshot", columnDefinition = "jsonb")
+    private CashBalanceSnapshot cashBalanceSnapshot;
+
     @PrePersist
     void onCreate() {
         createdAt = LocalDateTime.now();
@@ -108,5 +112,13 @@ public class Liquidation {
 
     public void setHonorarioSnapshot(HonorarioSnapshot honorarioSnapshot) {
         this.honorarioSnapshot = honorarioSnapshot;
+    }
+
+    public CashBalanceSnapshot getCashBalanceSnapshot() {
+        return cashBalanceSnapshot;
+    }
+
+    public void setCashBalanceSnapshot(CashBalanceSnapshot cashBalanceSnapshot) {
+        this.cashBalanceSnapshot = cashBalanceSnapshot;
     }
 }

@@ -1,5 +1,6 @@
 package ar.edu.itba.backend.controller;
 
+import ar.edu.itba.backend.dto.CashSettlementBlockedPatchDTO;
 import ar.edu.itba.backend.dto.PoolCreateDTO;
 import ar.edu.itba.backend.dto.PoolHonorarioPatchDTO;
 import ar.edu.itba.backend.dto.PoolDTO;
@@ -17,6 +18,8 @@ import ar.edu.itba.backend.model.mapper.PoolDTOMapper;
 import ar.edu.itba.backend.service.PoolAutoAssignmentService;
 import ar.edu.itba.backend.service.PoolService;
 import ar.edu.itba.backend.service.OrderIncidentService;
+import ar.edu.itba.backend.service.PaymentService;
+import ar.edu.itba.backend.dto.CashSettlementResponse;
 import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
@@ -35,17 +38,20 @@ public class PoolController {
     private final PoolAutoAssignmentService poolAutoAssignmentService;
     private final OrderIncidentService orderIncidentService;
     private final PlanningMetricsService planningMetricsService;
+    private final PaymentService paymentService;
 
     public PoolController(
         PoolService poolService,
         PoolAutoAssignmentService poolAutoAssignmentService,
         OrderIncidentService orderIncidentService,
-        PlanningMetricsService planningMetricsService
+        PlanningMetricsService planningMetricsService,
+        PaymentService paymentService
     ) {
         this.poolService = poolService;
         this.poolAutoAssignmentService = poolAutoAssignmentService;
         this.orderIncidentService = orderIncidentService;
         this.planningMetricsService = planningMetricsService;
+        this.paymentService = paymentService;
     }
 
     @GetMapping
@@ -160,6 +166,17 @@ public class PoolController {
         return ResponseEntity.noContent().build();
     }
 
+    @PreAuthorize("@poolAuthz.isPoolAdmin(authentication, #id)")
+    @PatchMapping("/{id}/riders/{riderId}/cash-settlement-blocked")
+    public ResponseEntity<Void> patchRiderCashSettlementBlocked(
+        @PathVariable long id,
+        @PathVariable long riderId,
+        @Valid @RequestBody CashSettlementBlockedPatchDTO body
+    ) {
+        poolService.setRiderCashSettlementBlocked(id, riderId, body.blocked(), body.reason());
+        return ResponseEntity.noContent().build();
+    }
+
     /** Reintento manual de auto-asignación (§6.7 soporte/admin). */
     @PreAuthorize("hasRole('ADMIN')")
     @PostMapping("/{id}/planning/run")
@@ -188,5 +205,12 @@ public class PoolController {
         Authentication authentication
     ) {
         return ResponseEntity.ok(orderIncidentService.listByPool(id, periodStart, periodEnd, authentication));
+    }
+
+    @GetMapping("/{id}/cash-settlements/pending")
+    @PreAuthorize("@poolAuthz.canViewPoolRoster(authentication, #id)")
+    public ResponseEntity<List<CashSettlementResponse>> listPendingCashSettlements(@PathVariable long id) {
+        poolService.getPool(id);
+        return ResponseEntity.ok(paymentService.listPendingForPool(id));
     }
 }

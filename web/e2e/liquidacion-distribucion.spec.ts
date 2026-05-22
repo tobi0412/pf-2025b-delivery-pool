@@ -24,4 +24,19 @@ test.describe("REQ 7.2 distribución al cierre", () => {
     await expect(page.getByText("CLOSED")).toBeVisible()
     await expect(page.getByText("Costo total pool")).toContainText("cuadra")
   })
+
+  test("tab Balance de efectivo muestra filas y CBU del admin", async ({ page }) => {
+    await page.goto("/e2e/liquidaciones")
+
+    await page.getByRole("button", { name: "Balance de efectivo" }).click()
+
+    const cashPanel = page.getByTestId("liquidation-cash-balances")
+    await expect(cashPanel).toBeVisible()
+    await expect(cashPanel).toContainText("Café A")
+    await expect(cashPanel).toContainText("Bar B")
+    await expect(cashPanel).toContainText("Te corresponde recibir")
+    await expect(cashPanel).toContainText("Debes transferir")
+    await expect(cashPanel).toContainText("0070123456789012345678")
+    await expect(page.getByRole("button", { name: "Copiar" })).toBeVisible()
+  })
 })

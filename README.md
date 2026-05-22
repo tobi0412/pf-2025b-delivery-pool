@@ -163,6 +163,7 @@ pf-2025b-delivery-pool/
 
 - [SPEC.md](SPEC.md) — contrato conceptual, reglas de negocio y arquitectura objetivo.
 - [documentacion/arquitectura-produccion.md](documentacion/arquitectura-produccion.md) — arquitectura en prod, escalado N instancias y ElastiCache.
+- **Migraciones SQL (prod):** con `ddl-auto=validate`, el backend aplica V002+ al arrancar (`SchemaMigrationRunner`, tabla `schema_migrations`). Variable `DB_SCHEMA_MIGRATIONS_ENABLED=true` (default). Ver `api/src/main/resources/db/migration/`.
 - [TASK.md](TASK.md) — seguimiento de tareas del proyecto (si está en uso en tu fork).
 
 ---

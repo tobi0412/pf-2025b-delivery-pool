@@ -14,6 +14,8 @@ public record CashSettlementDTO(
     Long businessId,
     @JsonProperty("amount")
     @NotNull
-    BigDecimal amount
+    BigDecimal amount,
+    @JsonProperty("suggested_business_id")
+    Long suggestedBusinessId
 ) {
 }

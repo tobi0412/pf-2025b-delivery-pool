@@ -10,6 +10,8 @@ public record RiderCashBalanceDTO(
     @JsonProperty("cash_limit")
     BigDecimal cashLimit,
     @JsonProperty("cash_settlement_blocked")
-    Boolean cashSettlementBlocked
+    Boolean cashSettlementBlocked,
+    @JsonProperty("settlement_required")
+    Boolean settlementRequired
 ) {
 }

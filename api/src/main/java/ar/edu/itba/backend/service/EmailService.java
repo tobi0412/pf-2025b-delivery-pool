@@ -2,6 +2,7 @@ package ar.edu.itba.backend.service;
 
 import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.model.PoolInviteeType;
+import ar.edu.itba.backend.model.Rider;
 import ar.edu.itba.backend.notifications.config.EmailProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -63,6 +64,25 @@ public class EmailService {
         String body =
             "El repartidor " + riderLabel + " fue marcado como no-show.\n"
                 + "Inicio de slot: " + slotStart + "\n";
+        send(toEmail.trim(), subject, body);
+    }
+
+    public void sendCashSettlementPending(
+        String toEmail,
+        String businessName,
+        Rider rider,
+        java.math.BigDecimal amount
+    ) {
+        if (toEmail == null || toEmail.isBlank()) {
+            return;
+        }
+        String riderLabel = rider != null
+            ? rider.getFirstName() + " " + rider.getSurname()
+            : "repartidor";
+        String subject = "Rendición de efectivo pendiente — " + (businessName != null ? businessName : "comercio");
+        String body =
+            "El repartidor " + riderLabel + " solicitó rendir $" + amount + " en tu local.\n\n"
+                + "Ingresá al panel web del pool para confirmar o rechazar la rendición.";
         send(toEmail.trim(), subject, body);
     }
 

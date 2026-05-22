@@ -64,7 +64,7 @@ flowchart TB
 | API | 1 tarea ECS Fargate | `desired_count = 1` (`infra/ecs.tf`) |
 | Imagen | ECR `:latest` | Build desde `api/Dockerfile` |
 | Red AWS | VPC default, subnets públicas, IP pública en la tarea | Sin NAT ni subnets privadas |
-| Base de datos | Supabase PostgreSQL | JDBC vía pooler; `ddl-auto=validate` en prod |
+| Base de datos | Supabase PostgreSQL | JDBC vía pooler; `ddl-auto=validate` en prod; migraciones SQL V002+ vía `SchemaMigrationRunner` al arrancar (`app.db.schema-migrations.enabled=true`) |
 | Auth | Supabase Auth + JWT en Spring Security | API stateless (`SessionCreationPolicy.STATELESS`) |
 | Realtime | Supabase Realtime | Solo lectura en clientes; escrituras vía API |
 | Web / mobile | Despliegue aparte del repo | Apuntan `NEXT_PUBLIC_API_URL` / `EXPO_PUBLIC_API_URL` al DNS del ALB |

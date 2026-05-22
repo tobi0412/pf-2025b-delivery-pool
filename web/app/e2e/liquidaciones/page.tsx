@@ -63,6 +63,36 @@ const mockSummary = {
   cash_settled: 3000,
 }
 
+const mockCashBalances = {
+  preview: false,
+  reconciliation_ok: false,
+  pool_cash_collected_total: 12000,
+  pool_cash_settled_confirmed_total: 10000,
+  lines: [
+    {
+      business_id: 10,
+      business_name: "Café A",
+      cash_origin_total: 10000,
+      cash_destination_total: 0,
+      net_balance: -10000,
+      action: "RECEIVE_FROM_ADMIN",
+    },
+    {
+      business_id: 11,
+      business_name: "Bar B",
+      cash_origin_total: 2000,
+      cash_destination_total: 10000,
+      net_balance: 8000,
+      action: "PAY_TO_ADMIN",
+    },
+  ],
+}
+
+const mockPayoutInfo = {
+  admin_payout_cbu: "0070123456789012345678",
+  admin_payout_alias: "pool.admin.test",
+}
+
 async function mockAuthFetch(path: string): Promise<Response> {
   if (path === `/api/liquidations/pool/${POOL_ID}`) {
     return new Response(JSON.stringify(mockLiquidations), { status: 200 })
@@ -72,6 +102,12 @@ async function mockAuthFetch(path: string): Promise<Response> {
   }
   if (path === `/api/liquidations/${LIQUIDATION_ID}/summary`) {
     return new Response(JSON.stringify(mockSummary), { status: 200 })
+  }
+  if (path === `/api/liquidations/${LIQUIDATION_ID}/cash-balances/matrix`) {
+    return new Response(JSON.stringify(mockCashBalances), { status: 200 })
+  }
+  if (path === `/api/pools/${POOL_ID}/payout-info`) {
+    return new Response(JSON.stringify(mockPayoutInfo), { status: 200 })
   }
   if (path === `/api/pools/${POOL_ID}/roster`) {
     return new Response(JSON.stringify({ riders: [{ id: 1, name: "Juan Moto" }] }), { status: 200 })

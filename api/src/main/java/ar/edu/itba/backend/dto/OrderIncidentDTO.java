@@ -14,6 +14,8 @@ public record OrderIncidentDTO(
     Long riderId,
     @JsonProperty("code")
     IncidentCode code,
+    @JsonProperty("code_label")
+    String codeLabel,
     @JsonProperty("notes")
     String notes,
     @JsonProperty("created_at")

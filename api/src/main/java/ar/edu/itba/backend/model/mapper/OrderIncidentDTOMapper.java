@@ -14,6 +14,7 @@ public final class OrderIncidentDTOMapper {
             incident.getOrder().getId(),
             incident.getRider().getId(),
             incident.getCode(),
+            incident.getCode() != null ? incident.getCode().displayName() : null,
             incident.getNotes(),
             incident.getCreatedAt(),
             incident.getResolvedBy()

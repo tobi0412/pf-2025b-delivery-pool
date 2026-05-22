@@ -2,6 +2,7 @@ package ar.edu.itba.backend.security;
 
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.util.List;
@@ -21,6 +22,12 @@ public final class AuthUserIds {
         }
         if (authentication.getPrincipal() instanceof Jwt jwt) {
             return Optional.ofNullable(jwt.getSubject());
+        }
+        if (authentication.getPrincipal() instanceof UserDetails userDetails) {
+            String username = userDetails.getUsername();
+            if (username != null && !username.isBlank() && !"anonymousUser".equals(username)) {
+                return Optional.of(username);
+            }
         }
         Object principal = authentication.getPrincipal();
         if (principal instanceof String s && !s.isBlank() && !"anonymousUser".equals(s)) {

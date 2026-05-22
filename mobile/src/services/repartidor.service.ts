@@ -38,7 +38,12 @@ export const repartidorApi = {
 
   obtenerSaldoEfectivo: async (
     id: number
-  ): Promise<{ current_cash_amount: number; cash_limit: number; cash_settlement_blocked: boolean }> => {
+  ): Promise<{
+    current_cash_amount: number;
+    cash_limit: number;
+    cash_settlement_blocked: boolean;
+    settlement_required: boolean;
+  }> => {
     const response = await api.get(`/riders/${id}/cash-balance`);
     return response.data;
   },

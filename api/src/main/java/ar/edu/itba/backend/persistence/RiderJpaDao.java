@@ -4,6 +4,7 @@ import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.model.Rider;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.Query;
@@ -149,6 +150,31 @@ public class RiderJpaDao {
                 Rider.class
             )
             .setParameter("pid", poolId)
+            .getResultList();
+    }
+
+    public int syncCashLimitForPool(long poolId, BigDecimal cashLimit) {
+        return em.createQuery(
+                "UPDATE Rider r SET r.cashLimit = :limit WHERE r.pool.id = :pid"
+            )
+            .setParameter("limit", cashLimit)
+            .setParameter("pid", poolId)
+            .executeUpdate();
+    }
+
+    public List<Rider> findOverdueCashLimitRiders(LocalDateTime exceededBefore) {
+        return em.createQuery(
+                """
+                SELECT r FROM Rider r
+                WHERE r.pool IS NOT NULL
+                  AND r.cashSettlementBlocked = false
+                  AND r.cashLimitExceededAt IS NOT NULL
+                  AND r.cashLimitExceededAt <= :before
+                  AND r.currentCashAmount >= r.cashLimit
+                """,
+                Rider.class
+            )
+            .setParameter("before", exceededBefore)
             .getResultList();
     }
 

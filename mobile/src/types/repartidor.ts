@@ -19,6 +19,9 @@ export interface RepartidorResponse {
   current_cash_amount?: number | null;
   cash_limit?: number | null;
   cash_settlement_blocked?: boolean;
+  settlement_required?: boolean;
+  settlement_hint_message?: string | null;
+  settlement_hint_business_name?: string | null;
 }
 
 export function repartidorNombreCompleto(r: RepartidorResponse): string {

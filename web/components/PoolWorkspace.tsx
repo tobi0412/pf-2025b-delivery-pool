@@ -10,6 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import PoolConfigSummarySection from "@/components/PoolConfigSummarySection"
 import PoolLiquidationsSection from "@/components/PoolLiquidationsSection"
 import PoolPayoutSection from "@/components/PoolPayoutSection"
+import CashSettlementsPendingSection from "@/components/CashSettlementsPendingSection"
 import PoolShiftSlotsList from "@/components/PoolShiftSlotsList"
 import { formatTime } from "@/lib/pool-shift-slot-utils"
 import type { ShiftSlotRow } from "@/lib/pool-shift-slot-utils"
@@ -33,7 +34,14 @@ export type PoolRosterApi = {
     active: boolean | null
   }
   businesses: { id: number; name: string; is_admin: boolean }[]
-  riders: { id: number; name: string }[]
+  riders: {
+    id: number
+    name: string
+    current_cash_amount?: number | null
+    cash_limit?: number | null
+    cash_settlement_blocked?: boolean | null
+    settlement_required?: boolean | null
+  }[]
 }
 
 export type ShiftReservationRow = {
@@ -106,6 +114,7 @@ type PoolWorkspaceProps = {
   onLeavePool: () => void
   onCopyInviteLink: (token: string) => void
   onCopyRiderInviteLink: (token: string) => void
+  onRosterRefresh?: () => void
 }
 
 const LIST_ITEM_CLASS =
@@ -123,6 +132,12 @@ function SectionTitle({ icon: Icon, children }: { icon: ComponentType<{ classNam
       <div className="mt-2 h-0.5 w-10 rounded-full bg-gradient-to-r from-primary to-accent" />
     </div>
   )
+}
+
+function formatCash(actual: number | null | undefined, limit: number | null | undefined): string {
+  const a = actual ?? 0
+  const l = limit ?? 0
+  return `$${a.toLocaleString("es-AR")} / $${l.toLocaleString("es-AR")}`
 }
 
 export default function PoolWorkspace({
@@ -145,6 +160,7 @@ export default function PoolWorkspace({
   onLeavePool,
   onCopyInviteLink,
   onCopyRiderInviteLink,
+  onRosterRefresh,
 }: PoolWorkspaceProps) {
   const myIds = mine.map((b) => b.id)
   const isAdminHere =
@@ -270,6 +286,7 @@ export default function PoolWorkspace({
           <TabsList className="h-auto w-full flex-wrap justify-start gap-1">
             <TabsTrigger value="resumen">Resumen</TabsTrigger>
             <TabsTrigger value="turnos">Turnos</TabsTrigger>
+            <TabsTrigger value="rendiciones">Rendiciones</TabsTrigger>
             <TabsTrigger value="liquidaciones">Liquidaciones</TabsTrigger>
             <TabsTrigger value="invitaciones">Invitaciones</TabsTrigger>
           </TabsList>
@@ -327,19 +344,57 @@ export default function PoolWorkspace({
                 ) : (
                   <ul className="space-y-2">
                     {roster.riders.map((r) => (
-                      <li key={r.id} className={LIST_ITEM_CLASS}>
-                        <span className="truncate font-bold">{r.name}</span>
+                      <li key={r.id} className={`${LIST_ITEM_CLASS} flex-wrap`}>
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <span className="truncate font-bold">{r.name}</span>
+                          {isAdminHere && (
+                            <p className="text-xs text-muted-foreground">
+                              Efectivo: {formatCash(r.current_cash_amount, r.cash_limit)}
+                              {r.settlement_required ? " · tope alcanzado" : ""}
+                            </p>
+                          )}
+                          {isAdminHere && r.cash_settlement_blocked ? (
+                            <Badge variant="destructive" className="text-xs">
+                              Rendición bloqueada
+                            </Badge>
+                          ) : null}
+                        </div>
                         {isAdminHere && (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            className="h-7 shrink-0 text-destructive border-destructive/40 hover:bg-destructive/10 hover:text-destructive"
-                            disabled={busy}
-                            onClick={() => onRemoveFromPool("rider", r.id)}
-                          >
-                            Quitar
-                          </Button>
+                          <div className="flex shrink-0 flex-wrap gap-1">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-7"
+                              disabled={busy}
+                              onClick={() =>
+                                void (async () => {
+                                  const blocked = !r.cash_settlement_blocked
+                                  const res = await authFetch(
+                                    `/api/pools/${poolId}/riders/${r.id}/cash-settlement-blocked`,
+                                    {
+                                      method: "PATCH",
+                                      headers: { "Content-Type": "application/json" },
+                                      body: JSON.stringify({ blocked }),
+                                    }
+                                  )
+                                  if (res.ok) onRosterRefresh?.()
+                                })()
+                              }
+                            >
+                              {r.cash_settlement_blocked ? "Desbloquear" : "Bloquear"}
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-7 text-destructive border-destructive/40 hover:bg-destructive/10 hover:text-destructive"
+                              disabled={busy}
+                              onClick={() => onRemoveFromPool("rider", r.id)}
+                            >
+                              Quitar
+                            </Button>
+                          </div>
                         )}
                       </li>
                     ))}
@@ -413,6 +468,10 @@ export default function PoolWorkspace({
                 </ul>
               )}
             </div>
+        </TabsContent>
+
+        <TabsContent value="rendiciones" className="px-2 pb-4 pt-3 sm:px-4">
+          <CashSettlementsPendingSection authFetch={authFetch} />
         </TabsContent>
 
         <TabsContent value="liquidaciones" className="px-2 pb-4 pt-3 sm:px-4">
