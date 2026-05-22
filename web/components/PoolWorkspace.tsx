@@ -27,6 +27,8 @@ import CashSettlementsPendingSection from "@/components/CashSettlementsPendingSe
 import PoolShiftsDayPanel from "@/components/pool/PoolShiftsDayPanel"
 import type { ShiftSlotRow } from "@/lib/pool-shift-slot-utils"
 import {
+  CalendarClock,
+  ClipboardList,
   Copy,
   Link2,
   LogOut,
@@ -34,6 +36,8 @@ import {
   Settings2,
   Store,
   UserCircle2,
+  Wallet,
+  LayoutGrid,
 } from "lucide-react"
 
 export type PoolRosterApi = {
@@ -298,12 +302,32 @@ export default function PoolWorkspace({
       <Tabs value={activeTab} onValueChange={setActiveTab} className="gap-0">
         <div className="px-3 pt-4 sm:px-5">
           <PoolTabsList>
-            <PoolTabsTrigger value="resumen">Resumen</PoolTabsTrigger>
-            <PoolTabsTrigger value="turnos">Turnos</PoolTabsTrigger>
-            <PoolTabsTrigger value="rendiciones">Rendiciones</PoolTabsTrigger>
-            <PoolTabsTrigger value="liquidaciones">Liquidaciones</PoolTabsTrigger>
-            {isAdminHere ? <PoolTabsTrigger value="solicitudes">Solicitudes</PoolTabsTrigger> : null}
-            <PoolTabsTrigger value="invitaciones">Invitaciones</PoolTabsTrigger>
+            <PoolTabsTrigger value="resumen" className="gap-1.5">
+              <LayoutGrid className="h-3.5 w-3.5" />
+              Resumen
+            </PoolTabsTrigger>
+            <PoolTabsTrigger value="turnos" className="gap-1.5">
+              <CalendarClock className="h-3.5 w-3.5" />
+              Turnos
+            </PoolTabsTrigger>
+            <PoolTabsTrigger value="rendiciones" className="gap-1.5">
+              <Wallet className="h-3.5 w-3.5" />
+              Rendiciones
+            </PoolTabsTrigger>
+            <PoolTabsTrigger value="liquidaciones" className="gap-1.5">
+              <ClipboardList className="h-3.5 w-3.5" />
+              Liquidaciones
+            </PoolTabsTrigger>
+            {isAdminHere ? (
+              <PoolTabsTrigger value="solicitudes" className="gap-1.5">
+                <UserCircle2 className="h-3.5 w-3.5" />
+                Solicitudes
+              </PoolTabsTrigger>
+            ) : null}
+            <PoolTabsTrigger value="invitaciones" className="gap-1.5">
+              <Link2 className="h-3.5 w-3.5" />
+              Invitaciones
+            </PoolTabsTrigger>
           </PoolTabsList>
         </div>
 

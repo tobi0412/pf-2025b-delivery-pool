@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { ChevronDown, ChevronUp, Map as MapIcon, Package, Plus, RefreshCw } from "lucide-react"
-import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import {
   Collapsible,
@@ -11,6 +10,11 @@ import {
 } from "@/components/ui/collapsible"
 import { MapView } from "@/components/MapView"
 import { ActiveOrdersList } from "@/components/ActiveOrdersList"
+import {
+  commercePanelClass,
+  commercePanelHeaderClass,
+  CommercePanelTitle,
+} from "@/components/commerce/commerce-ui"
 import type { ActiveOrder } from "@/lib/active-order"
 import { sortActiveOrders } from "@/lib/active-order"
 import { cn } from "@/lib/utils"
@@ -57,21 +61,20 @@ function MapPanel({
   fillHeight?: boolean
 }) {
   return (
-    <Card
+    <div
       className={cn(
-        "flex flex-col overflow-hidden border border-border/70 shadow-xl",
+        commercePanelClass,
+        "flex flex-col",
         fillHeight && "h-full min-h-0",
         className,
       )}
     >
-      <div className="shrink-0 border-b border-border/60 px-5 py-4">
-        <div className="flex items-center gap-2">
-          <MapIcon className="h-4 w-4 text-primary" />
-          <h2 className="text-sm font-semibold text-foreground">Mapa en vivo</h2>
-        </div>
-        {!compact ? (
-          <p className="mt-0.5 text-xs text-muted-foreground">Pedidos, comercio y repartidores</p>
-        ) : null}
+      <div className={cn("shrink-0", commercePanelHeaderClass)}>
+        <CommercePanelTitle
+          icon={MapIcon}
+          title="Mapa en vivo"
+          subtitle={compact ? undefined : "Pedidos, comercio y repartidores"}
+        />
       </div>
       <div
         className={cn(
@@ -82,7 +85,7 @@ function MapPanel({
         {selectedBusinessId > 0 ? (
           <div
             className={cn(
-              "overflow-hidden rounded-lg border border-border/60",
+              "overflow-hidden rounded-xl border border-border/60",
               fillHeight && "flex min-h-0 flex-1 flex-col",
             )}
           >
@@ -100,7 +103,7 @@ function MapPanel({
           </p>
         )}
       </div>
-    </Card>
+    </div>
   )
 }
 
@@ -167,27 +170,31 @@ export function OperationsDashboard({
     }
   }
 
+  const ordersSubtitle =
+    sorted.length === 0
+      ? "Sin pedidos en curso"
+      : `${sorted.length} pedido${sorted.length === 1 ? "" : "s"} en curso`
+
   return (
-    <div className="grid grid-cols-1 gap-4 lg:h-full lg:grid-cols-5 lg:items-stretch lg:gap-6">
-      <div className="flex flex-col lg:col-span-3 lg:h-full lg:min-h-0">
-        <Card className="flex flex-col overflow-hidden border border-border/70 bg-card shadow-xl lg:h-full lg:min-h-0 lg:flex-1">
-          <div className="shrink-0 border-b border-border/60 px-5 py-4 sm:px-6">
-            <h2 className="text-lg font-bold text-foreground">Pedidos activos</h2>
-            <div className="mt-1.5 h-0.5 w-12 rounded-full bg-gradient-to-r from-secondary to-primary" />
-            <p className="mt-2 text-xs text-muted-foreground">
-              {sorted.length === 0
-                ? "Sin pedidos en curso"
-                : `${sorted.length} pedido${sorted.length === 1 ? "" : "s"} en curso`}
-            </p>
+    <div className="grid grid-cols-1 gap-4 lg:h-full lg:grid-cols-2 lg:items-stretch lg:gap-6">
+      <div className="flex flex-col lg:h-full lg:min-h-0">
+        <div
+          className={cn(
+            commercePanelClass,
+            "flex flex-col lg:h-full lg:min-h-0 lg:flex-1",
+          )}
+        >
+          <div className={cn("shrink-0", commercePanelHeaderClass)}>
+            <CommercePanelTitle icon={Package} title="Pedidos activos" subtitle={ordersSubtitle} />
           </div>
 
           <div className="flex min-h-0 flex-1 flex-col lg:overflow-hidden">
             {pendingCount > 0 ? (
-              <div className="mx-5 mt-4 flex shrink-0 gap-3 rounded-lg border border-primary/20 bg-primary/5 px-4 py-3 sm:mx-6">
-                <span className="flex h-6 min-w-6 items-center justify-center rounded-md bg-primary/15 text-xs font-semibold tabular-nums text-primary">
+              <div className="mx-5 mt-4 flex shrink-0 gap-3 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 sm:mx-6">
+                <span className="flex h-6 min-w-6 items-center justify-center rounded-md bg-primary/15 text-xs font-bold tabular-nums text-primary">
                   {pendingCount}
                 </span>
-                <p className="text-sm leading-snug text-foreground/90">
+                <p className="text-sm leading-snug text-foreground">
                   {pendingCount === 1
                     ? "Hay un pedido en preparación. Marcá listo cuando esté para retiro."
                     : "Hay pedidos en preparación. Marcalos listos cuando estén para retiro."}
@@ -196,13 +203,14 @@ export function OperationsDashboard({
             ) : null}
 
             {readyCount > 0 && poolId == null ? (
-              <div className="mx-5 mt-4 shrink-0 rounded-lg border border-amber-300/50 bg-amber-50/80 px-4 py-3 text-sm text-amber-950 dark:border-amber-500/30 dark:bg-amber-950/20 dark:text-amber-100 sm:mx-6">
-                El comercio no pertenece a un pool. Unite a un pool para que el sistema pueda asignar repartidores.
+              <div className="mx-5 mt-4 shrink-0 rounded-xl border border-amber-300/50 bg-amber-50/80 px-4 py-3 text-sm text-amber-950 dark:border-amber-500/30 dark:bg-amber-950/20 dark:text-amber-100 sm:mx-6">
+                El comercio no pertenece a un pool. Unite a un pool para que el sistema pueda asignar
+                repartidores.
               </div>
             ) : null}
 
             {readyCount > 0 && planningDiagnostics ? (
-              <div className="mx-5 mt-4 flex shrink-0 flex-col gap-3 rounded-lg border border-amber-300/50 bg-amber-50/80 px-4 py-3 dark:border-amber-500/30 dark:bg-amber-950/20 sm:mx-6">
+              <div className="mx-5 mt-4 flex shrink-0 flex-col gap-3 rounded-xl border border-amber-300/50 bg-amber-50/80 px-4 py-3 dark:border-amber-500/30 dark:bg-amber-950/20 sm:mx-6">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 space-y-1">
                     <p className="text-sm font-semibold text-amber-950 dark:text-amber-100">
@@ -225,7 +233,7 @@ export function OperationsDashboard({
                     type="button"
                     size="sm"
                     variant="outline"
-                    className="shrink-0 border-amber-400/60 bg-background/80"
+                    className="shrink-0 border-amber-400/60 bg-background/80 text-sm font-semibold"
                     disabled={planningRetrying}
                     onClick={() => void handleRetryPlanning()}
                   >
@@ -246,13 +254,14 @@ export function OperationsDashboard({
               ) : sorted.length === 0 ? (
                 <div className="flex min-h-[12rem] flex-col items-center justify-center rounded-xl border border-dashed border-border/80 bg-muted/10 px-6 py-10 text-center lg:h-full">
                   <Package className="h-9 w-9 text-muted-foreground/50" />
-                  <p className="mt-3 font-semibold text-foreground">Sin pedidos activos</p>
+                  <p className="mt-3 text-base font-bold text-foreground">Sin pedidos activos</p>
                   <p className="mt-1 max-w-xs text-sm text-muted-foreground">
                     Cuando crees uno, va a aparecer acá con su estado y acciones.
                   </p>
                   <Button
                     type="button"
-                    className="mt-5 gap-2 font-bold shadow-lg hover:shadow-xl"
+                    size="sm"
+                    className="mt-5 gap-2 font-semibold shadow-md"
                     onClick={onCreateOrder}
                   >
                     <Plus className="h-4 w-4" />
@@ -269,12 +278,12 @@ export function OperationsDashboard({
               )}
             </div>
           </div>
-        </Card>
+        </div>
 
         <div className="mt-3 shrink-0 lg:hidden">
           <Collapsible open={mapOpen} onOpenChange={setMapOpen}>
             <CollapsibleTrigger asChild>
-              <Button type="button" variant="outline" className="w-full gap-2 font-semibold">
+              <Button type="button" variant="outline" size="sm" className="w-full gap-2 font-semibold">
                 {mapOpen ? (
                   <>
                     <ChevronUp className="h-4 w-4" />
@@ -305,7 +314,7 @@ export function OperationsDashboard({
         </div>
       </div>
 
-      <div className="hidden min-h-0 lg:col-span-2 lg:flex lg:h-full lg:flex-col">
+      <div className="hidden min-h-0 lg:flex lg:h-full lg:flex-col">
         <MapPanel
           apiBaseUrl={apiBaseUrl}
           selectedBusinessId={selectedBusinessId}

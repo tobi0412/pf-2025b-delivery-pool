@@ -380,7 +380,7 @@ export default function DeliveryPoolPanel() {
 
   return (
     <GeoapifyContext apiKey={GEOAPIFY_API_KEY}>
-      <div className="min-h-screen bg-gradient-to-br from-background via-muted to-background lg:flex lg:h-dvh lg:flex-col lg:overflow-hidden">
+      <div className="min-h-screen bg-gradient-to-br from-background via-muted/30 to-background lg:flex lg:h-dvh lg:flex-col lg:overflow-hidden">
         <CommerceAppHeader
           email={user.email}
           businesses={businesses}

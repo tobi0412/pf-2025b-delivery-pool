@@ -32,7 +32,7 @@ export const poolTabsListClass =
   "h-auto w-full flex-wrap justify-start gap-1 rounded-xl border border-border/50 bg-muted/40 p-1.5"
 
 export const poolTabsTriggerClass =
-  "rounded-lg px-3 py-2 text-sm font-medium data-[state=active]:border data-[state=active]:border-primary/20 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-sm"
+  "inline-flex items-center rounded-lg px-3 py-2 text-sm font-medium data-[state=active]:border data-[state=active]:border-primary/20 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-sm"
 
 type PoolSectionTitleProps = {
   icon: ComponentType<{ className?: string }>
@@ -142,9 +142,9 @@ type PoolSelectorProps = {
 
 export function PoolSelector({ pools, activePoolId, onSelect }: PoolSelectorProps) {
   return (
-    <div className="rounded-xl border border-border/60 bg-muted/30 p-1.5">
-      <p className="px-2 pb-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-        Tus pools
+    <div className="rounded-xl border border-border/70 bg-card/80 p-2 shadow-sm">
+      <p className="px-2 pb-2 text-[10px] font-semibold uppercase tracking-wide text-primary">
+        Cooperativas activas
       </p>
       <div className="flex flex-wrap gap-1.5">
         {pools.map((pool) => {

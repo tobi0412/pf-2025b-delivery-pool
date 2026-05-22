@@ -61,7 +61,7 @@ function OrderCard({
   onCancelOrder: (order: ActiveOrder) => void
 }) {
   return (
-    <article className="rounded-xl border border-border/70 bg-card/80 p-4 shadow-sm transition-colors hover:border-primary/25 hover:bg-muted/20">
+    <article className="rounded-xl border border-border/60 bg-card p-4 shadow-sm transition-colors hover:border-primary/25 hover:shadow-md">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 flex-1 space-y-2">
           <div className="flex flex-wrap items-center gap-2">
@@ -76,7 +76,7 @@ function OrderCard({
             </span>
           </div>
 
-          <h3 className="text-base font-semibold leading-snug text-foreground">{order.description}</h3>
+          <h3 className="text-sm font-bold leading-snug text-foreground">{order.description}</h3>
 
           {order.status === "ASSIGNED" && order.rider?.name ? (
             <p className="text-sm font-medium text-blue-700 dark:text-blue-300">
@@ -109,7 +109,7 @@ function OrderCard({
         </div>
 
         <div className="flex shrink-0 flex-row items-center gap-3 sm:flex-col sm:items-end">
-          <p className="text-lg font-bold tabular-nums text-primary">
+          <p className="text-base font-bold tabular-nums text-primary">
             {formatOrderCurrency(order.amount)}
           </p>
           <div className="flex flex-wrap gap-2 sm:justify-end">
@@ -165,9 +165,11 @@ export function ActiveOrdersList({
             ) : (
               <Truck className="h-4 w-4 text-primary" />
             )}
-            <h3 className="text-sm font-semibold text-foreground">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               {section.title}
-              <span className="ml-1.5 font-normal text-muted-foreground">({section.items.length})</span>
+              <span className="ml-1.5 normal-case tabular-nums text-foreground">
+                ({section.items.length})
+              </span>
             </h3>
           </div>
           <div className="space-y-2.5">

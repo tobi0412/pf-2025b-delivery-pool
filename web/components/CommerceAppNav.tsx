@@ -2,13 +2,15 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { History, Users } from "lucide-react"
+import { History, LayoutDashboard, UserCircle, Users } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
 const NAV_ITEMS = [
+  { href: "/", label: "Operaciones", icon: LayoutDashboard, exact: true },
   { href: "/orders/history", label: "Historial", icon: History },
   { href: "/pools", label: "Pools", icon: Users },
+  { href: "/profile", label: "Perfil", icon: UserCircle },
 ] as const
 
 export function commerceNavItemClassName(active: boolean) {
@@ -20,13 +22,18 @@ export function commerceNavItemClassName(active: boolean) {
   )
 }
 
+function isNavActive(pathname: string, href: string, exact?: boolean) {
+  if (exact) return pathname === href
+  return pathname === href || pathname.startsWith(`${href}/`)
+}
+
 export function CommerceAppNav() {
   const pathname = usePathname()
 
   return (
     <div className="flex items-center gap-0.5 sm:gap-1">
-      {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
-        const active = pathname === href || pathname.startsWith(`${href}/`)
+      {NAV_ITEMS.map(({ href, label, icon: Icon, exact }) => {
+        const active = isNavActive(pathname, href, exact)
         return (
           <Button
             key={href}

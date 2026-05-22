@@ -18,10 +18,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Building2, Link2, Plus, AlertCircle, Users } from "lucide-react"
-import { CommerceAppHeader } from "@/components/CommerceAppHeader"
-import { PageHeader } from "@/components/PageHeader"
+import { CommercePageFrame } from "@/components/commerce/CommercePageFrame"
+import { CommerceAlert, CommerceHero } from "@/components/commerce/commerce-ui"
 import { PoolEmptyState, PoolSelector } from "@/components/pool/pool-ui"
-import { useSafeBack } from "@/lib/use-safe-back"
 import PoolWorkspace, {
   type PoolRosterApi,
   type ShiftReservationRow,
@@ -107,7 +106,6 @@ function PoolsPageContent() {
   const [removalReason, setRemovalReason] = useState<"OPERATIONAL" | "FRAUD">("OPERATIONAL")
 
   const authFetch = useCallback((path: string, init?: RequestInit) => apiFetch(path, init, { baseUrl: API_BASE }), [])
-  const goBack = useSafeBack("/")
 
   const businessesSansPool = useMemo(() => businesses.filter((b) => !b.pool_id), [businesses])
 
@@ -431,48 +429,56 @@ function PoolsPageContent() {
   const activePoolId = selectedPoolId
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-background via-muted to-background">
-      <CommerceAppHeader
-        email={userEmail}
-        businesses={businesses}
-        selectedBusinessId={selectedBusinessId}
-        onBusinessChange={setSelectedBusinessId}
-        onSignOut={handleSignOut}
+    <CommercePageFrame
+      email={userEmail}
+      businesses={businesses}
+      selectedBusinessId={selectedBusinessId}
+      onBusinessChange={setSelectedBusinessId}
+      onSignOut={handleSignOut}
+      maxWidth="6xl"
+    >
+      <CommerceHero
+        eyebrow="Cooperativa"
+        title="Pool de reparto"
+        description="Compartí repartidores y turnos con otros comercios por invitación. Cada comercio puede estar en un solo pool a la vez."
+        actions={
+          <>
+            <Button variant="outline" className="font-semibold shadow-md" asChild>
+              <Link href="/pools/join">
+                <Link2 className="mr-2 h-4 w-4" />
+                Unirme
+              </Link>
+            </Button>
+            {businessesSansPool.length > 0 ? (
+              <Button variant="outline" className="font-medium" asChild>
+                <Link href="/pools/explore">Explorar cercanos</Link>
+              </Button>
+            ) : null}
+            <Button
+              className="gap-2 font-bold shadow-lg hover:shadow-xl"
+              type="button"
+              onClick={() => setCreateOpen(true)}
+            >
+              <Plus className="h-4 w-4" />
+              Nuevo pool
+            </Button>
+          </>
+        }
       />
 
-      <main className="mx-auto max-w-4xl flex-1 space-y-8 px-4 py-6 pb-16 md:px-8">
-        <PageHeader
-          title="Cooperativa de reparto"
-          description="Compartí pool con otros comercios solo por invitación. Un comercio = un pool a la vez."
-          onBack={goBack}
-          actions={
-            <>
-              <Button variant="outline" className="font-semibold shadow-md" asChild>
-                <Link href="/pools/join">Unirme con invitación</Link>
-              </Button>
-              <Button
-                className="gap-2 font-bold shadow-lg hover:shadow-xl"
-                type="button"
-                onClick={() => setCreateOpen(true)}
-              >
-                <Plus className="h-4 w-4" />
-                Nuevo pool
-              </Button>
-            </>
-          }
-        />
-
-        {error && (
-          <div className="flex items-start gap-3 rounded-lg border border-destructive/20 bg-destructive/10 p-4 text-destructive backdrop-blur-sm">
-            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
+      {error ? (
+        <CommerceAlert variant="error">
+          <div className="flex items-start gap-2">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
             <div>
               <p className="font-semibold">Error</p>
-              <p className="text-sm">{error}</p>
+              <p>{error}</p>
             </div>
           </div>
-        )}
+        </CommerceAlert>
+      ) : null}
 
-        {businesses.length === 0 ? (
+      {businesses.length === 0 ? (
           <PoolEmptyState
             icon={Building2}
             title="Sin comercios cargados"
@@ -560,12 +566,11 @@ function PoolsPageContent() {
         )}
 
         {businessesSansPool.length > 0 && poolIds.length > 0 && (
-          <p className="rounded-lg border border-border/60 bg-muted/30 px-4 py-3 text-center text-xs text-muted-foreground">
+          <p className="rounded-xl border border-border/60 bg-muted/30 px-4 py-3 text-center text-xs text-muted-foreground">
             Tenés {businessesSansPool.length} comercio{businessesSansPool.length > 1 ? "s" : ""} sin
-            pool — podés crear otro pool con el botón &quot;Nuevo pool&quot;.
+            pool — podés crear otro con &quot;Nuevo pool&quot;.
           </p>
         )}
-      </main>
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-md">
@@ -703,6 +708,6 @@ function PoolsPageContent() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </CommercePageFrame>
   )
 }
