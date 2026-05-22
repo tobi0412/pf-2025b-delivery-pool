@@ -7,7 +7,6 @@ import {
   ScrollView,
   ActivityIndicator,
   Alert,
-  Modal,
   TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -25,6 +24,11 @@ import { complianceEventLabel } from '../utils/compliance-labels';
 import { getCachedQuery } from '../services/query-cache';
 import { useRouter } from 'expo-router';
 import { riderUi } from '../theme/rider-ui';
+import RiderFormSheet, {
+  RiderFormField,
+  RiderFormSheetFooter,
+  riderFormInputStyle,
+} from '../components/RiderFormSheet';
 
 type Props = {
   onBack: () => void;
@@ -330,8 +334,18 @@ export default function MiPoolScreen({ onBack }: Props) {
               {compliance.length > 0 ? (
                 <>
                   <SectionDivider />
-                  <Text style={styles.sectionTitle}>Avisos de cumplimiento</Text>
-                  <View style={styles.eventsList}>
+                  <View style={styles.complianceHeader}>
+                    <Text style={styles.sectionTitle}>Avisos de cumplimiento</Text>
+                    <View style={styles.complianceCount}>
+                      <Text style={styles.complianceCountText}>{compliance.length}</Text>
+                    </View>
+                  </View>
+                  <ScrollView
+                    style={styles.complianceScroll}
+                    contentContainerStyle={styles.complianceScrollContent}
+                    nestedScrollEnabled
+                    showsVerticalScrollIndicator
+                  >
                     {compliance.map((item) => (
                       <View key={item.id} style={styles.eventCard}>
                         <MaterialCommunityIcons
@@ -347,7 +361,7 @@ export default function MiPoolScreen({ onBack }: Props) {
                         </View>
                       </View>
                     ))}
-                  </View>
+                  </ScrollView>
                 </>
               ) : null}
             </View>
@@ -377,29 +391,37 @@ export default function MiPoolScreen({ onBack }: Props) {
         )}
       </ScrollView>
 
-      <Modal
+      <RiderFormSheet
         visible={leaveConfirmModal}
-        animationType="slide"
-        onRequestClose={cerrarModalAbandonar}
+        onClose={cerrarModalAbandonar}
+        title="Abandonar pool"
+        subtitle={`Vas a salir de ${poolDisplayName}. Esta acción no se puede deshacer.`}
+        icon="alert-octagon-outline"
+        variant="danger"
+        footer={
+          <RiderFormSheetFooter
+            primaryLabel="Abandonar pool definitivamente"
+            onPrimary={confirmarAbandonarPool}
+            primaryDisabled={!leaveConfirmOk}
+            primaryLoading={leavingPool}
+            primaryLoadingLabel="Abandonando…"
+            primaryVariant="danger"
+            onSecondary={cerrarModalAbandonar}
+            secondaryDisabled={leavingPool}
+          />
+        }
       >
-        <SafeAreaView style={styles.modalSafe}>
-          <View style={styles.leaveModalHeader}>
-            <MaterialCommunityIcons name="alert-octagon-outline" size={28} color={riderUi.danger} />
-            <Text style={styles.leaveModalTitle}>Abandonar pool</Text>
-          </View>
-          <Text style={styles.leaveModalWarning}>
-            Vas a salir de {poolDisplayName}. Esta acción no se puede deshacer.
-          </Text>
-          <View style={styles.bulletList}>
-            <Text style={styles.leaveModalBullet}>· Se cancelarán todos tus turnos reservados</Text>
-            <Text style={styles.leaveModalBullet}>· Dejarás de recibir pedidos de este pool</Text>
-            <Text style={styles.leaveModalBullet}>· Para volver necesitás una nueva invitación</Text>
-          </View>
-          <Text style={styles.leaveModalPrompt}>
-            Escribí <Text style={styles.leaveModalKeyword}>{LEAVE_CONFIRM_WORD}</Text> para continuar:
-          </Text>
+        <View style={styles.bulletList}>
+          <Text style={styles.leaveModalBullet}>· Se cancelarán todos tus turnos reservados</Text>
+          <Text style={styles.leaveModalBullet}>· Dejarás de recibir pedidos de este pool</Text>
+          <Text style={styles.leaveModalBullet}>· Para volver necesitás una nueva invitación</Text>
+        </View>
+        <RiderFormField
+          label={`Escribí ${LEAVE_CONFIRM_WORD}`}
+          hint="En mayúsculas, sin espacios extra."
+        >
           <TextInput
-            style={styles.leaveConfirmInput}
+            style={riderFormInputStyle()}
             value={leaveConfirmText}
             onChangeText={setLeaveConfirmText}
             placeholder={LEAVE_CONFIRM_WORD}
@@ -408,48 +430,29 @@ export default function MiPoolScreen({ onBack }: Props) {
             autoCorrect={false}
             editable={!leavingPool}
           />
-          <TouchableOpacity
-            style={[
-              styles.leaveConfirmBtn,
-              (!leaveConfirmOk || leavingPool) && styles.leaveConfirmBtnDisabled,
-            ]}
-            onPress={confirmarAbandonarPool}
-            disabled={!leaveConfirmOk || leavingPool}
-          >
-            <Text
-              style={[
-                styles.leaveConfirmBtnText,
-                (!leaveConfirmOk || leavingPool) && styles.leaveConfirmBtnTextDisabled,
-              ]}
-            >
-              {leavingPool ? 'Abandonando…' : 'Abandonar pool definitivamente'}
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.btnGhost}
-            onPress={cerrarModalAbandonar}
-            disabled={leavingPool}
-          >
-            <Text style={styles.btnGhostText}>Cancelar</Text>
-          </TouchableOpacity>
-        </SafeAreaView>
-      </Modal>
+        </RiderFormField>
+      </RiderFormSheet>
 
-      <Modal visible={termsModal} animationType="slide" onRequestClose={() => setTermsModal(false)}>
-        <SafeAreaView style={styles.modalSafe}>
-          <Text style={styles.modalTitle}>
-            Reglamento {termsVersion ? `(v${termsVersion})` : ''}
+      <RiderFormSheet
+        visible={termsModal}
+        onClose={() => setTermsModal(false)}
+        title="Reglamento del pool"
+        subtitle={termsVersion ? `Versión ${termsVersion}` : 'Normas de la cooperativa'}
+        icon="file-document-outline"
+        footer={
+          <RiderFormSheetFooter
+            primaryLabel="Cerrar"
+            onPrimary={() => setTermsModal(false)}
+            showSecondary={false}
+          />
+        }
+      >
+        <View style={styles.termsDoc}>
+          <Text style={styles.termsBody}>
+            {termsText?.trim() || 'Sin texto de reglamento cargado para este pool.'}
           </Text>
-          <ScrollView style={styles.modalScroll}>
-            <Text style={styles.termsBody}>
-              {termsText?.trim() || 'Sin texto de reglamento cargado para este pool.'}
-            </Text>
-          </ScrollView>
-          <TouchableOpacity style={styles.btn} onPress={() => setTermsModal(false)}>
-            <Text style={styles.btnText}>Cerrar</Text>
-          </TouchableOpacity>
-        </SafeAreaView>
-      </Modal>
+        </View>
+      </RiderFormSheet>
     </SafeAreaView>
   );
 }
@@ -574,8 +577,25 @@ const styles = StyleSheet.create({
   termsTextCol: { flex: 1 },
   termsLabel: { fontSize: 15, fontWeight: '700', color: riderUi.ink },
   termsHint: { fontSize: 13, color: riderUi.inkMuted, marginTop: 2 },
-  sectionTitle: { fontSize: 15, fontWeight: '700', color: riderUi.ink, marginBottom: 10 },
-  eventsList: { gap: 8 },
+  sectionTitle: { fontSize: 15, fontWeight: '700', color: riderUi.ink },
+  complianceHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+  complianceCount: {
+    minWidth: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: '#fef3c7',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+  },
+  complianceCountText: { fontSize: 12, fontWeight: '800', color: '#b45309' },
+  complianceScroll: { maxHeight: 220 },
+  complianceScrollContent: { gap: 8, paddingBottom: 4 },
   eventCard: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -615,50 +635,14 @@ const styles = StyleSheet.create({
   leaveBtnDisabled: { borderColor: '#e2e8f0', backgroundColor: '#f8fafc', opacity: 0.7 },
   leaveBtnText: { color: riderUi.danger, fontWeight: '700', fontSize: 15 },
   leaveHint: { fontSize: 12, color: riderUi.inkMuted, marginTop: 10, textAlign: 'center', lineHeight: 17 },
-  modalSafe: { flex: 1, padding: 16, backgroundColor: riderUi.surface },
-  modalTitle: { fontSize: 22, fontWeight: '800', marginBottom: 12, color: riderUi.ink },
-  modalScroll: { flex: 1, marginBottom: 12 },
-  termsBody: { fontSize: 15, lineHeight: 24, color: riderUi.ink },
-  btn: {
-    backgroundColor: riderUi.accent,
-    padding: 14,
+  termsDoc: {
+    backgroundColor: '#f8fafc',
     borderRadius: 12,
-    alignItems: 'center',
-  },
-  btnText: { color: '#fff', fontWeight: '700' },
-  btnGhost: { padding: 12, alignItems: 'center', marginTop: 8 },
-  btnGhostText: { color: riderUi.accent, fontWeight: '600', fontSize: 15 },
-  leaveModalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginBottom: 12,
-  },
-  leaveModalTitle: { fontSize: 22, fontWeight: '800', color: riderUi.danger },
-  leaveModalWarning: { fontSize: 16, fontWeight: '600', color: riderUi.ink, lineHeight: 22 },
-  bulletList: { marginTop: 12, gap: 4 },
-  leaveModalBullet: { fontSize: 14, color: riderUi.inkMuted, lineHeight: 20 },
-  leaveModalPrompt: { fontSize: 14, color: riderUi.ink, marginTop: 20, marginBottom: 8 },
-  leaveModalKeyword: { fontWeight: '800', color: riderUi.danger },
-  leaveConfirmInput: {
+    padding: 16,
     borderWidth: 1,
     borderColor: '#e2e8f0',
-    borderRadius: 12,
-    padding: 14,
-    fontSize: 16,
-    fontWeight: '700',
-    letterSpacing: 1,
-    backgroundColor: '#f8fafc',
-    color: riderUi.ink,
   },
-  leaveConfirmBtn: {
-    marginTop: 16,
-    paddingVertical: 14,
-    borderRadius: 12,
-    backgroundColor: riderUi.danger,
-    alignItems: 'center',
-  },
-  leaveConfirmBtnDisabled: { backgroundColor: '#e2e8f0' },
-  leaveConfirmBtnText: { color: '#fff', fontWeight: '700', fontSize: 15 },
-  leaveConfirmBtnTextDisabled: { color: riderUi.inkSoft },
+  termsBody: { fontSize: 15, lineHeight: 24, color: riderUi.ink },
+  bulletList: { marginBottom: 8, gap: 6 },
+  leaveModalBullet: { fontSize: 14, color: riderUi.inkMuted, lineHeight: 20 },
 });

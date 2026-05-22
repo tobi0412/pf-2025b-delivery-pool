@@ -7,7 +7,6 @@ import {
   ScrollView,
   ActivityIndicator,
   Alert,
-  Modal,
   TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -21,6 +20,11 @@ import api from '../services/api.service';
 import { formatBookingSlot, upcomingShiftBookings } from '../utils/shift-summary';
 import { getCachedQuery } from '../services/query-cache';
 import { riderUi } from '../theme/rider-ui';
+import RiderFormSheet, {
+  RiderFormField,
+  RiderFormSheetFooter,
+  riderFormInputStyle,
+} from '../components/RiderFormSheet';
 import type { PayoutInfo } from '../services/pool.service';
 
 type Props = {
@@ -317,60 +321,85 @@ export default function MiPerfilScreen({ onBack }: Props) {
         )}
       </ScrollView>
 
-      <Modal visible={editModal} animationType="slide" onRequestClose={() => setEditModal(false)}>
-        <SafeAreaView style={styles.modalSafe}>
-          <Text style={styles.modalTitle}>Editar perfil</Text>
-          <ScrollView style={styles.modalScroll}>
-            <Text style={styles.label}>Teléfono</Text>
-            <TextInput
-              style={styles.input}
-              value={editPhone}
-              onChangeText={setEditPhone}
-              keyboardType="phone-pad"
-            />
-            <Text style={styles.label}>Patente</Text>
-            <TextInput style={styles.input} value={editLicensePlate} onChangeText={setEditLicensePlate} />
-          </ScrollView>
-          <TouchableOpacity
-            style={styles.btn}
-            onPress={() => void guardarEdicion()}
-            disabled={savingEdit}
-          >
-            <Text style={styles.btnText}>{savingEdit ? 'Guardando…' : 'Guardar cambios'}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.btnGhost} onPress={() => setEditModal(false)}>
-            <Text style={styles.btnGhostText}>Cancelar</Text>
-          </TouchableOpacity>
-        </SafeAreaView>
-      </Modal>
+      <RiderFormSheet
+        visible={editModal}
+        onClose={() => setEditModal(false)}
+        title="Editar perfil"
+        subtitle="Actualizá teléfono y patente. Nombre y email los gestiona el administrador."
+        icon="account-edit-outline"
+        footer={
+          <RiderFormSheetFooter
+            primaryLabel="Guardar cambios"
+            onPrimary={() => void guardarEdicion()}
+            primaryDisabled={savingEdit}
+            primaryLoading={savingEdit}
+            onSecondary={() => setEditModal(false)}
+            secondaryDisabled={savingEdit}
+          />
+        }
+      >
+        <RiderFormField label="Teléfono" hint="Incluí código de área si aplica.">
+          <TextInput
+            style={riderFormInputStyle()}
+            value={editPhone}
+            onChangeText={setEditPhone}
+            keyboardType="phone-pad"
+            placeholder="Ej. 11 2345 6789"
+            placeholderTextColor={riderUi.inkSoft}
+          />
+        </RiderFormField>
+        <RiderFormField label="Patente" hint="Requerida para moto y auto.">
+          <TextInput
+            style={riderFormInputStyle()}
+            value={editLicensePlate}
+            onChangeText={setEditLicensePlate}
+            placeholder="Ej. AB 123 CD"
+            placeholderTextColor={riderUi.inkSoft}
+            autoCapitalize="characters"
+          />
+        </RiderFormField>
+      </RiderFormSheet>
 
-      <Modal visible={payoutModal} animationType="slide" onRequestClose={() => setPayoutModal(false)}>
-        <SafeAreaView style={styles.modalSafe}>
-          <Text style={styles.modalTitle}>Editar CBU/alias</Text>
-          <ScrollView style={styles.modalScroll}>
-            <Text style={styles.label}>Tu CBU</Text>
-            <TextInput
-              style={styles.input}
-              value={editCbu}
-              onChangeText={setEditCbu}
-              keyboardType="number-pad"
-              placeholder="22 dígitos"
-            />
-            <Text style={styles.label}>Alias (opcional)</Text>
-            <TextInput style={styles.input} value={editAlias} onChangeText={setEditAlias} />
-          </ScrollView>
-          <TouchableOpacity
-            style={styles.btn}
-            onPress={() => void guardarCobro()}
-            disabled={savingPayout}
-          >
-            <Text style={styles.btnText}>{savingPayout ? 'Guardando…' : 'Guardar cambios'}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.btnGhost} onPress={() => setPayoutModal(false)}>
-            <Text style={styles.btnGhostText}>Cancelar</Text>
-          </TouchableOpacity>
-        </SafeAreaView>
-      </Modal>
+      <RiderFormSheet
+        visible={payoutModal}
+        onClose={() => setPayoutModal(false)}
+        title="Datos de cobro"
+        subtitle="El administrador del pool usa estos datos para transferirte honorarios."
+        icon="bank-outline"
+        footer={
+          <RiderFormSheetFooter
+            primaryLabel="Guardar datos"
+            onPrimary={() => void guardarCobro()}
+            primaryDisabled={savingPayout}
+            primaryLoading={savingPayout}
+            onSecondary={() => setPayoutModal(false)}
+            secondaryDisabled={savingPayout}
+          />
+        }
+      >
+        <RiderFormField label="Tu CBU" hint="22 dígitos, sin espacios.">
+          <TextInput
+            style={riderFormInputStyle()}
+            value={editCbu}
+            onChangeText={setEditCbu}
+            keyboardType="number-pad"
+            placeholder="0000000000000000000000"
+            placeholderTextColor={riderUi.inkSoft}
+            maxLength={22}
+          />
+        </RiderFormField>
+        <RiderFormField label="Alias (opcional)" hint="Si preferís cobrar por alias en lugar de CBU.">
+          <TextInput
+            style={riderFormInputStyle()}
+            value={editAlias}
+            onChangeText={setEditAlias}
+            placeholder="mi.alias.mp"
+            placeholderTextColor={riderUi.inkSoft}
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
+        </RiderFormField>
+      </RiderFormSheet>
     </SafeAreaView>
   );
 }
@@ -474,27 +503,4 @@ const styles = StyleSheet.create({
     borderColor: '#fecaca',
   },
   logoutText: { color: riderUi.danger, fontSize: 15, fontWeight: '700' },
-  label: { fontSize: 14, fontWeight: '600', marginTop: 8, color: riderUi.ink },
-  input: {
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    borderRadius: 10,
-    padding: 12,
-    marginTop: 4,
-    fontSize: 15,
-    backgroundColor: '#f8fafc',
-  },
-  btn: {
-    backgroundColor: riderUi.accent,
-    padding: 14,
-    borderRadius: 12,
-    alignItems: 'center',
-    marginTop: 12,
-  },
-  btnText: { color: '#fff', fontWeight: '700' },
-  btnGhost: { padding: 12, alignItems: 'center', marginTop: 4 },
-  btnGhostText: { color: riderUi.accent, fontWeight: '600' },
-  modalSafe: { flex: 1, padding: 16, backgroundColor: riderUi.surface },
-  modalTitle: { fontSize: 22, fontWeight: '800', marginBottom: 12, color: riderUi.ink },
-  modalScroll: { flex: 1, marginBottom: 12 },
 });
