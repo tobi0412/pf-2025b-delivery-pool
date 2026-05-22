@@ -8,10 +8,10 @@ import {
   ActivityIndicator,
   Alert,
   Modal,
-  FlatList,
   TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useAuth } from '../contexts/AuthContext';
 import { poolApi, PoolInfo, ComplianceEvent } from '../services/pool.service';
 import { repartidorApi } from '../services/repartidor.service';
@@ -24,12 +24,48 @@ import JoinRequestBanner from '../components/JoinRequestBanner';
 import { complianceEventLabel } from '../utils/compliance-labels';
 import { getCachedQuery } from '../services/query-cache';
 import { useRouter } from 'expo-router';
+import { riderUi } from '../theme/rider-ui';
 
 type Props = {
   onBack: () => void;
 };
 
 const LEAVE_CONFIRM_WORD = 'CONFIRMAR';
+
+function SectionDivider() {
+  return <View style={styles.divider} />;
+}
+
+function StatChip({
+  icon,
+  label,
+  value,
+}: {
+  icon: keyof typeof MaterialCommunityIcons.glyphMap;
+  label: string;
+  value: string;
+}) {
+  return (
+    <View style={styles.statChip}>
+      <MaterialCommunityIcons name={icon} size={18} color={riderUi.accent} />
+      <Text style={styles.statLabel}>{label}</Text>
+      <Text style={styles.statValue}>{value}</Text>
+    </View>
+  );
+}
+
+function ScreenHeader({ onBack, title, subtitle }: { onBack: () => void; title: string; subtitle?: string }) {
+  return (
+    <>
+      <TouchableOpacity style={styles.backBtn} onPress={onBack}>
+        <MaterialCommunityIcons name="arrow-left" size={20} color={riderUi.accent} />
+        <Text style={styles.backText}>Volver</Text>
+      </TouchableOpacity>
+      <Text style={styles.pageTitle}>{title}</Text>
+      {subtitle ? <Text style={styles.pageSub}>{subtitle}</Text> : null}
+    </>
+  );
+}
 
 export default function MiPoolScreen({ onBack }: Props) {
   const router = useRouter();
@@ -53,9 +89,8 @@ export default function MiPoolScreen({ onBack }: Props) {
   const blocked = repartidor?.cash_settlement_blocked === true;
   const cashAmount = riderCashAmount(repartidor);
   const canLeavePool = cashAmount === 0;
-  const activeBooking = bookings.find(
-    (b) => b.checked_in_at && !b.checked_out_at
-  );
+  const activeBooking = bookings.find((b) => b.checked_in_at && !b.checked_out_at);
+  const poolDisplayName = pool?.name ?? (poolId ? `Pool #${poolId}` : 'Mi pool');
 
   const load = useCallback(async (opts?: { force?: boolean }) => {
     if (!poolId || !repartidor) {
@@ -173,11 +208,23 @@ export default function MiPoolScreen({ onBack }: Props) {
   if (!poolId) {
     return (
       <SafeAreaView style={styles.safe}>
-        <ScrollView contentContainerStyle={styles.scroll}>
-          <TouchableOpacity onPress={onBack}>
-            <Text style={styles.link}>← Volver</Text>
-          </TouchableOpacity>
-          <Text style={styles.title}>Mi pool</Text>
+        <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+          <ScreenHeader
+            onBack={onBack}
+            title="Mi pool"
+            subtitle="Unite a una cooperativa para recibir pedidos y reservar turnos."
+          />
+
+          <View style={styles.emptyHeroCard}>
+            <View style={styles.emptyIconWrap}>
+              <MaterialCommunityIcons name="office-building-outline" size={32} color={riderUi.accent} />
+            </View>
+            <Text style={styles.emptyHeroTitle}>Sin pool asignado</Text>
+            <Text style={styles.emptyHeroText}>
+              Explorá pools cercanos o ingresá con un link de invitación del administrador.
+            </Text>
+          </View>
+
           <JoinRequestBanner
             onComplete={(pid, rid) =>
               router.push(`/completar-ingreso-pool?poolId=${pid}&requestId=${rid}`)
@@ -198,77 +245,134 @@ export default function MiPoolScreen({ onBack }: Props) {
 
   return (
     <SafeAreaView style={styles.safe}>
-      <ScrollView contentContainerStyle={styles.scroll}>
-        <TouchableOpacity onPress={onBack}>
-          <Text style={styles.link}>← Volver</Text>
-        </TouchableOpacity>
-        <Text style={styles.title}>Mi pool</Text>
+      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        <ScreenHeader onBack={onBack} title="Mi pool" />
 
         {loading ? (
-          <ActivityIndicator size="large" color="#667eea" style={styles.loader} />
+          <ActivityIndicator size="large" color={riderUi.accent} style={styles.loader} />
         ) : (
           <>
             {blocked && (
               <View style={styles.blockedBanner}>
-                <Text style={styles.blockedTitle}>Liquidación de efectivo bloqueada</Text>
-                <Text style={styles.blockedText}>
-                  No vas a recibir nuevos pedidos hasta regularizar con el administrador del pool.
-                </Text>
+                <MaterialCommunityIcons name="alert-circle" size={22} color={riderUi.danger} />
+                <View style={styles.blockedTextCol}>
+                  <Text style={styles.blockedTitle}>Liquidación de efectivo bloqueada</Text>
+                  <Text style={styles.blockedText}>
+                    No vas a recibir nuevos pedidos hasta regularizar con el administrador del pool.
+                  </Text>
+                </View>
               </View>
             )}
 
-            <View style={styles.card}>
-              <Text style={styles.cardTitle}>{pool?.name ?? `Pool #${poolId}`}</Text>
-              {pool?.hourly_rate != null && (
-                <Text style={styles.cardSub}>Tarifa cooperativa: ${pool.hourly_rate}/h</Text>
-              )}
-              {pool?.operation_radius_meters != null && (
-                <Text style={styles.cardSub}>
-                  Zona operativa: {pool.operation_radius_meters} m desde el centro
-                </Text>
-              )}
-              <Text style={styles.cardSub}>
-                {activeBooking ? 'En turno activo' : 'Sin check-in en un turno ahora'}
-              </Text>
-              <TouchableOpacity onPress={() => void openTerms()}>
-                <Text style={styles.linkInline}>Ver reglamento ({termsVersion ?? '…'})</Text>
+            <View style={styles.unifiedCard}>
+              <View style={styles.hero}>
+                <View style={styles.heroIcon}>
+                  <MaterialCommunityIcons name="office-building" size={28} color="#fff" />
+                </View>
+                <View style={styles.heroText}>
+                  <Text style={styles.heroName}>{poolDisplayName}</Text>
+                  <View
+                    style={[
+                      styles.statusPill,
+                      activeBooking ? styles.statusPillActive : styles.statusPillIdle,
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.statusDot,
+                        activeBooking ? styles.statusDotActive : styles.statusDotIdle,
+                      ]}
+                    />
+                    <Text
+                      style={[
+                        styles.statusPillText,
+                        activeBooking ? styles.statusPillTextActive : styles.statusPillTextIdle,
+                      ]}
+                    >
+                      {activeBooking ? 'En turno activo' : 'Sin check-in ahora'}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+
+              <View style={styles.statsRow}>
+                {pool?.hourly_rate != null ? (
+                  <StatChip
+                    icon="cash"
+                    label="Tarifa"
+                    value={`$${pool.hourly_rate}/h`}
+                  />
+                ) : null}
+                {pool?.operation_radius_meters != null ? (
+                  <StatChip
+                    icon="map-marker-radius"
+                    label="Zona"
+                    value={`${pool.operation_radius_meters} m`}
+                  />
+                ) : null}
+              </View>
+
+              <SectionDivider />
+
+              <TouchableOpacity style={styles.termsRow} onPress={() => void openTerms()}>
+                <View style={styles.termsIcon}>
+                  <MaterialCommunityIcons name="file-document-outline" size={20} color={riderUi.accent} />
+                </View>
+                <View style={styles.termsTextCol}>
+                  <Text style={styles.termsLabel}>Reglamento del pool</Text>
+                  <Text style={styles.termsHint}>
+                    Versión {termsVersion ?? '…'} · Tocá para leer
+                  </Text>
+                </View>
+                <MaterialCommunityIcons name="chevron-right" size={22} color={riderUi.inkSoft} />
               </TouchableOpacity>
+
+              {compliance.length > 0 ? (
+                <>
+                  <SectionDivider />
+                  <Text style={styles.sectionTitle}>Avisos de cumplimiento</Text>
+                  <View style={styles.eventsList}>
+                    {compliance.map((item) => (
+                      <View key={item.id} style={styles.eventCard}>
+                        <MaterialCommunityIcons
+                          name="bell-alert-outline"
+                          size={18}
+                          color="#d97706"
+                        />
+                        <View style={styles.eventBody}>
+                          <Text style={styles.eventCode}>{complianceEventLabel(item.code)}</Text>
+                          <Text style={styles.eventDate}>
+                            {new Date(item.occurred_at).toLocaleString('es-AR')}
+                          </Text>
+                        </View>
+                      </View>
+                    ))}
+                  </View>
+                </>
+              ) : null}
             </View>
 
-            {compliance.length > 0 && (
-              <View style={styles.card}>
-                <Text style={styles.sectionTitle}>Avisos</Text>
-                <FlatList
-                  data={compliance}
-                  keyExtractor={(item) => String(item.id)}
-                  scrollEnabled={false}
-                  renderItem={({ item }) => (
-                    <View style={styles.eventRow}>
-                      <Text style={styles.eventCode}>{complianceEventLabel(item.code)}</Text>
-                      <Text style={styles.eventDate}>
-                        {new Date(item.occurred_at).toLocaleString('es-AR')}
-                      </Text>
-                    </View>
-                  )}
-                />
-              </View>
-            )}
-
-            <TouchableOpacity
-              style={[styles.leaveBtn, (!canLeavePool || leavingPool) && styles.leaveBtnDisabled]}
-              onPress={handleAbandonarPool}
-              disabled={leavingPool}
-            >
-              <Text style={styles.leaveBtnText}>
-                {leavingPool ? 'Abandonando…' : 'Abandonar pool'}
+            <View style={styles.dangerZone}>
+              <Text style={styles.dangerTitle}>Zona de riesgo</Text>
+              <Text style={styles.dangerHint}>
+                Al abandonar el pool se cancelan tus turnos y dejás de recibir pedidos.
               </Text>
-            </TouchableOpacity>
-            {!canLeavePool && (
-              <Text style={styles.leaveHint}>
-                Para abandonar el pool necesitás $0 de efectivo en mano (ahora tenés $
-                {cashAmount.toFixed(2)}).
-              </Text>
-            )}
+              <TouchableOpacity
+                style={[styles.leaveBtn, (!canLeavePool || leavingPool) && styles.leaveBtnDisabled]}
+                onPress={handleAbandonarPool}
+                disabled={leavingPool}
+              >
+                <MaterialCommunityIcons name="exit-run" size={18} color={riderUi.danger} />
+                <Text style={styles.leaveBtnText}>
+                  {leavingPool ? 'Abandonando…' : 'Abandonar pool'}
+                </Text>
+              </TouchableOpacity>
+              {!canLeavePool && (
+                <Text style={styles.leaveHint}>
+                  Necesitás $0 de efectivo en mano para salir (ahora tenés ${cashAmount.toFixed(2)}).
+                </Text>
+              )}
+            </View>
           </>
         )}
       </ScrollView>
@@ -279,25 +383,27 @@ export default function MiPoolScreen({ onBack }: Props) {
         onRequestClose={cerrarModalAbandonar}
       >
         <SafeAreaView style={styles.modalSafe}>
-          <Text style={styles.leaveModalTitle}>Abandonar pool</Text>
+          <View style={styles.leaveModalHeader}>
+            <MaterialCommunityIcons name="alert-octagon-outline" size={28} color={riderUi.danger} />
+            <Text style={styles.leaveModalTitle}>Abandonar pool</Text>
+          </View>
           <Text style={styles.leaveModalWarning}>
-            Vas a salir de {pool?.name ?? 'este pool'}. Esta acción no se puede deshacer.
+            Vas a salir de {poolDisplayName}. Esta acción no se puede deshacer.
           </Text>
-          <Text style={styles.leaveModalBullet}>· Se cancelarán todos tus turnos reservados</Text>
-          <Text style={styles.leaveModalBullet}>· Dejarás de recibir pedidos de este pool</Text>
-          <Text style={styles.leaveModalBullet}>
-            · Para volver necesitás una nueva invitación
-          </Text>
+          <View style={styles.bulletList}>
+            <Text style={styles.leaveModalBullet}>· Se cancelarán todos tus turnos reservados</Text>
+            <Text style={styles.leaveModalBullet}>· Dejarás de recibir pedidos de este pool</Text>
+            <Text style={styles.leaveModalBullet}>· Para volver necesitás una nueva invitación</Text>
+          </View>
           <Text style={styles.leaveModalPrompt}>
-            Escribí <Text style={styles.leaveModalKeyword}>{LEAVE_CONFIRM_WORD}</Text> para
-            continuar:
+            Escribí <Text style={styles.leaveModalKeyword}>{LEAVE_CONFIRM_WORD}</Text> para continuar:
           </Text>
           <TextInput
             style={styles.leaveConfirmInput}
             value={leaveConfirmText}
             onChangeText={setLeaveConfirmText}
             placeholder={LEAVE_CONFIRM_WORD}
-            placeholderTextColor="#9ca3af"
+            placeholderTextColor={riderUi.inkSoft}
             autoCapitalize="characters"
             autoCorrect={false}
             editable={!leavingPool}
@@ -331,7 +437,9 @@ export default function MiPoolScreen({ onBack }: Props) {
 
       <Modal visible={termsModal} animationType="slide" onRequestClose={() => setTermsModal(false)}>
         <SafeAreaView style={styles.modalSafe}>
-          <Text style={styles.modalTitle}>Reglamento {termsVersion ? `(v${termsVersion})` : ''}</Text>
+          <Text style={styles.modalTitle}>
+            Reglamento {termsVersion ? `(v${termsVersion})` : ''}
+          </Text>
           <ScrollView style={styles.modalScroll}>
             <Text style={styles.termsBody}>
               {termsText?.trim() || 'Sin texto de reglamento cargado para este pool.'}
@@ -347,114 +455,210 @@ export default function MiPoolScreen({ onBack }: Props) {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#f5f5f5' },
-  scroll: { padding: 16, gap: 12, paddingBottom: 32 },
-  title: { fontSize: 22, fontWeight: '700', marginTop: 8 },
-  hint: { fontSize: 14, color: '#555' },
-  link: { color: '#667eea', fontSize: 15, marginBottom: 4 },
-  linkInline: { color: '#667eea', marginTop: 8, fontSize: 14 },
-  loader: { marginTop: 24 },
-  card: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 14,
-    marginTop: 4,
+  safe: { flex: 1, backgroundColor: riderUi.bg },
+  scroll: { padding: 16, paddingBottom: 36 },
+  backBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 },
+  backText: { color: riderUi.accent, fontSize: 15, fontWeight: '600' },
+  pageTitle: { fontSize: 26, fontWeight: '800', color: riderUi.ink, marginBottom: 4 },
+  pageSub: { fontSize: 14, color: riderUi.inkMuted, lineHeight: 20, marginBottom: 16 },
+  loader: { marginTop: 40 },
+  emptyHeroCard: {
+    backgroundColor: riderUi.surface,
+    borderRadius: riderUi.radius,
+    padding: 20,
+    alignItems: 'center',
+    marginBottom: 16,
+    ...riderUi.shadow,
   },
-  cardTitle: { fontSize: 18, fontWeight: '600' },
-  cardSub: { fontSize: 14, color: '#666', marginTop: 4 },
-  sectionTitle: { fontSize: 16, fontWeight: '600', marginBottom: 6 },
+  emptyIconWrap: {
+    width: 64,
+    height: 64,
+    borderRadius: 20,
+    backgroundColor: riderUi.accentSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  emptyHeroTitle: { fontSize: 18, fontWeight: '800', color: riderUi.ink },
+  emptyHeroText: {
+    fontSize: 14,
+    color: riderUi.inkMuted,
+    textAlign: 'center',
+    marginTop: 8,
+    lineHeight: 20,
+  },
   blockedBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
     backgroundColor: '#fef2f2',
     borderColor: '#fecaca',
     borderWidth: 1,
-    borderRadius: 10,
-    padding: 12,
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 14,
   },
-  blockedTitle: { fontWeight: '700', color: '#b91c1c', fontSize: 15 },
-  blockedText: { color: '#991b1b', fontSize: 13, marginTop: 4 },
-  leaveBtn: {
-    marginTop: 12,
-    paddingVertical: 12,
-    borderRadius: 8,
+  blockedTextCol: { flex: 1 },
+  blockedTitle: { fontWeight: '700', color: riderUi.danger, fontSize: 15 },
+  blockedText: { color: '#991b1b', fontSize: 13, marginTop: 4, lineHeight: 18 },
+  unifiedCard: {
+    backgroundColor: riderUi.surface,
+    borderRadius: riderUi.radius,
+    padding: 18,
+    ...riderUi.shadow,
+  },
+  hero: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  heroIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 16,
+    backgroundColor: riderUi.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroText: { flex: 1, gap: 8 },
+  heroName: { fontSize: 20, fontWeight: '800', color: riderUi.ink },
+  statusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'flex-start',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 20,
+  },
+  statusPillActive: { backgroundColor: '#d1fae5' },
+  statusPillIdle: { backgroundColor: '#f1f5f9' },
+  statusDot: { width: 8, height: 8, borderRadius: 4 },
+  statusDotActive: { backgroundColor: riderUi.success },
+  statusDotIdle: { backgroundColor: riderUi.inkSoft },
+  statusPillText: { fontSize: 12, fontWeight: '700' },
+  statusPillTextActive: { color: riderUi.success },
+  statusPillTextIdle: { color: riderUi.inkMuted },
+  statsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginTop: 16,
+  },
+  statChip: {
+    flex: 1,
+    minWidth: '45%',
+    backgroundColor: '#f8fafc',
+    borderRadius: 12,
+    padding: 12,
     borderWidth: 1,
-    borderColor: '#c62828',
+    borderColor: '#e2e8f0',
+    gap: 4,
+  },
+  statLabel: { fontSize: 11, fontWeight: '600', color: riderUi.inkSoft, textTransform: 'uppercase' },
+  statValue: { fontSize: 15, fontWeight: '700', color: riderUi.ink },
+  divider: {
+    height: 1,
+    backgroundColor: '#e2e8f0',
+    marginVertical: 16,
+  },
+  termsRow: {
+    flexDirection: 'row',
     alignItems: 'center',
+    gap: 12,
   },
-  leaveBtnDisabled: {
-    borderColor: '#ccc',
-    opacity: 0.7,
+  termsIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    backgroundColor: riderUi.accentSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  leaveBtnText: { color: '#c62828', fontWeight: '600', fontSize: 15 },
-  leaveHint: { fontSize: 12, color: '#888', marginTop: 6, textAlign: 'center' },
-  eventRow: { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#eee' },
-  eventCode: { fontWeight: '600', fontSize: 14 },
-  eventDate: { fontSize: 12, color: '#888' },
-  modalSafe: { flex: 1, padding: 16, backgroundColor: '#fff' },
-  modalTitle: { fontSize: 20, fontWeight: '700', marginBottom: 12 },
-  modalScroll: { flex: 1, marginBottom: 12 },
-  termsBody: { fontSize: 15, lineHeight: 22, color: '#333' },
-  btn: {
-    backgroundColor: '#667eea',
+  termsTextCol: { flex: 1 },
+  termsLabel: { fontSize: 15, fontWeight: '700', color: riderUi.ink },
+  termsHint: { fontSize: 13, color: riderUi.inkMuted, marginTop: 2 },
+  sectionTitle: { fontSize: 15, fontWeight: '700', color: riderUi.ink, marginBottom: 10 },
+  eventsList: { gap: 8 },
+  eventCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    backgroundColor: '#fffbeb',
+    borderRadius: 12,
     padding: 12,
-    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#fde68a',
+  },
+  eventBody: { flex: 1 },
+  eventCode: { fontWeight: '700', fontSize: 14, color: '#92400e' },
+  eventDate: { fontSize: 12, color: '#b45309', marginTop: 4 },
+  dangerZone: {
+    marginTop: 20,
+    backgroundColor: riderUi.surface,
+    borderRadius: riderUi.radius,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#fecaca',
+    ...riderUi.shadow,
+  },
+  dangerTitle: { fontSize: 14, fontWeight: '800', color: riderUi.danger },
+  dangerHint: { fontSize: 13, color: riderUi.inkMuted, marginTop: 6, lineHeight: 18 },
+  leaveBtn: {
+    marginTop: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#fca5a5',
+    backgroundColor: '#fef2f2',
+  },
+  leaveBtnDisabled: { borderColor: '#e2e8f0', backgroundColor: '#f8fafc', opacity: 0.7 },
+  leaveBtnText: { color: riderUi.danger, fontWeight: '700', fontSize: 15 },
+  leaveHint: { fontSize: 12, color: riderUi.inkMuted, marginTop: 10, textAlign: 'center', lineHeight: 17 },
+  modalSafe: { flex: 1, padding: 16, backgroundColor: riderUi.surface },
+  modalTitle: { fontSize: 22, fontWeight: '800', marginBottom: 12, color: riderUi.ink },
+  modalScroll: { flex: 1, marginBottom: 12 },
+  termsBody: { fontSize: 15, lineHeight: 24, color: riderUi.ink },
+  btn: {
+    backgroundColor: riderUi.accent,
+    padding: 14,
+    borderRadius: 12,
     alignItems: 'center',
   },
-  btnText: { color: '#fff', fontWeight: '600' },
+  btnText: { color: '#fff', fontWeight: '700' },
   btnGhost: { padding: 12, alignItems: 'center', marginTop: 8 },
-  btnGhostText: { color: '#667eea', fontWeight: '600', fontSize: 15 },
-  leaveModalTitle: { fontSize: 22, fontWeight: '700', color: '#b91c1c', marginBottom: 12 },
-  leaveModalWarning: { fontSize: 16, fontWeight: '600', color: '#1f2937', lineHeight: 22 },
-  leaveModalBullet: { fontSize: 14, color: '#4b5563', marginTop: 8, lineHeight: 20 },
-  leaveModalPrompt: { fontSize: 14, color: '#374151', marginTop: 20, marginBottom: 8 },
-  leaveModalKeyword: { fontWeight: '700', fontFamily: 'monospace', color: '#b91c1c' },
+  btnGhostText: { color: riderUi.accent, fontWeight: '600', fontSize: 15 },
+  leaveModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 12,
+  },
+  leaveModalTitle: { fontSize: 22, fontWeight: '800', color: riderUi.danger },
+  leaveModalWarning: { fontSize: 16, fontWeight: '600', color: riderUi.ink, lineHeight: 22 },
+  bulletList: { marginTop: 12, gap: 4 },
+  leaveModalBullet: { fontSize: 14, color: riderUi.inkMuted, lineHeight: 20 },
+  leaveModalPrompt: { fontSize: 14, color: riderUi.ink, marginTop: 20, marginBottom: 8 },
+  leaveModalKeyword: { fontWeight: '800', color: riderUi.danger },
   leaveConfirmInput: {
     borderWidth: 1,
-    borderColor: '#d1d5db',
-    borderRadius: 8,
-    padding: 12,
+    borderColor: '#e2e8f0',
+    borderRadius: 12,
+    padding: 14,
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '700',
     letterSpacing: 1,
-    backgroundColor: '#f9fafb',
+    backgroundColor: '#f8fafc',
+    color: riderUi.ink,
   },
   leaveConfirmBtn: {
     marginTop: 16,
     paddingVertical: 14,
-    borderRadius: 8,
-    backgroundColor: '#c62828',
+    borderRadius: 12,
+    backgroundColor: riderUi.danger,
     alignItems: 'center',
   },
-  leaveConfirmBtnDisabled: {
-    backgroundColor: '#e5e7eb',
-  },
+  leaveConfirmBtnDisabled: { backgroundColor: '#e2e8f0' },
   leaveConfirmBtnText: { color: '#fff', fontWeight: '700', fontSize: 15 },
-  leaveConfirmBtnTextDisabled: { color: '#9ca3af' },
-  poolJoinCard: {
-    marginTop: 12,
-    padding: 12,
-    backgroundColor: '#fffbeb',
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#fde68a',
-  },
-  poolJoinTitle: { fontSize: 15, fontWeight: '700', color: '#92400e' },
-  poolJoinHint: { fontSize: 13, color: '#b45309', marginTop: 4, lineHeight: 18 },
-  poolJoinInput: {
-    marginTop: 10,
-    borderWidth: 1,
-    borderColor: '#fcd34d',
-    borderRadius: 8,
-    padding: 10,
-    fontSize: 14,
-    backgroundColor: '#fff',
-    color: '#1f2937',
-  },
-  poolJoinBtn: {
-    marginTop: 8,
-    backgroundColor: '#667eea',
-    paddingVertical: 10,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  poolJoinBtnText: { color: '#fff', fontWeight: '600', fontSize: 15 },
+  leaveConfirmBtnTextDisabled: { color: riderUi.inkSoft },
 });

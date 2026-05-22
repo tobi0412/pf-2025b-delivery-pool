@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { poolApi } from '../services/pool.service';
+import { riderUi } from '../theme/rider-ui';
 import type { PoolJoinRequest } from '../types/pool-discovery';
 
 type Props = {
@@ -37,7 +39,7 @@ export default function JoinRequestBanner({ onComplete, onViewRequests }: Props)
   if (loading) {
     return (
       <View style={styles.card}>
-        <ActivityIndicator color="#667eea" />
+        <ActivityIndicator color={riderUi.accent} />
       </View>
     );
   }
@@ -50,37 +52,48 @@ export default function JoinRequestBanner({ onComplete, onViewRequests }: Props)
         style={[styles.card, styles.accepted]}
         onPress={() => onComplete(request.pool_id, request.id)}
       >
-        <Text style={styles.title}>Completá tu ingreso a {request.pool_name}</Text>
-        <Text style={styles.hint}>Tu solicitud fue aprobada. Elegí los turnos en los que vas a trabajar.</Text>
-        <Text style={styles.cta}>Elegir turnos →</Text>
+        <MaterialCommunityIcons name="check-circle-outline" size={22} color={riderUi.accent} />
+        <View style={styles.bannerText}>
+          <Text style={styles.title}>Completá tu ingreso a {request.pool_name}</Text>
+          <Text style={styles.hint}>Tu solicitud fue aprobada. Elegí los turnos en los que vas a trabajar.</Text>
+          <Text style={styles.cta}>Elegir turnos →</Text>
+        </View>
       </TouchableOpacity>
     );
   }
 
   return (
     <TouchableOpacity style={[styles.card, styles.pending]} onPress={onViewRequests}>
-      <Text style={styles.title}>Solicitud pendiente — {request.pool_name}</Text>
-      <Text style={styles.hint}>El administrador del pool está revisando tu solicitud.</Text>
+      <MaterialCommunityIcons name="clock-outline" size={22} color="#d97706" />
+      <View style={styles.bannerText}>
+        <Text style={styles.title}>Solicitud pendiente — {request.pool_name}</Text>
+        <Text style={styles.hint}>El administrador del pool está revisando tu solicitud.</Text>
+      </View>
     </TouchableOpacity>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: 12,
-    padding: 14,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    borderRadius: riderUi.radius,
+    padding: 16,
     borderWidth: 1,
-    marginBottom: 8,
+    marginBottom: 12,
+    ...riderUi.shadow,
   },
   pending: {
     backgroundColor: '#fffbeb',
-    borderColor: '#fcd34d',
+    borderColor: '#fde68a',
   },
   accepted: {
-    backgroundColor: '#eef2ff',
-    borderColor: '#667eea',
+    backgroundColor: riderUi.accentSoft,
+    borderColor: riderUi.accentBorder,
   },
-  title: { fontSize: 14, fontWeight: '700', color: '#111827' },
-  hint: { fontSize: 13, color: '#6b7280', marginTop: 4, lineHeight: 18 },
-  cta: { fontSize: 13, fontWeight: '700', color: '#667eea', marginTop: 8 },
+  bannerText: { flex: 1 },
+  title: { fontSize: 15, fontWeight: '800', color: riderUi.ink },
+  hint: { fontSize: 13, color: riderUi.inkMuted, marginTop: 4, lineHeight: 18 },
+  cta: { fontSize: 13, fontWeight: '700', color: riderUi.accent, marginTop: 8 },
 });
