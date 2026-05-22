@@ -7,6 +7,7 @@ import {
   Dimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { riderUi } from '../theme/rider-ui';
 
 export type SheetSnap = 'collapsed' | 'half' | 'expanded';
 
@@ -170,30 +171,35 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   sheet: {
-    backgroundColor: '#fff',
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.12,
-    shadowRadius: 12,
-    elevation: 12,
+    backgroundColor: riderUi.bg,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    borderWidth: 1,
+    borderBottomWidth: 0,
+    borderColor: '#e2e8f0',
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: -6 },
+    shadowOpacity: 0.14,
+    shadowRadius: 16,
+    elevation: 14,
     overflow: 'hidden',
   },
   handleZone: {
     alignItems: 'center',
-    paddingTop: 12,
-    paddingBottom: 12,
-    minHeight: 44,
+    paddingTop: 10,
+    paddingBottom: 8,
+    minHeight: 40,
   },
   handle: {
-    width: 44,
-    height: 5,
-    backgroundColor: '#9ca3af',
-    borderRadius: 3,
+    width: 40,
+    height: 4,
+    backgroundColor: riderUi.inkSoft,
+    borderRadius: 2,
+    opacity: 0.55,
   },
   body: {
     flex: 1,
     minHeight: 0,
+    paddingHorizontal: riderUi.sheetPad,
   },
 });

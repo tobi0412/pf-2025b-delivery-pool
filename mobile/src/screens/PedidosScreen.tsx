@@ -60,6 +60,9 @@ import { joinPoolRoute, parseJoinPoolUrl } from '../utils/join-pool-url';
 import { INCIDENT_CODES } from '../constants/incident-codes';
 import PoolJoinEntryCard from '../components/PoolJoinEntryCard';
 import JoinRequestBanner from '../components/JoinRequestBanner';
+import RiderPedidoCard from '../components/RiderPedidoCard';
+import RiderMapPendingSection from '../components/RiderMapPendingSection';
+import RiderQuickLinkGrid from '../components/RiderQuickLinkGrid';
 
 export default function PedidosScreen() {
   const router = useRouter();
@@ -652,87 +655,15 @@ export default function PedidosScreen() {
   };
 
   const renderPedido = ({ item }: { item: OrderSnapshot }) => (
-    <View style={[styles.pedidoCard, { borderColor: getEstadoBorderColor(item.status) }]}>
-      {/* Header del pedido */}
-      <View style={styles.pedidoHeader}>
-        <View>
-          <Text style={styles.comercioNombre}>{item.business.name}</Text>
-          <Text style={styles.pedidoId}>Pedido #{item.id}</Text>
-        </View>
-        <View style={styles.pedidoHeaderBadges}>
-          {(item._pendingMutations ?? 0) > 0 && (
-            <View style={styles.pendingChip}>
-              <Text style={styles.pendingChipText}>Pendiente de envío</Text>
-            </View>
-          )}
-          <View
-            style={[
-              styles.estadoBadge,
-              { backgroundColor: getEstadoColor(item.status) },
-            ]}
-          >
-            <Text style={styles.estadoText}>{getOrderStatusLabel(item)}</Text>
-          </View>
-        </View>
-      </View>
-
-      {/* Descripción */}
-      <Text style={styles.descripcion}>{item.description}</Text>
-
-      {/* Destino */}
-      <View style={styles.infoRow}>
-        <Ionicons name="location" size={16} color="#6b7280" />
-        <Text style={styles.infoText} numberOfLines={2}>{item.destination_address}</Text>
-      </View>
-
-      {/* Cliente (si existe en notas) */}
-      {item.notes && (
-        <View style={styles.infoRow}>
-          <Ionicons name="person" size={16} color="#6b7280" />
-          <Text style={styles.infoText}>{item.notes}</Text>
-        </View>
-      )}
-
-      {/* Detalles en fila */}
-      <View style={styles.detallesRow}>
-        <View style={styles.detalleItem}>
-          <MaterialCommunityIcons name="cash" size={16} color="#10b981" />
-          <Text style={styles.detalleText}>${pedidoAmount(item).toFixed(2)}</Text>
-        </View>
-        <View style={styles.detalleItem}>
-          <Ionicons name="storefront" size={16} color="#6b7280" />
-          <Text style={styles.detalleText} numberOfLines={1}>{item.business.name}</Text>
-        </View>
-      </View>
-
-      {/* Botones de acción */}
-      {item.status === OrderStatus.ASSIGNED && (
-        <TouchableOpacity
-          style={styles.iniciarBtn}
-          onPress={() => iniciarEntrega(item.id)}
-        >
-          <Text style={styles.iniciarBtnText}>Iniciar Entrega</Text>
-        </TouchableOpacity>
-      )}
-
-      {(item.status === OrderStatus.IN_TRAVEL || item.status === OrderStatus.ASSIGNED) && (
-        <TouchableOpacity
-          style={styles.incidenciaBtn}
-          onPress={() => abrirIncidencia(item.id)}
-        >
-          <Text style={styles.incidenciaBtnText}>Reportar incidencia</Text>
-        </TouchableOpacity>
-      )}
-
-      {item.status === OrderStatus.IN_TRAVEL && (
-        <TouchableOpacity
-          style={styles.completarBtn}
-          onPress={() => completarEntrega(item.id)}
-        >
-          <Text style={styles.completarBtnText}>Marcar como Entregado</Text>
-        </TouchableOpacity>
-      )}
-    </View>
+    <RiderPedidoCard
+      item={item}
+      borderColor={getEstadoBorderColor(item.status)}
+      estadoColor={getEstadoColor(item.status)}
+      estadoLabel={getOrderStatusLabel(item)}
+      onIniciar={iniciarEntrega}
+      onCompletar={completarEntrega}
+      onIncidencia={abrirIncidencia}
+    />
   );
 
   const renderHeaderTop = (compact?: boolean) => (
@@ -866,74 +797,34 @@ export default function PedidosScreen() {
       />
     ) : null;
 
+  const toggleHistorial = () => {
+    if (!mostrarHistorial && historial.length === 0 && riderId != null) {
+      void pedidosApi.obtenerHistorialEntregados(riderId).then(setHistorial);
+    }
+    setMostrarHistorial((v) => !v);
+  };
+
   const listHeaderExtras = (
     <>
-      {enPool && pendientes.length > 0 ? (
-        <View style={styles.pendingSection}>
-          <Text style={styles.pendingTitle}>En preparación en el pool</Text>
-          <Text style={styles.pendingHint}>
-            Solo lectura. El sistema asigna automáticamente cuando hagas check-in en tu turno.
-          </Text>
-          {pendientes.map((p) => (
-            <View key={p.id} style={styles.pendingCard}>
-              <Text style={styles.pendingCardTitle}>Pedido #{p.id}</Text>
-              <Text style={styles.pendingCardSub} numberOfLines={1}>
-                {p.destination_address || 'Sin dirección'}
-              </Text>
-            </View>
-          ))}
-        </View>
-      ) : null}
-      {cashSettlements.length > 0 ? (
-        <View style={styles.historialSection}>
-          <Text style={styles.historialToggle}>Mis rendiciones</Text>
-          {cashSettlements.slice(0, 5).map((s) => (
-            <View key={s.id} style={styles.settlementRow}>
-              <Text style={styles.historialItem}>
-                ${Number(s.amount).toFixed(2)} · {s.business_name ?? 'Comercio'}
-              </Text>
-              <Text
-                style={[
-                  styles.settlementStatus,
-                  s.status === 'PENDING' && styles.settlementPending,
-                  s.status === 'CONFIRMED' && styles.settlementConfirmed,
-                  s.status === 'REJECTED' && styles.settlementRejected,
-                ]}
-              >
-                {s.status === 'PENDING'
-                  ? 'Pendiente'
-                  : s.status === 'CONFIRMED'
-                    ? 'Confirmada'
-                    : 'Rechazada'}
-              </Text>
-            </View>
-          ))}
-        </View>
-      ) : null}
-      {riderId != null && (
-        <View style={styles.historialSection}>
-          <TouchableOpacity
-            onPress={() => {
-              if (!mostrarHistorial && historial.length === 0) {
-                void pedidosApi.obtenerHistorialEntregados(riderId).then(setHistorial);
-              }
-              setMostrarHistorial((v) => !v);
-            }}
-          >
-            <Text style={styles.historialToggle}>
-              {mostrarHistorial ? '▼' : '▶'} Entregas recientes ({historial.length || '…'})
-            </Text>
-          </TouchableOpacity>
-          {mostrarHistorial &&
-            historial.map((p) => (
-              <Text key={p.id} style={styles.historialItem}>
-                #{p.id} · ${pedidoAmount(p).toFixed(2)}
-              </Text>
-            ))}
-        </View>
-      )}
+      {enPool ? <RiderMapPendingSection pendientes={pendientes} /> : null}
+      <RiderActivityPanel
+        embedded
+        settlements={cashSettlements}
+        historial={historial}
+        historialExpanded={mostrarHistorial}
+        onToggleHistorial={toggleHistorial}
+        formatPedidoAmount={pedidoAmount}
+      />
     </>
   );
+
+  const mapQuickLinks = enPool
+    ? [
+        { key: 'pool', label: 'Mi pool', icon: 'account-group-outline' as const, onPress: () => router.push('/mi-pool') },
+        { key: 'turnos', label: 'Mis turnos', icon: 'calendar-clock-outline' as const, onPress: () => router.push('/mis-turnos') },
+        { key: 'perfil', label: 'Mi perfil', icon: 'account-outline' as const, onPress: () => router.push('/mi-perfil') },
+      ]
+    : [];
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
@@ -1023,24 +914,7 @@ export default function PedidosScreen() {
                     snap={snap}
                     cycleSnap={cycleSnap}
                     homeBlocks={renderHomeBlocks()}
-                    quickLinks={
-                      enPool ? (
-                        <View style={styles.quickLinksRow}>
-                          <TouchableOpacity
-                            style={styles.quickLinkBtn}
-                            onPress={() => router.push('/mi-pool')}
-                          >
-                            <Text style={styles.quickLinkText}>Mi pool</Text>
-                          </TouchableOpacity>
-                          <TouchableOpacity
-                            style={styles.quickLinkBtn}
-                            onPress={() => router.push('/mis-turnos')}
-                          >
-                            <Text style={styles.quickLinkText}>Mis turnos</Text>
-                          </TouchableOpacity>
-                        </View>
-                      ) : null
-                    }
+                    quickLinks={<RiderQuickLinkGrid items={mapQuickLinks} />}
                     pedidosActivos={pedidosActivos}
                     renderPedido={(item) => renderPedido({ item })}
                     listExtras={listHeaderExtras}

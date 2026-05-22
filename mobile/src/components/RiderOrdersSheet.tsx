@@ -17,6 +17,7 @@ import {
 } from '../utils/rider-route-plan';
 import type { RiderNavInstruction } from './RiderMapView';
 import type { SheetSnap } from './RiderDraggableSheet';
+import RiderSheetHint from './RiderSheetHint';
 import { riderUi } from '../theme/rider-ui';
 
 type Props = {
@@ -36,6 +37,46 @@ type Props = {
   cycleSnap: () => void;
   snap: SheetSnap;
 };
+
+function SheetSectionTitle({
+  icon,
+  title,
+  count,
+}: {
+  icon: keyof typeof MaterialCommunityIcons.glyphMap;
+  title: string;
+  count?: number;
+}) {
+  return (
+    <View style={sectionStyles.header}>
+      <MaterialCommunityIcons name={icon} size={18} color={riderUi.accent} />
+      <Text style={sectionStyles.title}>{title}</Text>
+      {count != null && count > 0 ? (
+        <View style={sectionStyles.badge}>
+          <Text style={sectionStyles.badgeText}>{count}</Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+const sectionStyles = StyleSheet.create({
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 4,
+    marginBottom: 10,
+  },
+  title: { flex: 1, fontSize: 15, fontWeight: '800', color: riderUi.ink },
+  badge: {
+    backgroundColor: riderUi.accentSoft,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 10,
+  },
+  badgeText: { fontSize: 11, fontWeight: '800', color: riderUi.accent },
+});
 
 export default function RiderOrdersSheet({
   plan,
@@ -83,6 +124,8 @@ export default function RiderOrdersSheet({
         ? 'Deslizá para ver más · tocá para expandir'
         : 'Deslizá hacia arriba para ver pedidos';
 
+  const showList = snap === 'half' || snap === 'expanded';
+
   return (
     <ScrollView
       style={styles.scroll}
@@ -91,9 +134,7 @@ export default function RiderOrdersSheet({
       nestedScrollEnabled
       bounces
     >
-      <TouchableOpacity onPress={cycleSnap} activeOpacity={0.7}>
-        <Text style={styles.expandHint}>{expandLabel}</Text>
-      </TouchableOpacity>
+      <RiderSheetHint label={expandLabel} onPress={cycleSnap} />
 
       <View style={styles.summaryCard}>
         <View style={styles.summaryTop}>
@@ -130,9 +171,17 @@ export default function RiderOrdersSheet({
           </Text>
         ) : null}
 
-        <Text style={styles.count}>
-          {pedidosActivos.length} activos · {pendientes.length} en espera
-        </Text>
+        <View style={styles.statsRow}>
+          <View style={styles.statChip}>
+            <Text style={styles.statValue}>{pedidosActivos.length}</Text>
+            <Text style={styles.statLabel}>activos</Text>
+          </View>
+          <View style={styles.statDivider} />
+          <View style={styles.statChip}>
+            <Text style={styles.statValue}>{pendientes.length}</Text>
+            <Text style={styles.statLabel}>en espera</Text>
+          </View>
+        </View>
 
         {canNavigate && !navigationActive ? (
           <TouchableOpacity style={styles.startNavBtn} onPress={onStartNavigation}>
@@ -153,27 +202,31 @@ export default function RiderOrdersSheet({
             <Text style={styles.ctaPrimaryText}>{ctaLabel}</Text>
           </TouchableOpacity>
         ) : ctaLabel ? (
-          <Text style={styles.acercate}>
-            Acercate a la parada para habilitar la acción
-          </Text>
+          <View style={styles.acercateBox}>
+            <MaterialCommunityIcons name="map-marker-radius" size={16} color={riderUi.inkMuted} />
+            <Text style={styles.acercate}>Acercate a la parada para habilitar la acción</Text>
+          </View>
         ) : null}
       </View>
 
-      {(snap === 'half' || snap === 'expanded') && (
+      {showList && (
         <>
-          <Text style={styles.sectionTitle}>Activos</Text>
+          <SheetSectionTitle
+            icon="truck-fast"
+            title="Pedidos activos"
+            count={pedidosActivos.length}
+          />
           {pedidosActivos.map((p) => {
             const stop = plan ? stopForPedido(plan, p) : null;
             const canAct = stop && isWithinStopRadius(repartidorLocation, stop);
-            const isNext =
-              plan?.siguienteParada?.orderIds.includes(p.id) ?? false;
+            const isNext = plan?.siguienteParada?.orderIds.includes(p.id) ?? false;
             return (
-              <View
-                key={p.id}
-                style={[styles.card, isNext && styles.cardNext]}
-              >
+              <View key={p.id} style={[styles.card, isNext && styles.cardNext]}>
                 <View style={styles.cardHeader}>
-                  <Text style={styles.cardTitle}>#{p.id} · {p.business.name}</Text>
+                  <Text style={styles.cardTitle}>#{p.id}</Text>
+                  <Text style={styles.cardBusiness} numberOfLines={1}>
+                    {p.business.name}
+                  </Text>
                   <View
                     style={[styles.badge, { backgroundColor: getEstadoColor(p.status) }]}
                   >
@@ -193,14 +246,11 @@ export default function RiderOrdersSheet({
                   </TouchableOpacity>
                 )}
                 {canAct && p.status === OrderStatus.IN_TRAVEL && (
-                  <TouchableOpacity
-                    style={styles.ctaSmall}
-                    onPress={() => onEntregar(p.id)}
-                  >
+                  <TouchableOpacity style={styles.ctaSmall} onPress={() => onEntregar(p.id)}>
                     <Text style={styles.ctaSmallText}>Entregué #{p.id}</Text>
                   </TouchableOpacity>
                 )}
-                <TouchableOpacity onPress={() => onIncidencia(p.id)}>
+                <TouchableOpacity onPress={() => onIncidencia(p.id)} style={styles.incidenciaTouch}>
                   <Text style={styles.incidenciaLink}>Reportar incidencia</Text>
                 </TouchableOpacity>
               </View>
@@ -209,16 +259,29 @@ export default function RiderOrdersSheet({
 
           {pendientes.length > 0 && (
             <>
-              <Text style={[styles.sectionTitle, { marginTop: 12 }]}>En espera</Text>
+              <SheetSectionTitle
+                icon="timer-sand"
+                title="En espera"
+                count={pendientes.length}
+              />
               <Text style={styles.pendingHint}>
                 Solo lectura. Asignación automática en turno.
               </Text>
               {pendientes.map((p) => (
                 <View key={p.id} style={styles.pendingCard}>
-                  <Text style={styles.pendingTitle}>#{p.id}</Text>
-                  <Text style={styles.pendingSub} numberOfLines={1}>
-                    {p.destination_address || 'Sin dirección'}
-                  </Text>
+                  <View style={styles.pendingIcon}>
+                    <MaterialCommunityIcons
+                      name="package-variant"
+                      size={16}
+                      color={riderUi.inkMuted}
+                    />
+                  </View>
+                  <View style={styles.pendingMain}>
+                    <Text style={styles.pendingTitle}>Pedido #{p.id}</Text>
+                    <Text style={styles.pendingSub} numberOfLines={1}>
+                      {p.destination_address || 'Sin dirección'}
+                    </Text>
+                  </View>
                 </View>
               ))}
             </>
@@ -231,21 +294,15 @@ export default function RiderOrdersSheet({
 
 const styles = StyleSheet.create({
   scroll: { flex: 1 },
-  scrollContent: { paddingBottom: 24, paddingHorizontal: 4 },
-  expandHint: {
-    fontSize: 12,
-    color: riderUi.accent,
-    fontWeight: '600',
-    textAlign: 'center',
-    marginBottom: 10,
-  },
+  scrollContent: { paddingBottom: 28 },
   summaryCard: {
     backgroundColor: riderUi.surface,
-    borderRadius: 14,
+    borderRadius: riderUi.radius,
     padding: 14,
-    marginBottom: 12,
+    marginBottom: 8,
     borderWidth: 1,
     borderColor: '#e2e8f0',
+    ...riderUi.shadow,
   },
   summaryTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   summaryIcon: {
@@ -279,7 +336,18 @@ const styles = StyleSheet.create({
   navActiveText: { flex: 1 },
   navActiveInstruction: { fontSize: 14, fontWeight: '700', color: riderUi.ink, lineHeight: 20 },
   navActiveMeta: { fontSize: 12, color: riderUi.inkMuted, marginTop: 4 },
-  count: { fontSize: 12, color: riderUi.inkSoft, marginTop: 10 },
+  statsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#f1f5f9',
+  },
+  statChip: { flex: 1, alignItems: 'center' },
+  statValue: { fontSize: 18, fontWeight: '800', color: riderUi.ink },
+  statLabel: { fontSize: 11, color: riderUi.inkMuted, marginTop: 2 },
+  statDivider: { width: 1, height: 28, backgroundColor: '#e2e8f0' },
   startNavBtn: {
     marginTop: 12,
     flexDirection: 'row',
@@ -288,7 +356,7 @@ const styles = StyleSheet.create({
     gap: 8,
     backgroundColor: riderUi.accent,
     paddingVertical: 14,
-    borderRadius: 12,
+    borderRadius: riderUi.radiusSm,
   },
   startNavText: { color: '#fff', fontSize: 16, fontWeight: '800' },
   overviewBtn: {
@@ -298,7 +366,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 6,
     paddingVertical: 10,
-    borderRadius: 12,
+    borderRadius: riderUi.radiusSm,
     borderWidth: 1,
     borderColor: riderUi.accentBorder,
     backgroundColor: riderUi.accentSoft,
@@ -308,54 +376,75 @@ const styles = StyleSheet.create({
     marginTop: 12,
     backgroundColor: riderUi.success,
     paddingVertical: 14,
-    borderRadius: 12,
+    borderRadius: riderUi.radiusSm,
     alignItems: 'center',
   },
   ctaPrimaryText: { color: '#fff', fontSize: 16, fontWeight: '700' },
-  acercate: {
+  acercateBox: {
     marginTop: 12,
-    fontSize: 13,
-    color: riderUi.inkMuted,
-    textAlign: 'center',
-    fontStyle: 'italic',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 8,
   },
-  sectionTitle: { fontSize: 12, fontWeight: '700', color: riderUi.inkMuted, marginBottom: 8 },
+  acercate: { fontSize: 13, color: riderUi.inkMuted, flex: 1 },
+  pendingHint: { fontSize: 12, color: riderUi.inkSoft, marginBottom: 8, lineHeight: 17 },
   card: {
-    backgroundColor: '#f8fafc',
-    borderRadius: 12,
+    backgroundColor: riderUi.surface,
+    borderRadius: riderUi.radiusSm,
     padding: 12,
     marginBottom: 8,
     borderWidth: 1,
     borderColor: '#e2e8f0',
+    ...riderUi.shadow,
   },
   cardNext: {
     borderColor: riderUi.accentBorder,
     backgroundColor: riderUi.accentSoft,
   },
-  cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  cardTitle: { fontSize: 14, fontWeight: '700', flex: 1, color: riderUi.ink },
-  badge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 },
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  cardTitle: { fontSize: 14, fontWeight: '800', color: riderUi.ink },
+  cardBusiness: { flex: 1, fontSize: 13, fontWeight: '600', color: riderUi.inkMuted },
+  badge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 20 },
   badgeText: { color: '#fff', fontSize: 10, fontWeight: '700' },
-  cardAddr: { fontSize: 12, color: riderUi.inkMuted, marginTop: 4 },
-  cardAmount: { fontSize: 13, fontWeight: '700', color: riderUi.success, marginTop: 4 },
+  cardAddr: { fontSize: 12, color: riderUi.inkMuted, marginTop: 8, lineHeight: 17 },
+  cardAmount: { fontSize: 14, fontWeight: '800', color: riderUi.success, marginTop: 6 },
   ctaSmall: {
-    marginTop: 8,
+    marginTop: 10,
     backgroundColor: riderUi.accent,
-    paddingVertical: 8,
-    borderRadius: 10,
+    paddingVertical: 10,
+    borderRadius: riderUi.radiusSm,
     alignItems: 'center',
   },
-  ctaSmallText: { color: '#fff', fontWeight: '600', fontSize: 13 },
-  incidenciaLink: { marginTop: 8, fontSize: 12, color: riderUi.danger, fontWeight: '600' },
-  pendingHint: { fontSize: 11, color: riderUi.inkSoft, marginBottom: 8 },
+  ctaSmallText: { color: '#fff', fontWeight: '700', fontSize: 13 },
+  incidenciaTouch: { marginTop: 8, alignSelf: 'flex-start' },
+  incidenciaLink: { fontSize: 12, color: riderUi.danger, fontWeight: '700' },
   pendingCard: {
-    padding: 10,
-    backgroundColor: '#f1f5f9',
-    borderRadius: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 12,
+    backgroundColor: riderUi.surface,
+    borderRadius: riderUi.radiusSm,
     marginBottom: 6,
     borderWidth: 1,
     borderColor: '#e2e8f0',
   },
-  pendingTitle: { fontWeight: '700', fontSize: 12, color: riderUi.ink },
-  pendingSub: { fontSize: 11, color: riderUi.inkMuted },
+  pendingIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: '#f8fafc',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pendingMain: { flex: 1 },
+  pendingTitle: { fontWeight: '700', fontSize: 13, color: riderUi.ink },
+  pendingSub: { fontSize: 12, color: riderUi.inkMuted, marginTop: 2 },
 });

@@ -11,6 +11,8 @@ type Props = {
   historialExpanded: boolean;
   onToggleHistorial: () => void;
   formatPedidoAmount: (p: PedidoResponse) => number;
+  /** Sin márgenes externos (p. ej. dentro del sheet del mapa) */
+  embedded?: boolean;
 };
 
 function settlementStatusLabel(status: string): string {
@@ -32,13 +34,14 @@ export default function RiderActivityPanel({
   historialExpanded,
   onToggleHistorial,
   formatPedidoAmount,
+  embedded = false,
 }: Props) {
   if (settlements.length === 0 && historial.length === 0 && !historialExpanded) {
     return null;
   }
 
   return (
-    <View style={styles.wrap}>
+    <View style={[styles.wrap, embedded && styles.wrapEmbedded]}>
       {settlements.length > 0 ? (
         <View style={styles.block}>
           <View style={styles.blockHeader}>
@@ -128,6 +131,7 @@ export default function RiderActivityPanel({
 
 const styles = StyleSheet.create({
   wrap: { marginHorizontal: 16, marginTop: 14, gap: 10 },
+  wrapEmbedded: { marginHorizontal: 0, marginTop: 0, marginBottom: 12 },
   block: {
     backgroundColor: riderUi.surface,
     borderRadius: riderUi.radius,

@@ -22,4 +22,6 @@ export const riderUi = {
     shadowRadius: 16,
     elevation: 4,
   },
+  /** Padding horizontal del contenido dentro del sheet sobre el mapa */
+  sheetPad: 16,
 } as const;
