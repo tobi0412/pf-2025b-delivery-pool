@@ -19,5 +19,6 @@ public record PlanningAgentSnapshot(
     int refillAssignmentsSinceLastDelivered,
     LocalDateTime slotEndAt,
     java.math.BigDecimal currentCashAmount,
-    java.math.BigDecimal cashLimit
+    java.math.BigDecimal cashLimit,
+    Long settlementDueBusinessId
 ) {}

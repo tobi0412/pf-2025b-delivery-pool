@@ -106,7 +106,7 @@ Los **pendientes más importantes** se concentran en:
 |------|--------|---------|
 | **Backend** | ✅ | `GET /api/riders/me/settlement-suggestion` — `SettlementSuggestionService` (NEXT_PICKUP → HIGHEST_ORIGIN_DEBT → ADMIN_FALLBACK). `settlement_required` en `RiderCashBalanceDTO` / `RiderDTO`. |
 | **Mobile** | ✅ | `ModalLiquidarEfectivo` muestra solo el comercio indicado (B3); banner con copy; `suggested_business_id` en POST. Banner por tope en `PedidosScreen`. |
-| **Assign** | 🟡 | El optimizador excluye por tope (`cash_limit`); la sugerencia de rendición se expone vía API/mobile. |
+| **Assign** | ✅ | Spec [023](../specs/023-rendicion-gracia-en-proximo-local.md): gracia en comercio sugerido (`SettlementGraceService`, `PlanningPairEligibilityChecker`), gate retiro, scheduler bloqueo/reassign. Override `settlement_grace_hours` por pool. |
 
 ---
 

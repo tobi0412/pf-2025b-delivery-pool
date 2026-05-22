@@ -33,7 +33,8 @@ public class LocalBatchMatchingOptimizer {
         int refillSinceDelivered,
         LocalDateTime slotEndAt,
         java.math.BigDecimal currentCashAmount,
-        java.math.BigDecimal cashLimit
+        java.math.BigDecimal cashLimit,
+        Long settlementDueBusinessId
     ) {}
 
     private final PlanningBatchRanker batchRanker;
@@ -111,7 +112,8 @@ public class LocalBatchMatchingOptimizer {
                     a.refillAssignmentsSinceLastDelivered(),
                     a.slotEndAt(),
                     a.currentCashAmount(),
-                    a.cashLimit()
+                    a.cashLimit(),
+                    a.settlementDueBusinessId()
                 )
             );
         }
@@ -193,7 +195,8 @@ public class LocalBatchMatchingOptimizer {
                         chosen.active() > 0 ? chosen.refillSinceDelivered() + 1 : 0,
                         chosen.slotEndAt(),
                         chosen.currentCashAmount(),
-                        chosen.cashLimit()
+                        chosen.cashLimit(),
+                        chosen.settlementDueBusinessId()
                     )
                 );
                 mutPlans.computeIfAbsent(chosen.riderId(), k -> new ArrayList<>())
@@ -252,7 +255,8 @@ public class LocalBatchMatchingOptimizer {
             agent.refillSinceDelivered(),
             agent.slotEndAt(),
             agent.currentCashAmount(),
-            agent.cashLimit()
+            agent.cashLimit(),
+            agent.settlementDueBusinessId()
         );
     }
 }

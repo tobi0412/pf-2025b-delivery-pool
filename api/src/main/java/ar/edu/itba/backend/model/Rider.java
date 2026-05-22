@@ -57,6 +57,13 @@ public class Rider {
     @Column(name = "cash_limit_exceeded_at")
     private LocalDateTime cashLimitExceededAt;
 
+    /** Comercio donde debe rendir durante la gracia (spec 023). */
+    @Column(name = "settlement_due_business_id")
+    private Long settlementDueBusinessId;
+
+    @Column(name = "settlement_due_deadline_at")
+    private LocalDateTime settlementDueDeadlineAt;
+
     /** Supabase auth.users.id vinculado al repartidor (SPEC §16.3). */
     @Column(name = "auth_user_id", length = 64)
     private String authUserId;
@@ -254,6 +261,22 @@ public class Rider {
 
     public void setCashLimitExceededAt(LocalDateTime cashLimitExceededAt) {
         this.cashLimitExceededAt = cashLimitExceededAt;
+    }
+
+    public Long getSettlementDueBusinessId() {
+        return settlementDueBusinessId;
+    }
+
+    public void setSettlementDueBusinessId(Long settlementDueBusinessId) {
+        this.settlementDueBusinessId = settlementDueBusinessId;
+    }
+
+    public LocalDateTime getSettlementDueDeadlineAt() {
+        return settlementDueDeadlineAt;
+    }
+
+    public void setSettlementDueDeadlineAt(LocalDateTime settlementDueDeadlineAt) {
+        this.settlementDueDeadlineAt = settlementDueDeadlineAt;
     }
 
     public String getAuthUserId() {

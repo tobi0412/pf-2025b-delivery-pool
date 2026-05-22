@@ -66,6 +66,15 @@ public record RiderDTO(
     @JsonProperty("settlement_hint_business_name")
     String settlementHintBusinessName,
 
+    @JsonProperty("settlement_due_business_id")
+    Long settlementDueBusinessId,
+
+    @JsonProperty("settlement_due_business_name")
+    String settlementDueBusinessName,
+
+    @JsonProperty("settlement_due_deadline_at")
+    java.time.LocalDateTime settlementDueDeadlineAt,
+
     @JsonProperty("payout_cbu")
     String payoutCbu,
 

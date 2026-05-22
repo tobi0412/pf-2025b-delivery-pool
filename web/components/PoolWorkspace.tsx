@@ -42,6 +42,8 @@ export type PoolRosterApi = {
     cash_limit?: number | null
     cash_settlement_blocked?: boolean | null
     settlement_required?: boolean | null
+    settlement_due_business_name?: string | null
+    settlement_due_deadline_at?: string | null
   }[]
 }
 
@@ -58,6 +60,16 @@ export type ShiftReservationRow = {
   checked_in: boolean
   checked_in_at?: string | null
   checked_out_at?: string | null
+}
+
+function formatGraceDeadline(iso: string | null | undefined): string | null {
+  if (!iso) return null
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return null
+  return new Intl.DateTimeFormat("es-AR", {
+    dateStyle: "short",
+    timeStyle: "short",
+  }).format(d)
 }
 
 /** @deprecated use ShiftReservationRow */
@@ -366,6 +378,13 @@ export default function PoolWorkspace({
                             <p className="text-xs text-muted-foreground">
                               Efectivo: {formatCash(r.current_cash_amount, r.cash_limit)}
                               {r.settlement_required ? " · tope alcanzado" : ""}
+                              {r.settlement_due_deadline_at
+                                ? ` · rendir antes de ${formatGraceDeadline(r.settlement_due_deadline_at) ?? r.settlement_due_deadline_at}${
+                                    r.settlement_due_business_name
+                                      ? ` en ${r.settlement_due_business_name}`
+                                      : ""
+                                  }`
+                                : ""}
                             </p>
                           )}
                           {isAdminHere && r.cash_settlement_blocked ? (

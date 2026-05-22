@@ -22,6 +22,9 @@ export interface RepartidorResponse {
   settlement_required?: boolean;
   settlement_hint_message?: string | null;
   settlement_hint_business_name?: string | null;
+  settlement_due_business_id?: number | null;
+  settlement_due_business_name?: string | null;
+  settlement_due_deadline_at?: string | null;
 }
 
 export function repartidorNombreCompleto(r: RepartidorResponse): string {

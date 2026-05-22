@@ -75,7 +75,8 @@ final class PlanningTestFixtures {
             activeOrders,
             null,
             BigDecimal.ZERO,
-            new BigDecimal("500000")
+            new BigDecimal("500000"),
+            null
         );
     }
 

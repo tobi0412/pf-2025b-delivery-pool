@@ -28,7 +28,7 @@ class RefillGateEvaluatorTest {
             1, -34.6, -58.38, -34.6, -58.38, 1, false,
             PlanningTestFixtures.BASE_TIME.minusMinutes(5),
             PlanningTestFixtures.BASE_TIME.minusHours(1), 0, null,
-            BigDecimal.ZERO, new BigDecimal("500000")
+            BigDecimal.ZERO, new BigDecimal("500000"), null
         );
         var candidate = PlanningTestFixtures.shipmentNear(99, 1, -34.601, -58.381, 5);
         assertEquals("stale_gps", evaluator.evaluateRefill(
@@ -44,7 +44,7 @@ class RefillGateEvaluatorTest {
             PlanningTestFixtures.BASE_TIME.minusMinutes(5),
             PlanningTestFixtures.BASE_TIME.minusHours(1),
             policies.refillMaxChain(), null,
-            BigDecimal.ZERO, new BigDecimal("500000")
+            BigDecimal.ZERO, new BigDecimal("500000"), null
         );
         var candidate = PlanningTestFixtures.shipmentNear(99, 1, -34.601, -58.381, 5);
         assertEquals("refill_max_chain", evaluator.evaluateRefill(
@@ -59,7 +59,7 @@ class RefillGateEvaluatorTest {
             1, -34.6, -58.38, -34.6, -58.38, 1, true,
             PlanningTestFixtures.BASE_TIME.minusSeconds(10),
             PlanningTestFixtures.BASE_TIME.minusHours(1), 0, null,
-            BigDecimal.ZERO, new BigDecimal("500000")
+            BigDecimal.ZERO, new BigDecimal("500000"), null
         );
         var candidate = PlanningTestFixtures.shipmentNear(99, 1, -34.601, -58.381, 5);
         assertEquals("refill_frequency_cap", evaluator.evaluateRefill(
@@ -76,7 +76,7 @@ class RefillGateEvaluatorTest {
             PlanningTestFixtures.BASE_TIME.minusHours(1),
             0,
             PlanningTestFixtures.BASE_TIME.plusMinutes(5),
-            BigDecimal.ZERO, new BigDecimal("500000")
+            BigDecimal.ZERO, new BigDecimal("500000"), null
         );
         var farCandidate = PlanningTestFixtures.shipment(99, 2, -34.80, -58.60, 5, -34.81, -58.61);
         assertEquals("shift_end_exceeded", evaluator.evaluateAssignment(
@@ -127,7 +127,7 @@ class RefillGateEvaluatorTest {
             1, -34.60, -58.38, -34.60, -58.38, 1, true,
             PlanningTestFixtures.BASE_TIME.minusMinutes(10),
             PlanningTestFixtures.BASE_TIME.minusHours(1), 0, null,
-            BigDecimal.ZERO, new BigDecimal("500000")
+            BigDecimal.ZERO, new BigDecimal("500000"), null
         );
         var inTravelLeg = new PlanningActiveLeg(
             false, true, -34.601, -58.381, -34.605, -58.385,

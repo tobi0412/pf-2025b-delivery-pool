@@ -29,6 +29,7 @@ public class OrderReassignService {
 
     private static final Logger log = LoggerFactory.getLogger(OrderReassignService.class);
     static final String REASSIGN_REASON_ASSIGNED_STALE = "ASSIGNED_STALE";
+    static final String REASSIGN_REASON_SETTLEMENT_GRACE = "SETTLEMENT_GRACE";
 
     private final OrderJpaDao orderDao;
     private final OrderIncidentJpaDao incidentDao;
@@ -89,6 +90,27 @@ public class OrderReassignService {
             );
         }
         return order;
+    }
+
+    public int reassignCashOrdersForRider(Rider rider, String reason) {
+        if (rider == null || rider.getId() == null) {
+            return 0;
+        }
+        List<Order> orders = orderDao.findAssignedCashOrdersWithoutPickupForRider(rider.getId());
+        Set<Long> poolIds = new HashSet<>();
+        int count = 0;
+        for (Order order : orders) {
+            if (reassignToPending(order, reason)) {
+                count++;
+                if (order.getBusiness() != null && order.getBusiness().getPool() != null) {
+                    poolIds.add(order.getBusiness().getPool().getId());
+                }
+            }
+        }
+        for (Long poolId : poolIds) {
+            eventPublisher.publishEvent(new PoolPlanningTriggerEvent(poolId));
+        }
+        return count;
     }
 
     private boolean reassignToPending(Order order, String reason) {

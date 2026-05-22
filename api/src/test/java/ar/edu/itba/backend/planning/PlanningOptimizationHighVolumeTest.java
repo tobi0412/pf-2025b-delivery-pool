@@ -1,5 +1,6 @@
 package ar.edu.itba.backend.planning;
 
+import ar.edu.itba.backend.config.CashSettlementProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -23,7 +24,7 @@ class PlanningOptimizationHighVolumeTest {
         var refill = new RefillGateEvaluator();
         var post = new PlanningProposalPostProcessor(refill);
         var metrics = new PlanningMetricsService();
-        var pairCheck = new PlanningPairEligibilityChecker();
+        var pairCheck = new PlanningPairEligibilityChecker(new CashSettlementProperties());
         var matrix = new PlanningReducedCostMatrix(pairCheck, metrics);
         var matching = new LocalBatchMatchingOptimizer(
             ranker, refill, post, matrix, new PlanningGeoClusterer(), metrics

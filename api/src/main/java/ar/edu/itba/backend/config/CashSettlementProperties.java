@@ -13,8 +13,21 @@ public class CashSettlementProperties {
 
     private boolean overdueBlockEnabled = true;
 
-    /** Horas sobre tope sin rendir antes de auto-bloqueo. */
+    /** Horas sobre tope sin rendir antes de auto-bloqueo (red de seguridad). */
     private int overdueBlockHours = 24;
+
+    /** Spec 023: gracia en próximo local antes de exclusión. */
+    private boolean graceEnabled = true;
+
+    /** Horas de gracia global si el pool no define override. */
+    private int graceHours = 2;
+
+    private boolean requireSettlementBeforePickupAtDueBusiness = true;
+
+    private boolean reassignOnBlock = true;
+
+    /** Intervalo del scheduler de gracia vencida (ms). */
+    private long graceCheckIntervalMs = 60_000L;
 
     public int getAutoBlockAfterRejects() {
         return autoBlockAfterRejects;
@@ -46,5 +59,45 @@ public class CashSettlementProperties {
 
     public void setOverdueBlockHours(int overdueBlockHours) {
         this.overdueBlockHours = overdueBlockHours;
+    }
+
+    public boolean isGraceEnabled() {
+        return graceEnabled;
+    }
+
+    public void setGraceEnabled(boolean graceEnabled) {
+        this.graceEnabled = graceEnabled;
+    }
+
+    public int getGraceHours() {
+        return graceHours;
+    }
+
+    public void setGraceHours(int graceHours) {
+        this.graceHours = graceHours;
+    }
+
+    public boolean isRequireSettlementBeforePickupAtDueBusiness() {
+        return requireSettlementBeforePickupAtDueBusiness;
+    }
+
+    public void setRequireSettlementBeforePickupAtDueBusiness(boolean requireSettlementBeforePickupAtDueBusiness) {
+        this.requireSettlementBeforePickupAtDueBusiness = requireSettlementBeforePickupAtDueBusiness;
+    }
+
+    public boolean isReassignOnBlock() {
+        return reassignOnBlock;
+    }
+
+    public void setReassignOnBlock(boolean reassignOnBlock) {
+        this.reassignOnBlock = reassignOnBlock;
+    }
+
+    public long getGraceCheckIntervalMs() {
+        return graceCheckIntervalMs;
+    }
+
+    public void setGraceCheckIntervalMs(long graceCheckIntervalMs) {
+        this.graceCheckIntervalMs = graceCheckIntervalMs;
     }
 }

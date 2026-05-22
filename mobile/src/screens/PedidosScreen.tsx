@@ -93,6 +93,19 @@ export default function PedidosScreen() {
     (riderCashAmount(repartidor) >= riderCashLimit(repartidor) &&
       riderCashLimit(repartidor) > 0 &&
       riderCashAmount(repartidor) > 0);
+  const settlementDueBusinessId = repartidor?.settlement_due_business_id ?? null;
+  const settlementDueDeadline = repartidor?.settlement_due_deadline_at ?? null;
+  const inSettlementGrace =
+    settlementRequired && settlementDueBusinessId != null && settlementDueDeadline != null;
+
+  const formatGraceCountdown = (iso: string) => {
+    const ms = new Date(iso).getTime() - Date.now();
+    if (ms <= 0) return 'gracia vencida';
+    const totalMin = Math.ceil(ms / 60000);
+    const h = Math.floor(totalMin / 60);
+    const m = totalMin % 60;
+    return h > 0 ? `${h}h ${m}m` : `${m} min`;
+  };
   const pendingSettlement = useMemo(
     () => cashSettlements.find((s) => s.status === 'PENDING') ?? null,
     [cashSettlements],
@@ -476,12 +489,32 @@ export default function PedidosScreen() {
     (order.payment_method ?? '').trim().toUpperCase() === 'CASH';
 
   const guardCashAction = (order: OrderSnapshot | PedidoResponse, action: () => void | Promise<void>) => {
-    if (settlementRequired && isCashOrder(order)) {
+    if (!settlementRequired || !isCashOrder(order)) {
+      void action();
+      return;
+    }
+    const pickupBusinessId = order.business?.id;
+    if (inSettlementGrace && pickupBusinessId === settlementDueBusinessId) {
+      if (!pendingSettlement) {
+        Alert.alert(
+          'Rendí efectivo primero',
+          `Antes de retirar en ${repartidor?.settlement_due_business_name ?? repartidor?.settlement_hint_business_name ?? 'el comercio sugerido'}, registrá la rendición de efectivo.`,
+          [
+            { text: 'Cancelar', style: 'cancel' },
+            { text: 'Liquidar', onPress: () => void handleLiquidarEfectivo() },
+          ]
+        );
+        return;
+      }
+      void action();
+      return;
+    }
+    if (inSettlementGrace && pickupBusinessId !== settlementDueBusinessId) {
       Alert.alert(
-        'Rendí efectivo primero',
-        repartidor?.settlement_hint_business_name
-          ? `Alcanzaste el tope. Rendí en ${repartidor.settlement_hint_business_name} antes de continuar con pedidos en efectivo.`
-          : 'Alcanzaste el tope de efectivo. Rendí antes de continuar con pedidos en efectivo.',
+        'Rendí en el comercio sugerido',
+        repartidor?.settlement_due_business_name
+          ? `Primero rendí en ${repartidor.settlement_due_business_name} antes de continuar con otros pedidos en efectivo.`
+          : 'Primero rendí en el comercio sugerido antes de continuar con otros pedidos en efectivo.',
         [
           { text: 'Cancelar', style: 'cancel' },
           { text: 'Liquidar', onPress: () => void handleLiquidarEfectivo() },
@@ -489,7 +522,16 @@ export default function PedidosScreen() {
       );
       return;
     }
-    void action();
+    Alert.alert(
+      'Rendí efectivo primero',
+      repartidor?.settlement_hint_business_name
+        ? `Alcanzaste el tope. Rendí en ${repartidor.settlement_hint_business_name} antes de continuar con pedidos en efectivo.`
+        : 'Alcanzaste el tope de efectivo. Rendí antes de continuar con pedidos en efectivo.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: 'Liquidar', onPress: () => void handleLiquidarEfectivo() },
+      ]
+    );
   };
 
   const pedidosActivos = useMemo(
@@ -861,9 +903,11 @@ export default function PedidosScreen() {
         <TouchableOpacity style={styles.settlementRequiredBanner} onPress={handleLiquidarEfectivo}>
           <MaterialCommunityIcons name="alert-circle-outline" size={18} color="#b45309" />
           <Text style={styles.settlementRequiredText}>
-            {repartidor?.settlement_hint_business_name
-              ? `Alcanzaste el tope. Rendí en ${repartidor.settlement_hint_business_name} antes de seguir con pedidos en efectivo.`
-              : 'Alcanzaste el tope de efectivo. Rendí antes de seguir con pedidos en efectivo.'}
+            {inSettlementGrace && settlementDueDeadline
+              ? `Rendí en ${repartidor?.settlement_due_business_name ?? repartidor?.settlement_hint_business_name ?? 'el comercio sugerido'} al próximo retiro · quedan ${formatGraceCountdown(settlementDueDeadline)}`
+              : repartidor?.settlement_hint_business_name
+                ? `Alcanzaste el tope. Rendí en ${repartidor.settlement_hint_business_name} antes de seguir con pedidos en efectivo.`
+                : 'Alcanzaste el tope de efectivo. Rendí antes de seguir con pedidos en efectivo.'}
           </Text>
         </TouchableOpacity>
       ) : null}

@@ -238,7 +238,10 @@ public class PoolService {
                 r.getCurrentCashAmount() != null ? r.getCurrentCashAmount() : BigDecimal.ZERO,
                 r.getCashLimit() != null ? r.getCashLimit() : new BigDecimal("500000"),
                 Boolean.TRUE.equals(r.getCashSettlementBlocked()),
-                RiderCashBalanceHelper.isSettlementRequired(r)
+                RiderCashBalanceHelper.isSettlementRequired(r),
+                r.getSettlementDueBusinessId(),
+                resolveDueBusinessName(r.getSettlementDueBusinessId()),
+                r.getSettlementDueDeadlineAt()
             ))
             .toList();
         return new PoolRosterDTO(PoolDTOMapper.map(pool), businesses, riders);
@@ -372,6 +375,13 @@ public class PoolService {
         String sn = r.getSurname() != null ? r.getSurname() : "";
         String s = (fn + " " + sn).trim();
         return s.isEmpty() ? ("Repartidor #" + r.getId()) : s;
+    }
+
+    private String resolveDueBusinessName(Long businessId) {
+        if (businessId == null) {
+            return null;
+        }
+        return businessJpaDao.findById(businessId).map(Business::getName).orElse(null);
     }
 
     public Pool createPool(PoolCreateDTO dto, Authentication authentication) {
@@ -544,6 +554,12 @@ public class PoolService {
                 throw new IllegalArgumentException("cost_equal_share_ratio debe estar en [0, 1]");
             }
             pool.setCostEqualShareRatio(alpha);
+        }
+        if (dto.settlementGraceHours() != null) {
+            if (dto.settlementGraceHours() < 1) {
+                throw new IllegalArgumentException("settlement_grace_hours debe ser >= 1");
+            }
+            pool.setSettlementGraceHours(dto.settlementGraceHours());
         }
         return pool;
     }

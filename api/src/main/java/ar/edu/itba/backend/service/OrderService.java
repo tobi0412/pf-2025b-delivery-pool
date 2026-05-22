@@ -45,6 +45,7 @@ public class OrderService {
     private final PlanningProperties planningProperties;
     private final GeoapifyGeocodeService geoapifyGeocodeService;
     private final NotificationService notificationService;
+    private final SettlementGraceService settlementGraceService;
 
     public OrderService(
         OrderJpaDao orderDao,
@@ -55,7 +56,8 @@ public class OrderService {
         ApplicationEventPublisher eventPublisher,
         PlanningProperties planningProperties,
         GeoapifyGeocodeService geoapifyGeocodeService,
-        NotificationService notificationService
+        NotificationService notificationService,
+        SettlementGraceService settlementGraceService
     ) {
         this.orderDao = orderDao;
         this.businessJpaDao = businessJpaDao;
@@ -66,6 +68,7 @@ public class OrderService {
         this.planningProperties = planningProperties;
         this.geoapifyGeocodeService = geoapifyGeocodeService;
         this.notificationService = notificationService;
+        this.settlementGraceService = settlementGraceService;
     }
 
     public List<Order> getOrders(OrderStatus status, Long businessId, Long riderId, AuthUserIds.OrderAccessFilter filter) {
@@ -477,6 +480,9 @@ public class OrderService {
         LocalDateTime now = LocalDateTime.now();
 
         if (newStatus == OrderStatus.IN_TRAVEL && order.getPickedUpDate() == null) {
+            if (order.getRider() != null) {
+                settlementGraceService.assertPickupAllowed(order, order.getRider());
+            }
             order.setPickedUpDate(now);
         }
         if (newStatus == OrderStatus.CANCELLED && order.getCancelledDate() == null) {
@@ -583,10 +589,19 @@ public class OrderService {
 
         if (order.getPaymentMethod() != null && "CASH".equalsIgnoreCase(order.getPaymentMethod().trim())) {
             BigDecimal orderAmount = order.getAmount() != null ? order.getAmount() : BigDecimal.ZERO;
-            BigDecimal current = rider.getCurrentCashAmount() != null ? rider.getCurrentCashAmount() : BigDecimal.ZERO;
-            BigDecimal limit = rider.getCashLimit() != null ? rider.getCashLimit() : new BigDecimal("500000");
-            if (current.add(orderAmount).compareTo(limit) > 0) {
-                throw new IllegalArgumentException("El rider superaría el límite de efectivo con este pedido en efectivo");
+            long pickupBusinessId = order.getBusiness() != null ? order.getBusiness().getId() : 0L;
+            var cashReject = settlementGraceService.rejectCashPairReason(
+                rider,
+                pickupBusinessId,
+                orderAmount,
+                order.getPaymentMethod()
+            );
+            if (cashReject.isPresent()) {
+                throw new IllegalArgumentException(
+                    "cash_limit".equals(cashReject.get())
+                        ? "El rider superaría el límite de efectivo con este pedido en efectivo"
+                        : "El rider debe rendir efectivo en el comercio indicado antes de recibir este pedido"
+                );
             }
         }
 

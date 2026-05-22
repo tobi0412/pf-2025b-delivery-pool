@@ -178,4 +178,20 @@ public class RiderJpaDao {
             .getResultList();
     }
 
+    public List<Rider> findSettlementGraceExpired(LocalDateTime now) {
+        return em.createQuery(
+                """
+                SELECT r FROM Rider r
+                WHERE r.pool IS NOT NULL
+                  AND r.cashSettlementBlocked = false
+                  AND r.settlementDueDeadlineAt IS NOT NULL
+                  AND r.settlementDueDeadlineAt < :now
+                  AND r.currentCashAmount >= r.cashLimit
+                """,
+                Rider.class
+            )
+            .setParameter("now", now)
+            .getResultList();
+    }
+
 }

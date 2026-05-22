@@ -28,8 +28,9 @@ Estado del código frente a cada spec en [`specs/`](./). Actualizado **mayo 2026
 | 020 | [antifraude-rendicion-bilateral](./020-antifraude-rendicion-bilateral.md) | ✅ | `CashSettlementBilateralIntegrationTest` |
 | 021 ✅ | [rendicion-proximo-local-y-saldos](./021-rendicion-proximo-local-y-saldos.md) | ✅ | `SettlementSuggestionIntegrationTest`, `LiquidationCashBalanceIntegrationTest` |
 | 022 ✅ | [compensacion-diaria-comprobantes](./022-compensacion-diaria-comprobantes.md) | ✅ | `CashCompensationIntegrationTest`, `DailyCashCompensationSchedulerTest` |
+| 023 ✅ | [rendicion-gracia-en-proximo-local](./023-rendicion-gracia-en-proximo-local.md) | ✅ | `SettlementGraceIntegrationTest`, `SettlementGraceDisabledIntegrationTest`, `PlanningPairEligibilityCheckerTest` |
 
-**Progreso:** 22 completos · 0 parciales · 0 pendientes (de 22)
+**Progreso:** 23 completos · 0 parciales · 0 propuestas
 
 Alcance vs PDF del informe: [`documentacion/informe-alcance.md`](../documentacion/informe-alcance.md).
 

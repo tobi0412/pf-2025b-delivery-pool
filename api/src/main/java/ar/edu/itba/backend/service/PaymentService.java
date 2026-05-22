@@ -45,6 +45,7 @@ public class PaymentService {
     private final SettlementSuggestionService settlementSuggestionService;
     private final CashSettlementProperties cashSettlementProperties;
     private final RiderComplianceService complianceService;
+    private final SettlementGraceService settlementGraceService;
 
     public PaymentService(
         PaymentJpaDao paymentJpaDao,
@@ -55,7 +56,8 @@ public class PaymentService {
         EmailService emailService,
         SettlementSuggestionService settlementSuggestionService,
         CashSettlementProperties cashSettlementProperties,
-        RiderComplianceService complianceService
+        RiderComplianceService complianceService,
+        SettlementGraceService settlementGraceService
     ) {
         this.paymentJpaDao = paymentJpaDao;
         this.riderJpaDao = riderJpaDao;
@@ -66,6 +68,7 @@ public class PaymentService {
         this.settlementSuggestionService = settlementSuggestionService;
         this.cashSettlementProperties = cashSettlementProperties;
         this.complianceService = complianceService;
+        this.settlementGraceService = settlementGraceService;
     }
 
     /**
@@ -84,7 +87,7 @@ public class PaymentService {
         }
         BigDecimal current = safeCash(rider.getCurrentCashAmount());
         rider.setCurrentCashAmount(current.add(amount));
-        RiderCashBalanceHelper.refreshCashLimitExceededAt(rider);
+        settlementGraceService.afterCashBalanceChanged(rider);
 
         Payment p = new Payment();
         p.setRider(rider);
@@ -181,7 +184,7 @@ public class PaymentService {
             throw new IllegalArgumentException("El rider no tiene suficiente efectivo registrado");
         }
         rider.setCurrentCashAmount(current.subtract(payment.getAmount()));
-        RiderCashBalanceHelper.refreshCashLimitExceededAt(rider);
+        settlementGraceService.afterCashBalanceChanged(rider);
 
         payment.setStatus(PaymentStatus.CONFIRMED);
         payment.setConfirmedAt(LocalDateTime.now());
@@ -210,6 +213,13 @@ public class PaymentService {
 
         notificationService.notifyCashSettlementRejected(payment.getRider(), payment);
         maybeAutoBlockAfterReject(payment.getRider());
+        if (RiderCashBalanceHelper.isSettlementRequired(payment.getRider())
+            && settlementGraceService.isInSettlementDue(payment.getRider())) {
+            settlementGraceService.blockAndReassign(
+                payment.getRider(),
+                SettlementGraceService.REASON_REJECTED_OVER_LIMIT
+            );
+        }
 
         return toSettlementResponse(payment);
     }

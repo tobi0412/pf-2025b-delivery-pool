@@ -79,6 +79,15 @@ public class RiderComplianceService {
         );
     }
 
+    public void recordCashSettlementGraceExpired(Rider rider, Pool pool) {
+        record(
+            rider,
+            pool,
+            ComplianceEventCode.CASH_SETTLEMENT_GRACE_EXPIRED,
+            "{\"grace_expired\":true}"
+        );
+    }
+
     public void recordCashSettlementManualBlock(Rider rider, Pool pool, String reason) {
         String safe = reason != null ? reason.replace("\"", "'") : "";
         record(

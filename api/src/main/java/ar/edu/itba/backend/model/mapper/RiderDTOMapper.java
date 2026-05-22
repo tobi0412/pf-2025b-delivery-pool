@@ -31,6 +31,9 @@ public class RiderDTOMapper {
             RiderCashBalanceHelper.isSettlementRequired(rider),
             null,
             null,
+            null,
+            null,
+            null,
             rider.getPayoutCbu(),
             rider.getPayoutAlias()
         );

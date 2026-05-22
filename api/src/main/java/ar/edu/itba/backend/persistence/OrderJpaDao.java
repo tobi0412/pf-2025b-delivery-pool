@@ -334,6 +334,23 @@ public class OrderJpaDao {
             .getResultList();
     }
 
+    public List<Order> findAssignedCashOrdersWithoutPickupForRider(long riderId) {
+        return em.createQuery("""
+                SELECT DISTINCT o FROM Order o
+                JOIN FETCH o.business b
+                LEFT JOIN FETCH b.pool
+                LEFT JOIN FETCH o.rider
+                WHERE o.rider.id = :rid
+                  AND o.status = :st
+                  AND o.pickedUpDate IS NULL
+                  AND UPPER(TRIM(o.paymentMethod)) = 'CASH'
+                ORDER BY o.assignedDate ASC NULLS LAST, o.id ASC
+                """, Order.class)
+            .setParameter("rid", riderId)
+            .setParameter("st", OrderStatus.ASSIGNED)
+            .getResultList();
+    }
+
     public List<Object[]> countDeliveredByBusinessInPoolBetween(
         long poolId,
         LocalDateTime start,

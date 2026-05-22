@@ -212,11 +212,16 @@ Recomendación MVP: **B3** activo desde mayo 2026; el rider solo puede rendir en
 
 ### 5.4 Integración con asignación (Fig. 4)
 
-Cuando el rider supera tope y tiene pedido CASH pendiente de asignar:
+**Comportamiento implementado (spec 023, mayo 2026):**
 
-1. No asignar nuevo pedido CASH hasta rendición **CONFIRMED** o monto en mano bajo tope.
-2. App muestra banner: **“Rendí $X en {nombre comercio sugerido} antes de continuar”**.
-3. Tras confirmación del comercio, el optimizador puede incluirlo de nuevo.
+1. Al superar tope, el rider entra en **SETTLEMENT_DUE**: se persiste comercio sugerido (`settlement_due_business_id`) y deadline (`settlement_due_deadline_at`, default 2 h; override por pool vía `settlement_grace_hours`).
+2. Durante la gracia, el optimizador **permite** pedidos **CASH** con pickup en el comercio due (aunque el saldo supere el tope); **rechaza** CASH con pickup en otro comercio (`settlement_due_wrong_pickup`).
+3. Al retirar en el comercio due, la API y mobile exigen rendición **PENDING** o **CONFIRMED** reciente (gate `IN_TRAVEL`) si el saldo sigue ≥ tope.
+4. App muestra banner: **“Rendí en {comercio} al próximo retiro · quedan {countdown}”** y `guardCashAction` alineado con la API.
+5. Si vence el deadline sin regularizar → `cash_settlement_blocked` + reassign de pedidos CASH `ASSIGNED` sin pickup (`SettlementGraceScheduler`).
+6. Tras confirmación del comercio (saldo bajo tope), el rider vuelve al planning normal.
+
+Con `app.cash-settlement.grace-enabled=false`, se mantiene el comportamiento legacy (exclusión CASH inmediata por `cash_limit`).
 
 ---
 
@@ -278,7 +283,7 @@ Al `POST /api/liquidations/{id}/close`:
 | Trigger | Acción |
 |---------|--------|
 | Rendición rechazada sin reintento exitoso en X h | Flag `cash_settlement_blocked` |
-| `current_cash_amount` > tope y sin rendición pendiente/confirmada | Excluir de planning |
+| `current_cash_amount` ≥ tope | Gracia en comercio sugerido ([023](../specs/023-rendicion-gracia-en-proximo-local.md)): `SETTLEMENT_DUE` + assign CASH solo al due business → bloqueo + reassign si vence deadline. Con `grace-enabled=false`, exclusión CASH inmediata (`cash_limit`). |
 | Admin manual | Desbloquear / marcar fraude (auditoría) |
 
 El rider bloqueado: sin assign, sin honorario en cierre (regla existente `dinero-liquidacion.md` §5).

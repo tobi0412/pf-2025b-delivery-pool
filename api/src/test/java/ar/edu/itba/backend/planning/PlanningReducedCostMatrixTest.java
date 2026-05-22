@@ -1,5 +1,6 @@
 package ar.edu.itba.backend.planning;
 
+import ar.edu.itba.backend.config.CashSettlementProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -19,7 +20,7 @@ class PlanningReducedCostMatrixTest {
     @BeforeEach
     void setUp() {
         metrics = new PlanningMetricsService();
-        matrixBuilder = new PlanningReducedCostMatrix(new PlanningPairEligibilityChecker(), metrics);
+        matrixBuilder = new PlanningReducedCostMatrix(new PlanningPairEligibilityChecker(new CashSettlementProperties()), metrics);
         refill = new RefillGateEvaluator();
     }
 
@@ -33,7 +34,7 @@ class PlanningReducedCostMatrixTest {
         );
         var agent = new LocalBatchMatchingOptimizer.AgentMut(
             1, -34.60, -58.38, -34.60, -58.38, 0, true,
-            null, null, 0, null, BigDecimal.ZERO, new BigDecimal("500000")
+            null, null, 0, null, BigDecimal.ZERO, new BigDecimal("500000"), null
         );
         var input = PlanningTestFixtures.input(
             List.of(PlanningTestFixtures.agent(1, -34.60, -58.38, 0, true)),
@@ -66,7 +67,7 @@ class PlanningReducedCostMatrixTest {
         var agent = new PlanningAgentSnapshot(
             1, -34.60, -58.38, -34.60, -58.38, 0, true,
             null, null, 0, null,
-            new BigDecimal("499000"), new BigDecimal("500000")
+            new BigDecimal("499000"), new BigDecimal("500000"), null
         );
         var shipment = new PlanningShipmentSnapshot(
             10, 1, -34.601, -58.381,
@@ -76,7 +77,7 @@ class PlanningReducedCostMatrixTest {
         var input = PlanningTestFixtures.input(List.of(agent), List.of(shipment), 5, 3, null);
         var mut = new LocalBatchMatchingOptimizer.AgentMut(
             1, -34.60, -58.38, -34.60, -58.38, 0, true,
-            null, null, 0, null, agent.currentCashAmount(), agent.cashLimit()
+            null, null, 0, null, agent.currentCashAmount(), agent.cashLimit(), agent.settlementDueBusinessId()
         );
 
         var built = matrixBuilder.build(
@@ -117,7 +118,7 @@ class PlanningReducedCostMatrixTest {
         );
         var mut = new LocalBatchMatchingOptimizer.AgentMut(
             1, near.latitude(), near.longitude(), near.gpsLatitude(), near.gpsLongitude(),
-            0, true, null, null, 0, null, near.currentCashAmount(), near.cashLimit()
+            0, true, null, null, 0, null, near.currentCashAmount(), near.cashLimit(), null
         );
         var counting = new CountingTravelCostsEstimator(PlanningTestFixtures.haversineEstimator(), true);
 

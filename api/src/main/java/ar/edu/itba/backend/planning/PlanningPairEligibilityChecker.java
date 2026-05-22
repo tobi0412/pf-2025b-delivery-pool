@@ -1,6 +1,6 @@
 package ar.edu.itba.backend.planning;
 
-import ar.edu.itba.backend.util.GeoUtils;
+import ar.edu.itba.backend.config.CashSettlementProperties;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -12,16 +12,23 @@ import java.util.Optional;
 @Component
 public class PlanningPairEligibilityChecker {
 
+    private final CashSettlementProperties cashSettlementProperties;
+
+    public PlanningPairEligibilityChecker(CashSettlementProperties cashSettlementProperties) {
+        this.cashSettlementProperties = cashSettlementProperties;
+    }
+
     public Optional<String> rejectReason(
         PlanningAgentSnapshot agent,
         PlanningShipmentSnapshot shipment,
         PlanningPoolContext pool
     ) {
-        if (isCashOverLimit(agent, shipment)) {
-            return Optional.of("cash_limit");
+        Optional<String> cashReason = cashRejectReason(agent, shipment);
+        if (cashReason.isPresent()) {
+            return cashReason;
         }
         if (pool != null && pool.operationRadiusMeters() != null && pool.operationRadiusMeters() > 0) {
-            double d = GeoUtils.distanceMeters(
+            double d = ar.edu.itba.backend.util.GeoUtils.distanceMeters(
                 shipment.pickupLatitude(),
                 shipment.pickupLongitude(),
                 agent.gpsLatitude(),
@@ -55,17 +62,30 @@ public class PlanningPairEligibilityChecker {
         return Optional.empty();
     }
 
-    private static boolean isCashOverLimit(PlanningAgentSnapshot agent, PlanningShipmentSnapshot shipment) {
+    Optional<String> cashRejectReason(PlanningAgentSnapshot agent, PlanningShipmentSnapshot shipment) {
         if (shipment.paymentMethod() == null || !"CASH".equalsIgnoreCase(shipment.paymentMethod().trim())) {
-            return false;
+            return Optional.empty();
         }
         BigDecimal amount = shipment.amount() != null ? shipment.amount() : BigDecimal.ZERO;
         BigDecimal current = agent.currentCashAmount() != null ? agent.currentCashAmount() : BigDecimal.ZERO;
         BigDecimal limit = agent.cashLimit() != null ? agent.cashLimit() : new BigDecimal("500000");
-        return current.add(amount).compareTo(limit) > 0;
+
+        if (cashSettlementProperties.isGraceEnabled() && agent.settlementDueBusinessId() != null) {
+            if (agent.settlementDueBusinessId().equals(shipment.businessId())) {
+                return Optional.empty();
+            }
+            if (current.compareTo(limit) >= 0) {
+                return Optional.of("settlement_due_wrong_pickup");
+            }
+        }
+
+        if (current.add(amount).compareTo(limit) > 0) {
+            return Optional.of("cash_limit");
+        }
+        return Optional.empty();
     }
 
     private static boolean insideDisk(double lat, double lon, double centerLat, double centerLon, int radiusMeters) {
-        return GeoUtils.distanceMeters(lat, lon, centerLat, centerLon) <= radiusMeters;
+        return ar.edu.itba.backend.util.GeoUtils.distanceMeters(lat, lon, centerLat, centerLon) <= radiusMeters;
     }
 }

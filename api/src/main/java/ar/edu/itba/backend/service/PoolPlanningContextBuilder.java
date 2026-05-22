@@ -12,6 +12,7 @@ import ar.edu.itba.backend.planning.PlanningShipmentSnapshot;
 import ar.edu.itba.backend.planning.RiderPlanningCoordinates;
 import ar.edu.itba.backend.planning.config.PlanningProperties;
 import ar.edu.itba.backend.shifts.config.ShiftsProperties;
+import ar.edu.itba.backend.config.CashSettlementProperties;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
@@ -26,6 +27,7 @@ public class PoolPlanningContextBuilder {
 
     private final PlanningProperties props;
     private final ShiftsProperties shiftsProperties;
+    private final CashSettlementProperties cashSettlementProperties;
     private final PlanningCoordinatesHydrationService coordinatesHydration;
     private final OrderJpaDao orderJpaDao;
     private final ShiftReservationJpaDao reservationJpaDao;
@@ -33,12 +35,14 @@ public class PoolPlanningContextBuilder {
     public PoolPlanningContextBuilder(
         PlanningProperties props,
         ShiftsProperties shiftsProperties,
+        CashSettlementProperties cashSettlementProperties,
         PlanningCoordinatesHydrationService coordinatesHydration,
         OrderJpaDao orderJpaDao,
         ShiftReservationJpaDao reservationJpaDao
     ) {
         this.props = props;
         this.shiftsProperties = shiftsProperties;
+        this.cashSettlementProperties = cashSettlementProperties;
         this.coordinatesHydration = coordinatesHydration;
         this.orderJpaDao = orderJpaDao;
         this.reservationJpaDao = reservationJpaDao;
@@ -131,7 +135,8 @@ public class PoolPlanningContextBuilder {
                     refillSinceDelivered,
                     slotEndByRider.get(r.getId()),
                     r.getCurrentCashAmount(),
-                    r.getCashLimit()
+                    r.getCashLimit(),
+                    resolveSettlementDueBusinessId(r)
                 )
             );
         }
@@ -202,5 +207,18 @@ public class PoolPlanningContextBuilder {
             o.getAssignedDate(),
             businessId
         );
+    }
+
+    private Long resolveSettlementDueBusinessId(Rider rider) {
+        if (!cashSettlementProperties.isGraceEnabled()) {
+            return null;
+        }
+        if (rider.getSettlementDueBusinessId() == null || rider.getSettlementDueDeadlineAt() == null) {
+            return null;
+        }
+        if (!RiderCashBalanceHelper.isSettlementRequired(rider)) {
+            return null;
+        }
+        return rider.getSettlementDueBusinessId();
     }
 }

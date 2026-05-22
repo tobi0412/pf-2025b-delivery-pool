@@ -76,6 +76,10 @@ public class Pool {
     @Column(name = "require_all_inbound_before_payout")
     private Boolean requireAllInboundBeforePayout;
 
+    /** Horas de gracia para rendir tras superar tope (spec 023); null = global. */
+    @Column(name = "settlement_grace_hours")
+    private Integer settlementGraceHours;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 
@@ -308,6 +312,14 @@ public class Pool {
 
     public void setRequireAllInboundBeforePayout(Boolean requireAllInboundBeforePayout) {
         this.requireAllInboundBeforePayout = requireAllInboundBeforePayout;
+    }
+
+    public Integer getSettlementGraceHours() {
+        return settlementGraceHours;
+    }
+
+    public void setSettlementGraceHours(Integer settlementGraceHours) {
+        this.settlementGraceHours = settlementGraceHours;
     }
 
     public LocalDateTime getCreatedAt() {

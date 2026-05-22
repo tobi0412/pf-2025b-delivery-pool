@@ -256,4 +256,22 @@ public class PaymentJpaDao {
             .getSingleResult();
         return n != null ? n : 0L;
     }
+
+    public boolean existsOpenCashSettlementAtBusiness(long riderId, long businessId) {
+        Long count = em.createQuery(
+                """
+                SELECT COUNT(p) FROM Payment p
+                WHERE p.rider.id = :rid AND p.business.id = :bid
+                  AND p.type = :t AND p.status IN (:pending, :confirmed)
+                """,
+                Long.class
+            )
+            .setParameter("rid", riderId)
+            .setParameter("bid", businessId)
+            .setParameter("t", PaymentType.CASH_SETTLED)
+            .setParameter("pending", PaymentStatus.PENDING)
+            .setParameter("confirmed", PaymentStatus.CONFIRMED)
+            .getSingleResult();
+        return count != null && count > 0;
+    }
 }
