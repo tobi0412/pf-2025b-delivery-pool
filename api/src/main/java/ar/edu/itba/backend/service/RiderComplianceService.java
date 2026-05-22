@@ -98,6 +98,15 @@ public class RiderComplianceService {
         );
     }
 
+    public void recordPoolRemovalFraud(Rider rider, Pool pool) {
+        record(
+            rider,
+            pool,
+            ComplianceEventCode.POOL_REMOVAL_FRAUD,
+            "{\"fraud_removal\":true}"
+        );
+    }
+
     @Transactional(readOnly = true)
     public List<RiderComplianceEventDTO> listByPool(long poolId, int limit) {
         return eventDao.findByPoolId(poolId, limit).stream()

@@ -31,6 +31,19 @@ public class PoolJpaDao {
         return DaoUtils.paginatedQuery(em, nativeQuery, query, offset, limit);
     }
 
+    public List<Pool> findDiscoverable(int limit) {
+        return em.createQuery(
+                """
+                SELECT p FROM Pool p
+                WHERE p.active = true AND p.openForRequests = true
+                ORDER BY p.id ASC
+                """,
+                Pool.class
+            )
+            .setMaxResults(limit)
+            .getResultList();
+    }
+
     public Pool merge(Pool pool) {
         return em.merge(pool);
     }

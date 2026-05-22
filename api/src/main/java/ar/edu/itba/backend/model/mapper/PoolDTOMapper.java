@@ -20,7 +20,10 @@ public final class PoolDTOMapper {
             pool.getActive(),
             pool.getHourlyRate(),
             pool.getCostEqualShareRatio(),
-            pool.getSettlementGraceHours()
+            pool.getSettlementGraceHours(),
+            pool.getOpenForRequests(),
+            pool.getMaxRiders(),
+            pool.getMaxBusinesses()
         );
     }
 }

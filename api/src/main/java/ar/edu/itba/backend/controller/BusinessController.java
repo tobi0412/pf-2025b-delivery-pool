@@ -10,6 +10,8 @@ import ar.edu.itba.backend.model.Business;
 import ar.edu.itba.backend.model.mapper.BusinessDTOMapper;
 import ar.edu.itba.backend.security.AuthUserIds;
 import ar.edu.itba.backend.service.BusinessService;
+import ar.edu.itba.backend.dto.PoolJoinRequestDTO;
+import ar.edu.itba.backend.service.PoolJoinRequestService;
 import ar.edu.itba.backend.service.PoolService;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,11 +30,17 @@ public class BusinessController {
 
     private final BusinessService businessService;
     private final PoolService poolService;
+    private final PoolJoinRequestService poolJoinRequestService;
 
     @Autowired
-    public BusinessController(BusinessService businessService, PoolService poolService) {
+    public BusinessController(
+        BusinessService businessService,
+        PoolService poolService,
+        PoolJoinRequestService poolJoinRequestService
+    ) {
         this.businessService = businessService;
         this.poolService = poolService;
+        this.poolJoinRequestService = poolJoinRequestService;
     }
 
     @GetMapping
@@ -107,6 +115,11 @@ public class BusinessController {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
         return ResponseEntity.ok(BusinessDTOMapper.map(mine.get(0)));
+    }
+
+    @GetMapping("/me/join-requests")
+    public ResponseEntity<List<PoolJoinRequestDTO>> myJoinRequests(Authentication authentication) {
+        return ResponseEntity.ok(poolJoinRequestService.listMine(authentication));
     }
 
     @PostMapping("/me/join-pool")

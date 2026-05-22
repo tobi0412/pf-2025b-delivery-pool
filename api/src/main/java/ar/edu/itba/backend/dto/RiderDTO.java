@@ -79,6 +79,12 @@ public record RiderDTO(
     String payoutCbu,
 
     @JsonProperty("payout_alias")
-    String payoutAlias
+    String payoutAlias,
+
+    @JsonProperty("pool_join_blocked")
+    Boolean poolJoinBlocked,
+
+    @JsonProperty("pool_join_blocked_reason")
+    String poolJoinBlockedReason
 ) {
 }

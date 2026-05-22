@@ -47,6 +47,9 @@ public class PlanningIntegrationFixture {
 
     public record Scenario(long poolId, long businessId, long riderId, Long orderId) {}
 
+    /** Pool + admin + rider sin pool (para discovery/join requests). */
+    public record LoneRiderScenario(long poolId, long businessId, long riderId) {}
+
     /** Pool + comercio + pedido READY, sin repartidores en el pool (REQ 3.3). */
     public record PoolOrderScenario(long poolId, long businessId, long orderId) {}
 
@@ -120,6 +123,29 @@ public class PlanningIntegrationFixture {
         }
 
         return new Scenario(pool.getId(), business.getId(), rider.getId(), orderId);
+    }
+
+    /** Rider queda fuera del pool pero cerca del centro (discovery elegible). */
+    @Transactional
+    public LoneRiderScenario seedLoneRiderNearPool() {
+        var scenario = seedPoolWithRiderAndBusiness();
+        Rider rider = riderDao.findById(scenario.riderId()).orElseThrow();
+        rider.setPool(null);
+        Pool pool = poolDao.findById(scenario.poolId()).orElseThrow();
+        pool.setOpenForRequests(true);
+        poolDao.merge(pool);
+        return new LoneRiderScenario(scenario.poolId(), scenario.businessId(), scenario.riderId());
+    }
+
+    @Transactional
+    public Business addOutsiderBusinessNearPool(double lat, double lon) {
+        long n = SEQ.incrementAndGet();
+        Business business = new Business("Out IT " + n, "out-it-" + n + "@test.local", "777", "Av Out 1");
+        business.setActive(true);
+        business.setLatitude(lat);
+        business.setLongitude(lon);
+        businessDao.create(business);
+        return business;
     }
 
     @Transactional

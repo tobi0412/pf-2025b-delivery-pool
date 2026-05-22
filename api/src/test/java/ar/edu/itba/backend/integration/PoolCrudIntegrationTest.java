@@ -41,6 +41,9 @@ class PoolCrudIntegrationTest {
             true,
             new java.math.BigDecimal("8000"),
             new java.math.BigDecimal("0.5"),
+            null,
+            null,
+            null,
             null
         ), null);
         assertNotNull(created.getId());

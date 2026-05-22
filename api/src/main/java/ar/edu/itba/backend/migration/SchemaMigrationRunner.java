@@ -29,7 +29,8 @@ public class SchemaMigrationRunner {
         "V003__liquidation_cash_balance_snapshot.sql",
         "V004__rider_cash_limit_exceeded_at.sql",
         "V005__cash_compensation_cycles.sql",
-        "V006__settlement_grace.sql"
+        "V006__settlement_grace.sql",
+        "V007__pool_discovery_join_requests.sql"
     );
 
     private final JdbcTemplate jdbcTemplate;

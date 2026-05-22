@@ -210,6 +210,9 @@ public class RiderService {
         if (rider.getPool() != null) {
             throw new IllegalArgumentException("Ya pertenecés a otro pool; salí antes de unirte a otro.");
         }
+        if (Boolean.TRUE.equals(rider.getPoolJoinBlocked())) {
+            throw new IllegalArgumentException("No podés unirte a pools por una sanción previa.");
+        }
         shiftReservationService.reserveAllForJoin(rider, target, dto.reservationRequests());
         PoolTermsAcceptance.requireAndRecordRider(target, rider, dto.termsVersion(), dto.termsAccepted());
         rider.setPool(target);

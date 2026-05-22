@@ -84,6 +84,18 @@ public class Rider {
     @Column(name = "payout_alias", length = 64)
     private String payoutAlias;
 
+    @Column(name = "pool_join_blocked")
+    private Boolean poolJoinBlocked;
+
+    @Column(name = "pool_join_blocked_reason", length = 64)
+    private String poolJoinBlockedReason;
+
+    @Column(name = "pool_join_blocked_at")
+    private LocalDateTime poolJoinBlockedAt;
+
+    @Column(name = "pool_join_blocked_pool_id")
+    private Long poolJoinBlockedPoolId;
+
     @PrePersist
     void prePersist() {
         if (currentCashAmount == null) {
@@ -94,6 +106,9 @@ public class Rider {
         }
         if (cashSettlementBlocked == null) {
             cashSettlementBlocked = false;
+        }
+        if (poolJoinBlocked == null) {
+            poolJoinBlocked = false;
         }
     }
 
@@ -325,6 +340,38 @@ public class Rider {
 
     public void setPayoutAlias(String payoutAlias) {
         this.payoutAlias = payoutAlias;
+    }
+
+    public Boolean getPoolJoinBlocked() {
+        return poolJoinBlocked;
+    }
+
+    public void setPoolJoinBlocked(Boolean poolJoinBlocked) {
+        this.poolJoinBlocked = poolJoinBlocked;
+    }
+
+    public String getPoolJoinBlockedReason() {
+        return poolJoinBlockedReason;
+    }
+
+    public void setPoolJoinBlockedReason(String poolJoinBlockedReason) {
+        this.poolJoinBlockedReason = poolJoinBlockedReason;
+    }
+
+    public LocalDateTime getPoolJoinBlockedAt() {
+        return poolJoinBlockedAt;
+    }
+
+    public void setPoolJoinBlockedAt(LocalDateTime poolJoinBlockedAt) {
+        this.poolJoinBlockedAt = poolJoinBlockedAt;
+    }
+
+    public Long getPoolJoinBlockedPoolId() {
+        return poolJoinBlockedPoolId;
+    }
+
+    public void setPoolJoinBlockedPoolId(Long poolJoinBlockedPoolId) {
+        this.poolJoinBlockedPoolId = poolJoinBlockedPoolId;
     }
 }
 

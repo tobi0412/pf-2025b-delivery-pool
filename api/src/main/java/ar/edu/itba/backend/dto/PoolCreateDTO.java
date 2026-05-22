@@ -21,6 +21,15 @@ public record PoolCreateDTO(
     BigDecimal costEqualShareRatio,
 
     @JsonProperty("settlement_grace_hours")
-    Integer settlementGraceHours
+    Integer settlementGraceHours,
+
+    @JsonProperty("open_for_requests")
+    Boolean openForRequests,
+
+    @JsonProperty("max_riders")
+    Integer maxRiders,
+
+    @JsonProperty("max_businesses")
+    Integer maxBusinesses
 ) {
 }

@@ -22,6 +22,7 @@ import ar.edu.itba.backend.model.OrderStatus;
 import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.model.PoolInvitation;
 import ar.edu.itba.backend.model.PoolInviteeType;
+import ar.edu.itba.backend.model.PoolRemovalReason;
 import ar.edu.itba.backend.model.Rider;
 import ar.edu.itba.backend.model.mapper.PoolDTOMapper;
 import ar.edu.itba.backend.persistence.BusinessJpaDao;
@@ -65,6 +66,7 @@ public class PoolService {
     private final EmailService emailService;
     private final NotificationService notificationService;
     private final RiderComplianceService complianceService;
+    private final ShiftReservationService shiftReservationService;
 
     public PoolService(
         PoolJpaDao poolJpaDao,
@@ -76,7 +78,8 @@ public class PoolService {
         GeoapifyGeocodeService geoapifyGeocodeService,
         EmailService emailService,
         NotificationService notificationService,
-        RiderComplianceService complianceService
+        RiderComplianceService complianceService,
+        ShiftReservationService shiftReservationService
     ) {
         this.poolJpaDao = poolJpaDao;
         this.businessJpaDao = businessJpaDao;
@@ -88,6 +91,7 @@ public class PoolService {
         this.emailService = emailService;
         this.notificationService = notificationService;
         this.complianceService = complianceService;
+        this.shiftReservationService = shiftReservationService;
     }
 
     public List<Pool> listPools() {
@@ -140,6 +144,18 @@ public class PoolService {
         }
         return resolveGeoAnchor(pool)
             .map(a -> new PoolGeoDTO(a.lat(), a.lon(), pool.getOperationRadiusMeters()));
+    }
+
+    public Optional<double[]> resolveCenterCoordinates(Pool pool) {
+        return resolveGeoAnchor(pool).map(a -> new double[] { a.lat(), a.lon() });
+    }
+
+    public long countRidersInPool(long poolId) {
+        return riderJpaDao.countByPoolId(poolId);
+    }
+
+    public long countBusinessesInPool(long poolId) {
+        return businessJpaDao.countByPoolId(poolId);
     }
 
     /**
@@ -471,6 +487,9 @@ public class PoolService {
             throw new IllegalArgumentException("La invitación venció");
         }
         Business b = resolveBusinessForUser(sub, dto.businessId());
+        if (Boolean.TRUE.equals(b.getPoolJoinBlocked())) {
+            throw new IllegalArgumentException("No podés unirte a pools por una sanción previa.");
+        }
         Pool target = inv.getPool();
         Pool current = b.getPool();
         if (current != null && current.getId().equals(target.getId())) {
@@ -561,6 +580,21 @@ public class PoolService {
             }
             pool.setSettlementGraceHours(dto.settlementGraceHours());
         }
+        if (dto.openForRequests() != null) {
+            pool.setOpenForRequests(dto.openForRequests());
+        }
+        if (dto.maxRiders() != null) {
+            if (dto.maxRiders() < 1) {
+                throw new IllegalArgumentException("max_riders debe ser >= 1");
+            }
+            pool.setMaxRiders(dto.maxRiders());
+        }
+        if (dto.maxBusinesses() != null) {
+            if (dto.maxBusinesses() < 1) {
+                throw new IllegalArgumentException("max_businesses debe ser >= 1");
+            }
+            pool.setMaxBusinesses(dto.maxBusinesses());
+        }
         return pool;
     }
 
@@ -572,11 +606,19 @@ public class PoolService {
     }
 
     public void removeBusinessFromPool(long poolId, long businessId) {
+        removeBusinessFromPool(poolId, businessId, PoolRemovalReason.OPERATIONAL);
+    }
+
+    public void removeBusinessFromPool(long poolId, long businessId, PoolRemovalReason reason) {
         Business business = businessJpaDao.findById(businessId).orElseThrow(NotFoundException::new);
         if (business.getPool() == null || !business.getPool().getId().equals(poolId)) {
             throw new IllegalArgumentException("El negocio no pertenece a este pool");
         }
+        Pool pool = business.getPool();
         business.setPool(null);
+        if (reason == PoolRemovalReason.FRAUD) {
+            applyJoinBlockToBusiness(business, pool);
+        }
     }
 
     public void addRiderToPool(long poolId, long riderId) {
@@ -589,11 +631,36 @@ public class PoolService {
     }
 
     public void removeRiderFromPool(long poolId, long riderId) {
+        removeRiderFromPool(poolId, riderId, PoolRemovalReason.OPERATIONAL);
+    }
+
+    public void removeRiderFromPool(long poolId, long riderId, PoolRemovalReason reason) {
         Rider rider = riderJpaDao.findById(riderId).orElseThrow(NotFoundException::new);
         if (rider.getPool() == null || !rider.getPool().getId().equals(poolId)) {
             throw new IllegalArgumentException("El rider no pertenece a este pool");
         }
+        Pool pool = rider.getPool();
+        shiftReservationService.cancelAllForRider(rider.getId());
         rider.setPool(null);
+        rider.setAvailable(false);
+        if (reason == PoolRemovalReason.FRAUD) {
+            applyJoinBlockToRider(rider, pool);
+            complianceService.recordPoolRemovalFraud(rider, pool);
+        }
+    }
+
+    private void applyJoinBlockToRider(Rider rider, Pool pool) {
+        rider.setPoolJoinBlocked(true);
+        rider.setPoolJoinBlockedReason("FRAUD_REMOVAL");
+        rider.setPoolJoinBlockedAt(LocalDateTime.now());
+        rider.setPoolJoinBlockedPoolId(pool.getId());
+    }
+
+    private void applyJoinBlockToBusiness(Business business, Pool pool) {
+        business.setPoolJoinBlocked(true);
+        business.setPoolJoinBlockedReason("FRAUD_REMOVAL");
+        business.setPoolJoinBlockedAt(LocalDateTime.now());
+        business.setPoolJoinBlockedPoolId(pool.getId());
     }
 
     public void setRiderCashSettlementBlocked(long poolId, long riderId, boolean blocked, String reason) {

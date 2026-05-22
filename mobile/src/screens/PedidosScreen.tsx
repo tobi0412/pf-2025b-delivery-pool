@@ -53,6 +53,8 @@ import { getCachedQuery } from '../services/query-cache';
 import { summarizeShiftBookings } from '../utils/shift-summary';
 import { joinPoolRoute, parseJoinPoolUrl } from '../utils/join-pool-url';
 import { INCIDENT_CODES } from '../constants/incident-codes';
+import PoolJoinEntryCard from '../components/PoolJoinEntryCard';
+import JoinRequestBanner from '../components/JoinRequestBanner';
 
 export default function PedidosScreen() {
   const router = useRouter();
@@ -753,24 +755,21 @@ export default function PedidosScreen() {
         </View>
 
         {!enPool && (
-          <View style={styles.poolJoinCard}>
-            <Text style={styles.poolJoinTitle}>Unirse a un pool</Text>
-            <Text style={styles.poolJoinHint}>
-              Pegá el código de invitación o el link que te envió el administrador del pool.
-            </Text>
-            <TextInput
-              style={styles.poolJoinInput}
-              value={inviteInput}
-              onChangeText={setInviteInput}
-              placeholder="Código o link de invitación"
-              placeholderTextColor="#9ca3af"
-              autoCapitalize="none"
-              autoCorrect={false}
+          <>
+            <JoinRequestBanner
+              onComplete={(poolId, requestId) =>
+                router.push(`/completar-ingreso-pool?poolId=${poolId}&requestId=${requestId}`)
+              }
+              onViewRequests={() => router.push('/explorar-pools')}
             />
-            <TouchableOpacity style={styles.poolJoinBtn} onPress={handleUnirsePool}>
-              <Text style={styles.poolJoinBtnText}>Continuar</Text>
-            </TouchableOpacity>
-          </View>
+            <PoolJoinEntryCard
+              inviteInput={inviteInput}
+              onInviteInputChange={setInviteInput}
+              onExplore={() => router.push('/explorar-pools')}
+              onJoinInvite={handleUnirsePool}
+              blocked={repartidor?.pool_join_blocked === true}
+            />
+          </>
         )}
 
         {enPool && !repartidor?.cash_settlement_blocked && !availableOptimistic && (

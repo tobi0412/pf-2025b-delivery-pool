@@ -20,6 +20,8 @@ import ar.edu.itba.backend.security.AuthUserIds;
 import ar.edu.itba.backend.service.RiderCashBalanceHelper;
 import ar.edu.itba.backend.service.RiderDtoEnricher;
 import ar.edu.itba.backend.service.RiderService;
+import ar.edu.itba.backend.dto.PoolJoinRequestDTO;
+import ar.edu.itba.backend.service.PoolJoinRequestService;
 import ar.edu.itba.backend.service.PaymentService;
 import ar.edu.itba.backend.service.SettlementSuggestionService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,6 +44,7 @@ public class RiderController {
     private final PaymentService paymentService;
     private final SettlementSuggestionService settlementSuggestionService;
     private final RiderDtoEnricher riderDtoEnricher;
+    private final PoolJoinRequestService poolJoinRequestService;
 
     @Autowired
     public RiderController(
@@ -49,13 +52,15 @@ public class RiderController {
         ShiftReservationService shiftReservationService,
         PaymentService paymentService,
         SettlementSuggestionService settlementSuggestionService,
-        RiderDtoEnricher riderDtoEnricher
+        RiderDtoEnricher riderDtoEnricher,
+        PoolJoinRequestService poolJoinRequestService
     ) {
         this.riderService = riderService;
         this.shiftReservationService = shiftReservationService;
         this.paymentService = paymentService;
         this.settlementSuggestionService = settlementSuggestionService;
         this.riderDtoEnricher = riderDtoEnricher;
+        this.poolJoinRequestService = poolJoinRequestService;
     }
 
     @GetMapping
@@ -203,6 +208,11 @@ public class RiderController {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
         var rider = riderService.getByAuthUserId(sub);
         return ResponseEntity.ok(shiftReservationService.historyForRider(rider.getId(), from, to));
+    }
+
+    @GetMapping("/me/join-requests")
+    public ResponseEntity<List<PoolJoinRequestDTO>> myJoinRequests(Authentication authentication) {
+        return ResponseEntity.ok(poolJoinRequestService.listMine(authentication));
     }
 
     @PostMapping("/me/join-pool")

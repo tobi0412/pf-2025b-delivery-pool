@@ -80,6 +80,15 @@ public class Pool {
     @Column(name = "settlement_grace_hours")
     private Integer settlementGraceHours;
 
+    @Column(name = "open_for_requests")
+    private Boolean openForRequests;
+
+    @Column(name = "max_riders")
+    private Integer maxRiders;
+
+    @Column(name = "max_businesses")
+    private Integer maxBusinesses;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 
@@ -138,6 +147,9 @@ public class Pool {
         }
         if (requireAllInboundBeforePayout == null) {
             requireAllInboundBeforePayout = true;
+        }
+        if (openForRequests == null) {
+            openForRequests = true;
         }
     }
 
@@ -320,6 +332,30 @@ public class Pool {
 
     public void setSettlementGraceHours(Integer settlementGraceHours) {
         this.settlementGraceHours = settlementGraceHours;
+    }
+
+    public Boolean getOpenForRequests() {
+        return openForRequests;
+    }
+
+    public void setOpenForRequests(Boolean openForRequests) {
+        this.openForRequests = openForRequests;
+    }
+
+    public Integer getMaxRiders() {
+        return maxRiders;
+    }
+
+    public void setMaxRiders(Integer maxRiders) {
+        this.maxRiders = maxRiders;
+    }
+
+    public Integer getMaxBusinesses() {
+        return maxBusinesses;
+    }
+
+    public void setMaxBusinesses(Integer maxBusinesses) {
+        this.maxBusinesses = maxBusinesses;
     }
 
     public LocalDateTime getCreatedAt() {

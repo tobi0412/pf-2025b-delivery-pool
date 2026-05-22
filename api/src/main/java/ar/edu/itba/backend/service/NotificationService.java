@@ -205,4 +205,58 @@ public class NotificationService {
             buildPoolInvitationJoinUrl(token, inviteeType, pool != null ? pool.getId() : null)
         );
     }
+
+    public void notifyJoinRequestAccepted(Rider rider, Pool pool) {
+        if (rider == null || pool == null) {
+            return;
+        }
+        String token = rider.getExpoPushToken();
+        if (token == null || token.isBlank()) {
+            return;
+        }
+        expoPushClient.sendMessages(List.of(
+            new ExpoPushMessage(
+                token.trim(),
+                "Solicitud aprobada",
+                "Completá tu ingreso a " + pool.getName() + " eligiendo tus turnos.",
+                Map.of("type", "JOIN_REQUEST_ACCEPTED", "pool_id", pool.getId())
+            )
+        ));
+    }
+
+    public void notifyJoinRequestApproved(Rider rider, Pool pool) {
+        if (rider == null || pool == null) {
+            return;
+        }
+        String token = rider.getExpoPushToken();
+        if (token == null || token.isBlank()) {
+            return;
+        }
+        expoPushClient.sendMessages(List.of(
+            new ExpoPushMessage(
+                token.trim(),
+                "¡Bienvenido al pool!",
+                "Ya formás parte de " + pool.getName() + ".",
+                Map.of("type", "JOIN_REQUEST_APPROVED", "pool_id", pool.getId())
+            )
+        ));
+    }
+
+    public void notifyJoinRequestRejected(Rider rider, Pool pool) {
+        if (rider == null || pool == null) {
+            return;
+        }
+        String token = rider.getExpoPushToken();
+        if (token == null || token.isBlank()) {
+            return;
+        }
+        expoPushClient.sendMessages(List.of(
+            new ExpoPushMessage(
+                token.trim(),
+                "Solicitud rechazada",
+                "Tu solicitud a " + pool.getName() + " fue rechazada.",
+                Map.of("type", "JOIN_REQUEST_REJECTED", "pool_id", pool.getId())
+            )
+        ));
+    }
 }

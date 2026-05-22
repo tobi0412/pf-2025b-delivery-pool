@@ -11,13 +11,22 @@ import ar.edu.itba.backend.dto.PoolRosterDTO;
 import ar.edu.itba.backend.dto.PoolTermsDTO;
 import ar.edu.itba.backend.dto.PlanningRunReportDTO;
 import ar.edu.itba.backend.dto.PoolPlanningDiagnosticsDTO;
-import ar.edu.itba.backend.dto.PoolInvitationDTO;
+import ar.edu.itba.backend.dto.PoolDiscoveryCardDTO;
+import ar.edu.itba.backend.dto.PoolJoinRequestCompleteDTO;
+import ar.edu.itba.backend.dto.PoolJoinRequestCreateDTO;
+import ar.edu.itba.backend.dto.PoolJoinRequestDTO;
+import ar.edu.itba.backend.dto.PoolJoinRequestResolveDTO;
+import ar.edu.itba.backend.dto.PoolRemovalDTO;
 import ar.edu.itba.backend.planning.PlanningMetricsService;
 import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.model.PoolInviteeType;
 import ar.edu.itba.backend.model.mapper.PoolDTOMapper;
 import ar.edu.itba.backend.service.PoolAutoAssignmentService;
 import ar.edu.itba.backend.service.PoolPlanningDiagnosticsService;
+import ar.edu.itba.backend.model.PoolRemovalReason;
+import ar.edu.itba.backend.service.PoolDiscoveryService;
+import ar.edu.itba.backend.dto.PoolInvitationDTO;
+import ar.edu.itba.backend.service.PoolJoinRequestService;
 import ar.edu.itba.backend.service.PoolService;
 import ar.edu.itba.backend.service.OrderIncidentService;
 import ar.edu.itba.backend.service.PaymentService;
@@ -42,6 +51,8 @@ public class PoolController {
     private final PlanningMetricsService planningMetricsService;
     private final PaymentService paymentService;
     private final PoolPlanningDiagnosticsService poolPlanningDiagnosticsService;
+    private final PoolDiscoveryService poolDiscoveryService;
+    private final PoolJoinRequestService poolJoinRequestService;
 
     public PoolController(
         PoolService poolService,
@@ -49,7 +60,9 @@ public class PoolController {
         OrderIncidentService orderIncidentService,
         PlanningMetricsService planningMetricsService,
         PaymentService paymentService,
-        PoolPlanningDiagnosticsService poolPlanningDiagnosticsService
+        PoolPlanningDiagnosticsService poolPlanningDiagnosticsService,
+        PoolDiscoveryService poolDiscoveryService,
+        PoolJoinRequestService poolJoinRequestService
     ) {
         this.poolService = poolService;
         this.poolAutoAssignmentService = poolAutoAssignmentService;
@@ -57,12 +70,32 @@ public class PoolController {
         this.planningMetricsService = planningMetricsService;
         this.paymentService = paymentService;
         this.poolPlanningDiagnosticsService = poolPlanningDiagnosticsService;
+        this.poolDiscoveryService = poolDiscoveryService;
+        this.poolJoinRequestService = poolJoinRequestService;
     }
 
     @GetMapping
     public ResponseEntity<List<PoolDTO>> list() {
         List<PoolDTO> body = poolService.listPools().stream().map(PoolDTOMapper::map).toList();
         return ResponseEntity.ok(body);
+    }
+
+    @GetMapping("/discover")
+    public ResponseEntity<List<PoolDiscoveryCardDTO>> discover(
+        @RequestParam double lat,
+        @RequestParam double lon,
+        @RequestParam(name = "business_id", required = false) Long businessId,
+        Authentication authentication
+    ) {
+        return ResponseEntity.ok(poolDiscoveryService.discover(authentication, lat, lon, businessId));
+    }
+
+    @GetMapping("/discover/me")
+    public ResponseEntity<List<PoolDiscoveryCardDTO>> discoverMe(
+        @RequestParam(name = "business_id", required = false) Long businessId,
+        Authentication authentication
+    ) {
+        return ResponseEntity.ok(poolDiscoveryService.discoverForMe(authentication, businessId));
     }
 
     @GetMapping("/{id}")
@@ -152,8 +185,12 @@ public class PoolController {
 
     @PreAuthorize("@poolAuthz.canManagePoolMembership(authentication, #id)")
     @DeleteMapping("/{id}/businesses/{businessId}")
-    public ResponseEntity<Void> removeBusiness(@PathVariable long id, @PathVariable long businessId) {
-        poolService.removeBusinessFromPool(id, businessId);
+    public ResponseEntity<Void> removeBusiness(
+        @PathVariable long id,
+        @PathVariable long businessId,
+        @RequestBody(required = false) PoolRemovalDTO body
+    ) {
+        poolService.removeBusinessFromPool(id, businessId, parseRemovalReason(body));
         return ResponseEntity.noContent().build();
     }
 
@@ -166,8 +203,12 @@ public class PoolController {
 
     @PreAuthorize("@poolAuthz.canManagePoolMembership(authentication, #id)")
     @DeleteMapping("/{id}/riders/{riderId}")
-    public ResponseEntity<Void> removeRider(@PathVariable long id, @PathVariable long riderId) {
-        poolService.removeRiderFromPool(id, riderId);
+    public ResponseEntity<Void> removeRider(
+        @PathVariable long id,
+        @PathVariable long riderId,
+        @RequestBody(required = false) PoolRemovalDTO body
+    ) {
+        poolService.removeRiderFromPool(id, riderId, parseRemovalReason(body));
         return ResponseEntity.noContent().build();
     }
 
@@ -225,5 +266,65 @@ public class PoolController {
     public ResponseEntity<List<CashSettlementResponse>> listPendingCashSettlements(@PathVariable long id) {
         poolService.getPool(id);
         return ResponseEntity.ok(paymentService.listPendingForPool(id));
+    }
+
+    @PostMapping("/{id}/join-requests")
+    public ResponseEntity<PoolJoinRequestDTO> createJoinRequest(
+        @PathVariable long id,
+        @Valid @RequestBody PoolJoinRequestCreateDTO dto,
+        Authentication authentication
+    ) {
+        return ResponseEntity.ok(poolJoinRequestService.create(id, dto, authentication));
+    }
+
+    @GetMapping("/{id}/join-requests")
+    @PreAuthorize("@poolAuthz.canManagePoolMembership(authentication, #id)")
+    public ResponseEntity<List<PoolJoinRequestDTO>> listJoinRequests(
+        @PathVariable long id,
+        Authentication authentication
+    ) {
+        return ResponseEntity.ok(poolJoinRequestService.listForPool(id, authentication));
+    }
+
+    @PatchMapping("/{id}/join-requests/{reqId}")
+    @PreAuthorize("@poolAuthz.canManagePoolMembership(authentication, #id)")
+    public ResponseEntity<PoolJoinRequestDTO> resolveJoinRequest(
+        @PathVariable long id,
+        @PathVariable long reqId,
+        @Valid @RequestBody PoolJoinRequestResolveDTO dto,
+        Authentication authentication
+    ) {
+        return ResponseEntity.ok(poolJoinRequestService.resolve(id, reqId, dto, authentication));
+    }
+
+    @PostMapping("/{id}/join-requests/{reqId}/complete")
+    public ResponseEntity<PoolJoinRequestDTO> completeJoinRequest(
+        @PathVariable long id,
+        @PathVariable long reqId,
+        @Valid @RequestBody PoolJoinRequestCompleteDTO dto,
+        Authentication authentication
+    ) {
+        return ResponseEntity.ok(poolJoinRequestService.completeRiderJoin(id, reqId, dto, authentication));
+    }
+
+    @DeleteMapping("/{id}/join-requests/{reqId}")
+    public ResponseEntity<Void> cancelJoinRequest(
+        @PathVariable long id,
+        @PathVariable long reqId,
+        Authentication authentication
+    ) {
+        poolJoinRequestService.cancel(id, reqId, authentication);
+        return ResponseEntity.noContent().build();
+    }
+
+    private static PoolRemovalReason parseRemovalReason(PoolRemovalDTO body) {
+        if (body == null || body.removalReason() == null || body.removalReason().isBlank()) {
+            return PoolRemovalReason.OPERATIONAL;
+        }
+        try {
+            return PoolRemovalReason.valueOf(body.removalReason().trim().toUpperCase());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("removal_reason debe ser VOLUNTARY, OPERATIONAL o FRAUD");
+        }
     }
 }

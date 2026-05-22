@@ -67,6 +67,18 @@ public class EmailService {
         send(toEmail.trim(), subject, body);
     }
 
+    public void sendJoinRequestAdminAlert(String toEmail, String poolName, String requesterName, String requesterType) {
+        if (toEmail == null || toEmail.isBlank()) {
+            return;
+        }
+        String subject = "Nueva solicitud de ingreso — " + (poolName != null ? poolName : "pool");
+        String body =
+            requesterName + " (" + requesterType + ") solicitó unirse al pool \""
+                + (poolName != null ? poolName : "")
+                + "\".\n\nRevisá la bandeja de solicitudes en el panel del pool.";
+        send(toEmail.trim(), subject, body);
+    }
+
     public void sendCashSettlementPending(
         String toEmail,
         String businessName,

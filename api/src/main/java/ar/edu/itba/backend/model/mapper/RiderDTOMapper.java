@@ -35,7 +35,9 @@ public class RiderDTOMapper {
             null,
             null,
             rider.getPayoutCbu(),
-            rider.getPayoutAlias()
+            rider.getPayoutAlias(),
+            rider.getPoolJoinBlocked() != null ? rider.getPoolJoinBlocked() : false,
+            rider.getPoolJoinBlockedReason()
         );
     }
 }

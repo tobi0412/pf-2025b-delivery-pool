@@ -99,6 +99,12 @@ function PoolsPageContent() {
     Record<number, { token: string; expires_at: string } | null>
   >({})
   const [leaveBizChoiceByPool, setLeaveBizChoiceByPool] = useState<Record<number, number | "">>({})
+  const [removalTarget, setRemovalTarget] = useState<{
+    poolId: number
+    kind: "rider" | "business"
+    memberId: number
+  } | null>(null)
+  const [removalReason, setRemovalReason] = useState<"OPERATIONAL" | "FRAUD">("OPERATIONAL")
 
   const authFetch = useCallback((path: string, init?: RequestInit) => apiFetch(path, init, { baseUrl: API_BASE }), [])
   const goBack = useSafeBack("/")
@@ -299,8 +305,12 @@ function PoolsPageContent() {
     }
   }
 
-  const handleRemoveFromPool = async (poolId: number, kind: "rider" | "business", memberId: number) => {
-    if (!confirm(`¿Quitar ${kind === "rider" ? "repartidor" : "comercio"} del pool?`)) return
+  const handleRemoveFromPool = async (
+    poolId: number,
+    kind: "rider" | "business",
+    memberId: number,
+    reason: "OPERATIONAL" | "FRAUD" = "OPERATIONAL"
+  ) => {
     setBusy(true)
     setError(null)
     try {
@@ -308,7 +318,11 @@ function PoolsPageContent() {
         kind === "rider"
           ? `/api/pools/${poolId}/riders/${memberId}`
           : `/api/pools/${poolId}/businesses/${memberId}`
-      const res = await authFetch(path, { method: "DELETE" })
+      const res = await authFetch(path, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ removal_reason: reason }),
+      })
       if (!res.ok) {
         setError((await res.text()) || `Error ${res.status}`)
         return
@@ -319,6 +333,18 @@ function PoolsPageContent() {
     } finally {
       setBusy(false)
     }
+  }
+
+  const confirmRemoval = async () => {
+    if (!removalTarget) return
+    await handleRemoveFromPool(
+      removalTarget.poolId,
+      removalTarget.kind,
+      removalTarget.memberId,
+      removalReason
+    )
+    setRemovalTarget(null)
+    setRemovalReason("OPERATIONAL")
   }
 
   const copyInviteLink = (token: string) => {
@@ -455,16 +481,23 @@ function PoolsPageContent() {
             <Building2 className="mx-auto h-10 w-10 text-muted-foreground/70" />
             <p className="mt-3 font-bold text-foreground">Aún no estás en ningún pool</p>
             <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">
-              Creá un pool cooperativo o pedí un enlace de invitación a otro comercio.
+              Creá un pool cooperativo, explorá pools cercanos o pedí un enlace de invitación.
             </p>
-            <Button
-              className="mt-4 font-bold shadow-lg hover:shadow-xl"
-              type="button"
-              onClick={() => setCreateOpen(true)}
-              disabled={businessesSansPool.length === 0}
-            >
-              Crear mi primer pool
-            </Button>
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
+              <Button
+                className="font-bold shadow-lg hover:shadow-xl"
+                type="button"
+                onClick={() => setCreateOpen(true)}
+                disabled={businessesSansPool.length === 0}
+              >
+                Crear mi primer pool
+              </Button>
+              {businessesSansPool.length > 0 && (
+                <Button variant="outline" className="font-semibold" asChild>
+                  <Link href="/pools/explore">Explorar pools cercanos</Link>
+                </Button>
+              )}
+            </div>
           </Card>
         ) : (
           <>
@@ -511,7 +544,7 @@ function PoolsPageContent() {
                 onGenerateInvite={() => void handleGenerateInvite(activePoolId)}
                 onGenerateRiderInvite={() => void handleGenerateRiderInvite(activePoolId)}
                 onRemoveFromPool={(kind, memberId) =>
-                  void handleRemoveFromPool(activePoolId, kind, memberId)
+                  setRemovalTarget({ poolId: activePoolId, kind, memberId })
                 }
                 onLeavePool={() => void handleLeavePool(activePoolId)}
                 onCopyInviteLink={copyInviteLink}
@@ -608,6 +641,56 @@ function PoolsPageContent() {
               onClick={() => void handleCreatePool()}
             >
               Crear
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={removalTarget != null} onOpenChange={(open) => !open && setRemovalTarget(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Motivo de baja</DialogTitle>
+            <DialogDescription>
+              Elegí el motivo para quitar a este{" "}
+              {removalTarget?.kind === "rider" ? "repartidor" : "comercio"} del pool.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3 py-2">
+            <label className="flex cursor-pointer items-start gap-2 rounded-md border p-3 text-sm">
+              <input
+                type="radio"
+                name="removal-reason"
+                checked={removalReason === "OPERATIONAL"}
+                onChange={() => setRemovalReason("OPERATIONAL")}
+              />
+              <span>
+                <span className="font-semibold">Operativa</span>
+                <span className="mt-1 block text-xs text-muted-foreground">
+                  Baja habitual; puede volver a solicitar ingreso más adelante.
+                </span>
+              </span>
+            </label>
+            <label className="flex cursor-pointer items-start gap-2 rounded-md border p-3 text-sm">
+              <input
+                type="radio"
+                name="removal-reason"
+                checked={removalReason === "FRAUD"}
+                onChange={() => setRemovalReason("FRAUD")}
+              />
+              <span>
+                <span className="font-semibold">Fraude</span>
+                <span className="mt-1 block text-xs text-muted-foreground">
+                  Bloquea nuevas solicitudes de ingreso a pools (global).
+                </span>
+              </span>
+            </label>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="secondary" onClick={() => setRemovalTarget(null)}>
+              Cancelar
+            </Button>
+            <Button type="button" disabled={busy} onClick={() => void confirmRemoval()}>
+              Confirmar baja
             </Button>
           </DialogFooter>
         </DialogContent>

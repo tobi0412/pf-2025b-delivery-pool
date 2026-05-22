@@ -74,7 +74,9 @@ public class RiderDtoEnricher {
             dueBusinessName,
             dueDeadline,
             base.payoutCbu(),
-            base.payoutAlias()
+            base.payoutAlias(),
+            base.poolJoinBlocked(),
+            base.poolJoinBlockedReason()
         );
     }
 }

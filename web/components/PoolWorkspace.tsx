@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import PoolConfigSummarySection from "@/components/PoolConfigSummarySection"
+import PoolJoinRequestsSection from "@/components/PoolJoinRequestsSection"
 import PoolLiquidationsSection from "@/components/PoolLiquidationsSection"
 import PoolPayoutSection from "@/components/PoolPayoutSection"
 import CashSettlementsPendingSection from "@/components/CashSettlementsPendingSection"
@@ -131,7 +132,7 @@ type PoolWorkspaceProps = {
   initialTab?: string
 }
 
-const POOL_TABS = ["resumen", "turnos", "rendiciones", "liquidaciones", "invitaciones"] as const
+const POOL_TABS = ["resumen", "turnos", "rendiciones", "liquidaciones", "solicitudes", "invitaciones"] as const
 
 const LIST_ITEM_CLASS =
   "flex items-center justify-between gap-2 rounded-lg border-2 border-muted/60 p-3 text-sm shadow-md transition-all hover:border-primary/50 hover:bg-muted/30 hover:shadow-lg"
@@ -315,6 +316,7 @@ export default function PoolWorkspace({
             <TabsTrigger value="turnos">Turnos</TabsTrigger>
             <TabsTrigger value="rendiciones">Rendiciones</TabsTrigger>
             <TabsTrigger value="liquidaciones">Liquidaciones</TabsTrigger>
+            {isAdminHere && <TabsTrigger value="solicitudes">Solicitudes</TabsTrigger>}
             <TabsTrigger value="invitaciones">Invitaciones</TabsTrigger>
           </TabsList>
         </div>
@@ -518,6 +520,20 @@ export default function PoolWorkspace({
               />
             </div>
         </TabsContent>
+
+        {isAdminHere && (
+          <TabsContent value="solicitudes" className="space-y-4 px-2 pb-4 pt-3 sm:px-4">
+            <div className={SUB_PANEL_CLASS}>
+              <SectionTitle icon={UserCircle2}>Solicitudes de ingreso</SectionTitle>
+              <Separator className="my-3" />
+              <PoolJoinRequestsSection
+                poolId={poolId}
+                authFetch={authFetch}
+                onChanged={onRosterRefresh}
+              />
+            </div>
+          </TabsContent>
+        )}
 
         <TabsContent value="invitaciones" className="space-y-4 px-2 pb-4 pt-3 sm:px-4">
             {isAdminHere ? (
