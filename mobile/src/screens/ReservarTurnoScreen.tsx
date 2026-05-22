@@ -8,10 +8,12 @@ import {
   Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { shiftApi, ShiftSlotAvailability } from '../services/shift.service';
 import { useAuth } from '../contexts/AuthContext';
 import ShiftSlotList from '../components/ShiftSlotList';
 import { defaultAvailabilityRange, shiftSlotKey, uniqueBookingRequests } from '../utils/shift-format';
+import { riderUi } from '../theme/rider-ui';
 
 type Props = {
   onBack: () => void;
@@ -86,8 +88,9 @@ export default function ReservarTurnoScreen({ onBack, onDone }: Props) {
     return (
       <SafeAreaView style={styles.safe}>
         <View style={styles.header}>
-          <TouchableOpacity onPress={onBack}>
-            <Text style={styles.back}>← Volver</Text>
+          <TouchableOpacity style={styles.backBtn} onPress={onBack}>
+            <MaterialCommunityIcons name="arrow-left" size={20} color={riderUi.accent} />
+            <Text style={styles.back}>Volver</Text>
           </TouchableOpacity>
           <Text style={styles.title}>Reservar turno</Text>
         </View>
@@ -99,49 +102,86 @@ export default function ReservarTurnoScreen({ onBack, onDone }: Props) {
   return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={onBack}>
-          <Text style={styles.back}>← Volver</Text>
+        <TouchableOpacity style={styles.backBtn} onPress={onBack}>
+          <MaterialCommunityIcons name="arrow-left" size={20} color={riderUi.accent} />
+          <Text style={styles.back}>Volver</Text>
         </TouchableOpacity>
         <Text style={styles.title}>Reservar turno</Text>
         <Text style={styles.sub}>
-          Elegí uno o más bloques disponibles en las próximas 2 semanas.
+          Elegí bloques en las próximas 2 semanas. Usá las pestañas por día para filtrar.
         </Text>
+        {selected.size > 0 ? (
+          <View style={styles.selectionPill}>
+            <MaterialCommunityIcons name="checkbox-marked-circle-outline" size={16} color={riderUi.accent} />
+            <Text style={styles.selectionText}>
+              {selected.size} {selected.size === 1 ? 'turno seleccionado' : 'turnos seleccionados'}
+            </Text>
+          </View>
+        ) : null}
       </View>
 
       {loading ? (
-        <ActivityIndicator style={styles.loader} size="large" color="#667eea" />
+        <ActivityIndicator style={styles.loader} size="large" color={riderUi.accent} />
       ) : (
         <ShiftSlotList slots={slots} selected={selected} onToggle={toggle} />
       )}
 
-      <TouchableOpacity
-        style={[styles.btn, (busy || selected.size === 0) && styles.btnDisabled]}
-        disabled={busy || selected.size === 0}
-        onPress={() => void confirm()}
-      >
-        <Text style={styles.btnText}>
-          {busy ? 'Reservando…' : `Confirmar (${selected.size})`}
-        </Text>
-      </TouchableOpacity>
+      <View style={styles.footer}>
+        <TouchableOpacity
+          style={[styles.btn, (busy || selected.size === 0) && styles.btnDisabled]}
+          disabled={busy || selected.size === 0}
+          onPress={() => void confirm()}
+        >
+          <Text style={styles.btnText}>
+            {busy ? 'Reservando…' : `Confirmar reserva${selected.size > 0 ? ` (${selected.size})` : ''}`}
+          </Text>
+        </TouchableOpacity>
+      </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#f5f5f5' },
-  header: { padding: 16, paddingBottom: 8 },
-  back: { color: '#667eea', marginBottom: 8, fontSize: 15 },
-  title: { fontSize: 22, fontWeight: '700', color: '#222' },
-  sub: { fontSize: 14, color: '#666', marginTop: 6 },
+  safe: { flex: 1, backgroundColor: riderUi.bg },
+  header: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 12,
+    backgroundColor: riderUi.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: '#e2e8f0',
+  },
+  backBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 10 },
+  back: { color: riderUi.accent, fontSize: 15, fontWeight: '600' },
+  title: { fontSize: 24, fontWeight: '800', color: riderUi.ink },
+  sub: { fontSize: 14, color: riderUi.inkMuted, marginTop: 6, lineHeight: 20 },
+  selectionPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'flex-start',
+    marginTop: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
+    backgroundColor: riderUi.accentSoft,
+  },
+  selectionText: { fontSize: 13, fontWeight: '600', color: riderUi.accent },
   loader: { marginTop: 40 },
-  empty: { textAlign: 'center', color: '#888', marginTop: 32, paddingHorizontal: 24 },
+  empty: { textAlign: 'center', color: riderUi.inkMuted, marginTop: 32, paddingHorizontal: 24 },
+  footer: {
+    padding: 16,
+    paddingTop: 8,
+    backgroundColor: riderUi.surface,
+    borderTopWidth: 1,
+    borderTopColor: '#e2e8f0',
+  },
   btn: {
-    margin: 16,
-    backgroundColor: '#667eea',
+    backgroundColor: riderUi.accent,
     paddingVertical: 14,
-    borderRadius: 10,
+    borderRadius: 14,
     alignItems: 'center',
   },
-  btnDisabled: { opacity: 0.5 },
-  btnText: { color: '#fff', fontSize: 16, fontWeight: '600' },
+  btnDisabled: { opacity: 0.45 },
+  btnText: { color: '#fff', fontSize: 16, fontWeight: '700' },
 });

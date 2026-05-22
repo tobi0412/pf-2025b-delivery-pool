@@ -11,6 +11,7 @@ import {
   TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../contexts/AuthContext';
 import { poolApi } from '../services/pool.service';
@@ -19,6 +20,7 @@ import { repartidorNombreCompleto } from '../types/repartidor';
 import api from '../services/api.service';
 import { formatBookingSlot, upcomingShiftBookings } from '../utils/shift-summary';
 import { getCachedQuery } from '../services/query-cache';
+import { riderUi } from '../theme/rider-ui';
 import type { PayoutInfo } from '../services/pool.service';
 
 type Props = {
@@ -31,11 +33,54 @@ const VEHICLE_LABELS: Record<string, string> = {
   CAR: 'Auto',
 };
 
-function StaticRow({ label, value }: { label: string; value: string }) {
+function profileInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '?';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function SectionDivider() {
+  return <View style={styles.divider} />;
+}
+
+function ProfileRow({
+  label,
+  value,
+  icon,
+}: {
+  label: string;
+  value: string;
+  icon: keyof typeof MaterialCommunityIcons.glyphMap;
+}) {
   return (
-    <View style={styles.staticRow}>
-      <Text style={styles.staticLabel}>{label}</Text>
-      <Text style={styles.staticValue}>{value || '—'}</Text>
+    <View style={styles.row}>
+      <View style={styles.rowIcon}>
+        <MaterialCommunityIcons name={icon} size={18} color={riderUi.accent} />
+      </View>
+      <View style={styles.rowBody}>
+        <Text style={styles.rowLabel}>{label}</Text>
+        <Text style={styles.rowValue}>{value || '—'}</Text>
+      </View>
+    </View>
+  );
+}
+
+function SectionHeader({
+  title,
+  actionLabel,
+  onAction,
+}: {
+  title: string;
+  actionLabel: string;
+  onAction: () => void;
+}) {
+  return (
+    <View style={styles.sectionHeader}>
+      <Text style={styles.sectionTitle}>{title}</Text>
+      <TouchableOpacity onPress={onAction} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+        <Text style={styles.sectionAction}>{actionLabel}</Text>
+      </TouchableOpacity>
     </View>
   );
 }
@@ -58,6 +103,7 @@ export default function MiPerfilScreen({ onBack }: Props) {
   const [savingPayout, setSavingPayout] = useState(false);
 
   const franjas = upcomingShiftBookings(bookings);
+  const displayName = repartidor ? repartidorNombreCompleto(repartidor) : 'Repartidor';
 
   const load = useCallback(async (opts?: { force?: boolean }) => {
     if (!poolId) {
@@ -166,77 +212,105 @@ export default function MiPerfilScreen({ onBack }: Props) {
 
   return (
     <SafeAreaView style={styles.safe}>
-      <ScrollView contentContainerStyle={styles.scroll}>
-        <TouchableOpacity onPress={onBack}>
-          <Text style={styles.link}>← Volver</Text>
+      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        <TouchableOpacity style={styles.backBtn} onPress={onBack}>
+          <MaterialCommunityIcons name="arrow-left" size={20} color={riderUi.accent} />
+          <Text style={styles.backText}>Volver</Text>
         </TouchableOpacity>
-        <Text style={styles.title}>Mi perfil</Text>
+        <Text style={styles.pageTitle}>Mi perfil</Text>
 
         {loading ? (
-          <ActivityIndicator size="large" color="#667eea" style={styles.loader} />
+          <ActivityIndicator size="large" color={riderUi.accent} style={styles.loader} />
         ) : (
           <>
-            <View style={styles.card}>
-              <View style={styles.cardHeaderRow}>
-                <Text style={styles.sectionTitle}>Datos personales</Text>
-                <TouchableOpacity onPress={openEditModal}>
-                  <Text style={styles.linkInline}>Editar perfil</Text>
-                </TouchableOpacity>
+            <View style={styles.unifiedCard}>
+              <View style={styles.hero}>
+                <View style={styles.heroAvatar}>
+                  <Text style={styles.heroAvatarText}>{profileInitials(displayName)}</Text>
+                </View>
+                <View style={styles.heroText}>
+                  <Text style={styles.heroName}>{displayName}</Text>
+                  <Text style={styles.heroEmail}>{repartidor?.email ?? '—'}</Text>
+                  {repartidor ? (
+                    <View style={styles.vehiclePill}>
+                      <MaterialCommunityIcons
+                        name={
+                          repartidor.type === 'BIKE'
+                            ? 'bike'
+                            : repartidor.type === 'MOTORCYCLE'
+                              ? 'motorbike'
+                              : 'car-side'
+                        }
+                        size={14}
+                        color={riderUi.accent}
+                      />
+                      <Text style={styles.vehiclePillText}>
+                        {VEHICLE_LABELS[repartidor.type] ?? repartidor.type}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
               </View>
-              {repartidor ? (
-                <>
-                  <StaticRow label="Nombre" value={repartidorNombreCompleto(repartidor)} />
-                  <StaticRow label="Email" value={repartidor.email} />
-                  <StaticRow label="Teléfono" value={repartidor.phone} />
-                  <StaticRow
-                    label="Vehículo"
-                    value={VEHICLE_LABELS[repartidor.type] ?? repartidor.type}
-                  />
-                  <StaticRow label="Patente" value={repartidor.license_plate} />
-                </>
-              ) : null}
-            </View>
 
-            {poolId ? (
-              <>
-                <View style={styles.card}>
-                  <View style={styles.cardHeaderRow}>
-                    <Text style={styles.sectionTitle}>Franjas horarias</Text>
-                    <TouchableOpacity onPress={() => router.push('/mis-turnos')}>
-                      <Text style={styles.linkInline}>Gestionar turnos</Text>
-                    </TouchableOpacity>
-                  </View>
+              <SectionDivider />
+
+              <SectionHeader title="Datos personales" actionLabel="Editar" onAction={openEditModal} />
+              {repartidor ? (
+                <View style={styles.rows}>
+                  <ProfileRow label="Teléfono" value={repartidor.phone} icon="phone" />
+                  <ProfileRow label="Patente" value={repartidor.license_plate} icon="card-text-outline" />
+                  <ProfileRow
+                    label="Identificación"
+                    value={repartidor.identification}
+                    icon="card-account-details-outline"
+                  />
+                </View>
+              ) : null}
+
+              {poolId ? (
+                <>
+                  <SectionDivider />
+                  <SectionHeader
+                    title="Franjas horarias"
+                    actionLabel="Gestionar"
+                    onAction={() => router.push('/mis-turnos')}
+                  />
                   {franjas.length === 0 ? (
                     <Text style={styles.hint}>No tenés turnos reservados próximos.</Text>
                   ) : (
-                    franjas.map((b) => (
-                      <Text key={b.id} style={styles.franjaItem}>
-                        {formatBookingSlot(b)}
-                        {b.slot_label ? ` · ${b.slot_label}` : ''}
-                      </Text>
-                    ))
+                    <View style={styles.shiftList}>
+                      {franjas.map((b) => (
+                        <View key={b.id} style={styles.shiftChip}>
+                          <MaterialCommunityIcons name="clock-outline" size={16} color={riderUi.accent} />
+                          <Text style={styles.shiftChipText}>
+                            {formatBookingSlot(b)}
+                            {b.slot_label ? ` · ${b.slot_label}` : ''}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
                   )}
-                </View>
 
-                <View style={styles.card}>
-                  <View style={styles.cardHeaderRow}>
-                    <Text style={styles.sectionTitle}>Datos de cobro</Text>
-                    <TouchableOpacity onPress={openPayoutModal}>
-                      <Text style={styles.linkInline}>Editar CBU/alias</Text>
-                    </TouchableOpacity>
-                  </View>
+                  <SectionDivider />
+                  <SectionHeader title="Datos de cobro" actionLabel="Editar CBU" onAction={openPayoutModal} />
                   <Text style={styles.hint}>
                     El admin del pool te paga honorarios por fuera de la app.
                   </Text>
-                  <StaticRow label="Tu CBU" value={cbu || 'Sin cargar'} />
-                  <StaticRow label="Alias" value={alias || '—'} />
-                </View>
-              </>
-            ) : (
-              <Text style={styles.hint}>Unite a un pool para ver franjas y datos de cobro.</Text>
-            )}
+                  <View style={styles.rows}>
+                    <ProfileRow label="Tu CBU" value={cbu || 'Sin cargar'} icon="bank" />
+                    <ProfileRow label="Alias" value={alias || '—'} icon="at" />
+                  </View>
+                </>
+              ) : (
+                <>
+                  <SectionDivider />
+                  <Text style={styles.hint}>Unite a un pool para ver franjas y datos de cobro.</Text>
+                </>
+              )}
+            </View>
 
             <TouchableOpacity style={styles.logoutBtn} onPress={handleCerrarSesion}>
+              <MaterialCommunityIcons name="logout" size={18} color={riderUi.danger} />
               <Text style={styles.logoutText}>Cerrar sesión</Text>
             </TouchableOpacity>
           </>
@@ -302,49 +376,125 @@ export default function MiPerfilScreen({ onBack }: Props) {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#f5f5f5' },
-  scroll: { padding: 16, gap: 12, paddingBottom: 32 },
-  title: { fontSize: 22, fontWeight: '700', marginTop: 8 },
-  hint: { fontSize: 14, color: '#555' },
-  link: { color: '#667eea', fontSize: 15, marginBottom: 4 },
-  linkInline: { color: '#667eea', fontSize: 14, fontWeight: '600' },
-  loader: { marginTop: 24 },
-  card: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 14,
-    marginTop: 4,
+  safe: { flex: 1, backgroundColor: riderUi.bg },
+  scroll: { padding: 16, paddingBottom: 36 },
+  backBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 },
+  backText: { color: riderUi.accent, fontSize: 15, fontWeight: '600' },
+  pageTitle: { fontSize: 26, fontWeight: '800', color: riderUi.ink, marginBottom: 16 },
+  loader: { marginTop: 40 },
+  unifiedCard: {
+    backgroundColor: riderUi.surface,
+    borderRadius: riderUi.radius,
+    padding: 18,
+    ...riderUi.shadow,
   },
-  cardHeaderRow: {
+  hero: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  heroAvatar: {
+    width: 64,
+    height: 64,
+    borderRadius: 20,
+    backgroundColor: riderUi.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroAvatarText: {
+    color: '#fff',
+    fontSize: 22,
+    fontWeight: '800',
+  },
+  heroText: { flex: 1, gap: 4 },
+  heroName: { fontSize: 20, fontWeight: '800', color: riderUi.ink },
+  heroEmail: { fontSize: 14, color: riderUi.inkMuted },
+  vehiclePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'flex-start',
+    marginTop: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 20,
+    backgroundColor: riderUi.accentSoft,
+  },
+  vehiclePillText: { fontSize: 12, fontWeight: '600', color: riderUi.accent },
+  divider: {
+    height: 1,
+    backgroundColor: '#e2e8f0',
+    marginVertical: 16,
+  },
+  sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 4,
+    marginBottom: 10,
   },
-  sectionTitle: { fontSize: 16, fontWeight: '600' },
-  staticRow: { marginTop: 10 },
-  staticLabel: { fontSize: 12, color: '#888', fontWeight: '500' },
-  staticValue: { fontSize: 15, color: '#222', marginTop: 2 },
-  franjaItem: { fontSize: 14, color: '#333', marginTop: 8 },
-  label: { fontSize: 14, fontWeight: '600', marginTop: 8 },
-  input: { borderWidth: 1, borderColor: '#ddd', borderRadius: 8, padding: 10, marginTop: 4 },
-  btn: {
-    backgroundColor: '#667eea',
+  sectionTitle: { fontSize: 15, fontWeight: '700', color: riderUi.ink },
+  sectionAction: { color: riderUi.accent, fontSize: 14, fontWeight: '700' },
+  rows: { gap: 10 },
+  row: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  rowIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: riderUi.accentSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rowBody: { flex: 1 },
+  rowLabel: { fontSize: 12, color: riderUi.inkSoft, fontWeight: '600' },
+  rowValue: { fontSize: 15, color: riderUi.ink, marginTop: 2, fontWeight: '500' },
+  hint: { fontSize: 14, color: riderUi.inkMuted, lineHeight: 20 },
+  shiftList: { gap: 8 },
+  shiftChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#f8fafc',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  shiftChipText: { flex: 1, fontSize: 13, color: riderUi.ink, fontWeight: '500' },
+  logoutBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 20,
+    paddingVertical: 14,
+    borderRadius: riderUi.radiusSm,
+    backgroundColor: '#fef2f2',
+    borderWidth: 1,
+    borderColor: '#fecaca',
+  },
+  logoutText: { color: riderUi.danger, fontSize: 15, fontWeight: '700' },
+  label: { fontSize: 14, fontWeight: '600', marginTop: 8, color: riderUi.ink },
+  input: {
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    borderRadius: 10,
     padding: 12,
-    borderRadius: 8,
+    marginTop: 4,
+    fontSize: 15,
+    backgroundColor: '#f8fafc',
+  },
+  btn: {
+    backgroundColor: riderUi.accent,
+    padding: 14,
+    borderRadius: 12,
     alignItems: 'center',
     marginTop: 12,
   },
-  btnText: { color: '#fff', fontWeight: '600' },
+  btnText: { color: '#fff', fontWeight: '700' },
   btnGhost: { padding: 12, alignItems: 'center', marginTop: 4 },
-  btnGhostText: { color: '#667eea', fontWeight: '600' },
-  logoutBtn: {
-    marginTop: 8,
-    paddingVertical: 14,
-    alignItems: 'center',
-  },
-  logoutText: { color: '#c62828', fontSize: 15, fontWeight: '600' },
-  modalSafe: { flex: 1, padding: 16, backgroundColor: '#fff' },
-  modalTitle: { fontSize: 20, fontWeight: '700', marginBottom: 12 },
+  btnGhostText: { color: riderUi.accent, fontWeight: '600' },
+  modalSafe: { flex: 1, padding: 16, backgroundColor: riderUi.surface },
+  modalTitle: { fontSize: 22, fontWeight: '800', marginBottom: 12, color: riderUi.ink },
   modalScroll: { flex: 1, marginBottom: 12 },
 });

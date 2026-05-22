@@ -30,6 +30,7 @@ import RiderOrdersSheet from '../components/RiderOrdersSheet';
 import RiderInicioPanel from '../components/RiderInicioPanel';
 import RiderDraggableSheet from '../components/RiderDraggableSheet';
 import ModalLiquidarEfectivo from '../components/ModalLiquidarEfectivo';
+import RiderDrawerMenu, { type RiderDrawerItem } from '../components/RiderDrawerMenu';
 import OfflineSyncBanner from '../components/OfflineSyncBanner';
 import OfflineConflictModal from '../components/OfflineConflictModal';
 import {
@@ -126,10 +127,32 @@ export default function PedidosScreen() {
 
   const cerrarMenu = () => setMenuVisible(false);
 
-  const navegarDesdeMenu = (ruta: string) => {
-    cerrarMenu();
-    router.push(ruta);
-  };
+  const menuItems = useMemo((): RiderDrawerItem[] => {
+    const items: RiderDrawerItem[] = [
+      {
+        key: 'pool',
+        label: 'Mi pool',
+        icon: 'office-building',
+        onPress: () => router.push('/mi-pool'),
+      },
+      {
+        key: 'perfil',
+        label: 'Mi perfil',
+        icon: 'account-circle',
+        onPress: () => router.push('/mi-perfil'),
+      },
+    ];
+    if (enPool) {
+      items.push({
+        key: 'turnos',
+        label: 'Gestionar turnos',
+        hint: turnosHint || undefined,
+        icon: 'calendar-clock',
+        onPress: () => router.push('/mis-turnos'),
+      });
+    }
+    return items;
+  }, [enPool, router, turnosHint]);
 
   const handleUnirsePool = () => {
     const parsed = parseJoinPoolUrl(inviteInput);
@@ -1060,38 +1083,12 @@ export default function PedidosScreen() {
         onSettlementRequested={() => void cargarRendiciones()}
       />
 
-      <Modal
+      <RiderDrawerMenu
         visible={menuVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={cerrarMenu}
-      >
-        <TouchableOpacity style={styles.menuOverlay} activeOpacity={1} onPress={cerrarMenu}>
-          <View style={styles.menuPanel} onStartShouldSetResponder={() => true}>
-            <Text style={styles.menuTitle}>Menú</Text>
-            <TouchableOpacity style={styles.menuItem} onPress={() => navegarDesdeMenu('/mi-pool')}>
-              <MaterialCommunityIcons name="office-building" size={20} color="#667eea" />
-              <Text style={styles.menuItemText}>Mi pool</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.menuItem} onPress={() => navegarDesdeMenu('/mi-perfil')}>
-              <MaterialCommunityIcons name="account-circle" size={20} color="#667eea" />
-              <Text style={styles.menuItemText}>Mi perfil</Text>
-            </TouchableOpacity>
-            {enPool ? (
-              <TouchableOpacity style={styles.menuItem} onPress={() => navegarDesdeMenu('/mis-turnos')}>
-                <MaterialCommunityIcons name="calendar-clock" size={20} color="#667eea" />
-                <View style={styles.menuItemTextCol}>
-                  <Text style={styles.menuItemText}>Gestionar turnos</Text>
-                  {turnosHint ? <Text style={styles.menuItemHint}>{turnosHint}</Text> : null}
-                </View>
-              </TouchableOpacity>
-            ) : null}
-            <TouchableOpacity style={styles.menuCloseBtn} onPress={cerrarMenu}>
-              <Text style={styles.menuCloseText}>Cerrar</Text>
-            </TouchableOpacity>
-          </View>
-        </TouchableOpacity>
-      </Modal>
+        onClose={cerrarMenu}
+        userName={`${repartidor?.first_name ?? ''} ${repartidor?.surname ?? ''}`.trim()}
+        items={menuItems}
+      />
     </SafeAreaView>
   );
 }
@@ -1274,39 +1271,6 @@ const styles = StyleSheet.create({
   availabilityTextCol: { flex: 1, marginRight: 12 },
   availabilityLabel: { fontSize: 15, fontWeight: '600', color: '#374151' },
   availabilityHint: { fontSize: 12, color: '#6b7280', marginTop: 2 },
-  menuOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.35)',
-    justifyContent: 'flex-start',
-    alignItems: 'flex-start',
-  },
-  menuPanel: {
-    marginTop: 56,
-    marginLeft: 12,
-    minWidth: 240,
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 8,
-    elevation: 6,
-  },
-  menuTitle: { fontSize: 16, fontWeight: '700', color: '#374151', marginBottom: 8 },
-  menuItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f3f4f6',
-  },
-  menuItemTextCol: { flex: 1, gap: 2 },
-  menuItemText: { color: '#374151', fontSize: 15, fontWeight: '600' },
-  menuItemHint: { color: '#6b7280', fontSize: 11 },
-  menuCloseBtn: { paddingVertical: 10, alignItems: 'center', marginTop: 4 },
-  menuCloseText: { color: '#667eea', fontWeight: '600', fontSize: 14 },
   poolJoinCard: {
     marginTop: 10,
     padding: 12,
