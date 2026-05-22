@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, StyleSheet, Text, ActivityIndicator } from 'react-native';
+import { View, StyleSheet, Text, ActivityIndicator, TouchableOpacity } from 'react-native';
 import MapView, { Marker, Polyline, PROVIDER_DEFAULT, Region } from 'react-native-maps';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { PedidoResponse } from '../types/pedido';
 import type { Coordinates } from '../services/geocoding.service';
-import { routeService, RouteCoordinate } from '../services/route.service';
+import { routeService, RouteCoordinate, type RouteResponse } from '../services/route.service';
 import {
   buildRiderRoutePlan,
   resolveActiveOrderCoordinates,
@@ -12,6 +12,11 @@ import {
   type RiderRoutePlan,
   type RouteStop,
 } from '../utils/rider-route-plan';
+import {
+  navigationStepsForDisplay,
+  pickActiveStepIndex,
+} from '../utils/route-instructions';
+import { riderUi } from '../theme/rider-ui';
 
 const MARKER_COLORS = {
   rider: '#8b5cf6',
@@ -21,7 +26,17 @@ const MARKER_COLORS = {
 
 const REGION_PADDING = 1.4;
 const LATITUDE_DELTA = 0.02;
-const ZOOM_ANIMATION_MS = 400;
+const ZOOM_ANIMATION_MS = 450;
+const NAV_EDGE = { top: 96, right: 44, bottom: 240, left: 44 };
+
+export type RiderMapNavMode = 'overview' | 'navigating';
+
+export type RiderNavInstruction = {
+  instruction: string;
+  distanceLabel: string;
+  durationLabel: string;
+  stepDistanceLabel: string;
+};
 
 function regionFromPoints(points: Coordinates[]): Region {
   if (points.length === 0) {
@@ -83,10 +98,20 @@ function MapPointMarker({
   );
 }
 
+function maneuverIcon(type?: string): keyof typeof MaterialCommunityIcons.glyphMap {
+  if (type === 'turn' || type === 'fork') return 'arrow-right-top';
+  if (type === 'arrive') return 'flag-checkered';
+  if (type === 'roundabout' || type === 'rotary') return 'rotate-right';
+  if (type === 'depart') return 'navigation';
+  return 'navigation-variant';
+}
+
 type Props = {
   pedidosActivos: PedidoResponse[];
   repartidorLocation: Coordinates | null;
   onPlanReady?: (plan: RiderRoutePlan) => void;
+  navMode?: RiderMapNavMode;
+  onNavInstruction?: (info: RiderNavInstruction | null) => void;
 };
 
 function routeLoadKey(
@@ -104,14 +129,20 @@ export default function RiderMapView({
   pedidosActivos,
   repartidorLocation,
   onPlanReady,
+  navMode = 'overview',
+  onNavInstruction,
 }: Props) {
   const mapRef = useRef<MapView>(null);
   const onPlanReadyRef = useRef(onPlanReady);
+  const onNavInstructionRef = useRef(onNavInstruction);
   onPlanReadyRef.current = onPlanReady;
+  onNavInstructionRef.current = onNavInstruction;
   const lastPlanSigRef = useRef<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [plan, setPlan] = useState<RiderRoutePlan | null>(null);
   const [polylines, setPolylines] = useState<RouteCoordinate[][]>([]);
+  const [navLeg, setNavLeg] = useState<RouteResponse | null>(null);
+  const [navLoading, setNavLoading] = useState(false);
   const [tracksMarkerViews, setTracksMarkerViews] = useState(true);
 
   const loadKey = useMemo(
@@ -119,10 +150,12 @@ export default function RiderMapView({
     [pedidosActivos, repartidorLocation],
   );
 
+  const siguiente = plan?.siguienteParada ?? null;
+
   useEffect(() => {
     const t = setTimeout(() => setTracksMarkerViews(false), 2500);
     return () => clearTimeout(t);
-  }, [pedidosActivos, repartidorLocation, plan?.siguienteParada?.key]);
+  }, [pedidosActivos, repartidorLocation, plan?.siguienteParada?.key, navMode]);
 
   useEffect(() => {
     let cancelled = false;
@@ -172,6 +205,59 @@ export default function RiderMapView({
     };
   }, [loadKey, pedidosActivos, repartidorLocation]);
 
+  useEffect(() => {
+    if (navMode !== 'navigating' || !siguiente || !repartidorLocation) {
+      setNavLeg(null);
+      onNavInstructionRef.current?.(null);
+      return;
+    }
+
+    let cancelled = false;
+    setNavLoading(true);
+    void routeService
+      .calculateRoute(repartidorLocation, siguiente.coordinates)
+      .then((route) => {
+        if (cancelled) return;
+        setNavLeg(route);
+        const displaySteps = navigationStepsForDisplay(route.steps ?? []);
+        const idx = pickActiveStepIndex(displaySteps, repartidorLocation);
+        const step = displaySteps[idx] ?? displaySteps[0];
+        onNavInstructionRef.current?.({
+          instruction: step?.instruction ?? 'Seguí la ruta',
+          distanceLabel: routeService.formatDistance(route.distance),
+          durationLabel: routeService.formatDuration(route.duration),
+          stepDistanceLabel: step
+            ? routeService.formatDistance(step.distance)
+            : routeService.formatDistance(route.distance),
+        });
+      })
+      .catch(() => {
+        if (!cancelled) onNavInstructionRef.current?.(null);
+      })
+      .finally(() => {
+        if (!cancelled) setNavLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [navMode, siguiente?.key, repartidorLocation?.latitude, repartidorLocation?.longitude]);
+
+  useEffect(() => {
+    if (navMode !== 'navigating' || !navLeg?.steps || !repartidorLocation) return;
+    const displaySteps = navigationStepsForDisplay(navLeg.steps);
+    const idx = pickActiveStepIndex(displaySteps, repartidorLocation);
+    const step = displaySteps[idx] ?? displaySteps[0];
+    onNavInstructionRef.current?.({
+      instruction: step?.instruction ?? 'Seguí la ruta',
+      distanceLabel: routeService.formatDistance(navLeg.distance),
+      durationLabel: routeService.formatDuration(navLeg.duration),
+      stepDistanceLabel: step
+        ? routeService.formatDistance(step.distance)
+        : routeService.formatDistance(navLeg.distance),
+    });
+  }, [navMode, navLeg, repartidorLocation?.latitude, repartidorLocation?.longitude]);
+
   const pickupGroups = useMemo(() => {
     const map = new Map<number, { coords: Coordinates; count: number; name: string }>();
     if (!plan) return map;
@@ -201,21 +287,44 @@ export default function RiderMapView({
     return regionFromPoints(points);
   }, [plan, repartidorLocation]);
 
-  const applyRegion = useCallback(() => {
+  const applyOverviewRegion = useCallback(() => {
     mapRef.current?.animateToRegion(mapRegion, ZOOM_ANIMATION_MS);
   }, [mapRegion]);
 
+  const applyNavCamera = useCallback(() => {
+    if (!repartidorLocation || !siguiente) return;
+    mapRef.current?.fitToCoordinates(
+      [repartidorLocation, siguiente.coordinates],
+      { edgePadding: NAV_EDGE, animated: true },
+    );
+  }, [repartidorLocation, siguiente]);
+
   useEffect(() => {
-    applyRegion();
-  }, [applyRegion, plan?.siguienteParada?.key, repartidorLocation?.latitude]);
+    if (navMode === 'navigating') {
+      applyNavCamera();
+    } else {
+      applyOverviewRegion();
+    }
+  }, [navMode, applyNavCamera, applyOverviewRegion, plan?.siguienteParada?.key]);
 
   const handleMapReady = useCallback(() => {
     setTracksMarkerViews(true);
-    applyRegion();
+    if (navMode === 'navigating') applyNavCamera();
+    else applyOverviewRegion();
     setTimeout(() => setTracksMarkerViews(false), 2500);
-  }, [applyRegion]);
+  }, [navMode, applyNavCamera, applyOverviewRegion]);
 
   const isNext = (stop: RouteStop) => plan?.siguienteParada?.key === stop.key;
+
+  const displaySteps = useMemo(
+    () => navigationStepsForDisplay(navLeg?.steps ?? []),
+    [navLeg?.steps],
+  );
+  const activeStepIdx =
+    navMode === 'navigating' && repartidorLocation
+      ? pickActiveStepIndex(displaySteps, repartidorLocation)
+      : 0;
+  const activeStep = displaySteps[activeStepIdx];
 
   const validPolylines = polylines
     .map((coords) =>
@@ -229,6 +338,9 @@ export default function RiderMapView({
     )
     .filter((c) => c.length >= 2);
 
+  const navPolyline =
+    navLeg && navLeg.coordinates.length >= 2 ? navLeg.coordinates : null;
+
   return (
     <View style={styles.container}>
       <MapView
@@ -238,8 +350,8 @@ export default function RiderMapView({
         initialRegion={mapRegion}
         onMapReady={handleMapReady}
         showsUserLocation
-        showsMyLocationButton
-        followsUserLocation={false}
+        showsMyLocationButton={false}
+        followsUserLocation={navMode === 'navigating'}
       >
         {repartidorLocation && (
           <Marker
@@ -291,43 +403,89 @@ export default function RiderMapView({
           </Marker>
         ))}
 
-        {validPolylines.map((coords, i) => (
+        {navMode === 'overview' &&
+          validPolylines.map((coords, i) => (
+            <Polyline
+              key={`seg-${i}-${coords.length}`}
+              coordinates={coords}
+              strokeColor={i === 0 ? '#4f46e5' : '#10b981'}
+              strokeWidth={5}
+              lineDashPattern={i === 0 && !repartidorLocation ? [6, 4] : undefined}
+              lineCap="round"
+              lineJoin="round"
+            />
+          ))}
+
+        {navMode === 'navigating' && navPolyline ? (
           <Polyline
-            key={`seg-${i}-${coords.length}`}
-            coordinates={coords}
-            strokeColor={i === 0 ? '#3b82f6' : '#10b981'}
-            strokeWidth={6}
-            lineDashPattern={i === 0 && !repartidorLocation ? [6, 4] : undefined}
+            key="nav-leg"
+            coordinates={navPolyline}
+            strokeColor={riderUi.accent}
+            strokeWidth={7}
             lineCap="round"
             lineJoin="round"
           />
-        ))}
+        ) : null}
       </MapView>
 
-      {loading && (
+      {(loading || navLoading) && (
         <View style={styles.loadingOverlay} pointerEvents="none">
-          <ActivityIndicator size="small" color="#667eea" />
+          <ActivityIndicator size="small" color={riderUi.accent} />
         </View>
       )}
 
-      <View style={styles.legend} pointerEvents="none">
-        <View style={styles.legendItem}>
-          <MaterialCommunityIcons name="moped" size={14} color={MARKER_COLORS.rider} />
-          <Text style={styles.legendLabel}>Vos</Text>
+      {navMode === 'overview' ? (
+        <View style={styles.legend} pointerEvents="none">
+          <View style={styles.legendItem}>
+            <MaterialCommunityIcons name="moped" size={14} color={MARKER_COLORS.rider} />
+            <Text style={styles.legendLabel}>Vos</Text>
+          </View>
+          <View style={styles.legendItem}>
+            <MaterialCommunityIcons name="store" size={14} color={MARKER_COLORS.business} />
+            <Text style={styles.legendLabel}>Local</Text>
+          </View>
+          <View style={styles.legendItem}>
+            <MaterialCommunityIcons name="home-map-marker" size={14} color={MARKER_COLORS.destination} />
+            <Text style={styles.legendLabel}>Entrega</Text>
+          </View>
+          <Text style={styles.legendHint}>Vista general del recorrido</Text>
         </View>
-        <View style={styles.legendItem}>
-          <MaterialCommunityIcons name="store" size={14} color={MARKER_COLORS.business} />
-          <Text style={styles.legendLabel}>Local</Text>
+      ) : null}
+
+      {navMode === 'navigating' && activeStep ? (
+        <View style={styles.navBanner} pointerEvents="none">
+          <View style={styles.navBannerIcon}>
+            <MaterialCommunityIcons
+              name={maneuverIcon(activeStep.maneuverType)}
+              size={26}
+              color="#fff"
+            />
+          </View>
+          <View style={styles.navBannerText}>
+            <Text style={styles.navInstruction} numberOfLines={2}>
+              {activeStep.instruction}
+            </Text>
+            <Text style={styles.navMeta}>
+              {routeService.formatDistance(activeStep.distance)} en este tramo ·{' '}
+              {navLeg ? routeService.formatDuration(navLeg.duration) : ''} total
+            </Text>
+          </View>
         </View>
-        <View style={styles.legendItem}>
-          <MaterialCommunityIcons name="home-map-marker" size={14} color={MARKER_COLORS.destination} />
-          <Text style={styles.legendLabel}>Entrega</Text>
-        </View>
-      </View>
+      ) : null}
+
+      {navMode === 'navigating' ? (
+        <TouchableOpacity style={styles.recenterBtn} onPress={applyNavCamera}>
+          <MaterialCommunityIcons name="crosshairs-gps" size={22} color={riderUi.ink} />
+        </TouchableOpacity>
+      ) : (
+        <TouchableOpacity style={styles.recenterBtn} onPress={applyOverviewRegion}>
+          <MaterialCommunityIcons name="fit-to-screen-outline" size={22} color={riderUi.ink} />
+        </TouchableOpacity>
+      )}
 
       {!repartidorLocation && !loading && (
         <View style={styles.gpsHint} pointerEvents="none">
-          <Text style={styles.gpsHintText}>Activá el GPS para ver tu ubicación en el mapa</Text>
+          <Text style={styles.gpsHintText}>Activá el GPS para navegar con tu ubicación</Text>
         </View>
       )}
     </View>
@@ -366,39 +524,90 @@ const markerStyles = StyleSheet.create({
 });
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#e5e7eb' },
+  container: { flex: 1, backgroundColor: '#e2e8f0' },
   map: { ...StyleSheet.absoluteFillObject },
   loadingOverlay: {
     position: 'absolute',
     top: 52,
     right: 12,
-    backgroundColor: 'rgba(255,255,255,0.9)',
-    borderRadius: 8,
+    backgroundColor: 'rgba(255,255,255,0.95)',
+    borderRadius: 10,
     padding: 8,
+    ...riderUi.shadow,
   },
   legend: {
     position: 'absolute',
     top: 10,
     left: 10,
-    right: 10,
+    right: 56,
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 12,
-    backgroundColor: 'rgba(255,255,255,0.95)',
-    borderRadius: 10,
-    padding: 8,
-    elevation: 4,
+    gap: 10,
+    alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.96)',
+    borderRadius: 12,
+    padding: 10,
+    ...riderUi.shadow,
   },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  legendLabel: { fontSize: 11, fontWeight: '600', color: '#374151' },
+  legendLabel: { fontSize: 11, fontWeight: '600', color: riderUi.ink },
+  legendHint: {
+    width: '100%',
+    fontSize: 11,
+    color: riderUi.inkMuted,
+    fontWeight: '500',
+    marginTop: 2,
+  },
+  navBanner: {
+    position: 'absolute',
+    top: 10,
+    left: 10,
+    right: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: riderUi.sidebar,
+    borderRadius: 14,
+    padding: 12,
+    ...riderUi.shadow,
+  },
+  navBannerIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 12,
+    backgroundColor: riderUi.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  navBannerText: { flex: 1 },
+  navInstruction: {
+    color: '#f8fafc',
+    fontSize: 16,
+    fontWeight: '700',
+    lineHeight: 22,
+  },
+  navMeta: { color: riderUi.sidebarMuted, fontSize: 12, marginTop: 4, fontWeight: '500' },
+  recenterBtn: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.96)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...riderUi.shadow,
+  },
   gpsHint: {
     position: 'absolute',
     bottom: 12,
     left: 12,
     right: 12,
-    backgroundColor: 'rgba(255,255,251,0.95)',
-    padding: 8,
-    borderRadius: 8,
+    backgroundColor: 'rgba(255,255,255,0.96)',
+    padding: 10,
+    borderRadius: 10,
+    ...riderUi.shadow,
   },
-  gpsHintText: { fontSize: 12, color: '#6b7280', textAlign: 'center' },
+  gpsHintText: { fontSize: 12, color: riderUi.inkMuted, textAlign: 'center', fontWeight: '500' },
 });

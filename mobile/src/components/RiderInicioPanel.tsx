@@ -6,8 +6,10 @@ import {
   TouchableOpacity,
   ScrollView,
 } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { PedidoResponse } from '../types/pedido';
 import type { SheetSnap } from './RiderDraggableSheet';
+import { riderUi } from '../theme/rider-ui';
 
 type Props = {
   snap: SheetSnap;
@@ -50,11 +52,14 @@ export default function RiderInicioPanel({
 
       {snap === 'collapsed' ? (
         <View style={styles.collapsedSummary}>
-          <Text style={styles.collapsedTitle}>Inicio</Text>
-          <Text style={styles.collapsedSub}>
-            {pedidosActivos.length}{' '}
-            {pedidosActivos.length === 1 ? 'pedido activo' : 'pedidos activos'}
-          </Text>
+          <MaterialCommunityIcons name="home-outline" size={20} color={riderUi.accent} />
+          <View>
+            <Text style={styles.collapsedTitle}>Inicio</Text>
+            <Text style={styles.collapsedSub}>
+              {pedidosActivos.length}{' '}
+              {pedidosActivos.length === 1 ? 'pedido activo' : 'pedidos activos'}
+            </Text>
+          </View>
         </View>
       ) : null}
 
@@ -65,6 +70,7 @@ export default function RiderInicioPanel({
           <View style={styles.ordersHeader}>
             <Text style={styles.ordersTitle}>Pedidos activos</Text>
             <TouchableOpacity style={styles.refreshButton} onPress={onRefresh}>
+              <MaterialCommunityIcons name="refresh" size={16} color={riderUi.inkMuted} />
               <Text style={styles.refreshText}>Refrescar</Text>
             </TouchableOpacity>
           </View>
@@ -80,19 +86,23 @@ export default function RiderInicioPanel({
 
 const styles = StyleSheet.create({
   scroll: { flex: 1 },
-  scrollContent: { paddingBottom: 32 },
+  scrollContent: { paddingBottom: 32, paddingHorizontal: 2 },
   expandHint: {
     fontSize: 12,
-    color: '#667eea',
+    color: riderUi.accent,
     fontWeight: '600',
     textAlign: 'center',
     marginBottom: 10,
   },
   collapsedSummary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
     paddingVertical: 8,
+    paddingHorizontal: 4,
   },
-  collapsedTitle: { fontSize: 17, fontWeight: '700', color: '#374151' },
-  collapsedSub: { fontSize: 13, color: '#6b7280', marginTop: 4 },
+  collapsedTitle: { fontSize: 17, fontWeight: '800', color: riderUi.ink },
+  collapsedSub: { fontSize: 13, color: riderUi.inkMuted, marginTop: 2 },
   ordersHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -100,7 +110,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     marginTop: 8,
   },
-  ordersTitle: { fontSize: 18, fontWeight: '700', color: '#2c3e50' },
+  ordersTitle: { fontSize: 18, fontWeight: '800', color: riderUi.ink },
   refreshButton: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  refreshText: { fontSize: 14, color: '#6b7280' },
+  refreshText: { fontSize: 14, color: riderUi.inkMuted, fontWeight: '600' },
 });

@@ -1,15 +1,25 @@
 import { Coordinates } from './geocoding.service';
 import { getGeoapifyApiKey } from '../config/geoapify.config';
+import { formatManeuverInstruction } from '../utils/route-instructions';
 
 export interface RouteCoordinate {
   latitude: number;
   longitude: number;
 }
 
+export interface RouteStep {
+  instruction: string;
+  distance: number;
+  duration: number;
+  maneuverType?: string;
+  location?: Coordinates;
+}
+
 export interface RouteResponse {
   coordinates: RouteCoordinate[];
   distance: number; // metros
   duration: number; // segundos
+  steps?: RouteStep[];
 }
 
 const OSRM_BASE_URL = 'https://router.project-osrm.org';
@@ -77,14 +87,25 @@ async function calculateRouteGeoapify(
     coordinates,
     distance,
     duration,
+    steps: fallbackSteps(distance, duration),
   };
+}
+
+function fallbackSteps(distance: number, duration: number): RouteStep[] {
+  return [
+    {
+      instruction: 'Seguí la ruta hacia tu próxima parada',
+      distance,
+      duration,
+    },
+  ];
 }
 
 async function calculateRouteOsrm(
   origin: Coordinates,
   destination: Coordinates
 ): Promise<RouteResponse> {
-  const url = `${OSRM_BASE_URL}/route/v1/driving/${origin.longitude},${origin.latitude};${destination.longitude},${destination.latitude}?overview=full&geometries=geojson`;
+  const url = `${OSRM_BASE_URL}/route/v1/driving/${origin.longitude},${origin.latitude};${destination.longitude},${destination.latitude}?overview=full&geometries=geojson&steps=true`;
 
   const response = await fetch(url);
 
@@ -107,10 +128,32 @@ async function calculateRouteOsrm(
     })
   );
 
+  const steps: RouteStep[] = [];
+  for (const leg of route.legs ?? []) {
+    for (const step of leg.steps ?? []) {
+      const m = step.maneuver;
+      const loc = m?.location;
+      steps.push({
+        instruction:
+          typeof m?.instruction === 'string' && m.instruction.trim()
+            ? m.instruction
+            : formatManeuverInstruction(m?.type, m?.modifier, step.name),
+        distance: step.distance ?? 0,
+        duration: step.duration ?? 0,
+        maneuverType: m?.type,
+        location:
+          Array.isArray(loc) && loc.length >= 2
+            ? { latitude: loc[1], longitude: loc[0] }
+            : undefined,
+      });
+    }
+  }
+
   return {
     coordinates,
     distance: route.distance,
     duration: route.duration,
+    steps: steps.length > 0 ? steps : fallbackSteps(route.distance, route.duration),
   };
 }
 

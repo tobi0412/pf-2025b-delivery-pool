@@ -25,9 +25,12 @@ import {
 import { usePushNavigation } from '../contexts/PushNavigationContext';
 import { riderCashAmount, riderCashLimit } from '../types/repartidor';
 import { paymentApi, type CashSettlementRecord } from '../services/payment.service';
-import RiderMapView from '../components/RiderMapView';
+import RiderMapView, { type RiderNavInstruction } from '../components/RiderMapView';
 import RiderOrdersSheet from '../components/RiderOrdersSheet';
 import RiderInicioPanel from '../components/RiderInicioPanel';
+import RiderIdleHome from '../components/RiderIdleHome';
+import RiderShiftTurnoCard from '../components/RiderShiftTurnoCard';
+import RiderActivityPanel from '../components/RiderActivityPanel';
 import RiderDraggableSheet from '../components/RiderDraggableSheet';
 import ModalLiquidarEfectivo from '../components/ModalLiquidarEfectivo';
 import RiderDrawerMenu, { type RiderDrawerItem } from '../components/RiderDrawerMenu';
@@ -51,6 +54,8 @@ import { Coordinates } from '../services/geocoding.service';
 import { shiftApi, ShiftReservation } from '../services/shift.service';
 import { getCachedQuery } from '../services/query-cache';
 import { summarizeShiftBookings } from '../utils/shift-summary';
+import { routeService } from '../services/route.service';
+import { riderUi } from '../theme/rider-ui';
 import { joinPoolRoute, parseJoinPoolUrl } from '../utils/join-pool-url';
 import { INCIDENT_CODES } from '../constants/incident-codes';
 import PoolJoinEntryCard from '../components/PoolJoinEntryCard';
@@ -79,6 +84,8 @@ export default function PedidosScreen() {
   const connected = realtimeStatus === 'connected';
   const [vistaOperativa, setVistaOperativa] = useState<'ruta' | 'inicio'>('ruta');
   const [routePlan, setRoutePlan] = useState<RiderRoutePlan | null>(null);
+  const [navigationActive, setNavigationActive] = useState(false);
+  const [navInstruction, setNavInstruction] = useState<RiderNavInstruction | null>(null);
   const [mapStageHeight, setMapStageHeight] = useState(0);
   const [mostrarModalEfectivo, setMostrarModalEfectivo] = useState(false);
   const [cashSettlements, setCashSettlements] = useState<CashSettlementRecord[]>([]);
@@ -552,6 +559,55 @@ export default function PedidosScreen() {
     });
   }, []);
 
+  useEffect(() => {
+    setNavigationActive(false);
+  }, [routePlan?.siguienteParada?.key]);
+
+  useEffect(() => {
+    if (navigationActive) return;
+    const stop = routePlan?.siguienteParada;
+    if (!stop || !repartidorLocation) {
+      setNavInstruction(null);
+      return;
+    }
+    let cancelled = false;
+    void routeService
+      .calculateRoute(repartidorLocation, stop.coordinates)
+      .then((route) => {
+        if (cancelled) return;
+        setNavInstruction({
+          instruction: 'Vista general del recorrido',
+          distanceLabel: routeService.formatDistance(route.distance),
+          durationLabel: routeService.formatDuration(route.duration),
+          stepDistanceLabel: routeService.formatDistance(route.distance),
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setNavInstruction(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    navigationActive,
+    routePlan?.siguienteParada?.key,
+    repartidorLocation?.latitude,
+    repartidorLocation?.longitude,
+  ]);
+
+  const handleNavInstruction = useCallback(
+    (info: RiderNavInstruction | null) => {
+      if (navigationActive) setNavInstruction(info);
+    },
+    [navigationActive],
+  );
+
+  const handleShiftChanged = useCallback(() => {
+    void recargarRepartidor();
+    void cargarResumenTurnos({ force: true });
+    void cargarPedidos({ refresh: true });
+  }, [recargarRepartidor, cargarResumenTurnos, cargarPedidos]);
+
   const getEstadoColor = (estado: string) => {
     const colores: Record<string, string> = {
       PENDING: '#eab308',
@@ -739,7 +795,7 @@ export default function PedidosScreen() {
     <>
       <View style={styles.cashBalanceCard}>
           <View style={styles.cashIconContainer}>
-            <MaterialCommunityIcons name="wallet" size={24} color="#3b82f6" />
+            <MaterialCommunityIcons name="wallet" size={24} color={riderUi.accent} />
           </View>
           <View style={styles.cashInfo}>
             <Text style={styles.cashLabel}>Efectivo en Mano</Text>
@@ -785,17 +841,30 @@ export default function PedidosScreen() {
           </TouchableOpacity>
         )}
 
-        {enPool && !repartidor?.cash_settlement_blocked && turnosHint ? (
-          <TouchableOpacity
-            style={styles.poolJoinCard}
-            onPress={() => router.push('/mis-turnos')}
-          >
-            <Text style={styles.poolJoinTitle}>Turnos</Text>
-            <Text style={styles.poolJoinHint}>{turnosHint}</Text>
-          </TouchableOpacity>
+        {enPool && !repartidor?.cash_settlement_blocked ? (
+          <RiderShiftTurnoCard
+            poolId={repartidor?.pool_id}
+            onShiftChanged={handleShiftChanged}
+          />
         ) : null}
     </>
   );
+
+  const idleActivityPanel =
+    riderId != null || cashSettlements.length > 0 ? (
+      <RiderActivityPanel
+        settlements={cashSettlements}
+        historial={historial}
+        historialExpanded={mostrarHistorial}
+        onToggleHistorial={() => {
+          if (!mostrarHistorial && historial.length === 0 && riderId != null) {
+            void pedidosApi.obtenerHistorialEntregados(riderId).then(setHistorial);
+          }
+          setMostrarHistorial((v) => !v);
+        }}
+        formatPedidoAmount={pedidoAmount}
+      />
+    ) : null;
 
   const listHeaderExtras = (
     <>
@@ -916,6 +985,8 @@ export default function PedidosScreen() {
               pedidosActivos={pedidosActivos}
               repartidorLocation={repartidorLocation}
               onPlanReady={handleRoutePlanReady}
+              navMode={navigationActive ? 'navigating' : 'overview'}
+              onNavInstruction={handleNavInstruction}
             />
 
             <RiderDraggableSheet
@@ -933,6 +1004,10 @@ export default function PedidosScreen() {
                     pedidosActivos={pedidosActivos}
                     pendientes={pendientes}
                     repartidorLocation={repartidorLocation}
+                    navigationActive={navigationActive}
+                    navInstruction={navInstruction}
+                    onStartNavigation={() => setNavigationActive(true)}
+                    onEndNavigation={() => setNavigationActive(false)}
                     onRetirarEnComercio={(businessId, orderIds) =>
                       void iniciarEntregasEnComercio(businessId, orderIds)
                     }
@@ -977,49 +1052,18 @@ export default function PedidosScreen() {
           </View>
         </View>
       ) : (
-        <>
-          <View style={styles.header}>
-            {renderHeaderTop()}
-            {renderHomeBlocks()}
-          </View>
-
-          <View style={styles.ordersHeader}>
-        <Text style={styles.ordersTitle}>Pedidos</Text>
-        <TouchableOpacity
-          style={styles.refreshButton}
-          onPress={() => void cargarPedidos({ refresh: true })}
-        >
-          <Ionicons name="refresh" size={16} color="#6b7280" />
-          <Text style={styles.refreshText}>Refrescar</Text>
-        </TouchableOpacity>
-      </View>
-
-      <FlatList
-        data={pedidos}
-        renderItem={renderPedido}
-        keyExtractor={(item) => item.id.toString()}
-        contentContainerStyle={styles.listContent}
-        ListHeaderComponent={listHeaderExtras}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => void cargarPedidos({ refresh: true })}
-          />
-        }
-        ListEmptyComponent={
-          <View style={styles.emptyState}>
-            <Text style={styles.emptyText}>
-              No hay pedidos activos
-            </Text>
-            <Text style={styles.emptySubtext}>
-              {enPool
-                ? 'Reservá un turno y hacé check-in para recibir asignaciones automáticas'
-                : 'Unite a un pool con tu link de invitación'}
-            </Text>
-          </View>
-        }
-      />
-        </>
+        <RiderIdleHome
+          repartidor={repartidor}
+          enPool={enPool}
+          connected={connected}
+          turnosHint={turnosHint}
+          pendientes={pendientes}
+          homeBlocks={renderHomeBlocks()}
+          activityPanel={idleActivityPanel}
+          header={<View style={styles.idleHeaderWrap}>{renderHeaderTop()}</View>}
+          refreshing={refreshing}
+          onRefresh={() => void cargarPedidos({ refresh: true })}
+        />
       )}
 
       {/* Modal incidencia */}
@@ -1096,18 +1140,19 @@ export default function PedidosScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: riderUi.bg,
   },
   mapModeRoot: {
     flex: 1,
   },
   headerCompact: {
-    backgroundColor: 'white',
+    backgroundColor: riderUi.surface,
     paddingHorizontal: 16,
     paddingTop: 8,
     paddingBottom: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#e5e7eb',
+    borderBottomColor: '#e2e8f0',
+    ...riderUi.shadow,
   },
   headerCompactRow: {
     flexDirection: 'row',
@@ -1118,28 +1163,32 @@ const styles = StyleSheet.create({
   },
   courierNameCompact: {
     fontSize: 18,
-    fontWeight: '700',
-    color: '#3b82f6',
+    fontWeight: '800',
+    color: riderUi.ink,
   },
   cashChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#eff6ff',
+    backgroundColor: riderUi.accentSoft,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 20,
+    borderWidth: 1,
+    borderColor: riderUi.accentBorder,
   },
   cashChipText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#1e40af',
+    color: riderUi.accent,
   },
   vistaToggle: {
     flexDirection: 'row',
-    backgroundColor: '#f3f4f6',
-    borderRadius: 10,
+    backgroundColor: '#f1f5f9',
+    borderRadius: 12,
     padding: 3,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
   },
   vistaToggleBtn: {
     paddingHorizontal: 14,
@@ -1147,12 +1196,12 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   vistaToggleBtnActive: {
-    backgroundColor: '#667eea',
+    backgroundColor: riderUi.accent,
   },
   vistaToggleText: {
     fontSize: 13,
-    fontWeight: '600',
-    color: '#6b7280',
+    fontWeight: '700',
+    color: riderUi.inkMuted,
   },
   vistaToggleTextActive: {
     color: '#fff',
@@ -1169,28 +1218,32 @@ const styles = StyleSheet.create({
   },
   quickLinkBtn: {
     flex: 1,
-    backgroundColor: '#fff',
+    backgroundColor: riderUi.surface,
     borderWidth: 1,
-    borderColor: '#e5e7eb',
-    borderRadius: 10,
-    paddingVertical: 10,
+    borderColor: riderUi.accentBorder,
+    borderRadius: 12,
+    paddingVertical: 12,
     alignItems: 'center',
+    ...riderUi.shadow,
   },
   quickLinkText: {
-    color: '#667eea',
-    fontWeight: '600',
+    color: riderUi.accent,
+    fontWeight: '700',
     fontSize: 14,
   },
+  idleHeaderWrap: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 4,
+  },
   header: {
-    backgroundColor: 'white',
+    backgroundColor: riderUi.surface,
     paddingTop: 16,
     paddingBottom: 16,
     paddingHorizontal: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 3,
+    borderBottomWidth: 1,
+    borderBottomColor: '#e2e8f0',
+    ...riderUi.shadow,
   },
   headerTop: {
     flexDirection: 'row',
@@ -1202,14 +1255,14 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   welcomeText: {
-    fontSize: 18,
-    fontWeight: '400',
-    color: '#2c3e50',
+    fontSize: 14,
+    fontWeight: '500',
+    color: riderUi.inkMuted,
   },
   courierName: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#3b82f6',
+    fontSize: 26,
+    fontWeight: '800',
+    color: riderUi.ink,
   },
   menuBtn: {
     padding: 4,
@@ -1222,16 +1275,19 @@ const styles = StyleSheet.create({
   },
   cashBalanceCard: {
     flexDirection: 'row',
-    backgroundColor: '#f3f4f6',
-    borderRadius: 12,
-    padding: 12,
+    backgroundColor: riderUi.surface,
+    borderRadius: riderUi.radius,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 14,
     alignItems: 'center',
     marginBottom: 12,
+    ...riderUi.shadow,
   },
   cashIconContainer: {
-    backgroundColor: '#dbeafe',
-    padding: 8,
-    borderRadius: 8,
+    backgroundColor: riderUi.accentSoft,
+    padding: 10,
+    borderRadius: 12,
     marginRight: 12,
   },
   cashInfo: {
@@ -1239,18 +1295,19 @@ const styles = StyleSheet.create({
   },
   cashLabel: {
     fontSize: 12,
-    color: '#6b7280',
+    color: riderUi.inkMuted,
+    fontWeight: '600',
   },
   cashAmount: {
     fontSize: 18,
-    fontWeight: 'bold',
-    color: '#2c3e50',
+    fontWeight: '800',
+    color: riderUi.ink,
   },
   updateCashBtn: {
-    backgroundColor: '#3b82f6',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
+    backgroundColor: riderUi.accent,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 10,
   },
   updateCashBtnText: {
     color: 'white',
@@ -1458,8 +1515,8 @@ const styles = StyleSheet.create({
   },
   ordersTitle: {
     fontSize: 20,
-    fontWeight: 'bold',
-    color: '#2c3e50',
+    fontWeight: '800',
+    color: riderUi.ink,
   },
   refreshButton: {
     flexDirection: 'row',
@@ -1468,19 +1525,21 @@ const styles = StyleSheet.create({
   },
   refreshText: {
     fontSize: 14,
-    color: '#6b7280',
+    color: riderUi.inkMuted,
     marginLeft: 4,
+    fontWeight: '600',
   },
   listContent: {
     paddingHorizontal: 16,
     paddingBottom: 16,
   },
   pedidoCard: {
-    backgroundColor: 'white',
-    borderRadius: 12,
+    backgroundColor: riderUi.surface,
+    borderRadius: riderUi.radius,
     padding: 16,
-    marginBottom: 16,
+    marginBottom: 14,
     borderWidth: 2,
+    ...riderUi.shadow,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.05,
@@ -1563,15 +1622,20 @@ const styles = StyleSheet.create({
   emptyState: {
     alignItems: 'center',
     paddingVertical: 60,
+    paddingHorizontal: 24,
   },
   emptyText: {
     fontSize: 18,
-    color: '#9ca3af',
+    fontWeight: '700',
+    color: riderUi.inkMuted,
     marginBottom: 8,
+    textAlign: 'center',
   },
   emptySubtext: {
     fontSize: 14,
-    color: '#d1d5db',
+    color: riderUi.inkSoft,
+    textAlign: 'center',
+    lineHeight: 20,
   },
   accionesContainer: {
     flexDirection: 'row',
@@ -1609,9 +1673,9 @@ const styles = StyleSheet.create({
   },
   iniciarBtn: {
     flex: 1,
-    backgroundColor: '#8b5cf6',
+    backgroundColor: riderUi.accent,
     paddingVertical: 12,
-    borderRadius: 8,
+    borderRadius: 10,
     alignItems: 'center',
   },
   iniciarBtnText: {
@@ -1621,9 +1685,9 @@ const styles = StyleSheet.create({
   },
   completarBtn: {
     flex: 1,
-    backgroundColor: '#10b981',
+    backgroundColor: riderUi.success,
     paddingVertical: 12,
-    borderRadius: 8,
+    borderRadius: 10,
     alignItems: 'center',
   },
   completarBtnText: {
