@@ -27,6 +27,11 @@ import {
   isAxiosNetworkError,
 } from '../utils/dev-api-hint';
 import { registerRiderPushToken } from '../services/push-notification.service';
+import {
+  saveRiderProfile,
+  loadRiderProfile,
+  clearRiderProfile,
+} from '../offline/rider-profile-cache';
 
 interface AuthContextType {
   session: Session | null;
@@ -76,8 +81,20 @@ export function AuthProvider({ children }: AuthProviderProps) {
       return;
     }
     perfilLoadRef.current = (async () => {
-      const perfil = await asegurarPerfilYVincular();
-      setRepartidor(perfil);
+      try {
+        const perfil = await asegurarPerfilYVincular();
+        setRepartidor(perfil);
+        await saveRiderProfile(perfil);
+      } catch (err) {
+        if (isAxiosNetworkError(err)) {
+          const cached = await loadRiderProfile();
+          if (cached) {
+            setRepartidor(cached);
+            return;
+          }
+        }
+        throw err;
+      }
     })();
     try {
       await perfilLoadRef.current;
@@ -108,7 +125,14 @@ export function AuthProvider({ children }: AuthProviderProps) {
       }
       void cargarRepartidorSesion(nextSession)
         .then(() => registerRiderPushToken().catch((err) => console.warn('Push token:', err)))
-        .catch((err) => {
+        .catch(async (err) => {
+          if (isAxiosNetworkError(err)) {
+            const cached = await loadRiderProfile();
+            if (cached) {
+              setRepartidor(cached);
+              return;
+            }
+          }
           logPerfilError(err);
           setRepartidor(null);
         })
@@ -127,6 +151,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     const { session: newSession, repartidor: perfil } = await iniciarSesion(email, password);
     setSession(newSession);
     setRepartidor(perfil);
+    await saveRiderProfile(perfil);
     try {
       await registerRiderPushToken();
     } catch (err) {
@@ -140,6 +165,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       const current = await obtenerSesionActual();
       setSession(current);
       setRepartidor(result.repartidor);
+      await saveRiderProfile(result.repartidor);
     }
     return { needsEmailConfirmation: result.needsEmailConfirmation };
   };
@@ -153,22 +179,32 @@ export function AuthProvider({ children }: AuthProviderProps) {
       console.error('Error marcando no disponible:', error);
     }
     await cerrarSesionSupabase();
+    await clearRiderProfile();
     setSession(null);
     setRepartidor(null);
   };
 
   const recargarRepartidor = async () => {
     if (!repartidor) return;
-    const [actual, cash] = await Promise.all([
-      repartidorApi.obtenerPorId(repartidor.id),
-      repartidorApi.obtenerSaldoEfectivo(repartidor.id),
-    ]);
-    setRepartidor({
-      ...actual,
-      current_cash_amount: Number(cash.current_cash_amount),
-      cash_limit: Number(cash.cash_limit),
-      cash_settlement_blocked: cash.cash_settlement_blocked,
-    });
+    try {
+      const [actual, cash] = await Promise.all([
+        repartidorApi.obtenerPorId(repartidor.id),
+        repartidorApi.obtenerSaldoEfectivo(repartidor.id),
+      ]);
+      const updated = {
+        ...actual,
+        current_cash_amount: Number(cash.current_cash_amount),
+        cash_limit: Number(cash.cash_limit),
+        cash_settlement_blocked: cash.cash_settlement_blocked,
+      };
+      setRepartidor(updated);
+      await saveRiderProfile(updated);
+    } catch (err) {
+      if (isAxiosNetworkError(err)) {
+        return;
+      }
+      throw err;
+    }
   };
 
   return (
