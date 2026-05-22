@@ -51,7 +51,7 @@ GET /api/riders/me/settlement-suggestion
 
 - [x] Al abrir `ModalLiquidarEfectivo` o banner de tope: fetch suggestion.
 - [x] Preseleccionar comercio sugerido; mostrar copy: **“Rendí en {nombre} — próximo retiro de tu ruta”**.
-- [x] Si usuario elige otro comercio: `Alert` de advertencia (enforcement blando B2).
+- [x] El rider **no puede elegir otro comercio** (enforcement B3); mobile muestra solo el local indicado.
 - [x] Guardar `suggested_business_id` en `POST cash-settlement` (auditoría).
 
 ### Integración assign (Fig. 4)
@@ -190,7 +190,7 @@ Mostrar CBU del admin (spec 017) con botón copiar.
 ## Fuera de alcance (021)
 
 - Transferencias bancarias automáticas.
-- Modo estricto: rechazar rendición en comercio no sugerido (config pool — fase D del diseño).
+- Modo estricto: rechazar rendición en comercio no sugerido — **implementado (B3)**; override solo `ROLE_ADMIN`.
 - Export CSV de matriz (caso 7.3 — spec futura).
 - Auto `cash_settlement_blocked` por reject (spec futura).
 

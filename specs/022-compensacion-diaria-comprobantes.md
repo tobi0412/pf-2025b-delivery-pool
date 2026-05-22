@@ -1,6 +1,6 @@
 # Spec 022 — Compensación diaria de efectivo con comprobantes
 
-**Estado:** 📋 planificado (no implementado)  
+**Estado:** ✅ implementado (mayo 2026)  
 **Docs:** [`antifraude-efectivo-bilateral.md`](../documentacion/antifraude-efectivo-bilateral.md) §3.3, §13 · [`021`](./021-rendicion-proximo-local-y-saldos.md) · [`017`](./017-informe-cierre-cbu-liquidacion.md)  
 **REQ:** 5–6 · Casos **6.2**, **6.3** · User story §6
 
@@ -125,10 +125,13 @@ Una fila por comercio y dirección en un ciclo.
 
 ### Almacenamiento de comprobantes
 
-- Bucket Supabase Storage (o S3 en prod): `cash-compensation-proofs/{pool_id}/{cycle_id}/{transfer_id}.pdf|jpg|png`
+- **Prod (ECS):** bucket S3 privado creado por Terraform (`infra/s3.tf`). Credenciales vía IAM role del task; env `CASH_COMPENSATION_STORAGE=s3`, `CASH_COMPENSATION_S3_BUCKET`, `AWS_REGION`.
+- **Dev local:** `CASH_COMPENSATION_STORAGE=local` (filesystem en temp).
+- **Legacy opcional:** `storage=supabase` (`SupabaseCashCompensationProofStorage`) si se prefiere Supabase Storage.
+- Key de objeto: `{pool_id}/{cycle_id}/{transfer_id}.{pdf|jpg|png}` (prefijo `cash-compensation-proofs/` en Supabase legacy).
 - Tamaño máx. configurable (ej. 5 MB).
 - Tipos MIME: `image/jpeg`, `image/png`, `application/pdf`.
-- URL firmada para descarga (solo admin + comercio de la línea).
+- Descarga vía API autenticada (solo admin + comercio de la línea); no URLs públicas.
 
 ---
 
@@ -243,27 +246,27 @@ Reutilizar `NotificationService` + plantillas en `EmailService`.
 
 ### Fase A
 
-- [ ] Admin configura hora de corte en pool; scheduler crea ciclo idempotente.
-- [ ] Snapshot del día coincide con `CashBalanceService` manual para mismo período.
-- [ ] Test: `DailyCashCompensationSchedulerTest` — no duplica ciclo; líneas PAY/RECEIVE correctas.
+- [x] Admin configura hora de corte en pool; scheduler crea ciclo idempotente.
+- [x] Snapshot del día coincide con `CashBalanceService` manual para mismo período.
+- [x] Test: `DailyCashCompensationSchedulerTest` — no duplica ciclo; líneas PAY/RECEIVE correctas.
 
 ### Fase B
 
-- [ ] Comercio con saldo + sube PDF/JPG; estado → `PROOF_SUBMITTED`.
-- [ ] Admin aprueba → `APPROVED`; rechaza → `REJECTED` + motivo + notificación.
-- [ ] Test: `CashCompensationInboundIntegrationTest`.
+- [x] Comercio con saldo + sube PDF/JPG; estado → `PROOF_SUBMITTED`.
+- [x] Admin aprueba → `APPROVED`; rechaza → `REJECTED` + motivo + notificación.
+- [x] Test: `CashCompensationIntegrationTest` (inbound upload/review).
 
 ### Fase C
 
-- [ ] Admin sube comprobante outbound; comercio destino puede descargarlo.
-- [ ] Cierre bloqueado si `require_all_inbound_before_payout` y hay inbound sin aprobar.
-- [ ] Test: `CashCompensationCycleCloseIntegrationTest`.
+- [x] Admin sube comprobante outbound; comercio destino puede descargarlo.
+- [x] Cierre bloqueado si `require_all_inbound_before_payout` y hay inbound sin aprobar.
+- [x] Test: `CashCompensationIntegrationTest` (outbound + auto-close).
 
 ### Fase D
 
-- [ ] Banner en `/` cuando hay transferencia pendiente del comercio logueado.
-- [ ] Tab admin “Compensación diaria” con matriz y acciones.
-- [ ] E2E Playwright: mock ciclo → upload → approve (opcional acotado).
+- [x] Banner en `/` cuando hay transferencia pendiente del comercio logueado.
+- [x] Tab admin “Compensación diaria” con matriz y acciones.
+- [x] E2E Playwright: mock ciclo → matriz admin (`e2e/cash-compensation-daily.spec.ts`).
 
 ---
 

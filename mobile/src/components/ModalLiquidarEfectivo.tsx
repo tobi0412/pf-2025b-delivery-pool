@@ -8,18 +8,15 @@ import {
   ActivityIndicator,
   Modal,
   StyleSheet,
-  ScrollView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { RepartidorResponse, riderCashAmount, riderCashLimit } from '../types/repartidor';
-import { BusinessInfo } from '../types/pedido';
 import { paymentApi, SettlementSuggestion } from '../services/payment.service';
 import type { CashSettlementRecord } from '../services/payment.service';
 
 interface ModalLiquidarEfectivoProps {
   visible: boolean;
   repartidor: RepartidorResponse | null;
-  businesses: BusinessInfo[];
   hasPendingSettlement?: boolean;
   onClose: () => void;
   onLiquidado: () => Promise<void>;
@@ -29,13 +26,11 @@ interface ModalLiquidarEfectivoProps {
 export default function ModalLiquidarEfectivo({
   visible,
   repartidor,
-  businesses,
   hasPendingSettlement = false,
   onClose,
   onLiquidado,
   onSettlementRequested,
 }: ModalLiquidarEfectivoProps) {
-  const [selectedBusinessId, setSelectedBusinessId] = useState<number | null>(null);
   const [amount, setAmount] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -46,7 +41,6 @@ export default function ModalLiquidarEfectivo({
     if (visible && repartidor) {
       const saldo = riderCashAmount(repartidor);
       setAmount(saldo > 0 ? saldo.toString() : '');
-      setSelectedBusinessId(businesses.length === 1 ? businesses[0].id : null);
       setError('');
       setSuggestion(null);
       setLoadingSuggestion(true);
@@ -54,17 +48,14 @@ export default function ModalLiquidarEfectivo({
         .getSettlementSuggestion()
         .then((s) => {
           setSuggestion(s);
-          const inList = businesses.some((b) => b.id === s.suggested_business_id);
-          if (inList) {
-            setSelectedBusinessId(s.suggested_business_id);
-          }
         })
         .catch(() => {
           setSuggestion(null);
+          setError('No se pudo obtener el comercio indicado para rendir.');
         })
         .finally(() => setLoadingSuggestion(false));
     }
-  }, [visible, repartidor, businesses]);
+  }, [visible, repartidor]);
 
   if (!repartidor) return null;
 
@@ -72,20 +63,12 @@ export default function ModalLiquidarEfectivo({
   const cashLimit = riderCashLimit(repartidor);
   const progressPercentage = cashLimit > 0 ? (currentBalance / cashLimit) * 100 : 0;
   const blocked = repartidor.cash_settlement_blocked === true;
-
-  const handleSelectBusiness = (businessId: number) => {
-    if (
-      suggestion &&
-      businessId !== suggestion.suggested_business_id &&
-      selectedBusinessId === suggestion.suggested_business_id
-    ) {
-      Alert.alert(
-        'Comercio distinto al sugerido',
-        `Se recomienda rendir en ${suggestion.suggested_business_name}. Podés continuar, pero el comercio elegido debe confirmar la rendición.`
-      );
-    }
-    setSelectedBusinessId(businessId);
-  };
+  const canSubmit =
+    !loading &&
+    !blocked &&
+    !hasPendingSettlement &&
+    !loadingSuggestion &&
+    suggestion != null;
 
   const handleLiquidar = async () => {
     if (blocked) {
@@ -99,8 +82,8 @@ export default function ModalLiquidarEfectivo({
       );
       return;
     }
-    if (!selectedBusinessId) {
-      setError('Seleccioná un comercio');
+    if (!suggestion) {
+      setError('No hay comercio indicado para rendir. Contactá al administrador del pool.');
       return;
     }
     const numAmount = parseFloat(amount);
@@ -118,9 +101,9 @@ export default function ModalLiquidarEfectivo({
     try {
       const record = await paymentApi.createCashSettlement({
         rider_id: repartidor.id,
-        business_id: selectedBusinessId,
+        business_id: suggestion.suggested_business_id,
         amount: numAmount,
-        suggested_business_id: suggestion?.suggested_business_id ?? null,
+        suggested_business_id: suggestion.suggested_business_id,
       });
       onSettlementRequested?.(record);
       await onLiquidado();
@@ -176,7 +159,11 @@ export default function ModalLiquidarEfectivo({
               <Ionicons name="navigate-outline" size={18} color="#1d4ed8" />
               <Text style={styles.suggestionText}>{suggestion.message}</Text>
             </View>
-          ) : null}
+          ) : (
+            <Text style={styles.hintText}>
+              No hay comercio indicado para rendir. Contactá al administrador del pool.
+            </Text>
+          )}
 
           {blocked && (
             <Text style={styles.blockedText}>
@@ -184,36 +171,16 @@ export default function ModalLiquidarEfectivo({
             </Text>
           )}
 
-          <Text style={styles.sectionLabel}>Comercio</Text>
-          {businesses.length === 0 ? (
-            <Text style={styles.hintText}>
-              Aparecerán comercios cuando tengas pedidos asignados de ese local.
-            </Text>
-          ) : (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.businessScroll}>
-              {businesses.map((b) => (
-                <TouchableOpacity
-                  key={b.id}
-                  style={[
-                    styles.businessChip,
-                    selectedBusinessId === b.id && styles.businessChipSelected,
-                    suggestion?.suggested_business_id === b.id && styles.businessChipSuggested,
-                  ]}
-                  onPress={() => handleSelectBusiness(b.id)}
-                >
-                  <Text
-                    style={[
-                      styles.businessChipText,
-                      selectedBusinessId === b.id && styles.businessChipTextSelected,
-                    ]}
-                    numberOfLines={2}
-                  >
-                    {b.name}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-          )}
+          {suggestion ? (
+            <View style={styles.businessSection}>
+              <Text style={styles.sectionLabel}>Comercio indicado</Text>
+              <View style={styles.businessCard}>
+                <Ionicons name="storefront-outline" size={20} color="#1d4ed8" />
+                <Text style={styles.businessName}>{suggestion.suggested_business_name}</Text>
+              </View>
+              <Text style={styles.hintText}>Solo podés rendir en este local.</Text>
+            </View>
+          ) : null}
 
           <View style={styles.inputSection}>
             <Text style={styles.sectionLabel}>Monto a entregar</Text>
@@ -223,7 +190,7 @@ export default function ModalLiquidarEfectivo({
               placeholder="0.00"
               keyboardType="decimal-pad"
               style={[styles.input, error ? styles.inputError : styles.inputNormal]}
-              editable={!loading && !blocked}
+              editable={!loading && !blocked && suggestion != null}
             />
             {error ? <Text style={styles.errorText}>{error}</Text> : null}
           </View>
@@ -238,12 +205,8 @@ export default function ModalLiquidarEfectivo({
             </TouchableOpacity>
             <TouchableOpacity
               onPress={() => void handleLiquidar()}
-              style={[
-                styles.button,
-                styles.updateButton,
-                (loading || blocked || businesses.length === 0 || hasPendingSettlement) && styles.buttonDisabled,
-              ]}
-              disabled={loading || blocked || businesses.length === 0 || hasPendingSettlement}
+              style={[styles.button, styles.updateButton, !canSubmit && styles.buttonDisabled]}
+              disabled={!canSubmit}
             >
               {loading ? (
                 <ActivityIndicator color="white" />
@@ -356,33 +319,26 @@ const styles = StyleSheet.create({
     fontSize: 13,
     marginBottom: 12,
   },
-  businessScroll: {
+  businessSection: {
     marginBottom: 16,
-    maxHeight: 56,
   },
-  businessChip: {
+  businessCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
     borderWidth: 1,
-    borderColor: '#d1d5db',
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    marginRight: 8,
-    maxWidth: 160,
-  },
-  businessChipSelected: {
-    borderColor: '#3b82f6',
-    backgroundColor: '#eff6ff',
-  },
-  businessChipSuggested: {
     borderColor: '#93c5fd',
+    backgroundColor: '#eff6ff',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    marginBottom: 8,
   },
-  businessChipText: {
-    fontSize: 13,
-    color: '#374151',
-  },
-  businessChipTextSelected: {
-    color: '#1d4ed8',
+  businessName: {
+    flex: 1,
+    fontSize: 15,
     fontWeight: '600',
+    color: '#1e40af',
   },
   inputSection: {
     marginBottom: 20,

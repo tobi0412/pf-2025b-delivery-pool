@@ -27,7 +27,8 @@ public class SchemaMigrationRunner {
     private static final List<String> MIGRATIONS = List.of(
         "V002__cash_settlement_bilateral.sql",
         "V003__liquidation_cash_balance_snapshot.sql",
-        "V004__rider_cash_limit_exceeded_at.sql"
+        "V004__rider_cash_limit_exceeded_at.sql",
+        "V005__cash_compensation_cycles.sql"
     );
 
     private final JdbcTemplate jdbcTemplate;

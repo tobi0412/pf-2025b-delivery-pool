@@ -15,7 +15,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { MaterialCommunityIcons, Ionicons } from '@expo/vector-icons';
-import { PedidoResponse, OrderStatus, pedidoAmount, BusinessInfo } from '../types/pedido';
+import { PedidoResponse, OrderStatus, pedidoAmount } from '../types/pedido';
 import { pedidosApi } from '../services/api.service';
 import { repartidorApi } from '../services/repartidor.service';
 import { useAuth } from '../contexts/AuthContext';
@@ -79,7 +79,6 @@ export default function PedidosScreen() {
   const [routePlan, setRoutePlan] = useState<RiderRoutePlan | null>(null);
   const [mapStageHeight, setMapStageHeight] = useState(0);
   const [mostrarModalEfectivo, setMostrarModalEfectivo] = useState(false);
-  const [comerciosLiquidacion, setComerciosLiquidacion] = useState<BusinessInfo[]>([]);
   const [cashSettlements, setCashSettlements] = useState<CashSettlementRecord[]>([]);
   const [repartidorLocation, setRepartidorLocation] = useState<Coordinates | null>(null);
   const [turnosHint, setTurnosHint] = useState('');
@@ -314,23 +313,6 @@ export default function PedidosScreen() {
     },
   });
 
-  const loadComerciosLiquidacion = useCallback(
-    async (orders: PedidoResponse[] = pedidos) => {
-      if (!repartidor) return;
-      const list = await paymentApi.fetchSettlementBusinesses(repartidor.id, orders);
-      setComerciosLiquidacion(list);
-    },
-    [repartidor, pedidos]
-  );
-
-  useEffect(() => {
-    if (repartidor) {
-      void loadComerciosLiquidacion().catch((err) =>
-        console.warn('No se pudieron precargar comercios para liquidación:', err)
-      );
-    }
-  }, [repartidor, pedidos, loadComerciosLiquidacion]);
-
   useEffect(() => {
     if (!pendingIntent || !repartidor) return;
 
@@ -487,9 +469,7 @@ export default function PedidosScreen() {
       );
       return;
     }
-    void loadComerciosLiquidacion()
-      .catch((err) => console.warn('No se pudieron cargar comercios para liquidación:', err))
-      .finally(() => setMostrarModalEfectivo(true));
+    setMostrarModalEfectivo(true);
   };
 
   const isCashOrder = (order: OrderSnapshot | PedidoResponse) =>
@@ -1072,7 +1052,6 @@ export default function PedidosScreen() {
       <ModalLiquidarEfectivo
         visible={mostrarModalEfectivo}
         repartidor={repartidor}
-        businesses={comerciosLiquidacion}
         hasPendingSettlement={pendingSettlement != null}
         onClose={() => setMostrarModalEfectivo(false)}
         onLiquidado={async () => {

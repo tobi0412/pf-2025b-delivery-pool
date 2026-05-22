@@ -48,3 +48,16 @@ Secrets esperados:
 
 - `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`
 - `SUPABASE_ACCESS_TOKEN` (si `supabase_provision=true`)
+
+## Storage — comprobantes compensación diaria (spec 022)
+
+Terraform crea un bucket S3 **privado** con cifrado y versioning:
+
+- Recurso: `infra/s3.tf` → `${project_name}-cash-compensation-proofs-{account_id}`
+- IAM: el task role de ECS tiene `GetObject` / `PutObject` / `ListBucket` sobre ese bucket
+- **VPC Gateway Endpoint** (`infra/vpc_endpoints.tf`): enruta el tráfico S3 desde la VPC por la red interna de AWS (sin depender de salida a Internet para el bucket)
+- Variables inyectadas en ECS: `CASH_COMPENSATION_STORAGE=s3`, `CASH_COMPENSATION_S3_BUCKET`, `AWS_REGION`
+
+Outputs: `terraform output cash_compensation_proofs_bucket`, `terraform output s3_vpc_endpoint_id`
+
+Desarrollo local: `CASH_COMPENSATION_STORAGE=local` (filesystem en temp).

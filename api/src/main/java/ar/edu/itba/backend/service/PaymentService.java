@@ -131,6 +131,18 @@ public class PaymentService {
             throw new IllegalArgumentException("El rider no tiene suficiente efectivo registrado");
         }
 
+        Pool pool = rider.getPool();
+        if (pool == null) {
+            throw new IllegalArgumentException("El rider no pertenece a un pool");
+        }
+        var suggestion = settlementSuggestionService.suggestForRiderInPool(rider, pool);
+        if (!AuthUserIds.hasAuthority(authentication, "ROLE_ADMIN")
+            && !Objects.equals(dto.businessId(), suggestion.suggestedBusinessId())) {
+            throw new IllegalArgumentException(
+                "Debés rendir en el comercio indicado: " + suggestion.suggestedBusinessName()
+            );
+        }
+
         Payment p = new Payment();
         p.setRider(rider);
         p.setBusiness(business);
@@ -139,10 +151,9 @@ public class PaymentService {
         p.setAmount(amount);
         p.setStatus(PaymentStatus.PENDING);
         p.setConfirmedAt(null);
-        Long suggestedId = dto.suggestedBusinessId();
-        if (suggestedId == null && rider.getPool() != null) {
-            suggestedId = settlementSuggestionService.suggestForRiderInPool(rider, rider.getPool()).suggestedBusinessId();
-        }
+        Long suggestedId = dto.suggestedBusinessId() != null
+            ? dto.suggestedBusinessId()
+            : suggestion.suggestedBusinessId();
         p.setSuggestedBusinessId(suggestedId);
         paymentJpaDao.create(p);
 

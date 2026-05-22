@@ -32,6 +32,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @ActiveProfiles("test")
@@ -111,6 +112,29 @@ class SettlementSuggestionIntegrationTest {
 
         assertEquals(SettlementSuggestionReason.ADMIN_FALLBACK, suggestion.reason());
         assertEquals(scenario.businessId(), suggestion.suggestedBusinessId());
+    }
+
+    @Test
+    void requestCashSettlement_rejectsWrongBusiness() {
+        var scenario = fixture.seedSingleRiderPendingOrder();
+        long otherBusinessId = addSecondBusiness(scenario.poolId(), "Bar B");
+        Rider rider = riderDao.findById(scenario.riderId()).orElseThrow();
+        rider.setAuthUserId(RIDER_SUB);
+        rider.setCurrentCashAmount(new BigDecimal("5000"));
+        entityManager.merge(rider);
+        entityManager.flush();
+
+        orderService.assignRider(scenario.orderId(), scenario.riderId(), null);
+        orderService.setStatus(scenario.orderId(), OrderStatus.ASSIGNED, null);
+        entityManager.flush();
+
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> paymentService.requestCashSettlement(
+                new CashSettlementDTO(scenario.riderId(), otherBusinessId, new BigDecimal("1000"), null),
+                riderAuth()
+            )
+        );
     }
 
     @Test

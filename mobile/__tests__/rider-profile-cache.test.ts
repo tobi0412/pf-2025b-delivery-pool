@@ -21,6 +21,8 @@ describe('rider-profile-cache', () => {
       pool_id: 1,
       current_cash_amount: 0,
       cash_limit: 5000,
+      latitude: null,
+      longitude: null,
     };
     await saveRiderProfile(profile);
     const loaded = await loadRiderProfile();

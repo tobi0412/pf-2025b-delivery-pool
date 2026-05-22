@@ -36,6 +36,34 @@ import static org.junit.jupiter.api.Assertions.*;
 @Transactional
 class ShiftCheckInPlanningIntegrationTest {
 
+    /** Turno que ya empezó hoy y sigue abierto (check-in permitido en cualquier hora del día). */
+    private static LocalTime activeSlotStart() {
+        return LocalTime.MIDNIGHT;
+    }
+
+    private static LocalTime activeSlotEnd() {
+        return LocalTime.of(23, 59);
+    }
+
+    /**
+     * Turno de hoy ya vencido respecto al grace de no-show.
+     * Antes de las 02:00 usamos madrugada; después, un bloque terminado hace &gt;15 min.
+     */
+    private static SlotWindow pastNoShowSlot() {
+        LocalDateTime now = LocalDateTime.now();
+        if (now.toLocalTime().isBefore(LocalTime.of(2, 0))) {
+            return new SlotWindow(LocalTime.MIDNIGHT, LocalTime.of(0, 30));
+        }
+        LocalTime end = now.minusMinutes(15).toLocalTime();
+        LocalTime start = end.minusHours(2);
+        if (!start.isBefore(end)) {
+            return new SlotWindow(LocalTime.MIDNIGHT, LocalTime.of(0, 30));
+        }
+        return new SlotWindow(start, end);
+    }
+
+    private record SlotWindow(LocalTime start, LocalTime end) {}
+
     @Autowired
     private PlanningIntegrationFixture fixture;
 
@@ -95,8 +123,8 @@ class ShiftCheckInPlanningIntegrationTest {
     void riderWithCheckInReceivesAssignment() {
         var scenario = fixture.seedSingleRiderPendingOrder();
         LocalDate today = LocalDate.now();
-        LocalTime start = LocalTime.of(8, 0);
-        LocalTime end = LocalTime.of(23, 59);
+        LocalTime start = activeSlotStart();
+        LocalTime end = activeSlotEnd();
 
         var slot = poolShiftSlotService.create(
             scenario.poolId(),
@@ -126,8 +154,8 @@ class ShiftCheckInPlanningIntegrationTest {
     void checkInSetsRiderAvailableAndCheckOutClearsIt() {
         var scenario = fixture.seedPoolWithRiderAndBusiness();
         LocalDate today = LocalDate.now();
-        LocalTime start = LocalTime.of(8, 0);
-        LocalTime end = LocalTime.of(23, 59);
+        LocalTime start = activeSlotStart();
+        LocalTime end = activeSlotEnd();
 
         var slot = poolShiftSlotService.create(
             scenario.poolId(),
@@ -167,8 +195,9 @@ class ShiftCheckInPlanningIntegrationTest {
     void noShowSchedulerRemovesReservationAndRecordsEvent() {
         var scenario = fixture.seedPoolWithRiderAndBusiness();
         LocalDate today = LocalDate.now();
-        LocalTime start = LocalTime.of(6, 0);
-        LocalTime end = LocalTime.of(8, 0);
+        SlotWindow slotWindow = pastNoShowSlot();
+        LocalTime start = slotWindow.start();
+        LocalTime end = slotWindow.end();
 
         var slot = poolShiftSlotService.create(
             scenario.poolId(),
@@ -202,8 +231,8 @@ class ShiftCheckInPlanningIntegrationTest {
     void lateJoinAutoCheckInWhenSlotAlreadyStarted() {
         var scenario = fixture.seedPoolWithRiderAndBusiness();
         LocalDate today = LocalDate.now();
-        LocalTime start = LocalTime.of(8, 0);
-        LocalTime end = LocalTime.of(23, 59);
+        LocalTime start = activeSlotStart();
+        LocalTime end = activeSlotEnd();
 
         var slot = poolShiftSlotService.create(
             scenario.poolId(),

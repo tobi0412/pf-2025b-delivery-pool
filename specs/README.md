@@ -31,7 +31,7 @@ Al completar **001 → 016** (en orden) se cubre la documentación en [`document
 | 019 ✅ | [mobile-offline-sync](./019-mobile-offline-sync.md) | `mobile-offline-sync.md` |
 | 020 ✅ | [antifraude-rendicion-bilateral](./020-antifraude-rendicion-bilateral.md) | `antifraude-efectivo-bilateral.md` |
 | 021 ✅ | [rendicion-proximo-local-y-saldos](./021-rendicion-proximo-local-y-saldos.md) | `antifraude-efectivo-bilateral.md` |
-| 022 📋 | [compensacion-diaria-comprobantes](./022-compensacion-diaria-comprobantes.md) | `antifraude-efectivo-bilateral.md` §3.3.1 |
+| 022 ✅ | [compensacion-diaria-comprobantes](./022-compensacion-diaria-comprobantes.md) | `antifraude-efectivo-bilateral.md` §3.3.1 |
 
 ## Reglas entre specs
 

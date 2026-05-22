@@ -136,7 +136,7 @@ export default function MiPoolScreen({ onBack }: Props) {
   };
 
   const confirmarAbandonarPool = () => {
-    if (!leaveConfirmOk || leavingPool) return;
+    if (!leaveConfirmOk || leavingPool || poolId == null) return;
     void (async () => {
       setLeavingPool(true);
       try {

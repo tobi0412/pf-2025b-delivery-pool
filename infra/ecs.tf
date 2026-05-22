@@ -19,6 +19,9 @@ locals {
       { name = "SUPABASE_ANON_KEY", value = local.supabase_anon_key_effective },
       { name = "SUPABASE_SERVICE_ROLE_KEY", value = local.supabase_service_role_key_effective },
       { name = "CORS_ALLOWED_ORIGINS", value = var.cors_allowed_origins },
+      { name = "AWS_REGION", value = var.aws_region },
+      { name = "CASH_COMPENSATION_STORAGE", value = "s3" },
+      { name = "CASH_COMPENSATION_S3_BUCKET", value = aws_s3_bucket.cash_compensation_proofs.id },
     ],
     var.supabase_jwt_secret != "" ? [{ name = "APP_SECURITY_SUPABASE_JWT_SECRET", value = var.supabase_jwt_secret }] : []
   )

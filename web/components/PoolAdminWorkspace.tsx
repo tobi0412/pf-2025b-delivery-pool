@@ -11,6 +11,8 @@ import PoolLiquidationsSection from "@/components/PoolLiquidationsSection"
 import PoolPayoutSection from "@/components/PoolPayoutSection"
 import PoolRadiusConfigSection from "@/components/PoolRadiusConfigSection"
 import PoolCashLimitConfigSection from "@/components/PoolCashLimitConfigSection"
+import PoolCashCompensationConfigSection from "@/components/PoolCashCompensationConfigSection"
+import PoolDailyCashCompensationSection from "@/components/PoolDailyCashCompensationSection"
 import PoolShiftSlotsAdminSection from "@/components/PoolShiftSlotsAdminSection"
 import type { ShiftSlotRow } from "@/lib/pool-shift-slot-utils"
 
@@ -68,6 +70,7 @@ export default function PoolAdminWorkspace({
           <PoolRadiusConfigSection poolId={poolId} authFetch={authFetch} />
           <PoolCashLimitConfigSection poolId={poolId} authFetch={authFetch} />
           <PoolHonorarioConfigSection poolId={poolId} isAdmin authFetch={authFetch} />
+          <PoolCashCompensationConfigSection poolId={poolId} authFetch={authFetch} />
           <PoolPayoutSection
             poolId={poolId}
             isAdmin
@@ -108,6 +111,11 @@ export default function PoolAdminWorkspace({
               />
             </div>
           </div>
+          <PoolDailyCashCompensationSection
+            poolId={poolId}
+            authFetch={authFetch}
+            onMessage={onError}
+          />
         </TabsContent>
 
         <TabsContent value="registro" className={`space-y-4 px-2 pb-4 pt-3 sm:px-4 ${EMBEDDED_SECTIONS}`}>

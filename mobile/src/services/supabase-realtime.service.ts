@@ -40,6 +40,8 @@ export function subscribeDeliveryRealtime(options: {
     return { unsubscribe: () => {}, isConfigured: false };
   }
 
+  const client = supabase;
+
   const emitOrders = debounceTrailing(onOrdersChange, 2000);
   const emitRiderProfile = debounceTrailing(onRiderProfileChange, 5000);
   const emitShiftBookings = onShiftBookingsChange
@@ -55,7 +57,7 @@ export function subscribeDeliveryRealtime(options: {
 
   let channel: RealtimeChannel | null = null;
 
-  channel = supabase
+  channel = client
     .channel(`deliverypool-mobile-${riderId}`)
     .on(
       'postgres_changes',
@@ -102,7 +104,7 @@ export function subscribeDeliveryRealtime(options: {
     isConfigured: true,
     unsubscribe: () => {
       if (channel) {
-        void supabase.removeChannel(channel);
+        void client.removeChannel(channel);
         channel = null;
       }
     },

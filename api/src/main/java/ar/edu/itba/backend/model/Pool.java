@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 
 @Entity
 @Table(name = "pools")
@@ -60,6 +61,21 @@ public class Pool {
     @Column(name = "penalize_order_abandoned")
     private Boolean penalizeOrderAbandoned;
 
+    @Column(name = "daily_cash_compensation_enabled")
+    private Boolean dailyCashCompensationEnabled;
+
+    @Column(name = "daily_cash_compensation_time")
+    private LocalTime dailyCashCompensationTime;
+
+    @Column(name = "daily_cash_compensation_timezone", length = 64)
+    private String dailyCashCompensationTimezone;
+
+    @Column(name = "daily_compensation_grace_hours")
+    private Integer dailyCompensationGraceHours;
+
+    @Column(name = "require_all_inbound_before_payout")
+    private Boolean requireAllInboundBeforePayout;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 
@@ -103,6 +119,21 @@ public class Pool {
         }
         if (penalizeOrderAbandoned == null) {
             penalizeOrderAbandoned = false;
+        }
+        if (dailyCashCompensationEnabled == null) {
+            dailyCashCompensationEnabled = false;
+        }
+        if (dailyCashCompensationTime == null) {
+            dailyCashCompensationTime = LocalTime.of(23, 0);
+        }
+        if (dailyCashCompensationTimezone == null) {
+            dailyCashCompensationTimezone = "America/Argentina/Buenos_Aires";
+        }
+        if (dailyCompensationGraceHours == null) {
+            dailyCompensationGraceHours = 24;
+        }
+        if (requireAllInboundBeforePayout == null) {
+            requireAllInboundBeforePayout = true;
         }
     }
 
@@ -237,6 +268,46 @@ public class Pool {
 
     public void setPenalizeOrderAbandoned(Boolean penalizeOrderAbandoned) {
         this.penalizeOrderAbandoned = penalizeOrderAbandoned;
+    }
+
+    public Boolean getDailyCashCompensationEnabled() {
+        return dailyCashCompensationEnabled;
+    }
+
+    public void setDailyCashCompensationEnabled(Boolean dailyCashCompensationEnabled) {
+        this.dailyCashCompensationEnabled = dailyCashCompensationEnabled;
+    }
+
+    public LocalTime getDailyCashCompensationTime() {
+        return dailyCashCompensationTime;
+    }
+
+    public void setDailyCashCompensationTime(LocalTime dailyCashCompensationTime) {
+        this.dailyCashCompensationTime = dailyCashCompensationTime;
+    }
+
+    public String getDailyCashCompensationTimezone() {
+        return dailyCashCompensationTimezone;
+    }
+
+    public void setDailyCashCompensationTimezone(String dailyCashCompensationTimezone) {
+        this.dailyCashCompensationTimezone = dailyCashCompensationTimezone;
+    }
+
+    public Integer getDailyCompensationGraceHours() {
+        return dailyCompensationGraceHours;
+    }
+
+    public void setDailyCompensationGraceHours(Integer dailyCompensationGraceHours) {
+        this.dailyCompensationGraceHours = dailyCompensationGraceHours;
+    }
+
+    public Boolean getRequireAllInboundBeforePayout() {
+        return requireAllInboundBeforePayout;
+    }
+
+    public void setRequireAllInboundBeforePayout(Boolean requireAllInboundBeforePayout) {
+        this.requireAllInboundBeforePayout = requireAllInboundBeforePayout;
     }
 
     public LocalDateTime getCreatedAt() {

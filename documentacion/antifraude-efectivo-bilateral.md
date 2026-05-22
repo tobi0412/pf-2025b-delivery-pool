@@ -205,10 +205,10 @@ Respuesta API: `GET /api/riders/me/settlement-suggestion` → `{ suggested_busin
 | Fase | Comportamiento |
 |------|----------------|
 | **B1 — Sugerencia** | Mobile preselecciona comercio sugerido; rider puede cambiar con advertencia |
-| **B2 — Restricción blanda** | Si elige otro comercio, confirmación extra (“No es el local indicado”) |
-| **B3 — Obligatorio** | `POST cash-settlement` rechaza `business_id` distinto del sugerido salvo override admin |
+| **B2 — Restricción blanda** | ~~Si elige otro comercio, confirmación extra~~ **Reemplazado por B3 (mayo 2026)** |
+| **B3 — Obligatorio** | `POST cash-settlement` rechaza `business_id` distinto del sugerido (salvo `ROLE_ADMIN`) — **implementado** |
 
-Recomendación MVP: **B1 + B2** en spec 021; B3 como configuración de pool (`settlement_strict_mode`).
+Recomendación MVP: **B3** activo desde mayo 2026; el rider solo puede rendir en el comercio indicado.
 
 ### 5.4 Integración con asignación (Fig. 4)
 

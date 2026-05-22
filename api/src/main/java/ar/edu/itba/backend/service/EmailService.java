@@ -86,6 +86,98 @@ public class EmailService {
         send(toEmail.trim(), subject, body);
     }
 
+    public void sendCashCompensationTransferRequired(
+        String toEmail,
+        String businessName,
+        String poolName,
+        java.math.BigDecimal amount,
+        String adminCbu,
+        String adminAlias,
+        LocalDateTime deadline
+    ) {
+        if (toEmail == null || toEmail.isBlank()) {
+            return;
+        }
+        String payout = adminAlias != null && !adminAlias.isBlank()
+            ? "Alias: " + adminAlias
+            : (adminCbu != null && !adminCbu.isBlank() ? "CBU: " + adminCbu : "(consultar admin)");
+        String subject = "Compensación diaria — transferí al administrador";
+        String body =
+            "Hola " + (businessName != null ? businessName : "comercio") + ",\n\n"
+                + "En el pool \"" + (poolName != null ? poolName : "") + "\" debés transferir $"
+                + amount + " al administrador.\n"
+                + payout + "\n"
+                + "Plazo: " + deadline + "\n\n"
+                + "Subí el comprobante en el panel web.";
+        send(toEmail.trim(), subject, body);
+    }
+
+    public void sendCashCompensationProofRejected(
+        String toEmail,
+        String businessName,
+        String poolName,
+        java.math.BigDecimal amount,
+        String reason
+    ) {
+        if (toEmail == null || toEmail.isBlank()) {
+            return;
+        }
+        String subject = "Comprobante rechazado — compensación diaria";
+        String body =
+            "Tu comprobante por $" + amount + " en \"" + (poolName != null ? poolName : "") + "\" fue rechazado.\n"
+                + (reason != null ? "Motivo: " + reason + "\n\n" : "\n")
+                + "Subí un nuevo comprobante desde el panel web.";
+        send(toEmail.trim(), subject, body);
+    }
+
+    public void sendCashCompensationOutboundPaid(
+        String toEmail,
+        String businessName,
+        String poolName,
+        java.math.BigDecimal amount
+    ) {
+        if (toEmail == null || toEmail.isBlank()) {
+            return;
+        }
+        String subject = "Compensación recibida — " + (poolName != null ? poolName : "pool");
+        String body =
+            "Se registró el pago de compensación por $" + amount + ".\n"
+                + "Podés ver el comprobante en el panel web.";
+        send(toEmail.trim(), subject, body);
+    }
+
+    public void sendCashCompensationCycleSummary(
+        String toEmail,
+        String poolName,
+        LocalDateTime periodStart,
+        LocalDateTime periodEnd,
+        int inboundCount,
+        int outboundCount
+    ) {
+        if (toEmail == null || toEmail.isBlank()) {
+            return;
+        }
+        String subject = "Resumen ciclo compensación — " + (poolName != null ? poolName : "pool");
+        String body =
+            "Ciclo " + periodStart + " — " + periodEnd + "\n"
+                + "Entradas pendientes: " + inboundCount + "\n"
+                + "Salidas a distribuir: " + outboundCount + "\n\n"
+                + "Revisá la matriz en el panel admin del pool.";
+        send(toEmail.trim(), subject, body);
+    }
+
+    public void sendCashCompensationAdminPayoutMissing(String toEmail, String poolName) {
+        if (toEmail == null || toEmail.isBlank()) {
+            return;
+        }
+        String subject = "Configurá CBU del admin — compensación diaria";
+        String body =
+            "No se pudo abrir el ciclo diario de compensación en \"" + (poolName != null ? poolName : "pool")
+                + "\" porque falta CBU o alias del administrador.\n\n"
+                + "Completá los datos de cobro en la configuración del pool.";
+        send(toEmail.trim(), subject, body);
+    }
+
     private void send(String to, String subject, String text) {
         if (!emailProperties.isConfigured()) {
             log.debug("email omitido (SMTP no configurado): to={} subject={}", to, subject);

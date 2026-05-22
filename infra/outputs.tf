@@ -35,6 +35,16 @@ output "supabase_service_role_key" {
   sensitive   = true
 }
 
+output "cash_compensation_proofs_bucket" {
+  value       = aws_s3_bucket.cash_compensation_proofs.id
+  description = "Bucket S3 privado para comprobantes de compensación diaria (spec 022)"
+}
+
+output "s3_vpc_endpoint_id" {
+  value       = aws_vpc_endpoint.s3.id
+  description = "VPC Gateway Endpoint para S3 (tráfico ECS → comprobantes sin Internet pública)"
+}
+
 output "database_url" {
   value       = local.database_url_effective
   description = "JDBC URL efectiva usada por ECS"

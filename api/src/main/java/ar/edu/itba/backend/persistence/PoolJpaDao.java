@@ -34,4 +34,17 @@ public class PoolJpaDao {
     public Pool merge(Pool pool) {
         return em.merge(pool);
     }
+
+    public List<Pool> findWithDailyCashCompensationEnabled(int limit) {
+        return em.createQuery(
+                """
+                SELECT p FROM Pool p
+                WHERE p.active = true AND p.dailyCashCompensationEnabled = true
+                ORDER BY p.id ASC
+                """,
+                Pool.class
+            )
+            .setMaxResults(limit)
+            .getResultList();
+    }
 }

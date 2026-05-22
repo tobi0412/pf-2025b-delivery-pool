@@ -31,6 +31,7 @@ import { CommerceContextBar } from "@/components/CommerceContextBar"
 import { CreateOrderSheet } from "@/components/CreateOrderSheet"
 import { OperationsDashboard } from "@/components/OperationsDashboard"
 import { PendingCashSettlementsBanner } from "@/components/PendingCashSettlementsBanner"
+import { PendingDailyCashCompensationBanner } from "@/components/PendingDailyCashCompensationBanner"
 
 const API_CONFIG = {
   baseUrl:
@@ -410,6 +411,19 @@ export default function DeliveryPoolPanel() {
             <div className="mb-3 shrink-0 rounded-lg border border-emerald-300/40 bg-emerald-50/80 px-4 py-2 text-sm text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-950/20 dark:text-emerald-100">
               {settlementNotice}
             </div>
+          ) : null}
+
+          {selectedBusinessId > 0 && selectedPoolId != null ? (
+            <PendingDailyCashCompensationBanner
+              authFetch={authApiFetch}
+              poolId={selectedPoolId}
+              selectedBusinessId={selectedBusinessId}
+              refreshKey={settlementsRefreshKey}
+              onAction={(message) => {
+                setSettlementNotice(message)
+                setSettlementsRefreshKey((k) => k + 1)
+              }}
+            />
           ) : null}
 
           {selectedBusinessId > 0 ? (

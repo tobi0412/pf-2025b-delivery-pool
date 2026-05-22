@@ -27,9 +27,9 @@ Estado del código frente a cada spec en [`specs/`](./). Actualizado **mayo 2026
 | 019 | [mobile-offline-sync](./019-mobile-offline-sync.md) | ✅ | `npm test` en `mobile/` (Jest offline), manual M1–M7 |
 | 020 | [antifraude-rendicion-bilateral](./020-antifraude-rendicion-bilateral.md) | ✅ | `CashSettlementBilateralIntegrationTest` |
 | 021 ✅ | [rendicion-proximo-local-y-saldos](./021-rendicion-proximo-local-y-saldos.md) | ✅ | `SettlementSuggestionIntegrationTest`, `LiquidationCashBalanceIntegrationTest` |
-| 022 | [compensacion-diaria-comprobantes](./022-compensacion-diaria-comprobantes.md) | ❌ | Planificado — ver spec |
+| 022 ✅ | [compensacion-diaria-comprobantes](./022-compensacion-diaria-comprobantes.md) | ✅ | `CashCompensationIntegrationTest`, `DailyCashCompensationSchedulerTest` |
 
-**Progreso:** 21 completos · 0 parciales · 1 planificado (de 22)
+**Progreso:** 22 completos · 0 parciales · 0 pendientes (de 22)
 
 Alcance vs PDF del informe: [`documentacion/informe-alcance.md`](../documentacion/informe-alcance.md).
 
@@ -43,4 +43,4 @@ cd mobile && npx tsc --noEmit  # requiere node_modules con @expo/vector-icons
 
 ---
 
-*Actualizado tras spec 022 planificada (compensación diaria con comprobantes).*
+*Actualizado tras spec 022 (compensación diaria con comprobantes).*
