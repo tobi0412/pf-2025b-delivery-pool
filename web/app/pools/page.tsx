@@ -1,8 +1,8 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState, Suspense } from "react"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { getSupabaseBrowserClient, getSupabaseSession } from "@/lib/supabase/client"
 import { apiFetch } from "@/lib/api-client"
 import { isRiderAccount } from "@/lib/auth-roles"
@@ -57,7 +57,23 @@ function formatKm(meters: number | null | undefined): string {
 }
 
 export default function PoolsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center text-muted-foreground">
+          Cargando pools…
+        </div>
+      }
+    >
+      <PoolsPageContent />
+    </Suspense>
+  )
+}
+
+function PoolsPageContent() {
   const router = useRouter()
+  const searchParams = useSearchParams()
+  const initialTab = searchParams.get("tab") ?? undefined
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [userEmail, setUserEmail] = useState<string | null>(null)
@@ -501,6 +517,7 @@ export default function PoolsPage() {
                 onCopyInviteLink={copyInviteLink}
                 onCopyRiderInviteLink={(token) => copyRiderInviteLink(activePoolId, token)}
                 onRosterRefresh={() => void load()}
+                initialTab={initialTab}
               />
             )}
           </>

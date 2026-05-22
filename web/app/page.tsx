@@ -30,6 +30,7 @@ import { CommerceAppHeader } from "@/components/CommerceAppHeader"
 import { CommerceContextBar } from "@/components/CommerceContextBar"
 import { CreateOrderSheet } from "@/components/CreateOrderSheet"
 import { OperationsDashboard } from "@/components/OperationsDashboard"
+import { PendingCashSettlementsBanner } from "@/components/PendingCashSettlementsBanner"
 
 const API_CONFIG = {
   baseUrl:
@@ -59,6 +60,8 @@ export default function DeliveryPoolPanel() {
   const [poolOnboardingFilterCircle, setPoolOnboardingFilterCircle] = useState<PoolGeoCircle | null>(null)
   const [orderToCancel, setOrderToCancel] = useState<ActiveOrder | null>(null)
   const [cancellingOrder, setCancellingOrder] = useState(false)
+  const [settlementNotice, setSettlementNotice] = useState<string | null>(null)
+  const [settlementsRefreshKey, setSettlementsRefreshKey] = useState(0)
 
   useEffect(() => {
     let cancelled = false
@@ -225,6 +228,7 @@ export default function DeliveryPoolPanel() {
       const ordersData = await ordersRes.json()
       setActiveOrders(parseActiveOrders(ordersData))
       setMapRefreshKey((k) => k + 1)
+      setSettlementsRefreshKey((k) => k + 1)
     } catch (e) {
       console.error("[DeliveryPool] refetch orders:", e)
     }
@@ -400,6 +404,24 @@ export default function DeliveryPoolPanel() {
                 <p className="text-sm">{error}</p>
               </div>
             </div>
+          ) : null}
+
+          {settlementNotice ? (
+            <div className="mb-3 shrink-0 rounded-lg border border-emerald-300/40 bg-emerald-50/80 px-4 py-2 text-sm text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-950/20 dark:text-emerald-100">
+              {settlementNotice}
+            </div>
+          ) : null}
+
+          {selectedBusinessId > 0 ? (
+            <PendingCashSettlementsBanner
+              authFetch={authApiFetch}
+              selectedBusinessId={selectedBusinessId}
+              refreshKey={settlementsRefreshKey}
+              onAction={(message) => {
+                setSettlementNotice(message)
+                setSettlementsRefreshKey((k) => k + 1)
+              }}
+            />
           ) : null}
 
           <div className="lg:min-h-0 lg:flex-1">

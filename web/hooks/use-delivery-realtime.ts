@@ -26,6 +26,11 @@ export function useDeliveryRealtime(onDataChange: () => void) {
         { event: "*", schema: "public", table: "riders" },
         () => onDataChange()
       )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "payments" },
+        () => onDataChange()
+      )
       .subscribe()
 
     return () => {

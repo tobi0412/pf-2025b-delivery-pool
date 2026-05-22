@@ -1,6 +1,7 @@
 "use client"
 
 import type { ComponentType, ReactNode } from "react"
+import { useEffect, useState } from "react"
 import Link from "next/link"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -115,7 +116,10 @@ type PoolWorkspaceProps = {
   onCopyInviteLink: (token: string) => void
   onCopyRiderInviteLink: (token: string) => void
   onRosterRefresh?: () => void
+  initialTab?: string
 }
+
+const POOL_TABS = ["resumen", "turnos", "rendiciones", "liquidaciones", "invitaciones"] as const
 
 const LIST_ITEM_CLASS =
   "flex items-center justify-between gap-2 rounded-lg border-2 border-muted/60 p-3 text-sm shadow-md transition-all hover:border-primary/50 hover:bg-muted/30 hover:shadow-lg"
@@ -161,7 +165,18 @@ export default function PoolWorkspace({
   onCopyInviteLink,
   onCopyRiderInviteLink,
   onRosterRefresh,
+  initialTab,
 }: PoolWorkspaceProps) {
+  const [activeTab, setActiveTab] = useState(() =>
+    initialTab && (POOL_TABS as readonly string[]).includes(initialTab) ? initialTab : "resumen",
+  )
+
+  useEffect(() => {
+    if (initialTab && (POOL_TABS as readonly string[]).includes(initialTab)) {
+      setActiveTab(initialTab)
+    }
+  }, [initialTab])
+
   const myIds = mine.map((b) => b.id)
   const isAdminHere =
     roster?.pool.admin_business_id != null &&
@@ -281,7 +296,7 @@ export default function PoolWorkspace({
         </div>
       </div>
 
-      <Tabs defaultValue="resumen" className="gap-0">
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="gap-0">
         <div className="px-2 pt-3 sm:px-4">
           <TabsList className="h-auto w-full flex-wrap justify-start gap-1">
             <TabsTrigger value="resumen">Resumen</TabsTrigger>
@@ -471,7 +486,7 @@ export default function PoolWorkspace({
         </TabsContent>
 
         <TabsContent value="rendiciones" className="px-2 pb-4 pt-3 sm:px-4">
-          <CashSettlementsPendingSection authFetch={authFetch} />
+          <CashSettlementsPendingSection authFetch={authFetch} poolId={poolId} />
         </TabsContent>
 
         <TabsContent value="liquidaciones" className="px-2 pb-4 pt-3 sm:px-4">
