@@ -11,6 +11,12 @@ export interface Coordinates {
   longitude: number;
 }
 
+/** Ubicación del repartidor con rumbo GPS opcional (navegación). */
+export interface RiderPosition extends Coordinates {
+  heading?: number;
+  speed?: number;
+}
+
 const DISK_PREFIX = 'dp_geocode_v1:';
 const DISK_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_DISK_ENTRIES = 100;

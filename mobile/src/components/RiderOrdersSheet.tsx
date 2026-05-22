@@ -155,13 +155,22 @@ export default function RiderOrdersSheet({
 
         {navigationActive && navInstruction ? (
           <View style={styles.navActiveBox}>
-            <MaterialCommunityIcons name="navigation-variant" size={18} color={riderUi.accent} />
-            <View style={styles.navActiveText}>
-              <Text style={styles.navActiveInstruction} numberOfLines={2}>
-                {navInstruction.instruction}
+            <View style={styles.navActiveDistanceCol}>
+              <Text style={styles.navActiveDistance}>
+                {navInstruction.distanceToManeuverLabel}
               </Text>
+            </View>
+            <View style={styles.navActiveText}>
+              <Text style={styles.navActiveManeuver} numberOfLines={2}>
+                {navInstruction.maneuverLine}
+              </Text>
+              {navInstruction.thenLine ? (
+                <Text style={styles.navActiveThen} numberOfLines={1}>
+                  Luego · {navInstruction.thenLine}
+                </Text>
+              ) : null}
               <Text style={styles.navActiveMeta}>
-                {navInstruction.distanceLabel} · {navInstruction.durationLabel}
+                {navInstruction.durationLabel} · {navInstruction.distanceLabel} total
               </Text>
             </View>
           </View>
@@ -324,18 +333,25 @@ const styles = StyleSheet.create({
   },
   navActiveBox: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
+    alignItems: 'stretch',
+    gap: 12,
     marginTop: 12,
     padding: 12,
     borderRadius: 12,
-    backgroundColor: riderUi.accentSoft,
+    backgroundColor: riderUi.sidebar,
     borderWidth: 1,
-    borderColor: riderUi.accentBorder,
+    borderColor: riderUi.sidebar,
   },
-  navActiveText: { flex: 1 },
-  navActiveInstruction: { fontSize: 14, fontWeight: '700', color: riderUi.ink, lineHeight: 20 },
-  navActiveMeta: { fontSize: 12, color: riderUi.inkMuted, marginTop: 4 },
+  navActiveDistanceCol: { justifyContent: 'center', minWidth: 56 },
+  navActiveDistance: {
+    fontSize: 20,
+    fontWeight: '900',
+    color: '#fff',
+  },
+  navActiveText: { flex: 1, justifyContent: 'center' },
+  navActiveManeuver: { fontSize: 15, fontWeight: '800', color: '#f8fafc', lineHeight: 20 },
+  navActiveThen: { fontSize: 12, color: riderUi.sidebarMuted, marginTop: 4, fontWeight: '600' },
+  navActiveMeta: { fontSize: 11, color: riderUi.sidebarMuted, marginTop: 6 },
   statsRow: {
     flexDirection: 'row',
     alignItems: 'center',

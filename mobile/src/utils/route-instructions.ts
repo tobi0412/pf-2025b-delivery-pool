@@ -1,6 +1,4 @@
-import type { Coordinates } from '../services/geocoding.service';
 import type { RouteStep } from '../services/route.service';
-import { distanceMeters } from './geofence';
 
 const MANEUVER_ES: Record<string, string> = {
   depart: 'Salí hacia',
@@ -57,15 +55,4 @@ export function navigationStepsForDisplay(steps: RouteStep[]): RouteStep[] {
   return steps;
 }
 
-export function pickActiveStepIndex(
-  steps: RouteStep[],
-  rider: Coordinates | null,
-): number {
-  if (!rider || steps.length === 0) return 0;
-  for (let i = 0; i < steps.length; i++) {
-    const loc = steps[i].location;
-    if (!loc) continue;
-    if (distanceMeters(rider, loc) > 40) return i;
-  }
-  return Math.max(0, steps.length - 1);
-}
+export { pickActiveStepIndex, buildNavGuidance, formatDistanceAhead } from './navigation-guidance';

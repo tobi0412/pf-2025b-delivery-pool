@@ -12,6 +12,8 @@ export interface RouteStep {
   distance: number;
   duration: number;
   maneuverType?: string;
+  maneuverModifier?: string;
+  streetName?: string;
   location?: Coordinates;
 }
 
@@ -141,6 +143,8 @@ async function calculateRouteOsrm(
         distance: step.distance ?? 0,
         duration: step.duration ?? 0,
         maneuverType: m?.type,
+        maneuverModifier: m?.modifier,
+        streetName: typeof step.name === 'string' ? step.name : undefined,
         location:
           Array.isArray(loc) && loc.length >= 2
             ? { latitude: loc[1], longitude: loc[0] }

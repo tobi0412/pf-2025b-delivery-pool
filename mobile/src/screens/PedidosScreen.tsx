@@ -50,7 +50,7 @@ import {
   type RiderRoutePlan,
 } from '../utils/rider-route-plan';
 import { locationService } from '../services/location.service';
-import { Coordinates } from '../services/geocoding.service';
+import { Coordinates, type RiderPosition } from '../services/geocoding.service';
 import { shiftApi, ShiftReservation } from '../services/shift.service';
 import { getCachedQuery } from '../services/query-cache';
 import { summarizeShiftBookings } from '../utils/shift-summary';
@@ -92,7 +92,7 @@ export default function PedidosScreen() {
   const [mapStageHeight, setMapStageHeight] = useState(0);
   const [mostrarModalEfectivo, setMostrarModalEfectivo] = useState(false);
   const [cashSettlements, setCashSettlements] = useState<CashSettlementRecord[]>([]);
-  const [repartidorLocation, setRepartidorLocation] = useState<Coordinates | null>(null);
+  const [repartidorLocation, setRepartidorLocation] = useState<RiderPosition | null>(null);
   const [turnosHint, setTurnosHint] = useState('');
   const [menuVisible, setMenuVisible] = useState(false);
   const [inviteInput, setInviteInput] = useState('');
@@ -234,19 +234,22 @@ export default function PedidosScreen() {
         }
 
         // Iniciar seguimiento continuo
-        const subscription = await locationService.watchPosition((coords) => {
-          if (mounted) {
-            setRepartidorLocation(coords);
-            const now = Date.now();
-            const riderId = repartidorIdRef.current;
-            if (riderId && now - lastLocationSyncRef.current >= 15000) {
-              lastLocationSyncRef.current = now;
-              void repartidorApi
-                .actualizarUbicacion(riderId, coords.latitude, coords.longitude)
-                .catch((err) => console.warn('No se pudo sincronizar ubicación:', err));
+        const subscription = await locationService.watchPosition(
+          (coords) => {
+            if (mounted) {
+              setRepartidorLocation(coords);
+              const now = Date.now();
+              const riderId = repartidorIdRef.current;
+              if (riderId && now - lastLocationSyncRef.current >= 15000) {
+                lastLocationSyncRef.current = now;
+                void repartidorApi
+                  .actualizarUbicacion(riderId, coords.latitude, coords.longitude)
+                  .catch((err) => console.warn('No se pudo sincronizar ubicación:', err));
+              }
             }
-          }
-        });
+          },
+          { highFrequency: navigationActive },
+        );
 
         if (subscription) {
           locationSubscriptionRef.current = subscription;
@@ -268,7 +271,7 @@ export default function PedidosScreen() {
         locationSubscriptionRef.current = null;
       }
     };
-  }, [repartidor?.id]);
+  }, [repartidor?.id, navigationActive]);
 
   const riderId = repartidor?.id;
 
@@ -583,6 +586,9 @@ export default function PedidosScreen() {
           distanceLabel: routeService.formatDistance(route.distance),
           durationLabel: routeService.formatDuration(route.duration),
           stepDistanceLabel: routeService.formatDistance(route.distance),
+          distanceToManeuverLabel: routeService.formatDistance(route.distance),
+          maneuverLine: 'Iniciá navegación para ver giros paso a paso',
+          thenLine: null,
         });
       })
       .catch(() => {
