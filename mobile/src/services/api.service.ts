@@ -44,33 +44,31 @@ export const ubicacionApi = {
   },
 };
 
-function perteneceAlRepartidor(p: PedidoResponse, riderId: number): boolean {
-  return p.rider?.id === riderId;
-}
-
 export const pedidosApi = {
-  obtenerActivosPorRepartidor: async (riderId: number): Promise<PedidoResponse[]> => {
-    const response = await api.get<PedidoResponse[]>('/orders', {
-      params: { riderId },
-    });
-    return response.data.filter(
-      (p) =>
-        perteneceAlRepartidor(p, riderId) &&
-        (p.status === 'ASSIGNED' || p.status === 'IN_TRAVEL')
-    );
+  /** Pedidos activos del JWT (riderId solo se usa para caché offline). */
+  obtenerActivosPorRepartidor: async (_riderId: number): Promise<PedidoResponse[]> => {
+    const [assignedRes, inTravelRes] = await Promise.all([
+      api.get<PedidoResponse[]>('/orders', { params: { status: 'ASSIGNED' } }),
+      api.get<PedidoResponse[]>('/orders', { params: { status: 'IN_TRAVEL' } }),
+    ]);
+    const byId = new Map<number, PedidoResponse>();
+    for (const p of [...assignedRes.data, ...inTravelRes.data]) {
+      byId.set(p.id, p);
+    }
+    return Array.from(byId.values());
   },
 
   /** Pedidos READY asignados al repartidor (solo lectura). */
-  obtenerPendientesPool: async (riderId: number): Promise<PedidoResponse[]> => {
+  obtenerPendientesPool: async (_riderId: number): Promise<PedidoResponse[]> => {
     const response = await api.get<PedidoResponse[]>('/orders/pending');
-    return response.data.filter((p) => perteneceAlRepartidor(p, riderId));
+    return response.data;
   },
 
-  obtenerHistorialEntregados: async (riderId: number): Promise<PedidoResponse[]> => {
-    const response = await api.get<PedidoResponse[]>('/orders', { params: { riderId } });
-    return response.data
-      .filter((p) => perteneceAlRepartidor(p, riderId) && p.status === 'DELIVERED')
-      .slice(0, 30);
+  obtenerHistorialEntregados: async (_riderId: number): Promise<PedidoResponse[]> => {
+    const response = await api.get<PedidoResponse[]>('/orders', {
+      params: { status: 'DELIVERED' },
+    });
+    return response.data.slice(0, 30);
   },
 
   obtenerPorId: async (pedidoId: number): Promise<PedidoResponse> => {

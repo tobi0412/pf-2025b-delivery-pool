@@ -250,6 +250,9 @@ export default function DeliveryPoolPanel() {
         const text = await res.text()
         throw new Error(text || "No se pudo marcar el pedido como listo")
       }
+      if (selectedPoolId != null) {
+        await authApiFetch(`/api/pools/${selectedPoolId}/planning/run`, { method: "POST" })
+      }
       await refetchActiveOrders()
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo marcar como listo")
@@ -410,6 +413,8 @@ export default function DeliveryPoolPanel() {
             onMarkReady={(id) => void handleMarkReady(id)}
             onCancelOrder={setOrderToCancel}
             onCreateOrder={() => setCreateOrderOpen(true)}
+            authApiFetch={authApiFetch}
+            onOrdersRefetch={refetchActiveOrders}
           />
           </div>
         </main>

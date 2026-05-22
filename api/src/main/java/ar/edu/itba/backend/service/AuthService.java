@@ -1,5 +1,6 @@
 package ar.edu.itba.backend.service;
 
+import ar.edu.itba.backend.model.Rider;
 import ar.edu.itba.backend.persistence.BusinessJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
 import ar.edu.itba.backend.security.AuthUserIds;
@@ -31,13 +32,17 @@ public class AuthService {
         if (AuthUserIds.hasAuthority(authentication, "ROLE_ADMIN")) {
             return AuthUserIds.OrderAccessFilter.unrestricted();
         }
+        // Perfil rider vinculado por auth_user_id tiene prioridad sobre el rol JWT (p. ej. sin app_role).
+        var linkedRider = riderDao.findByAuthUserId(sub.get());
+        if (linkedRider.isPresent()) {
+            Rider r = linkedRider.get();
+            return AuthUserIds.OrderAccessFilter.forRider(
+                r.getId(),
+                r.getPool() != null ? r.getPool().getId() : null
+            );
+        }
         if (AuthUserIds.hasAuthority(authentication, "ROLE_RIDER")) {
-            return riderDao.findByAuthUserId(sub.get())
-                .map(r -> AuthUserIds.OrderAccessFilter.forRider(
-                    r.getId(),
-                    r.getPool() != null ? r.getPool().getId() : null
-                ))
-                .orElse(AuthUserIds.OrderAccessFilter.riderNotLinked());
+            return AuthUserIds.OrderAccessFilter.riderNotLinked();
         }
         List<Long> ids = businessDao.findIdsByAuthUserId(sub.get());
         return AuthUserIds.OrderAccessFilter.forBusinesses(ids);

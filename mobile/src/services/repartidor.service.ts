@@ -22,6 +22,11 @@ function riderToUpdateBody(r: RepartidorResponse) {
 }
 
 export const repartidorApi = {
+  obtenerMe: async (): Promise<RepartidorResponse> => {
+    const response = await api.get<RepartidorResponse>('/riders/me');
+    return response.data;
+  },
+
   obtenerPorId: async (id: number): Promise<RepartidorResponse> => {
     const response = await api.get<RepartidorResponse>(`/riders/${id}`);
     return response.data;

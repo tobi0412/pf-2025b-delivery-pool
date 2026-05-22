@@ -751,6 +751,15 @@ export default function PedidosScreen() {
           </View>
         )}
 
+        {enPool && !repartidor?.cash_settlement_blocked && !availableOptimistic && (
+          <TouchableOpacity style={styles.poolJoinCard} onPress={() => onToggleAvailable(true)}>
+            <Text style={styles.poolJoinTitle}>Activá «Disponible» para recibir pedidos</Text>
+            <Text style={styles.poolJoinHint}>
+              Hay pedidos listos en el pool pero estás pausado. Tocá acá o usá el interruptor de abajo.
+            </Text>
+          </TouchableOpacity>
+        )}
+
         {enPool && repartidor?.cash_settlement_blocked && (
           <TouchableOpacity
             style={styles.blockedBanner}

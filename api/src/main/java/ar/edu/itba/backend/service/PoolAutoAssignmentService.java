@@ -99,7 +99,14 @@ public class PoolAutoAssignmentService {
             List<Rider> riders = riderEligibilityService.findEligibleForAssignment(poolId, now);
             PoolPlanningContextBuilder.PlanningContext ctx = contextBuilder.build(pendingOrders, riders);
             if (ctx.agents().isEmpty() || ctx.shipments().isEmpty()) {
-                log.debug("planning_skip pool={} agents={} shipments={}", poolId, ctx.agents().size(), ctx.shipments().size());
+                log.info(
+                    "planning_skip pool={} ready={} agents={} shipments={} eligible_riders={}",
+                    poolId,
+                    readyTotal,
+                    ctx.agents().size(),
+                    ctx.shipments().size(),
+                    riders.size()
+                );
                 return;
             }
 

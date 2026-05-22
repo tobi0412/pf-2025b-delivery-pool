@@ -185,11 +185,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
   };
 
   const recargarRepartidor = async () => {
-    if (!repartidor) return;
+    if (!session?.user || !isRiderAccount(session.user)) return;
     try {
-      const [actual, cash] = await Promise.all([
-        repartidorApi.obtenerPorId(repartidor.id),
-        repartidorApi.obtenerSaldoEfectivo(repartidor.id),
+      const actual = await repartidorApi.obtenerMe();
+      const [cash] = await Promise.all([
+        repartidorApi.obtenerSaldoEfectivo(actual.id),
       ]);
       const updated = {
         ...actual,

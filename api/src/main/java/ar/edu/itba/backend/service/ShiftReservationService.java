@@ -22,7 +22,9 @@ import ar.edu.itba.backend.persistence.ShiftReservationJpaDao;
 import ar.edu.itba.backend.shifts.ShiftReservationTiming;
 import ar.edu.itba.backend.security.AuthUserIds;
 import ar.edu.itba.backend.security.PoolAuthorization;
+import ar.edu.itba.backend.event.PoolPlanningTriggerEvent;
 import ar.edu.itba.backend.shifts.config.ShiftsProperties;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,6 +46,7 @@ public class ShiftReservationService {
     private final ShiftsProperties shiftsProperties;
     private final HonorarioAdjustmentService honorarioAdjustmentService;
     private final RiderComplianceService complianceService;
+    private final ApplicationEventPublisher eventPublisher;
 
     public ShiftReservationService(
         ShiftReservationJpaDao reservationDao,
@@ -54,7 +57,8 @@ public class ShiftReservationService {
         PoolAuthorization poolAuthorization,
         ShiftsProperties shiftsProperties,
         HonorarioAdjustmentService honorarioAdjustmentService,
-        RiderComplianceService complianceService
+        RiderComplianceService complianceService,
+        ApplicationEventPublisher eventPublisher
     ) {
         this.reservationDao = reservationDao;
         this.eventDao = eventDao;
@@ -65,6 +69,7 @@ public class ShiftReservationService {
         this.shiftsProperties = shiftsProperties;
         this.honorarioAdjustmentService = honorarioAdjustmentService;
         this.complianceService = complianceService;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional(readOnly = true)
@@ -289,6 +294,10 @@ public class ShiftReservationService {
         recordEvent(reservation, ShiftReservationEventType.CHECK_IN, at, null);
         if (!Boolean.TRUE.equals(rider.getAvailable())) {
             rider.setAvailable(true);
+        }
+        Pool pool = reservation.getSlot().getPool();
+        if (pool != null) {
+            eventPublisher.publishEvent(new PoolPlanningTriggerEvent(pool.getId()));
         }
     }
 

@@ -20,6 +20,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
+import ar.edu.itba.backend.shifts.config.ShiftsProperties;
 
 import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
@@ -36,6 +37,7 @@ public class RiderService {
     private final ShiftReservationService shiftReservationService;
     private final RiderComplianceService complianceService;
     private final ApplicationEventPublisher eventPublisher;
+    private final ShiftsProperties shiftsProperties;
 
     @Autowired
     public RiderService(
@@ -44,7 +46,8 @@ public class RiderService {
         PoolInvitationJpaDao poolInvitationJpaDao,
         ShiftReservationService shiftReservationService,
         RiderComplianceService complianceService,
-        ApplicationEventPublisher eventPublisher
+        ApplicationEventPublisher eventPublisher,
+        ShiftsProperties shiftsProperties
     ) {
         this.riderDao = riderDao;
         this.poolJpaDao = poolJpaDao;
@@ -52,6 +55,7 @@ public class RiderService {
         this.shiftReservationService = shiftReservationService;
         this.complianceService = complianceService;
         this.eventPublisher = eventPublisher;
+        this.shiftsProperties = shiftsProperties;
     }
 
     public List<RiderComplianceEventDTO> listMyComplianceEvents(long riderId, int limit) {
@@ -214,6 +218,10 @@ public class RiderService {
         }
         inv.setConsumedAt(LocalDateTime.now());
         poolInvitationJpaDao.merge(inv);
+        if (!shiftsProperties.isEnforceShiftOnAssign()) {
+            rider.setAvailable(true);
+        }
+        eventPublisher.publishEvent(new PoolPlanningTriggerEvent(target.getId()));
     }
 
     public void updatePushToken(String authUserId, String expoPushToken) {

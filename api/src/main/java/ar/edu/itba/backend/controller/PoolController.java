@@ -10,12 +10,14 @@ import ar.edu.itba.backend.dto.PoolPayoutInfoDTO;
 import ar.edu.itba.backend.dto.PoolRosterDTO;
 import ar.edu.itba.backend.dto.PoolTermsDTO;
 import ar.edu.itba.backend.dto.PlanningRunReportDTO;
+import ar.edu.itba.backend.dto.PoolPlanningDiagnosticsDTO;
 import ar.edu.itba.backend.dto.PoolInvitationDTO;
 import ar.edu.itba.backend.planning.PlanningMetricsService;
 import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.model.PoolInviteeType;
 import ar.edu.itba.backend.model.mapper.PoolDTOMapper;
 import ar.edu.itba.backend.service.PoolAutoAssignmentService;
+import ar.edu.itba.backend.service.PoolPlanningDiagnosticsService;
 import ar.edu.itba.backend.service.PoolService;
 import ar.edu.itba.backend.service.OrderIncidentService;
 import ar.edu.itba.backend.service.PaymentService;
@@ -39,19 +41,22 @@ public class PoolController {
     private final OrderIncidentService orderIncidentService;
     private final PlanningMetricsService planningMetricsService;
     private final PaymentService paymentService;
+    private final PoolPlanningDiagnosticsService poolPlanningDiagnosticsService;
 
     public PoolController(
         PoolService poolService,
         PoolAutoAssignmentService poolAutoAssignmentService,
         OrderIncidentService orderIncidentService,
         PlanningMetricsService planningMetricsService,
-        PaymentService paymentService
+        PaymentService paymentService,
+        PoolPlanningDiagnosticsService poolPlanningDiagnosticsService
     ) {
         this.poolService = poolService;
         this.poolAutoAssignmentService = poolAutoAssignmentService;
         this.orderIncidentService = orderIncidentService;
         this.planningMetricsService = planningMetricsService;
         this.paymentService = paymentService;
+        this.poolPlanningDiagnosticsService = poolPlanningDiagnosticsService;
     }
 
     @GetMapping
@@ -177,13 +182,21 @@ public class PoolController {
         return ResponseEntity.noContent().build();
     }
 
-    /** Reintento manual de auto-asignación (§6.7 soporte/admin). */
-    @PreAuthorize("hasRole('ADMIN')")
+    /** Reintento manual de auto-asignación (miembros del pool o admin global). */
+    @PreAuthorize("hasRole('ADMIN') or @poolAuthz.canViewPoolRoster(authentication, #id)")
     @PostMapping("/{id}/planning/run")
     public ResponseEntity<Void> runPlanning(@PathVariable long id) {
         poolService.getPool(id);
         poolAutoAssignmentService.assignForPool(id);
         return ResponseEntity.accepted().build();
+    }
+
+    /** Diagnóstico cuando hay pedidos READY sin asignar (§6.7). */
+    @PreAuthorize("@poolAuthz.canViewPoolRoster(authentication, #id)")
+    @GetMapping("/{id}/planning/diagnostics")
+    public ResponseEntity<PoolPlanningDiagnosticsDTO> planningDiagnostics(@PathVariable long id) {
+        poolService.getPool(id);
+        return ResponseEntity.ok(poolPlanningDiagnosticsService.diagnose(id));
     }
 
     /** Última corrida de planificación del pool (§13.1 observabilidad). */

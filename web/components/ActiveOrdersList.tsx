@@ -25,7 +25,8 @@ const SECTIONS: {
   statuses: OrderStatus[]
 }[] = [
   { id: "pending", title: "Requiere atención", statuses: ["PENDING"] },
-  { id: "ready", title: "Listos y asignados", statuses: ["READY", "ASSIGNED"] },
+  { id: "ready", title: "Listos para asignar", statuses: ["READY"] },
+  { id: "assigned", title: "Asignados", statuses: ["ASSIGNED"] },
   { id: "travel", title: "En camino", statuses: ["IN_TRAVEL"] },
 ]
 
@@ -76,6 +77,12 @@ function OrderCard({
           </div>
 
           <h3 className="text-base font-semibold leading-snug text-foreground">{order.description}</h3>
+
+          {order.status === "ASSIGNED" && order.rider?.name ? (
+            <p className="text-sm font-medium text-blue-700 dark:text-blue-300">
+              Repartidor: {order.rider.name}
+            </p>
+          ) : null}
 
           <div className="flex flex-wrap gap-x-4 gap-y-1.5">
             <OrderMeta icon={MapPin}>{order.destination_address}</OrderMeta>
