@@ -48,7 +48,7 @@ Los **pendientes más importantes** se concentran en:
 | 3 | Asignación y ruteo | 🟡 | Sin feedback “en espera”; sin notif. admin; reassign manual sin UI |
 | 4 | App repartidor | 🟡 | Offline ✅; push 🔬; estados en casos de prueba mal nombrados |
 | 5 | Pagos efectivo / transferencia | 🟡 | Bilateral ✅; sugerencia + bloqueo CASH ✅; modo estricto ❌ |
-| 6 | Liquidaciones | 🟡 | Balance inter-comercio ✅; export CSV matriz ❌ |
+| 6 | Liquidaciones | 🟡 | Balance inter-comercio ✅; **compensación diaria con comprobantes** ❌ (spec 022); export CSV matriz ❌ |
 | 7 | Costos del servicio | 🟡 | Motor ✅; export CSV ❌ |
 
 ---
@@ -123,6 +123,7 @@ Los **pendientes más importantes** se concentran en:
 | **Backend — liquidación** | ✅ | `cash_balance_snapshot` al cerrar; `GET /api/liquidations/{id}/cash-balances` y `/matrix`. |
 | **Honorarios** | 🟡 | `cash_compensation` del rider sigue separado; balance inter-comercio es vista contable para transferencias manuales (v1). |
 | **Web** | ✅ | Tab **Balance de efectivo** en `PoolLiquidationsSection` — matriz admin, fila comercio, CBU admin con copiar. |
+| **Workflow diario + comprobantes** | ❌ | Planificado en [`specs/022-compensacion-diaria-comprobantes.md`](../specs/022-compensacion-diaria-comprobantes.md): corte horario, upload comprobante, validación admin, distribución saliente. |
 
 ---
 
@@ -335,6 +336,21 @@ Los **pendientes más importantes** se concentran en:
 | Estado | Detalle |
 |--------|---------|
 | 🟡 | Descuento vía `cash_compensation` en línea de honorario del rider. **No** el circuito completo de faltante de rendición + compensación inter-comercio descrito en §1.5. |
+
+### 6.4 Compensación diaria hub con comprobantes (caso 6.2 operativo)
+
+**Informe / producto:** al fin del día, comercios con saldo positivo transfieren al admin; el admin valida y redistribuye a comercios con saldo negativo, dejando comprobante.
+
+| Capa | Estado | Detalle |
+|------|--------|---------|
+| **Cálculo balance** | ✅ | Spec 021 — `CashBalanceService`, tab Balance de efectivo. |
+| **CBU admin / comercios** | ✅ | Spec 017 — `GET /api/pools/{id}/payout-info`. |
+| **Hora de corte configurable** | ❌ | Spec 022 fase A — `daily_cash_compensation_time` en pool. |
+| **Upload comprobante comercio → admin** | ❌ | Spec 022 fase B. |
+| **Validación admin + distribución saliente** | ❌ | Spec 022 fase C. |
+| **Banner en vista principal** | ❌ | Spec 022 fase D (complementa rendiciones pendientes spec 020). |
+
+**Spec:** [`022-compensacion-diaria-comprobantes.md`](../specs/022-compensacion-diaria-comprobantes.md)
 
 ---
 

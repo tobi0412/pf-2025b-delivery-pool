@@ -10,7 +10,7 @@ Documento de diseño para el circuito completo de **efectivo en mano**, **rendic
 - Casos manuales **5.3**, **6.2**, **6.3**.
 - User stories §5–§6.
 
-**Estado:** diseño aprobado para implementación por fases (specs **020** y **021**).  
+**Estado:** diseño aprobado para implementación por fases (specs **020**, **021** y **022** planificada).  
 **Código actual (mayo 2026):** rendición **unilateral** (`POST /api/payments/cash-settlement` → `CONFIRMED` inmediato); liquidación con totales agregados; `cash_compensation` solo a nivel **rider** en honorarios.
 
 ---
@@ -85,6 +85,20 @@ Flujo operativo acordado (fuera del MVP de pasarela):
 2. Comercios con saldo **positivo** transfieren al admin (CBU del admin — ya expuesto en spec 017).
 3. El admin redistribuye a comercios con saldo **negativo** (usando CBU de cada uno).
 4. El sistema **no ejecuta** transferencias bancarias; registra el cálculo y opcionalmente marca “compensación informada” como acuse manual (fase futura).
+
+#### 3.3.1 Fase planificada — ciclo diario con comprobantes (spec 022)
+
+Extensión acordada para cerrar el circuito operativo sin pasarela:
+
+| Paso | Actor | Acción |
+|------|-------|--------|
+| 1 | Sistema | A la **hora configurable** del pool, cierra el ciclo del día y calcula balances (misma lógica que §3.2). |
+| 2 | Comercio (saldo +) | Transfiere al **CBU/alias del admin** el monto indicado y **sube comprobante** en la web. |
+| 3 | Admin | **Valida o rechaza** cada comprobante entrante. |
+| 4 | Admin | Transfiere a comercios con saldo **−** y **sube comprobante** de cada pago saliente. |
+| 5 | Comercios (saldo −) | Ven acuse / descargan comprobante de lo recibido. |
+
+Detalle técnico: [`specs/022-compensacion-diaria-comprobantes.md`](../specs/022-compensacion-diaria-comprobantes.md).
 
 ### 3.4 Ejemplo numérico (caso 6.2 del informe)
 
@@ -312,11 +326,11 @@ El rider bloqueado: sin assign, sin honorario en cierre (regla existente `dinero
 |-----------------------|--------------|
 | Fig. 4 — confirmación comercio antes de seguir | Fase A (020) |
 | REQ 5 — indicar dónde rendir | Fase B (021) |
-| REQ 6 — compensaciones aplicadas | Fase C (021) |
-| Caso 6.2 — saldos por comercio | Fase C (021) |
+| REQ 6 — compensaciones aplicadas | Fase C (021) + **workflow diario (022 planificado)** |
+| Caso 6.2 — saldos por comercio | Fase C (021) + comprobantes (022) |
 | Caso 5.3 — bloqueo por rendiciones | Fase A + D |
 | User story §6 — visualizar cuánto recibió/rindió cada repartidor | Fases A + C |
 
 ---
 
-*Documento de diseño — mayo 2026. Implementación en specs 020 y 021.*
+*Documento de diseño — mayo 2026. Implementación en specs 020 y 021; spec 022 planifica compensación diaria con comprobantes.*
