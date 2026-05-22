@@ -6,18 +6,13 @@ import {
   AlertCircle,
   ChevronLeft,
   ChevronRight,
-  MapPin,
+  Filter,
   Package,
-  Phone,
   Search,
-  Store,
-  Truck,
+  TrendingUp,
 } from "lucide-react"
 import {
   ACTIVE_ORDER_STATUSES,
-  formatOrderCurrency,
-  formatOrderDate,
-  getStatusBadgeColor,
   getStatusLabel,
   type OrderStatus,
 } from "@/lib/order-display"
@@ -31,25 +26,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { CommerceAppHeader } from "@/components/CommerceAppHeader"
-import { PageHeader } from "@/components/PageHeader"
+import { CommercePageFrame } from "@/components/commerce/CommercePageFrame"
+import {
+  CommerceAlert,
+  CommerceHero,
+  CommerceStat,
+  commercePanelClass,
+} from "@/components/commerce/commerce-ui"
+import { HistoryOrderCard, type HistoryOrder } from "@/components/commerce/HistoryOrderCard"
 import { useCommerceAppShell } from "@/lib/use-commerce-app-shell"
-import { useSafeBack } from "@/lib/use-safe-back"
 import { cn } from "@/lib/utils"
-
-type OrderRow = {
-  id: number
-  description: string
-  destination_address: string
-  status: OrderStatus
-  business: { id: number; name: string }
-  rider: { id: number; name: string } | null
-  amount: number
-  creation_date: string
-  notes: string | null
-  client_phone?: string
-  payment_method?: string
-}
 
 type StatusFilter =
   | "delivered"
@@ -61,7 +47,7 @@ type StatusFilter =
 type SortOption = "date_desc" | "date_asc" | "amount_desc" | "amount_asc"
 
 type OrderPageResponse = {
-  content: OrderRow[]
+  content: HistoryOrder[]
   total_elements: number
   page: number
   size: number
@@ -106,13 +92,13 @@ function statusesForFilter(filter: StatusFilter): string | null {
 function emptyMessageForFilter(filter: StatusFilter): string {
   switch (filter) {
     case "delivered":
-      return "No hay pedidos entregados."
+      return "No hay pedidos entregados con este filtro."
     case "cancelled":
       return "No hay pedidos cancelados."
     case "active":
       return "No hay pedidos en curso."
     case "all":
-      return "No hay pedidos registrados."
+      return "No hay pedidos registrados para este comercio."
     default:
       return `No hay pedidos en estado «${getStatusLabel(filter)}».`
   }
@@ -131,7 +117,7 @@ function sortParamsForOption(sort: SortOption): { sortBy: string; sortDir: strin
   }
 }
 
-function matchesSearch(order: OrderRow, query: string): boolean {
+function matchesSearch(order: HistoryOrder, query: string): boolean {
   const q = query.trim().toLowerCase()
   if (!q) return true
   const haystack = [
@@ -147,73 +133,7 @@ function matchesSearch(order: OrderRow, query: string): boolean {
   return haystack.includes(q)
 }
 
-function HistoryOrderRow({
-  order,
-  showBusiness,
-}: {
-  order: OrderRow
-  showBusiness: boolean
-}) {
-  const extras = [
-    showBusiness ? { icon: Store, text: order.business.name } : null,
-    order.rider ? { icon: Truck, text: order.rider.name } : null,
-    order.client_phone ? { icon: Phone, text: order.client_phone } : null,
-  ].filter(Boolean) as { icon: typeof Store; text: string }[]
-
-  return (
-    <li className="px-4 py-4 transition-colors hover:bg-muted/20 sm:px-6">
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0 flex-1 space-y-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="truncate font-bold text-foreground">{order.description}</p>
-            <span
-              className={cn(
-                "inline-flex shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold",
-                getStatusBadgeColor(order.status),
-              )}
-            >
-              {getStatusLabel(order.status)}
-            </span>
-          </div>
-
-          <p className="text-xs text-muted-foreground">
-            #{order.id} · {formatOrderDate(order.creation_date)}
-          </p>
-
-          <p className="flex items-start gap-2 text-sm text-muted-foreground">
-            <MapPin className="mt-0.5 h-4 w-4 shrink-0" />
-            <span className="line-clamp-2">{order.destination_address}</span>
-          </p>
-
-          {extras.length > 0 ? (
-            <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted-foreground">
-              {extras.map(({ icon: Icon, text }) => (
-                <span key={text} className="inline-flex items-center gap-1.5">
-                  <Icon className="h-3.5 w-3.5 shrink-0" />
-                  {text}
-                </span>
-              ))}
-            </div>
-          ) : null}
-
-          {order.notes ? (
-            <p className="text-xs text-muted-foreground line-clamp-2">{order.notes}</p>
-          ) : null}
-        </div>
-
-        <div className="shrink-0 text-right">
-          <p className="text-lg font-bold text-primary">{formatOrderCurrency(order.amount)}</p>
-          {order.payment_method ? (
-            <p className="mt-0.5 text-xs text-muted-foreground">{order.payment_method}</p>
-          ) : null}
-        </div>
-      </div>
-    </li>
-  )
-}
-
 export default function OrderHistoryPage() {
-  const goBack = useSafeBack("/")
   const {
     loading: shellLoading,
     userEmail,
@@ -226,13 +146,15 @@ export default function OrderHistoryPage() {
 
   const [ordersLoading, setOrdersLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [orders, setOrders] = useState<OrderRow[]>([])
+  const [orders, setOrders] = useState<HistoryOrder[]>([])
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("delivered")
   const [sort, setSort] = useState<SortOption>("date_desc")
   const [search, setSearch] = useState("")
   const [page, setPage] = useState(0)
   const [totalPages, setTotalPages] = useState(0)
   const [totalElements, setTotalElements] = useState(0)
+
+  const selectedBusiness = businesses.find((b) => b.id === selectedBusinessId)
 
   useEffect(() => {
     if (shellLoading || selectedBusinessId <= 0) return
@@ -282,113 +204,151 @@ export default function OrderHistoryPage() {
     [orders, search],
   )
 
+  const filterLabel = STATUS_FILTERS.find((f) => f.id === statusFilter)?.label ?? "Pedidos"
+
   if (shellLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-background via-muted to-background">
+      <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-background via-muted/30 to-background">
         <p className="text-sm text-muted-foreground">Cargando historial…</p>
       </div>
     )
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-background via-muted to-background">
-      <CommerceAppHeader
-        email={userEmail}
-        businesses={businesses}
-        selectedBusinessId={selectedBusinessId}
-        onBusinessChange={setSelectedBusinessId}
-        onSignOut={handleSignOut}
+    <CommercePageFrame
+      email={userEmail}
+      businesses={businesses}
+      selectedBusinessId={selectedBusinessId}
+      onBusinessChange={setSelectedBusinessId}
+      onSignOut={handleSignOut}
+      maxWidth="6xl"
+    >
+      <CommerceHero
+        eyebrow="Registro"
+        title="Historial de pedidos"
+        description={
+          selectedBusiness
+            ? `Pedidos de ${selectedBusiness.name}: entregados, en curso, cancelados. Filtrá por estado o buscá por número, dirección o repartidor.`
+            : "Consultá el registro de pedidos de tu comercio."
+        }
       />
 
-      <main className="mx-auto max-w-4xl px-4 py-6 pb-6 md:px-8">
-        <PageHeader title="Historial de pedidos" onBack={goBack} />
-
-        {error ? (
-          <div className="mb-4 flex items-start gap-3 rounded-lg border border-destructive/20 bg-destructive/10 p-4 text-destructive">
-            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
-            <p className="text-sm">{error}</p>
-          </div>
+      <div className="flex flex-wrap gap-3">
+        <CommerceStat
+          icon={Package}
+          label="En esta vista"
+          value={totalElements}
+          hint={filterLabel}
+        />
+        <CommerceStat
+          icon={TrendingUp}
+          label="Página"
+          value={totalPages > 0 ? `${page + 1} / ${totalPages}` : "—"}
+          hint={`${PAGE_SIZE} por página`}
+        />
+        {search.trim() ? (
+          <CommerceStat
+            icon={Search}
+            label="Coincidencias"
+            value={visibleOrders.length}
+            hint="con búsqueda activa"
+          />
         ) : null}
+      </div>
 
-        <Card className="flex max-h-[calc(100dvh-10.5rem)] min-h-[22rem] flex-col overflow-hidden border-2 border-muted/60 bg-card shadow-xl">
-          <div className="shrink-0 space-y-3 border-b border-border/60 bg-card p-4 sm:p-5">
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <div className="relative min-w-0 flex-1">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  placeholder="Buscar…"
-                  className="border-border/60 bg-background pl-9"
-                />
-              </div>
-              <Select
-                value={sort}
-                onValueChange={(value) => {
-                  setSort(value as SortOption)
-                  setPage(0)
-                }}
-              >
-                <SelectTrigger className="w-full border-border/60 bg-background sm:w-[10.5rem]">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {SORT_OPTIONS.map((option) => (
-                    <SelectItem key={option.id} value={option.id}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+      {error ? (
+        <CommerceAlert variant="error">
+          <div className="flex items-start gap-2">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <p>{error}</p>
+          </div>
+        </CommerceAlert>
+      ) : null}
+
+      <Card
+        className={cn(
+          commercePanelClass,
+          "flex max-h-[calc(100dvh-14rem)] min-h-[24rem] flex-col",
+        )}
+      >
+        <div className="shrink-0 space-y-4 border-b border-border/60 p-4 sm:p-5">
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            <Filter className="h-3.5 w-3.5" />
+            Filtrar y ordenar
+          </div>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Buscar por #, dirección, repartidor, teléfono…"
+                className="border-border/60 bg-background pl-9"
+              />
             </div>
-
-            <div className="flex gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              {STATUS_FILTERS.map((option) => {
-                const active = statusFilter === option.id
-                return (
-                  <button
-                    key={option.id}
-                    type="button"
-                    className={cn(
-                      "shrink-0 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors",
-                      active
-                        ? "bg-primary text-primary-foreground shadow-sm"
-                        : "bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground",
-                    )}
-                    onClick={() => {
-                      setStatusFilter(option.id)
-                      setPage(0)
-                    }}
-                  >
+            <Select
+              value={sort}
+              onValueChange={(value) => {
+                setSort(value as SortOption)
+                setPage(0)
+              }}
+            >
+              <SelectTrigger className="w-full border-border/60 bg-background sm:w-[11rem]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {SORT_OPTIONS.map((option) => (
+                  <SelectItem key={option.id} value={option.id}>
                     {option.label}
-                  </button>
-                )
-              })}
-            </div>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="flex gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {STATUS_FILTERS.map((option) => {
+              const active = statusFilter === option.id
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  className={cn(
+                    "shrink-0 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors",
+                    active
+                      ? "bg-primary text-primary-foreground shadow-sm ring-1 ring-primary/20"
+                      : "bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground",
+                  )}
+                  onClick={() => {
+                    setStatusFilter(option.id)
+                    setPage(0)
+                  }}
+                >
+                  {option.label}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto">
           {selectedBusinessId <= 0 ? (
-            <div className="px-6 py-14 text-center text-sm text-muted-foreground">
+            <div className="px-6 py-16 text-center text-sm text-muted-foreground">
               No hay comercio seleccionado.{" "}
               <Link href="/" className="font-medium text-primary underline underline-offset-2">
-                Ir al panel
+                Ir a operaciones
               </Link>
             </div>
           ) : ordersLoading ? (
-            <div className="px-6 py-14 text-center text-sm text-muted-foreground">
-              Cargando…
-            </div>
+            <div className="px-6 py-16 text-center text-sm text-muted-foreground">Cargando…</div>
           ) : visibleOrders.length === 0 ? (
-            <div className="px-6 py-14 text-center">
-              <Package className="mx-auto h-9 w-9 text-muted-foreground/60" />
+            <div className="px-6 py-16 text-center">
+              <Package className="mx-auto h-10 w-10 text-muted-foreground/50" />
               <p className="mt-3 font-semibold text-foreground">
                 {search.trim() ? "Sin coincidencias" : "Nada por acá"}
               </p>
               <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">
-                {search.trim()
-                  ? "Probá otro término."
-                  : emptyMessageForFilter(statusFilter)}
+                {search.trim() ? "Probá otro término." : emptyMessageForFilter(statusFilter)}
               </p>
               {search.trim() ? (
                 <Button
@@ -418,7 +378,7 @@ export default function OrderHistoryPage() {
           ) : (
             <ul className="divide-y divide-border/60">
               {visibleOrders.map((order) => (
-                <HistoryOrderRow
+                <HistoryOrderCard
                   key={order.id}
                   order={order}
                   showBusiness={businesses.length > 1}
@@ -426,47 +386,46 @@ export default function OrderHistoryPage() {
               ))}
             </ul>
           )}
-          </div>
+        </div>
 
-          {(totalPages > 1 || totalElements > 0) && selectedBusinessId > 0 && !ordersLoading ? (
-            <div className="flex shrink-0 items-center justify-between gap-3 border-t border-border/60 bg-card px-4 py-3 sm:px-5">
-              <p className="text-xs text-muted-foreground">
-                {totalElements} pedido{totalElements === 1 ? "" : "s"}
-                {search.trim() ? ` · ${visibleOrders.length} visibles` : null}
-              </p>
-              {totalPages > 1 ? (
-                <div className="flex items-center gap-2">
-                  <Button
-                    type="button"
-                    size="icon"
-                    variant="outline"
-                    className="h-8 w-8"
-                    disabled={page <= 0}
-                    onClick={() => setPage((current) => Math.max(0, current - 1))}
-                    aria-label="Página anterior"
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                  </Button>
-                  <span className="min-w-[3rem] text-center text-xs text-muted-foreground">
-                    {page + 1}/{totalPages}
-                  </span>
-                  <Button
-                    type="button"
-                    size="icon"
-                    variant="outline"
-                    className="h-8 w-8"
-                    disabled={page >= totalPages - 1}
-                    onClick={() => setPage((current) => current + 1)}
-                    aria-label="Página siguiente"
-                  >
-                    <ChevronRight className="h-4 w-4" />
-                  </Button>
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-        </Card>
-      </main>
-    </div>
+        {(totalPages > 1 || totalElements > 0) && selectedBusinessId > 0 && !ordersLoading ? (
+          <div className="flex shrink-0 items-center justify-between gap-3 border-t border-border/60 bg-muted/20 px-4 py-3 sm:px-5">
+            <p className="text-xs text-muted-foreground">
+              {totalElements} pedido{totalElements === 1 ? "" : "s"}
+              {search.trim() ? ` · ${visibleOrders.length} visibles en esta página` : null}
+            </p>
+            {totalPages > 1 ? (
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="outline"
+                  className="h-8 w-8"
+                  disabled={page <= 0}
+                  onClick={() => setPage((current) => Math.max(0, current - 1))}
+                  aria-label="Página anterior"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </Button>
+                <span className="min-w-[3rem] text-center text-xs font-medium text-muted-foreground">
+                  {page + 1}/{totalPages}
+                </span>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="outline"
+                  className="h-8 w-8"
+                  disabled={page >= totalPages - 1}
+                  onClick={() => setPage((current) => current + 1)}
+                  aria-label="Página siguiente"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </Button>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </Card>
+    </CommercePageFrame>
   )
 }
