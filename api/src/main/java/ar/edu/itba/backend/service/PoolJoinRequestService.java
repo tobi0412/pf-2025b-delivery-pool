@@ -1,7 +1,6 @@
 package ar.edu.itba.backend.service;
 
 import ar.edu.itba.backend.config.PoolDiscoveryProperties;
-import ar.edu.itba.backend.shifts.config.ShiftsProperties;
 import ar.edu.itba.backend.dto.PoolJoinRequestCompleteDTO;
 import ar.edu.itba.backend.dto.PoolJoinRequestCreateDTO;
 import ar.edu.itba.backend.dto.PoolJoinRequestDTO;
@@ -50,7 +49,6 @@ public class PoolJoinRequestService {
     private final BusinessJpaDao businessJpaDao;
     private final RiderJpaDao riderJpaDao;
     private final PoolDiscoveryProperties discoveryProperties;
-    private final ShiftsProperties shiftsProperties;
 
     public PoolJoinRequestService(
         PoolJpaDao poolJpaDao,
@@ -64,8 +62,7 @@ public class PoolJoinRequestService {
         EmailService emailService,
         BusinessJpaDao businessJpaDao,
         RiderJpaDao riderJpaDao,
-        PoolDiscoveryProperties discoveryProperties,
-        ShiftsProperties shiftsProperties
+        PoolDiscoveryProperties discoveryProperties
     ) {
         this.poolJpaDao = poolJpaDao;
         this.joinRequestJpaDao = joinRequestJpaDao;
@@ -79,7 +76,6 @@ public class PoolJoinRequestService {
         this.businessJpaDao = businessJpaDao;
         this.riderJpaDao = riderJpaDao;
         this.discoveryProperties = discoveryProperties;
-        this.shiftsProperties = shiftsProperties;
     }
 
     public PoolJoinRequestDTO create(long poolId, PoolJoinRequestCreateDTO dto, Authentication authentication) {
@@ -229,9 +225,6 @@ public class PoolJoinRequestService {
         rider.setPool(pool);
         if (pool.getCashLimitDefault() != null) {
             rider.setCashLimit(pool.getCashLimitDefault());
-        }
-        if (!shiftsProperties.isEnforceShiftOnAssign()) {
-            rider.setAvailable(true);
         }
         request.setStatus(PoolJoinRequestStatus.APPROVED);
         request.setResolvedAt(LocalDateTime.now());

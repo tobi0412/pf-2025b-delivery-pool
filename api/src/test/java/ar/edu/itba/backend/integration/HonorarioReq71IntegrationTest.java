@@ -93,7 +93,6 @@ class HonorarioReq71IntegrationTest {
         rider.setIdentification("R71");
         rider.setType(VehicleType.MOTORCYCLE);
         rider.setLicensePlate("R71");
-        rider.setAvailable(true);
         rider.setActive(true);
         rider.setPool(pool);
         riderDao.create(rider);

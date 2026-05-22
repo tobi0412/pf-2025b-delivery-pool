@@ -236,7 +236,6 @@ public class ShiftReservationService {
         recordEvent(reservation, ShiftReservationEventType.CHECK_OUT, now, null);
         recordEvent(reservation, ShiftReservationEventType.COMPLETED, now, null);
 
-        reservation.getRider().setAvailable(false);
         reservationDao.delete(reservation);
 
         return toDto(reservation);
@@ -292,9 +291,6 @@ public class ShiftReservationService {
         reservation.setCheckedInAt(at);
         reservationDao.merge(reservation);
         recordEvent(reservation, ShiftReservationEventType.CHECK_IN, at, null);
-        if (!Boolean.TRUE.equals(rider.getAvailable())) {
-            rider.setAvailable(true);
-        }
         Pool pool = reservation.getSlot().getPool();
         if (pool != null) {
             eventPublisher.publishEvent(new PoolPlanningTriggerEvent(pool.getId()));

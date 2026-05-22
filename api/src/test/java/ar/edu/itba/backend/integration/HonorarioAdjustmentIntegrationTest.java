@@ -123,7 +123,6 @@ class HonorarioAdjustmentIntegrationTest {
         rider.setIdentification("ADJ");
         rider.setType(VehicleType.MOTORCYCLE);
         rider.setLicensePlate("ADJ1");
-        rider.setAvailable(true);
         rider.setActive(true);
         rider.setPool(pool);
         riderDao.create(rider);
@@ -194,7 +193,6 @@ class RiderComplianceIntegrationTest {
         rider.setSurname("R");
         rider.setEmail("compliance@test.local");
         rider.setType(VehicleType.MOTORCYCLE);
-        rider.setAvailable(true);
         rider.setActive(true);
         rider.setPool(pool);
         riderDao.create(rider);

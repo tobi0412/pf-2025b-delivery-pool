@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
- * REQ 3.3 del informe: sin repartidor disponible el pedido listo no se asigna.
+ * REQ 3.3 del informe: sin repartidor en turno el pedido listo no se asigna.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @ActiveProfiles("test")
@@ -47,13 +47,8 @@ class PoolNoRiderAvailableIntegrationTest {
     }
 
     @Test
-    void req33_allRidersUnavailable_readyOrderRemainsUnassigned() {
-        var scenario = fixture.seedSingleRiderPendingOrder();
-        var rider = entityManager.find(
-            ar.edu.itba.backend.model.Rider.class,
-            scenario.riderId()
-        );
-        rider.setAvailable(false);
+    void req33_riderWithoutCheckIn_readyOrderRemainsUnassigned() {
+        var scenario = fixture.seedSingleRiderPendingOrderWithoutCheckIn();
         entityManager.flush();
 
         autoAssignment.assignForPool(scenario.poolId());

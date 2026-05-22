@@ -110,7 +110,7 @@ class PoolDiscoveryIntegrationTest {
 
     @Test
     void discoverBlockedAfterFraudRemoval() {
-        var scenario = fixture.seedPoolWithRiderAndBusiness();
+        var scenario = fixture.seedPoolWithRiderAndBusinessWithoutCheckIn();
         poolService.removeRiderFromPool(scenario.poolId(), scenario.riderId(), ar.edu.itba.backend.model.PoolRemovalReason.FRAUD);
         linkRiderAuth(scenario.riderId());
         entityManager.flush();

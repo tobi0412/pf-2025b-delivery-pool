@@ -46,6 +46,7 @@ public class OrderService {
     private final GeoapifyGeocodeService geoapifyGeocodeService;
     private final NotificationService notificationService;
     private final SettlementGraceService settlementGraceService;
+    private final RiderAssignmentEligibilityService riderEligibilityService;
 
     public OrderService(
         OrderJpaDao orderDao,
@@ -57,7 +58,8 @@ public class OrderService {
         PlanningProperties planningProperties,
         GeoapifyGeocodeService geoapifyGeocodeService,
         NotificationService notificationService,
-        SettlementGraceService settlementGraceService
+        SettlementGraceService settlementGraceService,
+        RiderAssignmentEligibilityService riderEligibilityService
     ) {
         this.orderDao = orderDao;
         this.businessJpaDao = businessJpaDao;
@@ -69,6 +71,7 @@ public class OrderService {
         this.geoapifyGeocodeService = geoapifyGeocodeService;
         this.notificationService = notificationService;
         this.settlementGraceService = settlementGraceService;
+        this.riderEligibilityService = riderEligibilityService;
     }
 
     public List<Order> getOrders(OrderStatus status, Long businessId, Long riderId, AuthUserIds.OrderAccessFilter filter) {
@@ -571,11 +574,15 @@ public class OrderService {
         Rider rider = riderJpaDao.findById(riderId)
             .orElseThrow(() -> new NotFoundException("No se encontró un rider con ID: " + riderId));
 
-        if (!Boolean.TRUE.equals(rider.getAvailable()) || !Boolean.TRUE.equals(rider.getActive())) {
-            throw new IllegalArgumentException("El rider no está disponible o activo");
+        Business business = order.getBusiness();
+        if (!Boolean.TRUE.equals(rider.getActive())) {
+            throw new IllegalArgumentException("El rider no está activo");
+        }
+        if (business.getPool() != null
+            && !riderEligibilityService.isOnShift(rider, LocalDateTime.now())) {
+            throw new IllegalArgumentException("El rider no tiene check-in activo en un turno");
         }
 
-        Business business = order.getBusiness();
         if (business.getPool() != null) {
             if (rider.getPool() == null || !rider.getPool().getId().equals(business.getPool().getId())) {
                 throw new IllegalArgumentException("El rider debe pertenecer al mismo pool que el negocio");

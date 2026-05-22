@@ -45,7 +45,7 @@ class PoolShiftSlotIntegrationTest {
 
     @Test
     void adminCreatesSlotAndLists() {
-        var scenario = fixture.seedPoolWithRiderAndBusiness();
+        var scenario = fixture.seedPoolWithRiderAndBusinessWithoutCheckIn();
         linkAuth(scenario.businessId(), POOL_ADMIN_SUB);
         entityManager.flush();
 
@@ -74,7 +74,7 @@ class PoolShiftSlotIntegrationTest {
 
     @Test
     void deleteSlotWithoutBookings() {
-        var scenario = fixture.seedPoolWithRiderAndBusiness();
+        var scenario = fixture.seedPoolWithRiderAndBusinessWithoutCheckIn();
         var created = poolShiftSlotService.create(
             scenario.poolId(),
             new PoolShiftSlotCreateDTO(
@@ -95,7 +95,7 @@ class PoolShiftSlotIntegrationTest {
 
     @Test
     void patchDeactivatesSlot() {
-        var scenario = fixture.seedPoolWithRiderAndBusiness();
+        var scenario = fixture.seedPoolWithRiderAndBusinessWithoutCheckIn();
         var created = poolShiftSlotService.create(
             scenario.poolId(),
             new PoolShiftSlotCreateDTO(
@@ -119,7 +119,7 @@ class PoolShiftSlotIntegrationTest {
 
     @Test
     void rejectsScheduleWithoutDayOrDate() {
-        var scenario = fixture.seedPoolWithRiderAndBusiness();
+        var scenario = fixture.seedPoolWithRiderAndBusinessWithoutCheckIn();
         assertThrows(
             IllegalArgumentException.class,
             () -> poolShiftSlotService.create(
@@ -144,7 +144,7 @@ class PoolShiftSlotIntegrationTest {
 
     @Test
     void poolAdminCanManageShiftSlot() {
-        var scenario = fixture.seedPoolWithRiderAndBusiness();
+        var scenario = fixture.seedPoolWithRiderAndBusinessWithoutCheckIn();
         linkAuth(scenario.businessId(), POOL_ADMIN_SUB);
         var slot = poolShiftSlotService.create(
             scenario.poolId(),
@@ -168,7 +168,7 @@ class PoolShiftSlotIntegrationTest {
 
     @Test
     void poolMemberCanViewButNotManageSlots() {
-        var scenario = fixture.seedPoolWithRiderAndBusiness();
+        var scenario = fixture.seedPoolWithRiderAndBusinessWithoutCheckIn();
         linkAuth(scenario.businessId(), POOL_ADMIN_SUB);
         long memberBizId = addMemberBusiness(scenario.poolId());
         linkAuth(memberBizId, POOL_MEMBER_SUB);
@@ -195,7 +195,7 @@ class PoolShiftSlotIntegrationTest {
 
     @Test
     void outsiderCannotViewOrManagePoolSlots() {
-        var scenario = fixture.seedPoolWithRiderAndBusiness();
+        var scenario = fixture.seedPoolWithRiderAndBusinessWithoutCheckIn();
         linkAuth(scenario.businessId(), POOL_ADMIN_SUB);
         long outsiderBizId = addOutsiderBusiness();
         linkAuth(outsiderBizId, OUTSIDER_SUB);

@@ -24,10 +24,7 @@ public record RiderCreateDTO(
     
     @JsonProperty("license_plate")
     String licensePlate,
-    
-    @JsonProperty("available")
-    Boolean available,
-    
+
     @JsonProperty("active")
     Boolean active,
     

@@ -20,7 +20,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
-import ar.edu.itba.backend.shifts.config.ShiftsProperties;
 
 import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
@@ -37,7 +36,7 @@ public class RiderService {
     private final ShiftReservationService shiftReservationService;
     private final RiderComplianceService complianceService;
     private final ApplicationEventPublisher eventPublisher;
-    private final ShiftsProperties shiftsProperties;
+    private final RiderAssignmentEligibilityService riderEligibilityService;
 
     @Autowired
     public RiderService(
@@ -47,7 +46,7 @@ public class RiderService {
         ShiftReservationService shiftReservationService,
         RiderComplianceService complianceService,
         ApplicationEventPublisher eventPublisher,
-        ShiftsProperties shiftsProperties
+        RiderAssignmentEligibilityService riderEligibilityService
     ) {
         this.riderDao = riderDao;
         this.poolJpaDao = poolJpaDao;
@@ -55,7 +54,7 @@ public class RiderService {
         this.shiftReservationService = shiftReservationService;
         this.complianceService = complianceService;
         this.eventPublisher = eventPublisher;
-        this.shiftsProperties = shiftsProperties;
+        this.riderEligibilityService = riderEligibilityService;
     }
 
     public List<RiderComplianceEventDTO> listMyComplianceEvents(long riderId, int limit) {
@@ -66,8 +65,8 @@ public class RiderService {
         return riderDao.getAll(0, 100);
     }
 
-    public List<Rider> getAvailableRiders() {
-        return riderDao.getAvailableRiders(0, 100);
+    public List<Rider> getOnShiftRiders() {
+        return riderEligibilityService.findAllOnShift(LocalDateTime.now());
     }
 
     public Rider getById(long id) {
@@ -99,7 +98,6 @@ public class RiderService {
             riderDTO.identification(),
             riderDTO.type(),
             riderDTO.licensePlate(),
-            riderDTO.available() != null ? riderDTO.available() : true,
             riderDTO.active() != null ? riderDTO.active() : true,
             riderDTO.latitude(),
             riderDTO.longitude()
@@ -137,7 +135,6 @@ public class RiderService {
             riderDTO.identification(),
             riderDTO.type(),
             riderDTO.licensePlate(),
-            riderDTO.available(),
             riderDTO.active(),
             riderDTO.latitude(),
             riderDTO.longitude(),
@@ -159,19 +156,6 @@ public class RiderService {
         }
     }
 
-    public void updateAvailability(long id, boolean available, Authentication authentication) {
-        Rider rider = getById(id);
-        assertRiderSelfOrAdmin(rider, authentication);
-        boolean wasAvailable = Boolean.TRUE.equals(rider.getAvailable());
-        rider.setAvailable(available);
-        if (!wasAvailable && available && rider.getPool() != null) {
-            eventPublisher.publishEvent(new PoolPlanningTriggerEvent(rider.getPool().getId()));
-        }
-    }
-
-    /**
-     * Vincula el JWT actual al rider cuyo email coincide y aún no tiene auth_user_id (SPEC §16.3).
-     */
     public void leavePool(Authentication authentication) {
         String sub = AuthUserIds.jwtSubject(authentication).orElseThrow(NotFoundException::new);
         Rider rider = riderDao.findByAuthUserId(sub).orElseThrow(NotFoundException::new);
@@ -186,7 +170,6 @@ public class RiderService {
         }
         shiftReservationService.cancelAllForRider(rider.getId());
         rider.setPool(null);
-        rider.setAvailable(false);
     }
 
     public void joinPool(RiderJoinPoolDTO dto, Authentication authentication) {
@@ -221,9 +204,6 @@ public class RiderService {
         }
         inv.setConsumedAt(LocalDateTime.now());
         poolInvitationJpaDao.merge(inv);
-        if (!shiftsProperties.isEnforceShiftOnAssign()) {
-            rider.setAvailable(true);
-        }
         eventPublisher.publishEvent(new PoolPlanningTriggerEvent(target.getId()));
     }
 
@@ -295,7 +275,7 @@ public class RiderService {
         if (rider.getAuthUserId() == null) {
             throw new ResponseStatusException(
                 HttpStatus.CONFLICT,
-                "Vinculá la cuenta con POST /api/riders/link-account antes de actualizar ubicación o disponibilidad"
+                "Vinculá la cuenta con POST /api/riders/link-account antes de actualizar ubicación"
             );
         }
         if (!rider.getAuthUserId().equals(sub)) {

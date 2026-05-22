@@ -62,7 +62,7 @@ class RiderJoinPoolIntegrationTest {
 
     @Test
     void riderJoinsPoolWithReservations() {
-        var scenario = fixture.seedPoolWithRiderAndBusiness();
+        var scenario = fixture.seedPoolWithRiderAndBusinessWithoutCheckIn();
         Rider riderBefore = riderDao.findById(scenario.riderId()).orElseThrow();
         riderBefore.setPool(null);
         linkRiderAuth(scenario.riderId());
@@ -117,7 +117,7 @@ class RiderJoinPoolIntegrationTest {
 
     @Test
     void riderJoinAfterCancelCreatesNewReservation() {
-        var scenario = fixture.seedPoolWithRiderAndBusiness();
+        var scenario = fixture.seedPoolWithRiderAndBusinessWithoutCheckIn();
         Rider riderBefore = riderDao.findById(scenario.riderId()).orElseThrow();
         riderBefore.setPool(entityManager.getReference(
             ar.edu.itba.backend.model.Pool.class,

@@ -642,7 +642,6 @@ public class PoolService {
         Pool pool = rider.getPool();
         shiftReservationService.cancelAllForRider(rider.getId());
         rider.setPool(null);
-        rider.setAvailable(false);
         if (reason == PoolRemovalReason.FRAUD) {
             applyJoinBlockToRider(rider, pool);
             complianceService.recordPoolRemovalFraud(rider, pool);

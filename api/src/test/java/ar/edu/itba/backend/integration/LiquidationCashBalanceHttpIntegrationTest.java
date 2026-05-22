@@ -172,7 +172,6 @@ class LiquidationCashBalanceHttpIntegrationTest {
         rider.setIdentification("HTTP-1");
         rider.setType(VehicleType.BIKE);
         rider.setLicensePlate("H001");
-        rider.setAvailable(true);
         rider.setActive(true);
         rider.setPool(pool);
         riderDao.create(rider);

@@ -49,9 +49,6 @@ public class ShiftNoShowScheduler {
     @Scheduled(fixedDelayString = "${app.shifts.no-show-check-interval-ms:60000}")
     @Transactional
     public void markNoShows() {
-        if (!shiftsProperties.isEnforceShiftOnAssign()) {
-            return;
-        }
         LocalDateTime now = LocalDateTime.now();
         List<ShiftReservation> candidates = reservationDao.findWithoutCheckInPastGrace(
             now,

@@ -19,7 +19,7 @@ public class RiderDTOMapper {
             rider.getIdentification(),
             rider.getType(),
             rider.getLicensePlate(),
-            rider.getAvailable(),
+            false,
             rider.getActive(),
             rider.getLatitude(),
             rider.getLongitude(),

@@ -88,7 +88,7 @@ No hay plus ni comisión por pedido al rider: el pedido solo impacta **cómo los
 | Concepto | Definición |
 |----------|------------|
 | **Horas planificadas** | Duración del **slot** reservado (`slot.end − slot.start`, ej. 2 h). |
-| **Presencia válida** | Desde `checked_in_at` hasta `checked_out_at`, intersectado con ventana del turno, donde el rider cumple: `available=true` y (recomendado) GPS dentro de geocerca del pool al menos **Y %** del tiempo (ej. 70 %). |
+| **Presencia válida** | Desde `checked_in_at` hasta `checked_out_at`, intersectado con ventana del turno, donde el rider cumple check-in activo y (recomendado) GPS dentro de geocerca del pool al menos **Y %** del tiempo (ej. 70 %). |
 | **Sin check-out explícito** | Si hay check-in y el turno “terminó” por hora planificada: cerrar a `planned_end` automáticamente. |
 | **No-show** | Sin check-in en gracia → **0 horas** facturables ese slot (§5.11 N1). |
 
@@ -203,7 +203,7 @@ Si B tuvo **cero pedidos** pero igual está en el pool: paga su mitad del tramo 
 
 El informe pide cobertura en almuerzo, cena y fines de semana, pero **no** implica un único bloque 08:00–21:00 con todas las motos encendidas: es inviable para comercios (pagan horas ociosas) y para riders (no hay demanda continua). El pool publica **slots cortos** con **cupo**; cada moto **reserva** los que puede cubrir.
 
-**Estado en código hoy:** solo `Rider.available` + GPS; **no** hay catálogo de slots, reservas ni cupos — requiere extensión de dominio en `PoolService` / app móvil (ver §14).
+**Estado en código hoy:** slots, reservas, check-in/out y filtro de planning por turno activo; elegibilidad = check-in en slot vigente (sin flag `available`).
 
 ### 5.1 Por qué granular (no 8–21)
 
@@ -269,7 +269,7 @@ No se espera que el rider cancele “en el momento del pedido”: al estar en el
 |------|-----|
 | **`PoolShiftSlot`** | Oferta de franja + cupo (admin pool). |
 | **`RiderShiftBooking`** | Compromiso del rider por slot. |
-| **`available` + check-in** | Presencia real el día del slot → habilita horas facturables y asignación. |
+| **check-in activo** | Presencia real el día del slot → habilita horas facturables y asignación. |
 | **Auto-assign** | Solo riders con booking activo en el slot horario actual. |
 
 ### 5.6 Cómo el turno afecta el honorario y el reparto comercios
@@ -278,7 +278,7 @@ No se espera que el rider cancele “en el momento del pedido”: al estar en el
 |----|----------|--------|
 | **H1** | Horas del **slot cumplido** (default) | `horas_facturables` = duración del slot (o presencia válida si sale antes con check-out) |
 | **H2** | Sin check-in | 0 horas ese slot |
-| **H3** | Presencia mínima (`available` + GPS ≥ Y %) | Reduce horas si no cumple umbral |
+| **H3** | Presencia mínima (check-in + GPS ≥ Y %) | Reduce horas si no cumple umbral |
 | **U1** | Uso comercio para tramo dinámico | \(u_b = n_b\) (pedidos entregados del local) |
 
 **MVP:** H1 + U1; snapshot con `hours_billed`, `H_r` por rider y `equal_share` / `dynamic_share` por comercio.
@@ -338,7 +338,7 @@ El informe (REQ 4) menciona “aceptar o rechazar” en la app; para **miembros 
 
 **Flujo objetivo en mobile (pool):**
 
-1. Rider hace **check-in** del slot (§5.8) → `available=true`.
+1. Rider hace **check-in** del slot (§5.8) → elegible para asignaciones.
 2. Llega asignación → push + pantalla “Pedido #N en tu ruta” (sin rechazar).
 3. Rider marca **retirado / en camino / entregado** o **incidencia** (dirección errónea, cliente ausente).
 4. Si no puede cumplir: **incidencia** o contacto admin — **no** botón “Rechazar pedido”.
@@ -349,13 +349,13 @@ El informe (REQ 4) menciona “aceptar o rechazar” en la app; para **miembros 
 
 | # | Situación | Cómo detectarla | Resolución operativa | Efecto honorario (§6) |
 |---|-----------|-----------------|----------------------|------------------------|
-| **N1** | **No hace check-in** al inicio del slot reservado | `RiderShiftBooking` `BOOKED` y pasaron > `SHIFT_CHECK_IN_GRACE_MINUTES` sin `checked_in_at` | Marcar `NO_SHOW`; `available=false`; no auto-assign; alerta admin | **0 horas**; `SHIFT_NO_SHOW` |
-| **N2** | Check-in OK pero **`available=false`** todo el slot | Sin `PATCH availability true` en ventana del slot | No recibe asignaciones | **0 horas** (o prorrateo H3 si check-in parcial) |
-| **N3** | `available=true` pero **sin GPS** reciente | `location_updated_at` > `RIDER_LOCATION_MAX_STALE_SECONDS` | No asignar nuevos pedidos (planning ya degrada); pedir actualizar ubicación en app | No penalizar si no hubo asignación; si hubo asignación previa con GPS viejo → ver N5 |
+| **N1** | **No hace check-in** al inicio del slot reservado | `RiderShiftBooking` `BOOKED` y pasaron > `SHIFT_CHECK_IN_GRACE_MINUTES` sin `checked_in_at` | Marcar `NO_SHOW`; no auto-assign; alerta admin | **0 horas**; `SHIFT_NO_SHOW` |
+| **N2** | Check-out antes de fin de slot | `checked_out_at` antes de `slot.end` | Deja de recibir asignaciones | Prorrateo H3 según presencia |
+| **N3** | Check-in activo pero **sin GPS** reciente | `location_updated_at` > `RIDER_LOCATION_MAX_STALE_SECONDS` | No asignar nuevos pedidos (planning ya degrada); pedir actualizar ubicación en app | No penalizar si no hubo asignación; si hubo asignación previa con GPS viejo → ver N5 |
 | **N4** | Asignado (`ASSIGNED`) y **no avanza** estado | Pasan > `ASSIGNED_STALE_MINUTES` sin `IN_TRAVEL` | Notificación → admin **reasigna** a otro rider con slot activo | `ORDER_NON_COMPLIANCE` / `ORDER_ABANDONED` opcional |
 | **N5** | `IN_TRAVEL` pero sin progreso / offline prolongado | Sin cambios de ubicación ni estado > umbral | Incidencia automática; admin reasigna o cancela con reglas de negocio | Misma línea que N4 |
-| **N6** | **Cierra sesión** / desinstala app en turno | `available=false` al logout (hoy en `AuthContext`) | Dejar de asignar; pedidos `ASSIGNED` activos → **reassign** obligatorio | Logout no es excusa; puede contar como abandono de turno (N2/N4) |
-| **N7** | Slot cumplido **sin pedidos** (baja demanda) | Check-in + `available` en el bloque | Sin penalización | **Cobra horas del slot**; comercios financian vía tramo **igualitario** α (§4). |
+| **N6** | **Cierra sesión** / desinstala app en turno | check-out al logout (hoy en `AuthContext`) | Dejar de asignar; pedidos `ASSIGNED` activos → **reassign** obligatorio | Logout no es excusa; puede contar como abandono de turno (N2/N4) |
+| **N7** | Slot cumplido **sin pedidos** (baja demanda) | Check-in activo en el bloque | Sin penalización | **Cobra horas del slot**; comercios financian vía tramo **igualitario** α (§4). |
 
 **Reasignación de pedidos** (crítico cuando N4–N6):
 
@@ -847,7 +847,7 @@ Tabla de referencia para implementación y tests. Cada fila debe tener **comport
 - Informe académico: `Grupo04-2doCiclo (1).pdf` — § Propuesta (honorarios), REQ 6, REQ 7, casos de prueba 6.x y 7.x.
 - `SPEC.md` — §7.5 Payment, §7.6 Liquidation, fase 7–8.
 - `optimizador.md` — asignación, refill, penalización operativa de carga (≠ §6).
-- `turnos-planificacion.md` — filtro por booking + available.
+- `turnos-planificacion.md` — filtro por booking + check-in activo.
 - `dinero-liquidacion.md` — efectivo, `close`, blocked.
 - `pool-operativa.md` — auto-assign obligatorio.
 - `guide.md` — índice de documentación.

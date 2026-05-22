@@ -12,12 +12,6 @@ public class ShiftsProperties {
     /** Duración típica sugerida al armar la grilla (minutos). */
     private int defaultSlotDurationMinutes = 120;
 
-    /**
-     * Si true, planning/auto-assign filtra por booking en slot actual (spec 004).
-     * Spec 002: false por defecto.
-     */
-    private boolean enforceShiftOnAssign = false;
-
     /** Antelación mínima para cancelar sin marcar late_cancel (horas). */
     private int cancelNoticeHours = 24;
 
@@ -48,14 +42,6 @@ public class ShiftsProperties {
 
     public void setDefaultSlotDurationMinutes(int defaultSlotDurationMinutes) {
         this.defaultSlotDurationMinutes = defaultSlotDurationMinutes;
-    }
-
-    public boolean isEnforceShiftOnAssign() {
-        return enforceShiftOnAssign;
-    }
-
-    public void setEnforceShiftOnAssign(boolean enforceShiftOnAssign) {
-        this.enforceShiftOnAssign = enforceShiftOnAssign;
     }
 
     public int getCancelNoticeHours() {

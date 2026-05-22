@@ -35,9 +35,6 @@ public class ShiftCheckInReminderScheduler {
     @Scheduled(fixedDelayString = "${app.shifts.check-in-reminder-interval-ms:60000}")
     @Transactional
     public void sendReminders() {
-        if (!shiftsProperties.isEnforceShiftOnAssign()) {
-            return;
-        }
         int minutesBefore = shiftsProperties.getCheckInWindowMinutesBeforeStart();
         LocalDateTime now = LocalDateTime.now();
         List<ShiftReservation> due = reservationDao.findNeedingCheckInReminder(now, minutesBefore);

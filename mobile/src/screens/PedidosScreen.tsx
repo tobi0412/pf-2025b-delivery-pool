@@ -10,7 +10,6 @@ import {
   Modal,
   ScrollView,
   TextInput,
-  Switch,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -84,7 +83,6 @@ export default function PedidosScreen() {
   const [cashSettlements, setCashSettlements] = useState<CashSettlementRecord[]>([]);
   const [repartidorLocation, setRepartidorLocation] = useState<Coordinates | null>(null);
   const [turnosHint, setTurnosHint] = useState('');
-  const [availableOptimistic, setAvailableOptimistic] = useState(false);
   const [menuVisible, setMenuVisible] = useState(false);
   const [inviteInput, setInviteInput] = useState('');
   const locationSubscriptionRef = useRef<any>(null);
@@ -154,10 +152,6 @@ export default function PedidosScreen() {
   useEffect(() => {
     repartidorIdRef.current = repartidor?.id ?? null;
   }, [repartidor?.id]);
-
-  useEffect(() => {
-    setAvailableOptimistic(repartidor?.available ?? false);
-  }, [repartidor?.available]);
 
   const cargarResumenTurnos = useCallback(async (opts?: { force?: boolean }) => {
     if (!enPool) {
@@ -460,22 +454,6 @@ export default function PedidosScreen() {
     });
   };
 
-  const onToggleAvailable = (value: boolean) => {
-    if (!repartidor || !enPool || blockedSettlement) return;
-    const previous = availableOptimistic;
-    setAvailableOptimistic(value);
-    void repartidorApi
-      .patchAvailability(repartidor.id, value)
-      .then(() => recargarRepartidor())
-      .catch((e) => {
-        setAvailableOptimistic(previous);
-        Alert.alert(
-          'Error',
-          e instanceof Error ? e.message : 'No se pudo actualizar disponibilidad'
-        );
-      });
-  };
-
   const handleLiquidarEfectivo = () => {
     if (pendingSettlement) {
       Alert.alert(
@@ -772,15 +750,6 @@ export default function PedidosScreen() {
           </>
         )}
 
-        {enPool && !repartidor?.cash_settlement_blocked && !availableOptimistic && (
-          <TouchableOpacity style={styles.poolJoinCard} onPress={() => onToggleAvailable(true)}>
-            <Text style={styles.poolJoinTitle}>Activá «Disponible» para recibir pedidos</Text>
-            <Text style={styles.poolJoinHint}>
-              Hay pedidos listos en el pool pero estás pausado. Tocá acá o usá el interruptor de abajo.
-            </Text>
-          </TouchableOpacity>
-        )}
-
         {enPool && repartidor?.cash_settlement_blocked && (
           <TouchableOpacity
             style={styles.blockedBanner}
@@ -793,28 +762,15 @@ export default function PedidosScreen() {
           </TouchableOpacity>
         )}
 
-        {enPool && (
-          <>
-            <View style={styles.availabilityCard}>
-              <View style={styles.availabilityTextCol}>
-                <Text style={styles.availabilityLabel}>Disponible para pedidos</Text>
-                <Text style={styles.availabilityHint}>
-                  {availableOptimistic
-                    ? 'Recibirás asignaciones automáticas en turno'
-                    : 'Pausado: no recibirás pedidos nuevos'}
-                </Text>
-              </View>
-              <Switch
-                value={availableOptimistic}
-                onValueChange={onToggleAvailable}
-                disabled={blockedSettlement}
-                trackColor={{ false: '#d1d5db', true: '#a5b4fc' }}
-                thumbColor={availableOptimistic ? '#667eea' : '#f4f4f5'}
-              />
-            </View>
-
-          </>
-        )}
+        {enPool && !repartidor?.cash_settlement_blocked && turnosHint ? (
+          <TouchableOpacity
+            style={styles.poolJoinCard}
+            onPress={() => router.push('/mis-turnos')}
+          >
+            <Text style={styles.poolJoinTitle}>Turnos</Text>
+            <Text style={styles.poolJoinHint}>{turnosHint}</Text>
+          </TouchableOpacity>
+        ) : null}
     </>
   );
 
@@ -824,7 +780,7 @@ export default function PedidosScreen() {
         <View style={styles.pendingSection}>
           <Text style={styles.pendingTitle}>En preparación en el pool</Text>
           <Text style={styles.pendingHint}>
-            Solo lectura. El sistema asigna automáticamente cuando estés en turno y disponible.
+            Solo lectura. El sistema asigna automáticamente cuando hagas check-in en tu turno.
           </Text>
           {pendientes.map((p) => (
             <View key={p.id} style={styles.pendingCard}>

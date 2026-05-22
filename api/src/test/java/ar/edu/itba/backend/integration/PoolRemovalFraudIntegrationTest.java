@@ -44,7 +44,7 @@ class PoolRemovalFraudIntegrationTest {
 
     @Test
     void fraudRemovalBlocksDiscoveryAndJoin() {
-        var scenario = fixture.seedPoolWithRiderAndBusiness();
+        var scenario = fixture.seedPoolWithRiderAndBusinessWithoutCheckIn();
         poolService.removeRiderFromPool(scenario.poolId(), scenario.riderId(), PoolRemovalReason.FRAUD);
         linkRiderAuth(scenario.riderId());
         entityManager.flush();

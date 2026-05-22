@@ -34,21 +34,15 @@ class PoolPlanningDiagnosticsIntegrationTest {
     private TransactionTemplate transactionTemplate;
 
     @Test
-    void diagnoseReportsUnavailableRiderWhenNotAvailable() {
-        var scenario = transactionTemplate.execute(status -> {
-            var seeded = fixture.seedSingleRiderPendingOrder();
-            Rider rider = riderDao.findById(seeded.riderId()).orElseThrow();
-            rider.setAvailable(false);
-            entityManager.merge(rider);
-            return seeded;
-        });
+    void diagnoseReportsNoRiderOnShiftWhenMissingCheckIn() {
+        var scenario = transactionTemplate.execute(status -> fixture.seedSingleRiderPendingOrderWithoutCheckIn());
 
         var dto = diagnosticsService.diagnose(scenario.poolId());
 
         assertTrue(dto.readyOrders() >= 1);
         assertEquals(1, dto.ridersInPool());
-        assertEquals(0, dto.ridersAvailable());
+        assertEquals(0, dto.ridersOnShift());
         assertFalse(dto.canAssign());
-        assertTrue(dto.hints().stream().anyMatch(h -> h.contains("Disponible")));
+        assertTrue(dto.hints().stream().anyMatch(h -> h.contains("check-in")));
     }
 }

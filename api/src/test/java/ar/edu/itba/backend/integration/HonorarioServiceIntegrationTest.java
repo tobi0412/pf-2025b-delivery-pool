@@ -341,7 +341,6 @@ class HonorarioServiceIntegrationTest {
         rider.setIdentification("HON-1");
         rider.setType(VehicleType.MOTORCYCLE);
         rider.setLicensePlate("HON001");
-        rider.setAvailable(true);
         rider.setActive(true);
         rider.setPool(pool);
         riderDao.create(rider);

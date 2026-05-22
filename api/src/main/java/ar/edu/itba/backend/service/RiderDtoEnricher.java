@@ -6,25 +6,34 @@ import ar.edu.itba.backend.model.mapper.RiderDTOMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
+
 @Service
 @Transactional(readOnly = true)
 public class RiderDtoEnricher {
 
     private final SettlementSuggestionService settlementSuggestionService;
     private final SettlementGraceService settlementGraceService;
+    private final RiderAssignmentEligibilityService riderEligibilityService;
 
     public RiderDtoEnricher(
         SettlementSuggestionService settlementSuggestionService,
-        SettlementGraceService settlementGraceService
+        SettlementGraceService settlementGraceService,
+        RiderAssignmentEligibilityService riderEligibilityService
     ) {
         this.settlementSuggestionService = settlementSuggestionService;
         this.settlementGraceService = settlementGraceService;
+        this.riderEligibilityService = riderEligibilityService;
     }
 
     public RiderDTO enrich(Rider rider) {
-        RiderDTO base = RiderDTOMapper.map(rider);
+        return enrich(rider, RiderDTOMapper.map(rider));
+    }
+
+    public RiderDTO enrich(Rider rider, RiderDTO base) {
+        RiderDTO withShift = withOnShift(base, rider);
         if (!RiderCashBalanceHelper.isSettlementRequired(rider) || rider.getPool() == null) {
-            return base;
+            return withShift;
         }
 
         String dueBusinessName = settlementGraceService.resolveDueBusinessName(rider);
@@ -50,6 +59,40 @@ public class RiderDtoEnricher {
         }
 
         return new RiderDTO(
+            withShift.id(),
+            withShift.firstName(),
+            withShift.surname(),
+            withShift.email(),
+            withShift.phone(),
+            withShift.identification(),
+            withShift.type(),
+            withShift.licensePlate(),
+            withShift.onShift(),
+            withShift.active(),
+            withShift.latitude(),
+            withShift.longitude(),
+            withShift.locationUpdatedAt(),
+            withShift.poolId(),
+            withShift.currentCashAmount(),
+            withShift.cashLimit(),
+            withShift.cashSettlementBlocked(),
+            withShift.settlementRequired(),
+            hintMessage,
+            hintBusinessName,
+            dueBusinessId,
+            dueBusinessName,
+            dueDeadline,
+            withShift.payoutCbu(),
+            withShift.payoutAlias(),
+            withShift.poolJoinBlocked(),
+            withShift.poolJoinBlockedReason()
+        );
+    }
+
+    private RiderDTO withOnShift(RiderDTO base, Rider rider) {
+        boolean onShift = rider.getId() != null
+            && riderEligibilityService.isOnShift(rider, LocalDateTime.now());
+        return new RiderDTO(
             base.id(),
             base.firstName(),
             base.surname(),
@@ -58,7 +101,7 @@ public class RiderDtoEnricher {
             base.identification(),
             base.type(),
             base.licensePlate(),
-            base.available(),
+            onShift,
             base.active(),
             base.latitude(),
             base.longitude(),
@@ -68,11 +111,11 @@ public class RiderDtoEnricher {
             base.cashLimit(),
             base.cashSettlementBlocked(),
             base.settlementRequired(),
-            hintMessage,
-            hintBusinessName,
-            dueBusinessId,
-            dueBusinessName,
-            dueDeadline,
+            base.settlementHintMessage(),
+            base.settlementHintBusinessName(),
+            base.settlementDueBusinessId(),
+            base.settlementDueBusinessName(),
+            base.settlementDueDeadlineAt(),
             base.payoutCbu(),
             base.payoutAlias(),
             base.poolJoinBlocked(),

@@ -10,10 +10,10 @@ VALUES
 (3, 'Café Colegiales', 'cafe@test.com', '333333', 'Conde 1800, Colegiales, C1426 Buenos Aires, Argentina', true, -34.57, -58.45, 1, NULL)
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO riders (id, first_name, surname, email, phone, identification, type, license_plate, available, active, latitude, longitude, pool_id, current_cash_amount, cash_limit, cash_settlement_blocked)
+INSERT INTO riders (id, first_name, surname, email, phone, identification, type, license_plate, active, latitude, longitude, pool_id, current_cash_amount, cash_limit, cash_settlement_blocked)
 VALUES
-(1, 'Juan', 'Pérez', 'juan@test.com', '444444', '301', 'BIKE', 'ABC123', true, true, -34.58, -58.48, 1, 0.00, 500000.00, false),
-(2, 'María', 'González', 'maria@test.com', '555555', '302', 'MOTORCYCLE', 'DEF456', true, true, -34.59, -58.47, 1, 100.00, 500000.00, false)
+(1, 'Juan', 'Pérez', 'juan@test.com', '444444', '301', 'BIKE', 'ABC123', true, -34.58, -58.48, 1, 0.00, 500000.00, false),
+(2, 'María', 'González', 'maria@test.com', '555555', '302', 'MOTORCYCLE', 'DEF456', true, -34.59, -58.47, 1, 100.00, 500000.00, false)
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO orders (id, description, destination_address, destination_latitude, destination_longitude, status, business_id, rider_id, amount, creation_date, assigned_date, delivered_date, notes, client_phone, estimated_ready_time, payment_method, picked_up_date, cancelled_date)

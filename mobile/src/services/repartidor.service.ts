@@ -11,7 +11,6 @@ function riderToUpdateBody(r: RepartidorResponse) {
     identification: r.identification,
     type: r.type as VehicleType,
     license_plate: r.license_plate,
-    available: r.available,
     active: r.active,
     latitude: r.latitude,
     longitude: r.longitude,
@@ -30,11 +29,6 @@ export const repartidorApi = {
   obtenerPorId: async (id: number): Promise<RepartidorResponse> => {
     const response = await api.get<RepartidorResponse>(`/riders/${id}`);
     return response.data;
-  },
-
-  marcarNoDisponible: async (id: number): Promise<void> => {
-    const current = await repartidorApi.obtenerPorId(id);
-    await api.put(`/riders/${id}`, riderToUpdateBody({ ...current, available: false }));
   },
 
   actualizarUbicacion: async (id: number, latitude: number, longitude: number): Promise<void> => {
@@ -56,11 +50,6 @@ export const repartidorApi = {
   /** POST /api/riders/link-account — vincula JWT Supabase al rider con el mismo email (SPEC §16.3). */
   vincularCuentaSupabase: async (): Promise<void> => {
     await api.post('/riders/link-account');
-  },
-
-  patchAvailability: async (id: number, available: boolean): Promise<RepartidorResponse> => {
-    const { data } = await api.patch<RepartidorResponse>(`/riders/${id}/availability`, { available });
-    return data;
   },
 
   leavePool: async (): Promise<void> => {

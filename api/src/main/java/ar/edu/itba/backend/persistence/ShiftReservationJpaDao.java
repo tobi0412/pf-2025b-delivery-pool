@@ -211,6 +211,49 @@ public class ShiftReservationJpaDao {
             .getResultList();
     }
 
+    public List<ShiftReservation> findAllCheckedInActive(LocalDateTime now) {
+        LocalDate today = now.toLocalDate();
+        return em.createQuery(
+                """
+                SELECT r FROM ShiftReservation r
+                JOIN FETCH r.rider rider
+                JOIN FETCH r.slot s
+                JOIN FETCH s.pool p
+                WHERE r.checkedInAt IS NOT NULL
+                  AND r.checkedOutAt IS NULL
+                  AND r.serviceDate = :today
+                  AND s.startTime <= :currentTime
+                  AND s.endTime > :currentTime
+                """,
+                ShiftReservation.class
+            )
+            .setParameter("today", today)
+            .setParameter("currentTime", now.toLocalTime())
+            .getResultList();
+    }
+
+    public boolean hasCheckedInActiveForRider(long riderId, LocalDateTime now) {
+        LocalDate today = now.toLocalDate();
+        Long count = em.createQuery(
+                """
+                SELECT COUNT(r) FROM ShiftReservation r
+                JOIN r.slot s
+                WHERE r.rider.id = :riderId
+                  AND r.checkedInAt IS NOT NULL
+                  AND r.checkedOutAt IS NULL
+                  AND r.serviceDate = :today
+                  AND s.startTime <= :currentTime
+                  AND s.endTime > :currentTime
+                """,
+                Long.class
+            )
+            .setParameter("riderId", riderId)
+            .setParameter("today", today)
+            .setParameter("currentTime", now.toLocalTime())
+            .getSingleResult();
+        return count != null && count > 0;
+    }
+
     public List<ShiftReservation> findNeedingCheckInReminder(LocalDateTime now, int minutesBeforeStart) {
         LocalDate today = now.toLocalDate();
         LocalDate tomorrow = today.plusDays(1);

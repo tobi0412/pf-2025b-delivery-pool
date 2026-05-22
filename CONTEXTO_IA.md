@@ -94,7 +94,7 @@ Dominio principal:
 
 ### Riders (`/api/riders`)
 - `GET /api/riders`
-- `GET /api/riders/available`
+- `GET /api/riders/on-shift`
 - `GET /api/riders/{id}`
 - `POST /api/riders`
 - `PUT /api/riders/{id}`
@@ -113,7 +113,7 @@ Dominio principal:
 - Creación de orden valida que exista business.
 - Asignación de rider:
   - Solo pedidos `PENDING`.
-  - Rider debe existir, estar `available` y `active`.
+  - Rider debe existir, estar `active` y con check-in activo en slot actual (`on_shift`).
 - `setStatus` completa timestamps:
   - `ASSIGNED` -> `assignedDate`
   - `DELIVERED` -> `deliveredDate`

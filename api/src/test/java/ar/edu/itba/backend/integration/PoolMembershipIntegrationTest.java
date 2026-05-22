@@ -30,7 +30,7 @@ class PoolMembershipIntegrationTest {
 
     @Test
     void removeRiderFromPool_clearsPoolId() {
-        var scenario = fixture.seedPoolWithRiderAndBusiness();
+        var scenario = fixture.seedPoolWithRiderAndBusinessWithoutCheckIn();
         entityManager.flush();
 
         poolService.removeRiderFromPool(scenario.poolId(), scenario.riderId());

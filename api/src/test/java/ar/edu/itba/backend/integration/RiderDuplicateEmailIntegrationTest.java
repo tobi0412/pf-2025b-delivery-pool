@@ -40,7 +40,6 @@ class RiderDuplicateEmailIntegrationTest {
             "12345678",
             VehicleType.MOTORCYCLE,
             "ABC123",
-            false,
             true,
             null,
             null,

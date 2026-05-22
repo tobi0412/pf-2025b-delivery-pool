@@ -60,7 +60,7 @@ public class PoolPlanningContextBuilder {
 
         LocalDateTime now = LocalDateTime.now();
         java.util.Map<Long, java.time.LocalDateTime> slotEndByRider = java.util.Map.of();
-        if (shiftsProperties.isEnforceShiftOnAssign() && !riders.isEmpty()) {
+        if (!riders.isEmpty()) {
             Long poolId = riders.getFirst().getPool() != null ? riders.getFirst().getPool().getId() : null;
             if (poolId != null) {
                 slotEndByRider = new java.util.HashMap<>();

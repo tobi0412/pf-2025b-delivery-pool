@@ -287,7 +287,6 @@ class ShiftBookingIntegrationTest {
         rider.setIdentification("IT-3");
         rider.setType(VehicleType.BIKE);
         rider.setLicensePlate("IT003");
-        rider.setAvailable(true);
         rider.setActive(true);
         rider.setPool(pool);
         riderDao.create(rider);

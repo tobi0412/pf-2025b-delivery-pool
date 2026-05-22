@@ -28,7 +28,6 @@ public class Rider {
 
     @Column(name = "license_plate")
     private String licensePlate;
-    private Boolean available;
     private Boolean active;
 
     @Column(name = "latitude")
@@ -116,7 +115,7 @@ public class Rider {
 
     }
 
-    public Rider(Long id, String firstName, String surname, String email, String phone, String identification, VehicleType type, String licensePlate, Boolean available, Boolean active, Double latitude, Double longitude) {
+    public Rider(Long id, String firstName, String surname, String email, String phone, String identification, VehicleType type, String licensePlate, Boolean active, Double latitude, Double longitude) {
         this.id = id;
         this.firstName = firstName;
         this.surname = surname;
@@ -125,7 +124,6 @@ public class Rider {
         this.identification = identification;
         this.type = type;
         this.licensePlate = licensePlate;
-        this.available = available;
         this.active = active;
         this.latitude = latitude;
         this.longitude = longitude;
@@ -196,14 +194,6 @@ public class Rider {
 
     public void setLicensePlate(String licensePlate) {
         this.licensePlate = licensePlate;
-    }
-
-    public Boolean getAvailable() {
-        return available;
-    }
-
-    public void setAvailable(Boolean available) {
-        this.available = available;
     }
 
     public Boolean getActive() {

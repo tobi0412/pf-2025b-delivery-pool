@@ -52,7 +52,7 @@ interface Rider {
   identification: string
   type: VehicleType
   license_plate: string
-  available: boolean
+  on_shift?: boolean
   active: boolean
   latitude?: number | null
   longitude?: number | null
@@ -316,7 +316,7 @@ export function MapView({
             position: [rider.latitude!, rider.longitude!] as [number, number],
             type: "rider" as const,
             vehicleType: rider.type,
-            available: rider.available,
+            on_shift: rider.on_shift,
           }))
 
         setBusinessLocations(businessLocations)

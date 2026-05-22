@@ -32,10 +32,9 @@ type OperationsDashboardProps = {
 type PlanningDiagnostics = {
   ready_orders: number
   riders_in_pool: number
-  riders_available: number
+  riders_on_shift: number
   riders_eligible: number
   riders_plannable: number
-  shift_enforcement_enabled: boolean
   can_assign: boolean
   hints: string[]
 }
@@ -217,10 +216,9 @@ export function OperationsDashboard({
                       ))}
                     </ul>
                     <p className="text-xs text-amber-800/80 dark:text-amber-200/70">
-                      Repartidores en pool: {planningDiagnostics.riders_in_pool} · disponibles:{" "}
-                      {planningDiagnostics.riders_available} · con GPS:{" "}
+                      Repartidores en pool: {planningDiagnostics.riders_in_pool} · en turno:{" "}
+                      {planningDiagnostics.riders_on_shift} · con GPS:{" "}
                       {planningDiagnostics.riders_plannable}
-                      {planningDiagnostics.shift_enforcement_enabled ? " · turno exigido" : ""}
                     </p>
                   </div>
                   <Button

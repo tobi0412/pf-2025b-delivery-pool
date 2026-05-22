@@ -11,7 +11,7 @@ Integración entre **slots de trabajo**, **asignación automática** y **optimiz
 | `PoolShiftSlot` | Franja ofrecida por el pool (ej. mar 12:00–14:00) + `max_motorcycles` |
 | `ShiftReservation` | Reserva **activa** de una moto por instancia de slot (sin `status`; se borra al cerrar) |
 | `ShiftReservationEvent` | Historial append-only (`BOOKED`, `CANCELLED`, `NO_SHOW`, `COMPLETED`, …) |
-| `available` + check-in | Presencia operativa el día del slot |
+| check-in activo | Presencia operativa el día del slot (`checked_in_at` + sin `checked_out_at` en slot vigente) |
 
 Al **entrar al pool**, la moto **elige** en qué slots va a trabajar (grilla con cupo libre). Cambios → antelación (`SHIFT_CANCEL_NOTICE_HOURS`).
 
@@ -23,16 +23,16 @@ La planificación y el auto-assign **solo** consideran riders que:
 
 ```
 booking ACTIVO en slot actual (fila en shift_reservations)
-  AND checked_in (según política)
-  AND available = true
+  AND checked_in_at NOT NULL
+  AND checked_out_at IS NULL
   AND active = true
   AND mismo pool
   AND NOT cash_settlement_blocked
 ```
 
-**No** se asigna a motos fuera de turno aunque tengan `available=true` en otro horario.
+**No** se asigna a motos fuera de turno aunque estén activos en otro horario.
 
-Parámetro: `POOL_ENFORCE_SHIFT_ON_ASSIGN = true`.
+El DTO expone `on_shift: boolean` (calculado) para mapa/web.
 
 ---
 
@@ -78,9 +78,9 @@ Son independientes: 2 motos en slot pueden tener cada una hasta N pedidos activo
 
 | Evento | Efecto asignación | Efecto honorario |
 |--------|-------------------|------------------|
-| Check-in OK + available | Elegible | Horas del slot (`honorario.md` §3) |
+| Check-in OK (sin check-out) | Elegible | Horas del slot (`honorario.md` §3) |
 | No-show | No elegible | 0 h + penalización opcional |
-| available=false en slot | No elegible | 0 h o prorrateo |
+| Check-out en slot | No elegible | Prorrateo según presencia |
 
 Ver matriz N1–N7 en `honorario.md` §5.11.
 

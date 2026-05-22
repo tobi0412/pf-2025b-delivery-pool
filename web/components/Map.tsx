@@ -35,7 +35,7 @@ export interface MapLocation {
   description?: string
   amount?: number
   vehicleType?: string
-  available?: boolean
+  on_shift?: boolean
   businessId?: number
   assignedRiderId?: number
   clientPhone?: string
@@ -69,7 +69,7 @@ function createCustomIcon(
   type: "business" | "order" | "rider" | "current" | "poolLocale" | "poolStop",
   status?: string,
   vehicleType?: string,
-  available?: boolean,
+  onShift?: boolean,
   stopLabel?: string,
   stopKind?: "pickup" | "delivery",
 ) {
@@ -174,8 +174,8 @@ function createCustomIcon(
     iconSize = [24, 24]
     iconAnchor = [12, 12]
   } else if (type === "rider") {
-    // Icono de rider - color según disponibilidad y tipo de vehículo
-    let color = available ? "#10b981" : "#6b7280" // verde si disponible, gris si no
+    // Icono de rider - color según turno activo y tipo de vehículo
+    let color = onShift ? "#10b981" : "#6b7280" // verde si en turno, gris si no
     let emoji = "🚴" // bicicleta por defecto
     if (vehicleType === "MOTORCYCLE") emoji = "🏍️"
     if (vehicleType === "CAR") emoji = "🚗"
@@ -197,7 +197,7 @@ function createCustomIcon(
           color: white;
           font-size: 24px;
         ">${emoji}</div>
-        ${available ? `
+        ${onShift ? `
           <div style="
             position: absolute;
             top: -2px;
@@ -264,7 +264,7 @@ export function Map({ apiKey, center = [-34.6037, -58.3816], zoom = 13, location
                 location.type,
                 location.status,
                 location.vehicleType,
-                location.available,
+                location.on_shift,
                 location.stopLabel,
                 location.stopKind,
               )
@@ -339,7 +339,7 @@ export function Map({ apiKey, center = [-34.6037, -58.3816], zoom = 13, location
                       <span style={{ fontWeight: "bold" }}>Vehículo:</span> {location.vehicleType}
                     </p>
                   )}
-                  {location.available !== undefined && (
+                  {location.on_shift !== undefined && (
                     <span
                       style={{
                         display: "inline-block",
@@ -348,11 +348,11 @@ export function Map({ apiKey, center = [-34.6037, -58.3816], zoom = 13, location
                         fontSize: "10px",
                         fontWeight: "bold",
                         marginTop: "4px",
-                        backgroundColor: location.available ? "#d1fae5" : "#e5e7eb",
-                        color: location.available ? "#065f46" : "#374151",
+                        backgroundColor: location.on_shift ? "#d1fae5" : "#e5e7eb",
+                        color: location.on_shift ? "#065f46" : "#374151",
                       }}
                     >
-                      {location.available ? "Disponible" : "No disponible"}
+                      {location.on_shift ? "En turno" : "Fuera de turno"}
                     </span>
                   )}
                 </div>

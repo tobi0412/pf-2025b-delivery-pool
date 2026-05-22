@@ -16,7 +16,7 @@ describe('rider-profile-cache', () => {
       identification: '12345678',
       type: 'MOTORCYCLE',
       license_plate: 'ABC123',
-      available: true,
+      on_shift: true,
       active: true,
       pool_id: 1,
       current_cash_amount: 0,

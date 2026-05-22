@@ -242,7 +242,6 @@ class CashCompensationIntegrationTest {
         rider.setIdentification("CC-1");
         rider.setType(VehicleType.BIKE);
         rider.setLicensePlate("CC001");
-        rider.setAvailable(true);
         rider.setActive(true);
         rider.setPool(pool);
         riderDao.create(rider);

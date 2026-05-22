@@ -6,7 +6,6 @@ import ar.edu.itba.backend.persistence.OrderJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
 import ar.edu.itba.backend.planning.RiderPlanningCoordinates;
 import ar.edu.itba.backend.planning.config.PlanningProperties;
-import ar.edu.itba.backend.shifts.config.ShiftsProperties;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -20,28 +19,25 @@ public class PoolPlanningDiagnosticsService {
     private final RiderJpaDao riderDao;
     private final RiderAssignmentEligibilityService riderEligibilityService;
     private final PlanningProperties planningProperties;
-    private final ShiftsProperties shiftsProperties;
 
     public PoolPlanningDiagnosticsService(
         OrderJpaDao orderDao,
         RiderJpaDao riderDao,
         RiderAssignmentEligibilityService riderEligibilityService,
-        PlanningProperties planningProperties,
-        ShiftsProperties shiftsProperties
+        PlanningProperties planningProperties
     ) {
         this.orderDao = orderDao;
         this.riderDao = riderDao;
         this.riderEligibilityService = riderEligibilityService;
         this.planningProperties = planningProperties;
-        this.shiftsProperties = shiftsProperties;
     }
 
     public PoolPlanningDiagnosticsDTO diagnose(long poolId) {
         LocalDateTime now = LocalDateTime.now();
         long readyOrders = orderDao.countReadyByPoolId(poolId);
         List<Rider> inPool = riderDao.findByPoolIdOrdered(poolId);
-        List<Rider> available = riderDao.findAvailableActiveByPoolId(poolId);
-        List<Rider> eligible = riderEligibilityService.findEligibleForAssignment(poolId, now);
+        List<Rider> onShift = riderEligibilityService.findEligibleForAssignment(poolId, now);
+        List<Rider> eligible = onShift;
 
         int ridersPlannable = 0;
         for (Rider rider : eligible) {
@@ -67,21 +63,17 @@ public class PoolPlanningDiagnosticsService {
         }
         if (inPool.isEmpty()) {
             hints.add("No hay repartidores en el pool. Invitá riders desde el panel del pool.");
-        } else if (available.isEmpty()) {
-            hints.add("Ningún repartidor está disponible. Pediles que activen «Disponible» en la app mobile.");
-        } else if (eligible.isEmpty() && shiftsProperties.isEnforceShiftOnAssign()) {
-            hints.add("Hay repartidores disponibles pero ninguno hizo check-in del turno actual.");
-        } else if (eligible.isEmpty()) {
-            hints.add("No hay repartidores elegibles (activos y disponibles) en este momento.");
+        } else if (onShift.isEmpty()) {
+            hints.add("Ningún repartidor hizo check-in del turno actual. Pediles que inicien turno en la app mobile.");
         } else if (ridersPlannable == 0) {
-            hints.add("Los repartidores no tienen ubicación GPS reciente. Pediles que abran la app con GPS activo.");
+            hints.add("Los repartidores en turno no tienen ubicación GPS reciente. Pediles que abran la app con GPS activo.");
         }
 
         long blockedCash = eligible.stream()
             .filter(r -> Boolean.TRUE.equals(r.getCashSettlementBlocked()))
             .count();
         if (blockedCash > 0 && ridersPlannable == 0 && !eligible.isEmpty()) {
-            hints.add("Los repartidores elegibles tienen rendición de efectivo bloqueada.");
+            hints.add("Los repartidores en turno tienen rendición de efectivo bloqueada.");
         }
 
         boolean canAssign = planningProperties.isAutoAssignEnabled()
@@ -96,10 +88,9 @@ public class PoolPlanningDiagnosticsService {
             poolId,
             readyOrders,
             inPool.size(),
-            available.size(),
+            onShift.size(),
             eligible.size(),
             ridersPlannable,
-            shiftsProperties.isEnforceShiftOnAssign(),
             canAssign,
             List.copyOf(hints)
         );

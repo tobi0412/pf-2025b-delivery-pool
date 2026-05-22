@@ -1,6 +1,5 @@
 package ar.edu.itba.backend.controller;
 
-import ar.edu.itba.backend.dto.RiderAvailabilityDTO;
 import ar.edu.itba.backend.dto.RiderComplianceEventDTO;
 import ar.edu.itba.backend.dto.RiderJoinPoolDTO;
 import ar.edu.itba.backend.dto.PayoutDetailsPatchDTO;
@@ -68,18 +67,18 @@ public class RiderController {
         List<Rider> riders = riderService.getAll();
 
         List<RiderDTO> response = riders.stream()
-                .map(RiderDTOMapper::map)
+                .map(riderDtoEnricher::enrich)
                 .toList();
 
         return ResponseEntity.ok(response);
     }
 
-    @GetMapping("/available")
-    public ResponseEntity<List<RiderDTO>> getAvailableRiders() {
-        List<Rider> riders = riderService.getAvailableRiders();
+    @GetMapping("/on-shift")
+    public ResponseEntity<List<RiderDTO>> getOnShiftRiders() {
+        List<Rider> riders = riderService.getOnShiftRiders();
 
         List<RiderDTO> response = riders.stream()
-                .map(RiderDTOMapper::map)
+                .map(riderDtoEnricher::enrich)
                 .toList();
 
         return ResponseEntity.ok(response);
@@ -137,18 +136,8 @@ public class RiderController {
         riderService.updateLocation(id, locationUpdate.latitude(), locationUpdate.longitude(), authentication);
         var rider = riderService.getById(id);
         return ResponseEntity.ok(
-            RiderDTOMapper.map(rider)
+            riderDtoEnricher.enrich(rider)
         );
-    }
-
-    @PatchMapping("/{id}/availability")
-    public ResponseEntity<RiderDTO> updateAvailability(
-        @PathVariable long id,
-        @Valid @RequestBody RiderAvailabilityDTO body,
-        Authentication authentication
-    ) {
-        riderService.updateAvailability(id, body.available(), authentication);
-        return ResponseEntity.ok(RiderDTOMapper.map(riderService.getById(id)));
     }
 
     @PatchMapping("/me/payout-details")

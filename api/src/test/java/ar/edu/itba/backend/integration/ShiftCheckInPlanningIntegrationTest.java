@@ -12,6 +12,7 @@ import ar.edu.itba.backend.persistence.ShiftReservationJpaDao;
 import ar.edu.itba.backend.scheduling.ShiftNoShowScheduler;
 import ar.edu.itba.backend.service.PoolAutoAssignmentService;
 import ar.edu.itba.backend.service.PoolShiftSlotService;
+import ar.edu.itba.backend.service.RiderAssignmentEligibilityService;
 import ar.edu.itba.backend.service.ShiftReservationService;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
@@ -20,7 +21,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
@@ -32,7 +32,6 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @ActiveProfiles("test")
-@TestPropertySource(properties = "app.shifts.enforce-shift-on-assign=true")
 @Transactional
 class ShiftCheckInPlanningIntegrationTest {
 
@@ -92,11 +91,14 @@ class ShiftCheckInPlanningIntegrationTest {
     private ShiftNoShowScheduler shiftNoShowScheduler;
 
     @Autowired
+    private RiderAssignmentEligibilityService riderEligibilityService;
+
+    @Autowired
     private EntityManager entityManager;
 
     @Test
     void riderWithoutCheckInDoesNotReceiveAssignment() {
-        var scenario = fixture.seedSingleRiderPendingOrder();
+        var scenario = fixture.seedSingleRiderPendingOrderWithoutCheckIn();
         LocalDate serviceDate = LocalDate.now().plusDays(1);
         LocalTime start = LocalTime.of(10, 0);
         LocalTime end = LocalTime.of(12, 0);
@@ -151,8 +153,8 @@ class ShiftCheckInPlanningIntegrationTest {
     }
 
     @Test
-    void checkInSetsRiderAvailableAndCheckOutClearsIt() {
-        var scenario = fixture.seedPoolWithRiderAndBusiness();
+    void checkInMakesRiderEligibleAndCheckOutRemovesEligibility() {
+        var scenario = fixture.seedPoolWithRiderAndBusinessWithoutCheckIn();
         LocalDate today = LocalDate.now();
         LocalTime start = activeSlotStart();
         LocalTime end = activeSlotEnd();
@@ -175,25 +177,30 @@ class ShiftCheckInPlanningIntegrationTest {
         long reservationId = reservation.getId();
         entityManager.flush();
 
-        rider.setAvailable(false);
-        entityManager.flush();
+        assertTrue(
+            riderEligibilityService.findEligibleForAssignment(scenario.poolId(), LocalDateTime.now()).isEmpty()
+        );
 
         shiftReservationService.checkIn(reservationId, adminAuth);
         entityManager.flush();
         entityManager.clear();
 
-        assertTrue(riderDao.findById(scenario.riderId()).orElseThrow().getAvailable());
+        assertFalse(
+            riderEligibilityService.findEligibleForAssignment(scenario.poolId(), LocalDateTime.now()).isEmpty()
+        );
 
         shiftReservationService.checkOut(reservationId, adminAuth);
         entityManager.flush();
         entityManager.clear();
 
-        assertFalse(riderDao.findById(scenario.riderId()).orElseThrow().getAvailable());
+        assertTrue(
+            riderEligibilityService.findEligibleForAssignment(scenario.poolId(), LocalDateTime.now()).isEmpty()
+        );
     }
 
     @Test
     void noShowSchedulerRemovesReservationAndRecordsEvent() {
-        var scenario = fixture.seedPoolWithRiderAndBusiness();
+        var scenario = fixture.seedPoolWithRiderAndBusinessWithoutCheckIn();
         LocalDate today = LocalDate.now();
         SlotWindow slotWindow = pastNoShowSlot();
         LocalTime start = slotWindow.start();
@@ -229,7 +236,7 @@ class ShiftCheckInPlanningIntegrationTest {
 
     @Test
     void lateJoinAutoCheckInWhenSlotAlreadyStarted() {
-        var scenario = fixture.seedPoolWithRiderAndBusiness();
+        var scenario = fixture.seedPoolWithRiderAndBusinessWithoutCheckIn();
         LocalDate today = LocalDate.now();
         LocalTime start = activeSlotStart();
         LocalTime end = activeSlotEnd();

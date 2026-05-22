@@ -11,7 +11,7 @@ export interface RepartidorResponse {
   identification: string;
   type: VehicleType;
   license_plate: string;
-  available: boolean;
+  on_shift?: boolean;
   active: boolean;
   latitude: number | null;
   longitude: number | null;

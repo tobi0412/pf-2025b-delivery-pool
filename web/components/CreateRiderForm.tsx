@@ -21,7 +21,6 @@ interface CreateRiderRequest {
   identification: string
   type: VehicleType | ""
   license_plate: string
-  available: boolean
   active: boolean
   latitude?: number | null
   longitude?: number | null
@@ -46,7 +45,6 @@ export function CreateRiderForm({
     identification: "",
     type: "",
     license_plate: "",
-    available: true,
     active: true,
     latitude: null,
     longitude: null,
@@ -116,7 +114,6 @@ export function CreateRiderForm({
           identification: formData.identification,
           type: formData.type,
           license_plate: formData.license_plate,
-          available: formData.available,
           active: formData.active,
           latitude: formData.latitude,
           longitude: formData.longitude,
@@ -138,7 +135,6 @@ export function CreateRiderForm({
         identification: "",
         type: "",
         license_plate: "",
-        available: true,
         active: true,
         latitude: null,
         longitude: null,
@@ -346,19 +342,8 @@ export function CreateRiderForm({
           Latitud: -90 a 90 | Longitud: -180 a 180
         </p>
 
-        {/* Available and Active Switches */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-          <div className="flex items-center justify-between p-4 border-2 border-primary/20 rounded-lg">
-            <Label htmlFor="available" className="text-sm font-bold text-foreground">
-              Disponible
-            </Label>
-            <Switch
-              id="available"
-              checked={formData.available}
-              onCheckedChange={(checked) => handleSwitchChange("available", checked)}
-            />
-          </div>
-
+        {/* Active Switch */}
+        <div className="pt-2">
           <div className="flex items-center justify-between p-4 border-2 border-primary/20 rounded-lg">
             <Label htmlFor="active" className="text-sm font-bold text-foreground">
               Activo

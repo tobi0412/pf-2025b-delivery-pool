@@ -284,7 +284,7 @@ Suggested fields:
 id
 name
 phone
-available
+on_shift
 active
 current_latitude
 current_longitude
@@ -438,18 +438,20 @@ A rider can be assigned only if:
 - the order status is `PENDING`;
 - the rider exists;
 - the rider is active;
-- the rider is available;
+- the rider has an active check-in in the current shift slot (`on_shift`);
 - the rider belongs to the same pool as the business, once pools are implemented;
 - the rider does not violate cash limit rules, once cash rules are implemented.
 
-### 9.3 Rider Availability
+### 9.3 Rider shift eligibility
 
 A rider can only receive orders when:
 
 ```text
 active == true
-available == true
+on_shift == true
 ```
+
+(`on_shift` is computed from an active shift reservation with check-in and no check-out in the current slot.)
 
 ### 9.4 Assignment Algorithm
 
@@ -458,7 +460,7 @@ For the MVP, the assignment algorithm may be simple.
 Minimum acceptable approach:
 
 1. Get pending orders.
-2. Get available riders.
+2. Get riders on shift (`GET /api/riders/on-shift`).
 3. Filter riders by active status.
 4. Filter by same pool once pools exist.
 5. Score riders by distance to pickup/delivery.
@@ -555,7 +557,7 @@ Expected behavior:
 - validates order exists;
 - validates rider exists;
 - validates order is `PENDING`;
-- validates rider is active and available;
+- validates rider is active and on shift;
 - updates order to `ASSIGNED`;
 - sets `riderId`;
 - sets `assignedAt`.
@@ -584,12 +586,11 @@ Expected endpoints:
 
 ```http
 GET /api/riders
-GET /api/riders/available
+GET /api/riders/on-shift
 GET /api/riders/{id}
 POST /api/riders
 PUT /api/riders/{id}
 PATCH /api/riders/{id}/location
-PATCH /api/riders/{id}/availability
 ```
 
 #### `PATCH /api/riders/{id}/location`
@@ -603,15 +604,7 @@ Minimum request body:
 }
 ```
 
-#### `PATCH /api/riders/{id}/availability`
-
-Minimum request body:
-
-```json
-{
-  "available": true
-}
-```
+(`on_shift` is read-only, computed from shift check-in state.)
 
 ### 10.3 Businesses
 
@@ -687,7 +680,7 @@ Supabase Realtime should be used for:
 - order created;
 - order assigned;
 - order status changed;
-- rider availability changed;
+- rider shift status changed;
 - rider location changed;
 - future pool membership changes.
 
@@ -757,7 +750,7 @@ When migrating to Supabase Realtime:
 1. Add Supabase client configuration to web and mobile.
 2. Subscribe to changes on `orders`.
 3. Replace STOMP order subscriptions.
-4. Subscribe to `riders` for availability/location updates.
+4. Subscribe to `riders` for location and pool updates.
 5. Remove or isolate legacy WebSocket client code.
 6. Keep backend state changes unchanged.
 7. Verify web and mobile update automatically after DB changes.
@@ -1020,7 +1013,7 @@ The web app should:
 - use Supabase Realtime for live updates;
 - not write critical order state directly to Supabase;
 - display current order status;
-- display rider availability;
+- display rider on-shift status;
 - support business selection;
 - support order creation;
 - support assignment flow;
@@ -1049,7 +1042,7 @@ The mobile app is used by riders.
 
 - select rider;
 - store rider session locally;
-- mark rider available/unavailable;
+- check-in / check-out shift reservations;
 - list pending orders;
 - list assigned orders;
 - accept orders;
@@ -1180,7 +1173,7 @@ Acceptance criteria:
 - order creation works;
 - order assignment works;
 - order status update works;
-- rider availability works;
+- rider check-in works;
 - health endpoint works.
 
 ### Phase 2 — Supabase PostgreSQL Integration
@@ -1357,8 +1350,8 @@ Minimum recommended tests:
 
 - create order with valid business;
 - reject order with invalid business;
-- assign pending order to available rider;
-- reject assignment to unavailable rider;
+- assign pending order to on-shift rider;
+- reject assignment to rider not on shift;
 - reject invalid status transition;
 - update rider location;
 - enforce same-pool assignment once pools exist;

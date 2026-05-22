@@ -29,10 +29,10 @@ public record RiderDTO(
     
     @JsonProperty("license_plate")
     String licensePlate,
-    
-    @JsonProperty("available")
-    Boolean available,
-    
+
+    @JsonProperty("on_shift")
+    Boolean onShift,
+
     @JsonProperty("active")
     Boolean active,
     

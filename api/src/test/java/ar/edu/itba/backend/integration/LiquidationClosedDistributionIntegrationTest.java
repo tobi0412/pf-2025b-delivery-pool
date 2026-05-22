@@ -188,7 +188,6 @@ class LiquidationClosedDistributionIntegrationTest {
         rider.setIdentification("LIQ-1");
         rider.setType(VehicleType.MOTORCYCLE);
         rider.setLicensePlate("LIQ001");
-        rider.setAvailable(true);
         rider.setActive(true);
         rider.setPool(pool);
         riderDao.create(rider);

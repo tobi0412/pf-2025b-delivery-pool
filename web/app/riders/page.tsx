@@ -38,7 +38,7 @@ interface Rider {
   identification: string
   type: VehicleType
   license_plate: string
-  available: boolean
+  on_shift?: boolean
   active: boolean
   latitude?: number | null
   longitude?: number | null
@@ -302,22 +302,22 @@ export default function RidersPage() {
                     <div className="flex items-center justify-between mt-4">
                       <div className="flex items-center gap-2 flex-wrap">
                         <Badge
-                          variant={rider.available ? "default" : "secondary"}
+                          variant={rider.on_shift ? "default" : "secondary"}
                           className={
-                            rider.available
+                            rider.on_shift
                               ? "bg-green-500/20 text-green-700 dark:bg-green-500/20 dark:text-green-300 border-green-300/50"
                               : "bg-gray-500/20 text-gray-700 dark:bg-gray-500/20 dark:text-gray-300 border-gray-300/50"
                           }
                         >
-                          {rider.available ? (
+                          {rider.on_shift ? (
                             <>
                               <CheckCircle2 className="h-3 w-3 mr-1" />
-                              Disponible
+                              En turno
                             </>
                           ) : (
                             <>
                               <XCircle className="h-3 w-3 mr-1" />
-                              No disponible
+                              Fuera de turno
                             </>
                           )}
                         </Badge>

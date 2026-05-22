@@ -4,17 +4,23 @@ import ar.edu.itba.backend.model.Business;
 import ar.edu.itba.backend.model.Order;
 import ar.edu.itba.backend.model.OrderStatus;
 import ar.edu.itba.backend.model.Pool;
+import ar.edu.itba.backend.model.PoolShiftSlot;
 import ar.edu.itba.backend.model.Rider;
+import ar.edu.itba.backend.model.ShiftReservation;
 import ar.edu.itba.backend.model.VehicleType;
 import ar.edu.itba.backend.persistence.BusinessJpaDao;
 import ar.edu.itba.backend.persistence.OrderJpaDao;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
+import ar.edu.itba.backend.persistence.PoolShiftSlotJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
+import ar.edu.itba.backend.persistence.ShiftReservationJpaDao;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -32,17 +38,23 @@ public class PlanningIntegrationFixture {
     private final BusinessJpaDao businessDao;
     private final RiderJpaDao riderDao;
     private final OrderJpaDao orderDao;
+    private final PoolShiftSlotJpaDao slotDao;
+    private final ShiftReservationJpaDao reservationDao;
 
     public PlanningIntegrationFixture(
         PoolJpaDao poolDao,
         BusinessJpaDao businessDao,
         RiderJpaDao riderDao,
-        OrderJpaDao orderDao
+        OrderJpaDao orderDao,
+        PoolShiftSlotJpaDao slotDao,
+        ShiftReservationJpaDao reservationDao
     ) {
         this.poolDao = poolDao;
         this.businessDao = businessDao;
         this.riderDao = riderDao;
         this.orderDao = orderDao;
+        this.slotDao = slotDao;
+        this.reservationDao = reservationDao;
     }
 
     public record Scenario(long poolId, long businessId, long riderId, Long orderId) {}
@@ -55,21 +67,42 @@ public class PlanningIntegrationFixture {
 
     @Transactional
     public Scenario seedPoolWithRiderAndBusiness() {
-        return seedSingleRiderPendingOrder(POOL_LAT + 0.002, POOL_LON + 0.002, false);
+        return seedSingleRiderPendingOrder(POOL_LAT + 0.002, POOL_LON + 0.002, false, true);
+    }
+
+    @Transactional
+    public Scenario seedPoolWithRiderAndBusinessWithoutCheckIn() {
+        return seedSingleRiderPendingOrder(POOL_LAT + 0.002, POOL_LON + 0.002, false, false);
     }
 
     @Transactional
     public Scenario seedSingleRiderPendingOrder() {
-        return seedSingleRiderPendingOrder(POOL_LAT + 0.002, POOL_LON + 0.002, true);
+        return seedSingleRiderPendingOrder(POOL_LAT + 0.002, POOL_LON + 0.002, true, true);
     }
 
     @Transactional
     public Scenario seedSingleRiderPendingOrder(double destLat, double destLon) {
-        return seedSingleRiderPendingOrder(destLat, destLon, true);
+        return seedSingleRiderPendingOrder(destLat, destLon, true, true);
+    }
+
+    /** Rider en pool con pedido READY pero sin check-in (no elegible para planning). */
+    @Transactional
+    public Scenario seedSingleRiderPendingOrderWithoutCheckIn() {
+        return seedSingleRiderPendingOrder(POOL_LAT + 0.002, POOL_LON + 0.002, true, false);
     }
 
     @Transactional
     public Scenario seedSingleRiderPendingOrder(double destLat, double destLon, boolean withPendingOrder) {
+        return seedSingleRiderPendingOrder(destLat, destLon, withPendingOrder, true);
+    }
+
+    @Transactional
+    public Scenario seedSingleRiderPendingOrder(
+        double destLat,
+        double destLon,
+        boolean withPendingOrder,
+        boolean withCheckedInShift
+    ) {
         long n = SEQ.incrementAndGet();
         Pool pool = new Pool();
         pool.setName("IT Pool " + n);
@@ -96,13 +129,16 @@ public class PlanningIntegrationFixture {
         rider.setIdentification("IT-1");
         rider.setType(VehicleType.BIKE);
         rider.setLicensePlate("IT001");
-        rider.setAvailable(true);
         rider.setActive(true);
         rider.setLatitude(POOL_LAT);
         rider.setLongitude(POOL_LON);
         rider.setLocationUpdatedAt(LocalDateTime.now());
         rider.setPool(pool);
         riderDao.create(rider);
+
+        if (withCheckedInShift) {
+            ensureRiderOnShift(pool.getId(), rider.getId());
+        }
 
         Long orderId = null;
         if (withPendingOrder) {
@@ -128,7 +164,7 @@ public class PlanningIntegrationFixture {
     /** Rider queda fuera del pool pero cerca del centro (discovery elegible). */
     @Transactional
     public LoneRiderScenario seedLoneRiderNearPool() {
-        var scenario = seedPoolWithRiderAndBusiness();
+        var scenario = seedPoolWithRiderAndBusinessWithoutCheckIn();
         Rider rider = riderDao.findById(scenario.riderId()).orElseThrow();
         rider.setPool(null);
         Pool pool = poolDao.findById(scenario.poolId()).orElseThrow();
@@ -160,14 +196,39 @@ public class PlanningIntegrationFixture {
         rider.setIdentification("IT-2");
         rider.setType(VehicleType.BIKE);
         rider.setLicensePlate("IT002");
-        rider.setAvailable(true);
         rider.setActive(true);
         rider.setLatitude(lat);
         rider.setLongitude(lon);
         rider.setLocationUpdatedAt(LocalDateTime.now());
         rider.setPool(pool);
         riderDao.create(rider);
+        ensureRiderOnShift(poolId, rider.getId());
         return rider;
+    }
+
+    /** Slot activo hoy + reserva con check-in para elegibilidad de planning. */
+    @Transactional
+    public void ensureRiderOnShift(long poolId, long riderId) {
+        LocalDate today = LocalDate.now();
+        Pool pool = poolDao.findById(poolId).orElseThrow();
+        Rider rider = riderDao.findById(riderId).orElseThrow();
+
+        PoolShiftSlot slot = new PoolShiftSlot();
+        slot.setPool(pool);
+        slot.setLocalDate(today);
+        slot.setStartTime(LocalTime.MIDNIGHT);
+        slot.setEndTime(LocalTime.of(23, 59));
+        slot.setLabel("IT active");
+        slot.setMaxMotorcycles(5);
+        slot.setActive(true);
+        slotDao.save(slot);
+
+        ShiftReservation reservation = new ShiftReservation();
+        reservation.setRider(rider);
+        reservation.setSlot(slot);
+        reservation.setServiceDate(today);
+        reservation.setCheckedInAt(LocalDateTime.now());
+        reservationDao.save(reservation);
     }
 
     @Transactional

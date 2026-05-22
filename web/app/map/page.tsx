@@ -54,7 +54,7 @@ interface ApiRider {
   surname: string
   type: VehicleType
   license_plate: string
-  available: boolean
+  on_shift?: boolean
   latitude?: number | null
   longitude?: number | null
 }
@@ -288,7 +288,7 @@ export default function MapPage() {
             position,
             type: "rider" as const,
             vehicleType: rider.type,
-            available: rider.available,
+            on_shift: rider.on_shift,
           }
         })
 
@@ -594,8 +594,8 @@ export default function MapPage() {
                         className="p-4 bg-muted/30 rounded-lg border border-muted/60 hover:border-primary/50 transition-all"
                       >
                         <div className="flex items-start gap-3">
-                          <div className={`p-2 rounded-lg ${rider.available ? "bg-green-500/10" : "bg-gray-500/10"}`}>
-                            <Bike className={`h-5 w-5 ${rider.available ? "text-green-500" : "text-gray-500"}`} />
+                          <div className={`p-2 rounded-lg ${rider.on_shift ? "bg-green-500/10" : "bg-gray-500/10"}`}>
+                            <Bike className={`h-5 w-5 ${rider.on_shift ? "text-green-500" : "text-gray-500"}`} />
                           </div>
                           <div className="flex-1 min-w-0">
                             <h4 className="font-bold text-foreground mb-1">{rider.name}</h4>
@@ -607,12 +607,12 @@ export default function MapPage() {
                             <div className="flex items-center gap-2">
                               <span
                                 className={`inline-block px-2 py-1 rounded-full text-xs font-bold ${
-                                  rider.available
+                                  rider.on_shift
                                     ? "bg-green-400/20 text-green-700 dark:bg-green-500/20 dark:text-green-300 border border-green-300/50"
                                     : "bg-gray-400/20 text-gray-700 dark:bg-gray-500/20 dark:text-gray-300 border border-gray-300/50"
                                 }`}
                               >
-                                {rider.available ? "Disponible" : "No disponible"}
+                                {rider.on_shift ? "En turno" : "Fuera de turno"}
                               </span>
                             </div>
                             <p className="text-xs text-muted-foreground mt-2">

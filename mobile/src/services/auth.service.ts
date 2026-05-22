@@ -60,7 +60,6 @@ async function crearPerfilRepartidor(input: RegisterRiderInput): Promise<void> {
     identification: input.identification.trim(),
     type: input.type,
     license_plate: input.license_plate.trim(),
-    available: false,
     active: true,
   });
 }

@@ -75,7 +75,7 @@ public class RiderJpaDao {
         em.persist(rider);
     }
 
-    public void modify(Rider rider, String firstName, String surname, String email, String phone, String identification, ar.edu.itba.backend.model.VehicleType type, String licensePlate, Boolean available, Boolean active, Double latitude, Double longitude, Pool pool, BigDecimal currentCashAmount, BigDecimal cashLimit, Boolean cashSettlementBlocked) {
+    public void modify(Rider rider, String firstName, String surname, String email, String phone, String identification, ar.edu.itba.backend.model.VehicleType type, String licensePlate, Boolean active, Double latitude, Double longitude, Pool pool, BigDecimal currentCashAmount, BigDecimal cashLimit, Boolean cashSettlementBlocked) {
         rider.setFirstName(firstName);
         rider.setSurname(surname);
         rider.setEmail(email);
@@ -83,7 +83,6 @@ public class RiderJpaDao {
         rider.setIdentification(identification);
         rider.setType(type);
         rider.setLicensePlate(licensePlate);
-        rider.setAvailable(available);
         rider.setActive(active);
         rider.setLatitude(latitude);
         rider.setLongitude(longitude);
@@ -112,19 +111,6 @@ public class RiderJpaDao {
         return DaoUtils.paginatedQuery(em, nativeQuery, query, offset, limit);
     }
 
-    public List<Rider> getAvailableRiders(int offset, int limit){
-        Query nativeQuery = em.createNativeQuery("""
-            SELECT r.id FROM riders r WHERE r.available = true AND r.active = true
-        """);
-
-        TypedQuery<Rider> query = em.createQuery(
-            "SELECT DISTINCT r FROM Rider r LEFT JOIN FETCH r.pool WHERE r.id IN :idList AND r.available = true AND r.active = true ORDER BY r.id ASC",
-            Rider.class
-        );
-
-        return DaoUtils.paginatedQuery(em, nativeQuery, query, offset, limit);
-    }
-
     public long countByPoolId(long poolId) {
         Long n = em.createQuery("SELECT COUNT(r) FROM Rider r WHERE r.pool.id = :pid", Long.class)
             .setParameter("pid", poolId)
@@ -135,18 +121,6 @@ public class RiderJpaDao {
     public List<Rider> findByPoolIdOrdered(long poolId) {
         return em.createQuery(
                 "SELECT r FROM Rider r WHERE r.pool.id = :pid ORDER BY LOWER(r.surname) ASC, LOWER(r.firstName) ASC",
-                Rider.class
-            )
-            .setParameter("pid", poolId)
-            .getResultList();
-    }
-
-    public List<Rider> findAvailableActiveByPoolId(long poolId) {
-        return em.createQuery(
-                """
-                    SELECT DISTINCT r FROM Rider r LEFT JOIN FETCH r.pool
-                    WHERE r.pool.id = :pid AND r.available = true AND r.active = true
-                    """,
                 Rider.class
             )
             .setParameter("pid", poolId)

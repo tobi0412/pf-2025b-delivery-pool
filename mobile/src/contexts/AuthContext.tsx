@@ -11,6 +11,7 @@ import axios from 'axios';
 import type { Session } from '@supabase/supabase-js';
 import { RepartidorResponse } from '../types/repartidor';
 import { repartidorApi } from '../services/repartidor.service';
+import { shiftApi } from '../services/shift.service';
 import {
   iniciarSesion,
   registrarRepartidor,
@@ -173,10 +174,14 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const cerrarSesion = async () => {
     try {
       if (repartidor) {
-        await repartidorApi.marcarNoDisponible(repartidor.id);
+        const bookings = await shiftApi.myReservations();
+        const active = bookings.find((b) => b.checked_in && !b.checked_out_at);
+        if (active) {
+          await shiftApi.checkOut(active.id);
+        }
       }
     } catch (error) {
-      console.error('Error marcando no disponible:', error);
+      console.error('Error cerrando turno activo:', error);
     }
     await cerrarSesionSupabase();
     await clearRiderProfile();

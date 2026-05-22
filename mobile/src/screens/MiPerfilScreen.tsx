@@ -123,7 +123,6 @@ export default function MiPerfilScreen({ onBack }: Props) {
         identification: repartidor.identification,
         type: repartidor.type,
         license_plate: editLicensePlate.trim(),
-        available: repartidor.available,
         active: repartidor.active,
         latitude: repartidor.latitude,
         longitude: repartidor.longitude,

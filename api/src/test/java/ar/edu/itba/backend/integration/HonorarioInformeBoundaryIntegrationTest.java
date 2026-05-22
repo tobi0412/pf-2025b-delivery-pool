@@ -79,6 +79,9 @@ class HonorarioInformeBoundaryIntegrationTest {
     @Autowired
     private EntityManager entityManager;
 
+    @Autowired
+    private PlanningIntegrationFixture fixture;
+
     @Test
     void tb6_deliveryOneSecondAfterPeriodEnd_isExcluded() {
         var ctx = seedPoolWithOneBusiness();
@@ -160,6 +163,7 @@ class HonorarioInformeBoundaryIntegrationTest {
         orderDao.create(order);
         entityManager.flush();
 
+        fixture.ensureRiderOnShift(pool.getId(), riderA.getId());
         orderService.assignRider(order.getId(), riderA.getId(), null);
         entityManager.flush();
 
@@ -169,6 +173,7 @@ class HonorarioInformeBoundaryIntegrationTest {
             List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))
         );
         orderReassignService.reassignOrder(order.getId(), adminAuth);
+        fixture.ensureRiderOnShift(pool.getId(), riderB.getId());
         orderService.assignRider(order.getId(), riderB.getId(), null);
         entityManager.flush();
 
@@ -273,7 +278,6 @@ class HonorarioInformeBoundaryIntegrationTest {
         rider.setIdentification("TB-" + email);
         rider.setType(VehicleType.MOTORCYCLE);
         rider.setLicensePlate("TB001");
-        rider.setAvailable(true);
         rider.setActive(true);
         rider.setPool(pool);
         riderDao.create(rider);
