@@ -62,7 +62,7 @@ resource "aws_ecs_service" "backend" {
   name            = "${local.name_prefix}-backend"
   cluster         = aws_ecs_cluster.main.id
   task_definition = aws_ecs_task_definition.backend.arn
-  desired_count   = 1
+  desired_count   = var.backend_desired_count
   launch_type     = "FARGATE"
 
   network_configuration {

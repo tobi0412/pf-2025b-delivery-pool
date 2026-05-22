@@ -14,7 +14,7 @@ La base de datos vive en **PostgreSQL (Supabase)**. Los clientes usan **Supabase
 - **Pagos**: listado de pagos y liquidación de efectivo (`cash settlement`) vía API.
 - **Seguridad**: Spring Security con **JWT HS256 de Supabase** cuando configurás el secret; si no hay JWT, `/api/**` queda abierto para desarrollo local.
 - **Datos semilla**: `api/src/main/resources/data.sql` crea un pool demo, tres comercios, dos repartidores y un pedido de ejemplo (tras el esquema JPA).
-- **Infraestructura opcional**: carpeta `infra/` con **Terraform** (VPC, ECS Fargate, ALB, ECR, IAM) para desplegar el backend en AWS; **no es necesaria** para correr el proyecto en tu máquina.
+- **Infraestructura opcional**: carpeta `infra/` con **Terraform** (ECS Fargate, ALB, ECR) para desplegar **API + panel web** en AWS; **no es necesaria** para desarrollo local.
 
 Especificación detallada del dominio y decisiones: [SPEC.md](SPEC.md).
 
@@ -97,6 +97,8 @@ npm run dev
 ```
 
 App en `http://localhost:3000`. El hook `web/hooks/use-delivery-realtime.ts` y `web/lib/supabase/client.ts` conectan Realtime de Supabase cuando las variables públicas están definidas.
+
+**Producción AWS:** `terraform apply` en `infra/` (incluye panel web en ECS) y luego `./infra/scripts/deploy-web.sh` para publicar la imagen Next.js. Ver [`infra/README.md`](infra/README.md).
 
 ### 4. App móvil (repartidores)
 

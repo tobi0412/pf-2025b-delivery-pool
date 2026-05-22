@@ -1,6 +1,6 @@
 # Infra (Terraform)
 
-Esta carpeta despliega el backend en AWS (ECS Fargate + ALB + ECR) y ahora también soporta **Supabase automático** vía Terraform provider.
+Esta carpeta despliega el **backend** y el **panel web** en AWS (ECS Fargate + ALB + ECR) y soporta **Supabase automático** vía Terraform provider.
 
 ## Supabase: manual vs automático
 
@@ -61,3 +61,39 @@ Terraform crea un bucket S3 **privado** con cifrado y versioning:
 Outputs: `terraform output cash_compensation_proofs_bucket`, `terraform output s3_vpc_endpoint_id`
 
 Desarrollo local: `CASH_COMPENSATION_STORAGE=local` (filesystem en temp).
+
+## Panel web (Next.js en ECS)
+
+Con `enable_web_frontend = true` (default), Terraform crea:
+
+- Repositorio **ECR** `${project_name}-web`
+- Servicio **ECS Fargate** en las **mismas subnets** que el backend
+- Reglas en el **ALB** (mismo DNS, puerto 80):
+  - `/api/register-commerce` → contenedor web (ruta Next)
+  - `/api/*` → backend Spring
+  - `/health` → backend
+  - resto (`/`, `/login`, `/pools/…`) → panel web
+
+Variables opcionales en `terraform.tfvars`: `web_geoapify_api_key`, `web_site_url`, `web_default_pool_id`.
+
+### Desplegar imagen del panel
+
+Tras `terraform apply`:
+
+```bash
+chmod +x infra/scripts/deploy-web.sh
+./infra/scripts/deploy-web.sh
+```
+
+El script construye `web/Dockerfile` (Next `output: standalone`), hace push a ECR y fuerza redeploy del servicio web.
+
+Outputs útiles:
+
+- `terraform output web_public_url` — URL del panel (mismo ALB que la API)
+- `terraform output api_public_base_url` — base para llamadas `/api/**`
+- `terraform output web_ecr_repository_url`
+
+En **Supabase → Authentication → URL Configuration**, configurá la redirect URL a  
+`<web_public_url>/auth/callback` (ej. `http://<alb-dns>/auth/callback`).
+
+La API en el browser usa el mismo host del ALB (`RUNTIME_API_BASE_URL` inyectado en el layout).

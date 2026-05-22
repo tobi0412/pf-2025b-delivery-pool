@@ -7,6 +7,7 @@ import ar.edu.itba.backend.persistence.RiderJpaDao;
 import ar.edu.itba.backend.service.RiderComplianceService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,6 +35,7 @@ public class SettlementOverdueBlockScheduler {
     }
 
     @Scheduled(fixedDelayString = "${app.cash-settlement.overdue-check-interval-ms:3600000}")
+    @SchedulerLock(name = "settlementOverdueBlock", lockAtMostFor = "2m")
     @Transactional
     public void blockOverdueRiders() {
         if (!properties.isOverdueBlockEnabled()) {

@@ -6,6 +6,7 @@ import ar.edu.itba.backend.persistence.RiderJpaDao;
 import ar.edu.itba.backend.service.SettlementGraceService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,6 +34,7 @@ public class SettlementGraceScheduler {
     }
 
     @Scheduled(fixedDelayString = "${app.cash-settlement.grace-check-interval-ms:60000}")
+    @SchedulerLock(name = "settlementGrace", lockAtMostFor = "2m")
     @Transactional
     public void blockExpiredGraceRiders() {
         if (!properties.isGraceEnabled()) {

@@ -6,6 +6,7 @@ import ar.edu.itba.backend.persistence.PoolJpaDao;
 import ar.edu.itba.backend.service.CashCompensationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -31,6 +32,7 @@ public class DailyCashCompensationScheduler {
     }
 
     @Scheduled(fixedDelayString = "${app.cash-compensation.scheduler.fixed-delay-ms:60000}")
+    @SchedulerLock(name = "dailyCashCompensation", lockAtMostFor = "2m")
     public void runDailyCut() {
         if (!properties.isSchedulerEnabled()) {
             return;

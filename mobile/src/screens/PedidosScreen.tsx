@@ -7,9 +7,7 @@ import {
   TouchableOpacity,
   RefreshControl,
   Alert,
-  Modal,
   ScrollView,
-  TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -57,7 +55,8 @@ import { summarizeShiftBookings } from '../utils/shift-summary';
 import { routeService } from '../services/route.service';
 import { riderUi } from '../theme/rider-ui';
 import { joinPoolRoute, parseJoinPoolUrl } from '../utils/join-pool-url';
-import { INCIDENT_CODES } from '../constants/incident-codes';
+import { extractApiErrorMessage } from '../utils/api-error';
+import IncidentReportModal from '../components/IncidentReportModal';
 import PoolJoinEntryCard from '../components/PoolJoinEntryCard';
 import JoinRequestBanner from '../components/JoinRequestBanner';
 import RiderPedidoCard from '../components/RiderPedidoCard';
@@ -440,7 +439,10 @@ export default function PedidosScreen() {
       if (e instanceof QueueFullError) {
         Alert.alert('Cola llena', e.message);
       } else {
-        Alert.alert('Error', e instanceof Error ? e.message : 'No se pudo reportar la incidencia');
+        Alert.alert(
+          'Error',
+          extractApiErrorMessage(e, 'No se pudo reportar la incidencia')
+        );
       }
     } finally {
       setIncidentSubmitting(false);
@@ -946,54 +948,16 @@ export default function PedidosScreen() {
         />
       )}
 
-      {/* Modal incidencia */}
-      <Modal
+      <IncidentReportModal
         visible={incidentModalVisible}
-        animationType="slide"
-        transparent
-        onRequestClose={() => setIncidentModalVisible(false)}
-      >
-        <View style={styles.incidentOverlay}>
-          <View style={styles.incidentCard}>
-            <Text style={styles.incidentTitle}>Reportar incidencia</Text>
-            <Text style={styles.incidentHint}>
-              El pedido se cancelará sin penalización de honorario.
-            </Text>
-            {INCIDENT_CODES.map((o) => (
-              <TouchableOpacity
-                key={o.code}
-                style={[
-                  styles.incidentOption,
-                  incidentCode === o.code && styles.incidentOptionActive,
-                ]}
-                onPress={() => setIncidentCode(o.code)}
-              >
-                <Text style={styles.incidentOptionText}>{o.label}</Text>
-              </TouchableOpacity>
-            ))}
-            <Text style={styles.incidentLabel}>Notas (opcional)</Text>
-            <TextInput
-              style={styles.incidentInput}
-              value={incidentNotes}
-              onChangeText={setIncidentNotes}
-              multiline
-              placeholder="Detalle adicional…"
-            />
-            <TouchableOpacity
-              style={styles.incidentSubmit}
-              disabled={incidentSubmitting}
-              onPress={() => void enviarIncidencia()}
-            >
-              <Text style={styles.incidentSubmitText}>
-                {incidentSubmitting ? 'Enviando…' : 'Confirmar incidencia'}
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={() => setIncidentModalVisible(false)}>
-              <Text style={styles.incidentCancel}>Cancelar</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
+        code={incidentCode}
+        notes={incidentNotes}
+        submitting={incidentSubmitting}
+        onChangeCode={setIncidentCode}
+        onChangeNotes={setIncidentNotes}
+        onConfirm={() => void enviarIncidencia()}
+        onClose={() => setIncidentModalVisible(false)}
+      />
 
       <ModalLiquidarEfectivo
         visible={mostrarModalEfectivo}
@@ -1287,48 +1251,6 @@ const styles = StyleSheet.create({
     color: '#666',
     marginTop: 2,
   },
-  incidentOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.4)',
-    justifyContent: 'flex-end',
-  },
-  incidentCard: {
-    backgroundColor: '#fff',
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
-    padding: 20,
-    maxHeight: '85%',
-  },
-  incidentTitle: { fontSize: 18, fontWeight: '700' },
-  incidentHint: { fontSize: 13, color: '#666', marginVertical: 8 },
-  incidentOption: {
-    padding: 10,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-    marginBottom: 6,
-  },
-  incidentOptionActive: { borderColor: '#667eea', backgroundColor: '#eef2ff' },
-  incidentOptionText: { fontSize: 14 },
-  incidentLabel: { fontSize: 14, fontWeight: '600', marginTop: 8 },
-  incidentInput: {
-    borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 8,
-    padding: 10,
-    minHeight: 72,
-    marginTop: 4,
-    textAlignVertical: 'top',
-  },
-  incidentSubmit: {
-    backgroundColor: '#dc2626',
-    padding: 14,
-    borderRadius: 8,
-    alignItems: 'center',
-    marginTop: 12,
-  },
-  incidentSubmitText: { color: '#fff', fontWeight: '600' },
-  incidentCancel: { textAlign: 'center', color: '#667eea', marginTop: 12 },
   historialSection: { marginBottom: 12 },
   historialToggle: { fontSize: 14, fontWeight: '600', color: '#667eea' },
   historialItem: { fontSize: 13, color: '#555', marginTop: 4, flex: 1 },

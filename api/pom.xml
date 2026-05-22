@@ -24,6 +24,7 @@
         <httpclient.version>5.4.3</httpclient.version>
         <routing.version>4.0.0</routing.version>
         <aws.sdk.version>2.29.45</aws.sdk.version>
+        <shedlock.version>6.3.0</shedlock.version>
         <maven-plugin.version>3.8.1</maven-plugin.version>
         <maven-jar-plugin.version>3.4.2</maven-jar-plugin.version>
         <maven-versions-plugin.version>2.17.1</maven-versions-plugin.version>
@@ -146,6 +147,17 @@
             <groupId>software.amazon.awssdk</groupId>
             <artifactId>s3</artifactId>
             <version>${aws.sdk.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>net.javacrumbs.shedlock</groupId>
+            <artifactId>shedlock-spring</artifactId>
+            <version>${shedlock.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>net.javacrumbs.shedlock</groupId>
+            <artifactId>shedlock-provider-jdbc-template</artifactId>
+            <version>${shedlock.version}</version>
         </dependency>
 
     </dependencies>

@@ -1,12 +1,17 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Pressable } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import type { PedidoResponse } from '../types/pedido';
+import type { PedidoResponse, OrderStatusType } from '../types/pedido';
 import { OrderStatus, pedidoAmount } from '../types/pedido';
 import type { OrderSnapshot } from '../offline/types';
+import { canReportIncident } from '../offline/status-rank';
 import { riderUi } from '../theme/rider-ui';
 
 type OrderItem = PedidoResponse | OrderSnapshot;
+
+function effectiveStatus(item: OrderItem): OrderStatusType {
+  return ('_localStatus' in item && item._localStatus) || item.status;
+}
 
 type Props = {
   item: OrderItem;
@@ -28,6 +33,7 @@ export default function RiderPedidoCard({
   onIncidencia,
 }: Props) {
   const pendingMutations = '_pendingMutations' in item ? (item._pendingMutations ?? 0) : 0;
+  const status = effectiveStatus(item);
 
   return (
     <View style={[styles.card, { borderColor }]}>
@@ -80,25 +86,28 @@ export default function RiderPedidoCard({
         </View>
       </View>
 
-      {item.status === OrderStatus.ASSIGNED && onIniciar ? (
+      {status === OrderStatus.ASSIGNED && onIniciar ? (
         <TouchableOpacity style={styles.primaryBtn} onPress={() => onIniciar(item.id)}>
           <MaterialCommunityIcons name="truck-delivery-outline" size={18} color="#fff" />
           <Text style={styles.primaryBtnText}>Iniciar entrega</Text>
         </TouchableOpacity>
       ) : null}
 
-      {item.status === OrderStatus.IN_TRAVEL && onCompletar ? (
+      {status === OrderStatus.IN_TRAVEL && onCompletar ? (
         <TouchableOpacity style={styles.successBtn} onPress={() => onCompletar(item.id)}>
           <MaterialCommunityIcons name="check-circle-outline" size={18} color="#fff" />
           <Text style={styles.primaryBtnText}>Marcar como entregado</Text>
         </TouchableOpacity>
       ) : null}
 
-      {(item.status === OrderStatus.IN_TRAVEL || item.status === OrderStatus.ASSIGNED) &&
-      onIncidencia ? (
-        <TouchableOpacity style={styles.linkBtn} onPress={() => onIncidencia(item.id)}>
+      {canReportIncident(status) && onIncidencia ? (
+        <Pressable
+          style={styles.linkBtn}
+          onPress={() => onIncidencia(item.id)}
+          hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
+        >
           <Text style={styles.linkBtnText}>Reportar incidencia</Text>
-        </TouchableOpacity>
+        </Pressable>
       ) : null}
     </View>
   );

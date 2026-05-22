@@ -9,6 +9,7 @@ import ar.edu.itba.backend.persistence.PoolJpaDao;
 import ar.edu.itba.backend.service.LiquidationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -43,6 +44,7 @@ public class LiquidationPeriodScheduler {
 
     /** Lunes 00:05: cierra la semana anterior (OPEN) y abre la semana en curso. */
     @Scheduled(cron = "${app.liquidation.auto-close.cron:0 5 0 * * MON}")
+    @SchedulerLock(name = "liquidationWeeklyCycle", lockAtMostFor = "30m")
     public void weeklyLiquidationCycle() {
         if (!properties.isEnabled()) {
             return;

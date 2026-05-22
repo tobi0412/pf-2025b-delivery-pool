@@ -520,20 +520,23 @@ public class OrderService {
         if (AuthUserIds.hasAuthority(authentication, "ROLE_ADMIN")) {
             return;
         }
-        if (AuthUserIds.hasAuthority(authentication, "ROLE_RIDER")) {
-            if (to == OrderStatus.CANCELLED) {
-                throw new IllegalArgumentException("El repartidor no puede cancelar el pedido");
-            }
-            Rider rider = riderJpaDao.findByAuthUserId(AuthUserIds.jwtSubject(authentication).orElse("")).orElseThrow(NotFoundException::new);
-            if (order.getRider() == null || !order.getRider().getId().equals(rider.getId())) {
-                throw new NotFoundException();
-            }
-            if (to == OrderStatus.IN_TRAVEL || to == OrderStatus.DELIVERED) {
-                return;
-            }
-            throw new IllegalArgumentException("Transición no permitida para el repartidor");
-        }
         Optional<String> sub = AuthUserIds.jwtSubject(authentication);
+        if (sub.isPresent()) {
+            var linkedRider = riderJpaDao.findByAuthUserId(sub.get());
+            if (linkedRider.isPresent()) {
+                Rider rider = linkedRider.get();
+                if (order.getRider() == null || !order.getRider().getId().equals(rider.getId())) {
+                    throw new NotFoundException();
+                }
+                if (to == OrderStatus.CANCELLED) {
+                    throw new IllegalArgumentException("El repartidor no puede cancelar el pedido");
+                }
+                if (to == OrderStatus.IN_TRAVEL || to == OrderStatus.DELIVERED) {
+                    return;
+                }
+                throw new IllegalArgumentException("Transición no permitida para el repartidor");
+            }
+        }
         Business b = order.getBusiness();
         if (sub.isEmpty() || b == null || !sub.get().equals(b.getAuthUserId())) {
             throw new NotFoundException();
@@ -569,6 +572,9 @@ public class OrderService {
         assertBusinessCanAssign(order, authentication);
         if (order.getStatus() != OrderStatus.READY) {
             throw new IllegalArgumentException("Solo se pueden asignar riders a pedidos READY (marcar listo antes)");
+        }
+        if (order.getRider() != null) {
+            throw new IllegalArgumentException("El pedido ya tiene un rider asignado");
         }
 
         Rider rider = riderJpaDao.findById(riderId)

@@ -10,6 +10,7 @@ import ar.edu.itba.backend.service.ShiftReservationService;
 import ar.edu.itba.backend.shifts.config.ShiftsProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,6 +48,7 @@ public class ShiftNoShowScheduler {
     }
 
     @Scheduled(fixedDelayString = "${app.shifts.no-show-check-interval-ms:60000}")
+    @SchedulerLock(name = "shiftNoShow", lockAtMostFor = "2m")
     @Transactional
     public void markNoShows() {
         LocalDateTime now = LocalDateTime.now();

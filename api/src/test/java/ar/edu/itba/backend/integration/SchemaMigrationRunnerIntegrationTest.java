@@ -19,12 +19,12 @@ class SchemaMigrationRunnerIntegrationTest {
     private JdbcTemplate jdbcTemplate;
 
     @Test
-    void appliesV002ThroughV004Once() {
+    void appliesV002ThroughV009Once() {
         Integer count = jdbcTemplate.queryForObject(
-            "SELECT COUNT(*) FROM schema_migrations WHERE version IN ('V002', 'V003', 'V004')",
+            "SELECT COUNT(*) FROM schema_migrations WHERE version IN ('V002', 'V003', 'V004', 'V009')",
             Integer.class
         );
         assertNotNull(count);
-        assertEquals(3, count);
+        assertEquals(4, count);
     }
 }

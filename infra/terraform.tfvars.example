@@ -26,3 +26,12 @@ supabase_jwt_secret       = ""
 
 # En produccion reemplazar "*" por dominios concretos (separados por coma).
 cors_allowed_origins = "*"
+
+# --- Backend API (ECS Fargate) ---
+# backend_desired_count = 2  # escalar horizontalmente tras ShedLock + advisory locks
+
+# --- Panel web (ECS Fargate, mismo ALB) ---
+enable_web_frontend = true
+# web_image_tag       = "latest"
+# web_geoapify_api_key = ""
+# web_site_url = "http://mi-dominio.com"  # opcional; si vacío usa el DNS del ALB

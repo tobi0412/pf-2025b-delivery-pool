@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 @Service
@@ -109,10 +110,14 @@ public class OrderIncidentService {
             && poolAuthorization.canUpdatePool(authentication, order.getBusiness().getPool().getId())) {
             return;
         }
-        if (AuthUserIds.hasAuthority(authentication, "ROLE_RIDER")) {
-            Rider acting = riderDao.findByAuthUserId(AuthUserIds.jwtSubject(authentication).orElse(""))
-                .orElseThrow(NotFoundException::new);
-            if (order.getRider() != null && order.getRider().getId().equals(acting.getId())) {
+        // Misma regla que AuthService.buildOrderAccessFilter: rider vinculado por auth_user_id,
+        // sin depender de ROLE_RIDER en el JWT (p. ej. app_role BUSINESS con cuenta enlazada).
+        Optional<String> sub = AuthUserIds.jwtSubject(authentication);
+        if (sub.isPresent()) {
+            Optional<Rider> acting = riderDao.findByAuthUserId(sub.get());
+            if (acting.isPresent()
+                && order.getRider() != null
+                && order.getRider().getId().equals(acting.get().getId())) {
                 return;
             }
         }

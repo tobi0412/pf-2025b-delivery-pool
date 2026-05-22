@@ -1,3 +1,8 @@
+output "aws_region" {
+  value       = var.aws_region
+  description = "Región AWS del despliegue"
+}
+
 output "ecr_repository_url" {
   value       = aws_ecr_repository.backend.repository_url
   description = "URL para docker push de la imagen backend"
@@ -49,4 +54,24 @@ output "database_url" {
   value       = local.database_url_effective
   description = "JDBC URL efectiva usada por ECS"
   sensitive   = true
+}
+
+output "api_public_base_url" {
+  value       = "http://${aws_lb.main.dns_name}"
+  description = "Base URL pública de la API (mismo host que el panel si enable_web_frontend=true)"
+}
+
+output "web_public_url" {
+  value       = var.enable_web_frontend ? (var.web_site_url != "" ? var.web_site_url : "http://${aws_lb.main.dns_name}") : null
+  description = "URL pública del panel web (ALB, puerto 80)"
+}
+
+output "web_ecr_repository_url" {
+  value       = var.enable_web_frontend ? aws_ecr_repository.web[0].repository_url : null
+  description = "ECR para push de la imagen del panel Next.js"
+}
+
+output "web_ecs_service_name" {
+  value       = var.enable_web_frontend ? aws_ecs_service.web[0].name : null
+  description = "Nombre del servicio ECS del panel web"
 }

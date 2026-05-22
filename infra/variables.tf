@@ -131,3 +131,58 @@ variable "cors_allowed_origins" {
   description = "Orígenes CORS permitidos (coma separados)"
   default     = "*"
 }
+
+variable "enable_web_frontend" {
+  type        = bool
+  description = "Si true, despliega el panel Next.js en ECS Fargate detrás del mismo ALB."
+  default     = true
+}
+
+variable "web_image_tag" {
+  type        = string
+  description = "Tag de imagen ECR para el panel web (build local/CI: latest)."
+  default     = "latest"
+}
+
+variable "backend_desired_count" {
+  type        = number
+  description = "Réplicas del servicio ECS del backend API."
+  default     = 1
+}
+
+variable "web_desired_count" {
+  type        = number
+  description = "Réplicas del servicio ECS del panel web."
+  default     = 1
+}
+
+variable "web_cpu" {
+  type        = string
+  description = "CPU Fargate para el panel web."
+  default     = "256"
+}
+
+variable "web_memory" {
+  type        = string
+  description = "Memoria Fargate para el panel web."
+  default     = "512"
+}
+
+variable "web_default_pool_id" {
+  type        = number
+  description = "Valor de NEXT_PUBLIC_DEFAULT_POOL_ID inyectado en el contenedor web."
+  default     = 1
+}
+
+variable "web_geoapify_api_key" {
+  type        = string
+  description = "Clave Geoapify para el panel (opcional)."
+  default     = ""
+  sensitive   = true
+}
+
+variable "web_site_url" {
+  type        = string
+  description = "URL pública del panel (opcional). Si vacío, se usa http://<alb_dns>."
+  default     = ""
+}

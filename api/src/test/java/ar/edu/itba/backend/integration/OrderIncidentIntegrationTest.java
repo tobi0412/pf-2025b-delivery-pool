@@ -16,6 +16,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -48,6 +49,35 @@ class OrderIncidentIntegrationTest {
 
     @Autowired
     private EntityManager entityManager;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
+
+    @Test
+    void linkedRiderReportsIncidentWithoutRoleRiderInJwt() {
+        var scenario = transactionTemplate.execute(status -> {
+            var seeded = fixture.seedSingleRiderPendingOrder();
+            linkRiderAuth(seeded.riderId());
+            orderService.assignRider(seeded.orderId(), seeded.riderId(), null);
+            orderService.setStatus(
+                seeded.orderId(),
+                OrderStatus.IN_TRAVEL,
+                riderAuth()
+            );
+            return seeded;
+        });
+
+        var incident = orderIncidentService.reportIncident(
+            scenario.orderId(),
+            new OrderIncidentCreateDTO(IncidentCode.WRONG_ADDRESS, "Dirección incorrecta"),
+            businessRoleAuth()
+        );
+
+        assertEquals(IncidentCode.WRONG_ADDRESS, incident.code());
+        var order = orderDao.findById(scenario.orderId()).orElseThrow();
+        assertEquals(OrderStatus.CANCELLED, order.getStatus());
+        assertNull(order.getRider());
+    }
 
     @Test
     void riderReportsIncidentCancelsOrderAndFreesRider() {
@@ -89,6 +119,14 @@ class OrderIncidentIntegrationTest {
             RIDER_SUB,
             null,
             List.of(new SimpleGrantedAuthority("ROLE_RIDER"))
+        );
+    }
+
+    private UsernamePasswordAuthenticationToken businessRoleAuth() {
+        return new UsernamePasswordAuthenticationToken(
+            RIDER_SUB,
+            "n/a",
+            List.of(new SimpleGrantedAuthority("ROLE_BUSINESS"))
         );
     }
 }

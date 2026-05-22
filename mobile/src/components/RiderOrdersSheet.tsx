@@ -4,11 +4,14 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
+  Pressable,
   ScrollView,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import type { PedidoResponse } from '../types/pedido';
+import type { PedidoResponse, OrderStatusType } from '../types/pedido';
 import { OrderStatus, pedidoAmount } from '../types/pedido';
+import type { OrderSnapshot } from '../offline/types';
+import { canReportIncident } from '../offline/status-rank';
 import type { Coordinates } from '../services/geocoding.service';
 import {
   isWithinStopRadius,
@@ -57,6 +60,30 @@ function SheetSectionTitle({
         </View>
       ) : null}
     </View>
+  );
+}
+
+function effectiveStatus(p: PedidoResponse | OrderSnapshot): OrderStatusType {
+  return ('_localStatus' in p && p._localStatus) || p.status;
+}
+
+function IncidentLink({
+  pedidoId,
+  label,
+  onIncidencia,
+}: {
+  pedidoId: number;
+  label?: string;
+  onIncidencia: (pedidoId: number) => void;
+}) {
+  return (
+    <Pressable
+      onPress={() => onIncidencia(pedidoId)}
+      style={styles.incidenciaTouch}
+      hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
+    >
+      <Text style={styles.incidenciaLink}>{label ?? 'Reportar incidencia'}</Text>
+    </Pressable>
   );
 }
 
@@ -218,6 +245,21 @@ export default function RiderOrdersSheet({
         ) : null}
       </View>
 
+      {snap === 'collapsed' && pedidosActivos.length > 0 ? (
+        <View style={styles.collapsedIncidents}>
+          {pedidosActivos
+            .filter((p) => canReportIncident(effectiveStatus(p)))
+            .map((p) => (
+              <IncidentLink
+                key={p.id}
+                pedidoId={p.id}
+                label={`Reportar incidencia · pedido #${p.id}`}
+                onIncidencia={onIncidencia}
+              />
+            ))}
+        </View>
+      ) : null}
+
       {showList && (
         <>
           <SheetSectionTitle
@@ -259,9 +301,9 @@ export default function RiderOrdersSheet({
                     <Text style={styles.ctaSmallText}>Entregué #{p.id}</Text>
                   </TouchableOpacity>
                 )}
-                <TouchableOpacity onPress={() => onIncidencia(p.id)} style={styles.incidenciaTouch}>
-                  <Text style={styles.incidenciaLink}>Reportar incidencia</Text>
-                </TouchableOpacity>
+                {canReportIncident(effectiveStatus(p)) ? (
+                  <IncidentLink pedidoId={p.id} onIncidencia={onIncidencia} />
+                ) : null}
               </View>
             );
           })}
@@ -439,6 +481,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   ctaSmallText: { color: '#fff', fontWeight: '700', fontSize: 13 },
+  collapsedIncidents: {
+    marginTop: 10,
+    marginBottom: 4,
+    gap: 6,
+  },
   incidenciaTouch: { marginTop: 8, alignSelf: 'flex-start' },
   incidenciaLink: { fontSize: 12, color: riderUi.danger, fontWeight: '700' },
   pendingCard: {

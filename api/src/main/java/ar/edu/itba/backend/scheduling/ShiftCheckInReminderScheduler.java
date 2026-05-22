@@ -6,6 +6,7 @@ import ar.edu.itba.backend.service.NotificationService;
 import ar.edu.itba.backend.shifts.config.ShiftsProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,6 +34,7 @@ public class ShiftCheckInReminderScheduler {
     }
 
     @Scheduled(fixedDelayString = "${app.shifts.check-in-reminder-interval-ms:60000}")
+    @SchedulerLock(name = "shiftCheckInReminder", lockAtMostFor = "2m")
     @Transactional
     public void sendReminders() {
         int minutesBefore = shiftsProperties.getCheckInWindowMinutesBeforeStart();
