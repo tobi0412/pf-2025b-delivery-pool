@@ -28,13 +28,13 @@ export function CommerceContextBar({
     businesses.find((b) => b.id === selectedBusinessId) ?? businesses[0] ?? null
 
   return (
-    <div className="shrink-0 border-b border-border/50 bg-background/60 backdrop-blur-sm">
+    <div className="shrink-0 border-b border-border/60 bg-card/80 backdrop-blur-sm">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 md:px-8">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:gap-3">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
           {selected ? (
             <>
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                <Store className="h-4 w-4" />
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10">
+                <Store className="h-4 w-4 text-primary" />
               </div>
 
               <div className="min-w-0">
@@ -43,7 +43,7 @@ export function CommerceContextBar({
                     value={String(selectedBusinessId)}
                     onValueChange={(v) => onBusinessChange(Number(v))}
                   >
-                    <SelectTrigger className="h-8 w-auto max-w-[200px] border-0 bg-transparent p-0 text-sm font-semibold shadow-none focus:ring-0 sm:max-w-[240px]">
+                    <SelectTrigger className="h-9 w-auto max-w-[220px] border-border/60 bg-background text-sm font-bold shadow-sm focus:ring-primary/30 sm:max-w-[260px]">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -55,10 +55,10 @@ export function CommerceContextBar({
                     </SelectContent>
                   </Select>
                 ) : (
-                  <p className="truncate text-sm font-semibold text-foreground">{selected.name}</p>
+                  <p className="truncate text-base font-bold text-foreground">{selected.name}</p>
                 )}
-                <p className="flex max-w-md items-center gap-1 truncate text-xs text-muted-foreground">
-                  <MapPin className="h-3 w-3 shrink-0" />
+                <p className="mt-0.5 flex max-w-md items-center gap-1.5 truncate text-sm text-muted-foreground">
+                  <MapPin className="h-3.5 w-3.5 shrink-0 text-primary/80" />
                   {selected.address}
                 </p>
               </div>
@@ -69,7 +69,7 @@ export function CommerceContextBar({
         <Button
           type="button"
           size="sm"
-          className="gap-2 font-bold shadow-lg hover:shadow-xl"
+          className="gap-2 font-semibold shadow-md"
           onClick={onCreateOrder}
         >
           <Plus className="h-4 w-4" />

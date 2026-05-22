@@ -8,9 +8,35 @@ export const commercePanelClass =
   "overflow-hidden border border-border/70 bg-card shadow-xl before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:z-10 before:h-1 before:bg-gradient-to-r before:from-secondary before:via-primary before:to-secondary relative"
 
 export const commercePanelHeaderClass =
-  "border-b border-border/60 bg-gradient-to-br from-primary/[0.04] via-card to-secondary/[0.05] px-5 py-5 sm:px-6"
+  "border-b border-border/60 bg-gradient-to-br from-primary/[0.04] via-card to-secondary/[0.05] px-5 py-4 sm:px-6 sm:py-5"
 
 export const commerceSectionClass = "space-y-4"
+
+type CommercePanelTitleProps = {
+  icon?: ComponentType<{ className?: string }>
+  title: string
+  subtitle?: ReactNode
+}
+
+/** Título de panel lateral (operaciones, mapa, sheet). */
+export function CommercePanelTitle({ icon: Icon, title, subtitle }: CommercePanelTitleProps) {
+  return (
+    <div>
+      <div className="flex items-center gap-2">
+        {Icon ? (
+          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10">
+            <Icon className="h-3.5 w-3.5 text-primary" />
+          </span>
+        ) : null}
+        <h2 className="text-base font-bold tracking-tight text-foreground">{title}</h2>
+      </div>
+      <div className="mt-2 h-0.5 w-10 rounded-full bg-gradient-to-r from-secondary to-primary" />
+      {subtitle ? (
+        <p className="mt-2 text-sm text-muted-foreground">{subtitle}</p>
+      ) : null}
+    </div>
+  )
+}
 
 export const commerceListClass = "divide-y divide-border/60"
 

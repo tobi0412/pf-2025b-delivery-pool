@@ -154,8 +154,6 @@ export default function OrderHistoryPage() {
   const [totalPages, setTotalPages] = useState(0)
   const [totalElements, setTotalElements] = useState(0)
 
-  const selectedBusiness = businesses.find((b) => b.id === selectedBusinessId)
-
   useEffect(() => {
     if (shellLoading || selectedBusinessId <= 0) return
 
@@ -223,15 +221,7 @@ export default function OrderHistoryPage() {
       onSignOut={handleSignOut}
       maxWidth="6xl"
     >
-      <CommerceHero
-        eyebrow="Registro"
-        title="Historial de pedidos"
-        description={
-          selectedBusiness
-            ? `Pedidos de ${selectedBusiness.name}: entregados, en curso, cancelados. Filtrá por estado o buscá por número, dirección o repartidor.`
-            : "Consultá el registro de pedidos de tu comercio."
-        }
-      />
+      <CommerceHero eyebrow="Registro" title="Historial de pedidos" />
 
       <div className="flex flex-wrap gap-3">
         <CommerceStat
