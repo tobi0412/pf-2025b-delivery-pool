@@ -73,35 +73,39 @@ export default function PoolConfigSummarySection({ poolId, authFetch }: Props) {
     <div className="space-y-3">
       <p className="text-sm font-medium text-foreground">Configuración del pool</p>
       <Separator />
-      <dl className="grid gap-3 sm:grid-cols-2 text-sm">
+      <dl className="divide-y divide-border/60 text-sm">
         {hasCbu && (
-          <div className="rounded-lg bg-muted/50 px-3 py-2 sm:col-span-2">
+          <div className="grid gap-1 py-3 sm:grid-cols-[10rem_1fr] sm:gap-4">
             <dt className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground uppercase tracking-wide">
               <Wallet className="h-3.5 w-3.5" />
               CBU del administrador
             </dt>
-            <dd className="mt-1 font-mono text-xs break-all">{payout!.admin_payout_cbu}</dd>
-            {payout?.admin_payout_alias && (
-              <dd className="text-muted-foreground text-xs mt-0.5">Alias: {payout.admin_payout_alias}</dd>
-            )}
+            <dd>
+              <span className="font-mono text-xs break-all">{payout!.admin_payout_cbu}</span>
+              {payout?.admin_payout_alias ? (
+                <span className="mt-0.5 block text-xs text-muted-foreground">
+                  Alias: {payout.admin_payout_alias}
+                </span>
+              ) : null}
+            </dd>
           </div>
         )}
         {hasTarifa && (
-          <div className="rounded-lg bg-muted/50 px-3 py-2">
+          <div className="grid gap-1 py-3 sm:grid-cols-[10rem_1fr] sm:gap-4">
             <dt className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground uppercase tracking-wide">
               <Banknote className="h-3.5 w-3.5" />
               Tarifa horaria
             </dt>
-            <dd className="mt-1 font-medium">{formatMoney(pool!.hourly_rate)}</dd>
+            <dd className="font-medium">{formatMoney(pool!.hourly_rate)}</dd>
           </div>
         )}
         {hasAlpha && (
-          <div className="rounded-lg bg-muted/50 px-3 py-2">
+          <div className="grid gap-1 py-3 sm:grid-cols-[10rem_1fr] sm:gap-4">
             <dt className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground uppercase tracking-wide">
               <Percent className="h-3.5 w-3.5" />
               Reparto de costos
             </dt>
-            <dd className="mt-1">{formatAlpha(pool!.cost_equal_share_ratio)}</dd>
+            <dd>{formatAlpha(pool!.cost_equal_share_ratio)}</dd>
           </div>
         )}
       </dl>

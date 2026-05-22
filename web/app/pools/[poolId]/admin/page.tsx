@@ -8,10 +8,10 @@ import { apiFetch } from "@/lib/api-client"
 import { isRiderAccount } from "@/lib/auth-roles"
 import type { ShiftSlotRow } from "@/lib/pool-shift-slot-utils"
 import { Button } from "@/components/ui/button"
-import { Card } from "@/components/ui/card"
-import { AlertCircle } from "lucide-react"
+import { AlertCircle, ShieldAlert } from "lucide-react"
 import { CommerceAppHeader } from "@/components/CommerceAppHeader"
 import { PageHeader } from "@/components/PageHeader"
+import { PoolEmptyState } from "@/components/pool/pool-ui"
 import PoolAdminWorkspace from "@/components/PoolAdminWorkspace"
 import { useSafeBack } from "@/lib/use-safe-back"
 
@@ -130,13 +130,17 @@ export default function PoolAdminPage() {
   if (!validPoolId) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-background via-muted to-background">
-        <main className="mx-auto max-w-3xl px-4 py-8 md:px-8">
-          <Card className="border-2 border-primary/20 p-6 shadow-xl">
-            <p className="text-destructive">Identificador de pool inválido.</p>
-            <Button asChild variant="outline" className="mt-4 font-semibold shadow-md">
-              <Link href="/pools">Volver a pools</Link>
-            </Button>
-          </Card>
+        <main className="mx-auto max-w-4xl px-4 py-8 md:px-8">
+          <PoolEmptyState
+            icon={ShieldAlert}
+            title="Pool inválido"
+            description="El identificador del pool no es válido. Volvé al listado e intentá de nuevo."
+            action={
+              <Button asChild variant="outline" className="font-medium">
+                <Link href="/pools">Volver a pools</Link>
+              </Button>
+            }
+          />
         </main>
       </div>
     )
@@ -160,7 +164,7 @@ export default function PoolAdminPage() {
         onSignOut={handleSignOut}
       />
 
-      <main className="mx-auto max-w-3xl flex-1 space-y-8 px-4 py-6 pb-16 md:px-8">
+      <main className="mx-auto max-w-4xl flex-1 space-y-8 px-4 py-6 pb-16 md:px-8">
         <PageHeader
           title="Editar configuración"
           description={
@@ -182,15 +186,16 @@ export default function PoolAdminPage() {
         )}
 
         {!isAdmin && !error && (
-          <Card className="border-2 border-primary/20 p-8 text-center shadow-xl">
-            <p className="font-bold text-foreground">Sin permisos de administrador</p>
-            <p className="mt-2 text-sm text-muted-foreground">
-              Solo el comercio administrador del pool puede editar esta configuración.
-            </p>
-            <Button asChild variant="outline" className="mt-4 font-semibold shadow-md">
-              <Link href="/pools">Ir a mis pools</Link>
-            </Button>
-          </Card>
+          <PoolEmptyState
+            icon={ShieldAlert}
+            title="Sin permisos de administrador"
+            description="Solo el comercio administrador del pool puede editar esta configuración operativa."
+            action={
+              <Button asChild variant="outline" className="font-medium">
+                <Link href="/pools">Ir a mis pools</Link>
+              </Button>
+            }
+          />
         )}
 
         {isAdmin && (

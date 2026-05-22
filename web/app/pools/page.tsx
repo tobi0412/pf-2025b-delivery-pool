@@ -17,10 +17,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Building2, Plus, AlertCircle } from "lucide-react"
+import { Building2, Link2, Plus, AlertCircle, Users } from "lucide-react"
 import { CommerceAppHeader } from "@/components/CommerceAppHeader"
 import { PageHeader } from "@/components/PageHeader"
-import { Card } from "@/components/ui/card"
+import { PoolEmptyState, PoolSelector } from "@/components/pool/pool-ui"
 import { useSafeBack } from "@/lib/use-safe-back"
 import PoolWorkspace, {
   type PoolRosterApi,
@@ -440,7 +440,7 @@ function PoolsPageContent() {
         onSignOut={handleSignOut}
       />
 
-      <main className="mx-auto max-w-3xl flex-1 space-y-8 px-4 py-6 pb-16 md:px-8">
+      <main className="mx-auto max-w-4xl flex-1 space-y-8 px-4 py-6 pb-16 md:px-8">
         <PageHeader
           title="Cooperativa de reparto"
           description="Compartí pool con otros comercios solo por invitación. Un comercio = un pool a la vez."
@@ -473,55 +473,58 @@ function PoolsPageContent() {
         )}
 
         {businesses.length === 0 ? (
-          <Card className="border-2 border-primary/20 bg-card p-8 text-center text-sm text-muted-foreground shadow-xl">
-            No tenés comercios cargados. Creá uno desde el panel principal.
-          </Card>
+          <PoolEmptyState
+            icon={Building2}
+            title="Sin comercios cargados"
+            description="Creá un comercio desde el panel principal para poder armar o unirte a un pool cooperativo."
+          />
         ) : poolIds.length === 0 ? (
-          <Card className="border-2 border-primary/20 bg-card p-10 text-center shadow-xl">
-            <Building2 className="mx-auto h-10 w-10 text-muted-foreground/70" />
-            <p className="mt-3 font-bold text-foreground">Aún no estás en ningún pool</p>
-            <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">
-              Creá un pool cooperativo, explorá pools cercanos o pedí un enlace de invitación.
-            </p>
-            <div className="mt-4 flex flex-wrap justify-center gap-2">
-              <Button
-                className="font-bold shadow-lg hover:shadow-xl"
-                type="button"
-                onClick={() => setCreateOpen(true)}
-                disabled={businessesSansPool.length === 0}
-              >
-                Crear mi primer pool
-              </Button>
-              {businessesSansPool.length > 0 && (
-                <Button variant="outline" className="font-semibold" asChild>
-                  <Link href="/pools/explore">Explorar pools cercanos</Link>
+          <PoolEmptyState
+            icon={Users}
+            title="Aún no estás en ningún pool"
+            description="Creá un pool cooperativo, explorá pools cercanos o pedí un enlace de invitación a otro comercio."
+            action={
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button
+                  className="gap-2 font-semibold shadow-md"
+                  type="button"
+                  onClick={() => setCreateOpen(true)}
+                  disabled={businessesSansPool.length === 0}
+                >
+                  <Plus className="h-4 w-4" />
+                  Crear mi primer pool
                 </Button>
-              )}
-            </div>
-          </Card>
+                {businessesSansPool.length > 0 ? (
+                  <Button variant="outline" className="gap-2 font-medium" asChild>
+                    <Link href="/pools/explore">Explorar pools cercanos</Link>
+                  </Button>
+                ) : null}
+                <Button variant="outline" className="gap-2 font-medium" asChild>
+                  <Link href="/pools/join">
+                    <Link2 className="h-4 w-4" />
+                    Unirme con invitación
+                  </Link>
+                </Button>
+              </div>
+            }
+          />
         ) : (
           <>
-            {poolIds.length > 1 && (
-              <div className="flex flex-wrap gap-2">
-                {poolIds.map((pid) => {
-                  const name = rosters[pid]?.pool.name ?? `Pool #${pid}`
-                  const active = activePoolId === pid
-                  return (
-                    <Button
-                      key={pid}
-                      variant={active ? "default" : "outline"}
-                      className={
-                        active
-                          ? "font-bold shadow-lg"
-                          : "font-semibold border-2 border-muted/60 shadow-md hover:border-primary/50"
-                      }
-                      onClick={() => setSelectedPoolId(pid)}
-                    >
-                      {name}
-                    </Button>
-                  )
+            {poolIds.length > 1 && activePoolId != null && (
+              <PoolSelector
+                pools={poolIds.map((pid) => {
+                  const roster = rosters[pid]
+                  const biz = roster?.businesses.length ?? 0
+                  const riders = roster?.riders.length ?? 0
+                  return {
+                    id: pid,
+                    name: roster?.pool.name ?? `Pool #${pid}`,
+                    stats: `${biz} comercio${biz === 1 ? "" : "s"} · ${riders} repartidor${riders === 1 ? "" : "es"}`,
+                  }
                 })}
-              </div>
+                activePoolId={activePoolId}
+                onSelect={setSelectedPoolId}
+              />
             )}
 
             {activePoolId != null && (
@@ -557,7 +560,7 @@ function PoolsPageContent() {
         )}
 
         {businessesSansPool.length > 0 && poolIds.length > 0 && (
-          <p className="text-center text-xs text-muted-foreground">
+          <p className="rounded-lg border border-border/60 bg-muted/30 px-4 py-3 text-center text-xs text-muted-foreground">
             Tenés {businessesSansPool.length} comercio{businessesSansPool.length > 1 ? "s" : ""} sin
             pool — podés crear otro pool con el botón &quot;Nuevo pool&quot;.
           </p>
@@ -565,14 +568,19 @@ function PoolsPageContent() {
       </main>
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Crear pool</DialogTitle>
-            <DialogDescription>
-              Tu comercio administrador queda en el pool. Podés invitar al resto después.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-4 py-2">
+        <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-md">
+          <div className="border-b border-border/60 bg-gradient-to-br from-primary/[0.05] via-card to-secondary/[0.05] px-6 py-5">
+            <DialogHeader className="space-y-2 text-left">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10">
+                <Users className="h-5 w-5 text-primary" />
+              </div>
+              <DialogTitle>Crear pool cooperativo</DialogTitle>
+              <DialogDescription>
+                Tu comercio administrador queda en el pool. Podés invitar al resto después.
+              </DialogDescription>
+            </DialogHeader>
+          </div>
+          <div className="grid gap-4 px-6 py-5">
             {businessesSansPool.length === 0 ? (
               <p className="text-sm text-destructive">Todos tus comercios ya están en un pool.</p>
             ) : businessesSansPool.length > 1 ? (
@@ -626,7 +634,7 @@ function PoolsPageContent() {
               <p className="text-xs text-muted-foreground">Máximo en mano por repartidor (default $500.000).</p>
             </div>
           </div>
-          <DialogFooter>
+          <DialogFooter className="border-t border-border/60 bg-muted/20 px-6 py-4">
             <Button type="button" variant="secondary" onClick={() => setCreateOpen(false)}>
               Cancelar
             </Button>
@@ -637,10 +645,10 @@ function PoolsPageContent() {
                 businessesSansPool.length === 0 ||
                 (businessesSansPool.length > 1 && createAdminBizId === "")
               }
-              className="font-bold shadow-lg hover:shadow-xl"
+              className="font-semibold shadow-md"
               onClick={() => void handleCreatePool()}
             >
-              Crear
+              Crear pool
             </Button>
           </DialogFooter>
         </DialogContent>

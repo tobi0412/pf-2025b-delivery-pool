@@ -1,7 +1,14 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
-import { Card } from "@/components/ui/card"
+import { Badge } from "@/components/ui/badge"
+import { Separator } from "@/components/ui/separator"
+import { PoolSectionTitle } from "@/components/pool/pool-ui"
+import {
+  complianceEventLabel,
+  complianceEventSeverity,
+} from "@/lib/compliance-labels"
+import { ShieldAlert } from "lucide-react"
 
 type ComplianceEvent = {
   id: number
@@ -15,6 +22,12 @@ type ComplianceEvent = {
 type Props = {
   poolId: number
   authFetch: (path: string, init?: RequestInit) => Promise<Response>
+}
+
+function severityBadgeVariant(severity: ReturnType<typeof complianceEventSeverity>) {
+  if (severity === "destructive") return "destructive" as const
+  if (severity === "warning") return "secondary" as const
+  return "outline" as const
 }
 
 export default function PoolComplianceSection({ poolId, authFetch }: Props) {
@@ -41,26 +54,45 @@ export default function PoolComplianceSection({ poolId, authFetch }: Props) {
   }, [load])
 
   return (
-    <Card className="p-4 space-y-3">
-      <h3 className="text-lg font-semibold">Cumplimiento de riders</h3>
+    <section className="space-y-3">
+      <PoolSectionTitle icon={ShieldAlert}>Cumplimiento de riders</PoolSectionTitle>
+      <Separator />
       {loading && <p className="text-sm text-muted-foreground">Cargando…</p>}
       {error && <p className="text-sm text-destructive">{error}</p>}
       {!loading && !error && events.length === 0 && (
         <p className="text-sm text-muted-foreground">Sin eventos registrados.</p>
       )}
       {!loading && events.length > 0 && (
-        <ul className="space-y-2 text-sm max-h-48 overflow-y-auto">
-          {events.map((e) => (
-            <li key={e.id} className="rounded border px-2 py-1.5">
-              <span className="font-medium">{e.code}</span>
-              {" · "}
-              {e.rider_name ?? `Rider #${e.rider_id}`}
-              {" · "}
-              {new Date(e.occurred_at).toLocaleString("es-AR")}
-            </li>
-          ))}
-        </ul>
+        <div className="overflow-x-auto rounded-lg border border-border/60">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b bg-muted/40 text-left text-xs text-muted-foreground">
+                <th className="px-3 py-2 font-medium">Evento</th>
+                <th className="px-3 py-2 font-medium">Repartidor</th>
+                <th className="px-3 py-2 font-medium">Fecha</th>
+              </tr>
+            </thead>
+            <tbody>
+              {events.map((e) => {
+                const severity = complianceEventSeverity(e.code)
+                return (
+                  <tr key={e.id} className="border-b last:border-0">
+                    <td className="px-3 py-2">
+                      <Badge variant={severityBadgeVariant(severity)} className="font-normal">
+                        {complianceEventLabel(e.code)}
+                      </Badge>
+                    </td>
+                    <td className="px-3 py-2">{e.rider_name ?? `Repartidor #${e.rider_id}`}</td>
+                    <td className="px-3 py-2 text-muted-foreground">
+                      {new Date(e.occurred_at).toLocaleString("es-AR")}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
-    </Card>
+    </section>
   )
 }

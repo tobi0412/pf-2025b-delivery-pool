@@ -23,10 +23,15 @@ import {
   groupWeeklyShiftSlots,
   isShiftSlotActive,
 } from "@/lib/pool-shift-slot-utils"
+import { localDateMatchesDayFilter } from "@/lib/shift-event-labels"
 
 type Props = {
   slots: ShiftSlotRow[]
+  /** MONDAY…SUNDAY o ALL para mostrar todas las franjas. */
+  dayFilter?: string | null
   editable?: boolean
+  /** Ocultar el formulario de alta (p. ej. en tabs por día). */
+  hideCreateForm?: boolean
   busy?: boolean
   slotForm?: SlotFormState
   onSlotFormChange?: (form: SlotFormState) => void
@@ -155,7 +160,9 @@ function SlotFormFields({
 
 export default function PoolShiftSlotsList({
   slots,
+  dayFilter = "ALL",
   editable = false,
+  hideCreateForm = false,
   busy = false,
   slotForm,
   onSlotFormChange,
@@ -192,6 +199,15 @@ export default function PoolShiftSlotsList({
     setEditingSlotId(null)
   }
 
+  const weeklyGroups = groupWeeklyShiftSlots(slots).filter((group) => {
+    if (!dayFilter || dayFilter === "ALL") return true
+    return group.slots.some((s) => s.day_of_week === dayFilter)
+  })
+
+  const exceptionSlots = slots
+    .filter((s) => s.local_date)
+    .filter((s) => localDateMatchesDayFilter(s.local_date!, dayFilter))
+
   const toggleEditGroupDay = (day: string) => {
     setEditingGroupForm((prev) => {
       const next = prev.days.includes(day) ? prev.days.filter((d) => d !== day) : [...prev.days, day]
@@ -210,15 +226,17 @@ export default function PoolShiftSlotsList({
         <p className="text-sm text-muted-foreground">
           Sin franjas cargadas{editable ? " — creá la primera abajo." : "."}
         </p>
+      ) : weeklyGroups.length === 0 && exceptionSlots.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Sin franjas para este día.</p>
       ) : (
-        <ul className="space-y-2">
-          {groupWeeklyShiftSlots(slots).map((group) => {
+        <ul className="space-y-1">
+          {weeklyGroups.map((group) => {
             const paused = group.slots.every((s) => !isShiftSlotActive(s))
             const isEditing = editingGroupId === group.id
             return (
               <li
                 key={group.id}
-                className={`rounded-lg px-3 py-2 text-sm ${paused ? "bg-muted/30 opacity-75" : "bg-muted/50"}`}
+                className={`rounded-md px-1 py-2 text-sm ${paused ? "opacity-75" : ""}`}
               >
                 {isEditing ? (
                   <div className="space-y-3">
@@ -286,16 +304,14 @@ export default function PoolShiftSlotsList({
               </li>
             )
           })}
-          {slots
-            .filter((s) => s.local_date)
-            .map((slot) => {
+          {exceptionSlots.map((slot) => {
               const paused = !isShiftSlotActive(slot)
               const isEditing = editingSlotId === slot.id
               return (
                 <li
                   key={slot.id}
-                  className={`rounded-lg px-3 py-2 text-sm border border-dashed ${
-                    paused ? "border-muted-foreground/30 bg-muted/30 opacity-75" : "border-muted-foreground/30 bg-muted/50"
+                  className={`rounded-md border-l-2 border-dashed border-muted-foreground/30 px-2 py-2 text-sm ${
+                    paused ? "opacity-75" : ""
                   }`}
                 >
                   {isEditing ? (
@@ -365,7 +381,7 @@ export default function PoolShiftSlotsList({
             })}
         </ul>
       )}
-      {editable && onSlotFormChange && (
+      {editable && onSlotFormChange && !hideCreateForm && (
         <div className="rounded-lg border bg-muted/20 p-3 space-y-3">
           <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
             Nueva franja (plantilla semanal)

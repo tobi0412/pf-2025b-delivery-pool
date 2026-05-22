@@ -1,19 +1,10 @@
 "use client"
 
 import { useCallback, useState } from "react"
+import { Tabs, TabsContent } from "@/components/ui/tabs"
 import PoolShiftSlotsList from "@/components/PoolShiftSlotsList"
-import {
-  WEEKDAY_VALUES,
-  type ShiftSlotRow,
-  type SlotFormState,
-  type WeeklySlotGroup,
-  dayLabel,
-  defaultSlotForm,
-  formatDaysSummary,
-  formatTime,
-  isShiftSlotActive,
-  parseApiError,
-} from "@/lib/pool-shift-slot-utils"
+import { PoolTabsList, PoolTabsTrigger } from "@/components/pool/pool-ui"
+import { DAY_OPTIONS, WEEKDAY_VALUES, type ShiftSlotRow, type SlotFormState, type WeeklySlotGroup, dayLabel, defaultSlotForm, formatDaysSummary, formatTime, isShiftSlotActive, parseApiError } from "@/lib/pool-shift-slot-utils"
 
 type Props = {
   poolId: number
@@ -323,21 +314,42 @@ export default function PoolShiftSlotsAdminSection({
   }
 
   return (
-    <PoolShiftSlotsList
-      slots={slots}
-      editable
-      busy={busy}
-      slotForm={slotForm}
-      onSlotFormChange={setSlotForm}
-      onToggleFormDay={toggleFormDay}
-      onSetFormDays={(days) => setSlotForm((prev) => ({ ...prev, days }))}
-      onCreate={() => void handleCreate()}
-      onToggleGroup={(g) => void handleToggleGroup(g)}
-      onToggleSlot={(s) => void handleToggleSlot(s)}
-      onDeleteGroup={(g) => void handleDeleteGroup(g)}
-      onDeleteSlot={(s) => void handleDeleteSlot(s)}
-      onUpdateGroup={(g, form) => void handleUpdateGroup(g, form)}
-      onUpdateException={(s, form) => void handleUpdateException(s, form)}
-    />
+    <Tabs defaultValue="ALL" className="gap-4">
+      <PoolTabsList className="gap-0.5">
+        <PoolTabsTrigger value="ALL" className="px-2.5 py-1.5 text-xs">
+          Todos
+        </PoolTabsTrigger>
+        {DAY_OPTIONS.map((d) => (
+          <PoolTabsTrigger key={d.value} value={d.value} className="px-2.5 py-1.5 text-xs">
+            {d.label.slice(0, 3)}
+          </PoolTabsTrigger>
+        ))}
+      </PoolTabsList>
+
+      {[ { value: "ALL", label: "Todos" }, ...DAY_OPTIONS.map((d) => ({ value: d.value, label: d.label })) ].map(
+        (day) => (
+          <TabsContent key={day.value} value={day.value} className="mt-0">
+            <PoolShiftSlotsList
+              slots={slots}
+              dayFilter={day.value}
+              editable
+              hideCreateForm={day.value !== "ALL"}
+              busy={busy}
+              slotForm={slotForm}
+              onSlotFormChange={setSlotForm}
+              onToggleFormDay={toggleFormDay}
+              onSetFormDays={(days) => setSlotForm((prev) => ({ ...prev, days }))}
+              onCreate={() => void handleCreate()}
+              onToggleGroup={(g) => void handleToggleGroup(g)}
+              onToggleSlot={(s) => void handleToggleSlot(s)}
+              onDeleteGroup={(g) => void handleDeleteGroup(g)}
+              onDeleteSlot={(s) => void handleDeleteSlot(s)}
+              onUpdateGroup={(g, form) => void handleUpdateGroup(g, form)}
+              onUpdateException={(s, form) => void handleUpdateException(s, form)}
+            />
+          </TabsContent>
+        ),
+      )}
+    </Tabs>
   )
 }

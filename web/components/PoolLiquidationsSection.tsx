@@ -109,6 +109,24 @@ function formatDateTime(iso: string): string {
   return new Date(iso).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" })
 }
 
+function formatPeriodRange(start: string, end: string): string {
+  const from = new Date(start).toLocaleDateString("es-AR", { day: "numeric", month: "short" })
+  const to = new Date(end).toLocaleDateString("es-AR", { day: "numeric", month: "short", year: "numeric" })
+  return `${from} – ${to}`
+}
+
+function liquidationStatusLabel(status: string): string {
+  if (status === "OPEN") return "En curso"
+  if (status === "CLOSED") return "Cerrada"
+  return status
+}
+
+function adjustmentTypeLabel(type: string): string {
+  if (type === "PENALTY") return "Penalización"
+  if (type === "BONUS") return "Bonificación"
+  return type
+}
+
 function cashActionLabel(line: CashBalanceLine): string {
   const amount = Math.abs(line.net_balance)
   if (line.action === "RECEIVE_FROM_ADMIN") {
@@ -322,7 +340,7 @@ export default function PoolLiquidationsSection({
   const isOpenSelected = selected?.status === "OPEN"
 
   return (
-    <div className="border-t px-5 py-4 space-y-4" data-testid="liquidation-section">
+    <div className="space-y-5 py-1" data-testid="liquidation-section">
       <div className="flex items-center gap-2 text-sm font-medium text-foreground">
         <Receipt className="h-4 w-4 text-muted-foreground" />
         Liquidaciones y costos del servicio
@@ -332,7 +350,7 @@ export default function PoolLiquidationsSection({
       {error && <p className="text-sm text-destructive">{error}</p>}
 
       {isAdmin && allowPeriodManagement && (
-        <div className="rounded-lg border bg-muted/20 p-3 space-y-3">
+        <div className="space-y-3 border-b border-border/60 pb-5">
           <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Nuevo período</p>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
@@ -354,30 +372,32 @@ export default function PoolLiquidationsSection({
         <p className="text-sm text-muted-foreground">Sin liquidaciones registradas.</p>
       ) : (
         <>
-          <div className="flex flex-wrap gap-2">
-            {liquidations.map((l) => (
-              <Button
-                key={l.id}
-                type="button"
-                size="sm"
-                variant={l.id === selectedId ? "default" : "outline"}
-                onClick={() => setSelectedId(l.id)}
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+            <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground">Período</Label>
+              <select
+                className="h-10 w-full min-w-[16rem] rounded-md border border-input bg-background px-3 text-sm sm:max-w-md"
+                value={selectedId ?? ""}
+                onChange={(e) => setSelectedId(Number(e.target.value))}
               >
-                #{l.id}{" "}
-                <Badge
-                  variant={l.status === "OPEN" ? "default" : "secondary"}
-                  className="ml-1 text-[10px] font-normal"
-                >
-                  {l.status === "OPEN" ? "EN CURSO" : l.status}
-                </Badge>
-              </Button>
-            ))}
+                {liquidations.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {formatPeriodRange(l.period_start, l.period_end)} · {liquidationStatusLabel(l.status)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {selected ? (
+              <Badge variant={selected.status === "OPEN" ? "default" : "secondary"}>
+                {liquidationStatusLabel(selected.status)}
+              </Badge>
+            ) : null}
           </div>
 
           {selected && honorarios && (
-            <div className="space-y-4">
+            <div className="space-y-5">
               <p className="text-xs text-muted-foreground">
-                Período: {formatDateTime(selected.period_start)} — {formatDateTime(selected.period_end)}
+                {formatDateTime(selected.period_start)} — {formatDateTime(selected.period_end)}
               </p>
 
               {honorarios.preview && (
@@ -404,15 +424,18 @@ export default function PoolLiquidationsSection({
               )}
 
               {summary && (
-                <div className="grid gap-2 sm:grid-cols-3 text-sm">
-                  <div className="rounded-md bg-muted/50 px-3 py-2">
-                    Entregas: <strong>{summary.delivered_count}</strong>
+                <div className="grid gap-px overflow-hidden rounded-lg border border-border/60 bg-border/60 sm:grid-cols-3">
+                  <div className="bg-background px-3 py-2.5 text-sm">
+                    <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Entregas</p>
+                    <p className="font-semibold">{summary.delivered_count}</p>
                   </div>
-                  <div className="rounded-md bg-muted/50 px-3 py-2">
-                    Efectivo cobrado: <strong>{formatMoney(summary.cash_collected)}</strong>
+                  <div className="bg-background px-3 py-2.5 text-sm">
+                    <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Efectivo cobrado</p>
+                    <p className="font-semibold">{formatMoney(summary.cash_collected)}</p>
                   </div>
-                  <div className="rounded-md bg-muted/50 px-3 py-2">
-                    Rendido: <strong>{formatMoney(summary.cash_settled)}</strong>
+                  <div className="bg-background px-3 py-2.5 text-sm">
+                    <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Rendido</p>
+                    <p className="font-semibold">{formatMoney(summary.cash_settled)}</p>
                   </div>
                 </div>
               )}
@@ -440,57 +463,95 @@ export default function PoolLiquidationsSection({
               {activeTab === "honorarios" && (
               <>
               <div data-testid="liquidation-business-costs">
-                <p className="text-sm font-medium mb-2">
+                <p className="mb-2 text-sm font-medium">
                   {isAdmin ? "Costos por comercio" : "Tu costo del servicio"}
                 </p>
-                <ul className="space-y-2">
-                  {visibleBusinesses.map((b) => (
-                    <li key={b.business_id} className="rounded-lg bg-muted/50 px-3 py-2 text-sm">
-                      <span className="font-medium">{b.business_name}</span>
-                      <span className="text-muted-foreground">
-                        {" "}
-                        · {b.deliveries_count} entregas · igualitario {formatMoney(b.equal_share)} · dinámico{" "}
-                        {formatMoney(b.dynamic_share)} · total {formatMoney(b.total_cost)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
+                <div className="overflow-x-auto rounded-lg border border-border/60">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b bg-muted/40 text-left text-xs text-muted-foreground">
+                        <th className="px-3 py-2 font-medium">Comercio</th>
+                        <th className="px-3 py-2 font-medium">Entregas</th>
+                        <th className="px-3 py-2 font-medium">Igualitario</th>
+                        <th className="px-3 py-2 font-medium">Dinámico</th>
+                        <th className="px-3 py-2 font-medium">Total</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {visibleBusinesses.map((b) => (
+                        <tr key={b.business_id} className="border-b last:border-0">
+                          <td className="px-3 py-2 font-medium">{b.business_name}</td>
+                          <td className="px-3 py-2">{b.deliveries_count}</td>
+                          <td className="px-3 py-2">{formatMoney(b.equal_share)}</td>
+                          <td className="px-3 py-2">{formatMoney(b.dynamic_share)}</td>
+                          <td className="px-3 py-2 font-semibold">{formatMoney(b.total_cost)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
 
               {isAdmin && (
                 <>
                   <div data-testid="liquidation-rider-honorarios">
-                    <p className="text-sm font-medium mb-2">Honorarios por repartidor</p>
-                    <ul className="space-y-2">
-                      {honorarios.riders.map((r) => (
-                        <li key={r.rider_id} className="rounded-lg bg-muted/50 px-3 py-2 text-sm">
-                          <span className="font-medium">{r.rider_name}</span>
-                          <span className="text-muted-foreground block sm:inline">
-                            {" "}
-                            · {r.hours_billed} h · bruto {formatMoney(r.gross_honorario)} · penaliz.{" "}
-                            {formatMoney(r.penalties_total)} · neto {formatMoney(r.net_honorario)}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
+                    <p className="mb-2 text-sm font-medium">Honorarios por repartidor</p>
+                    <div className="overflow-x-auto rounded-lg border border-border/60">
+                      <table className="w-full text-sm">
+                        <thead>
+                          <tr className="border-b bg-muted/40 text-left text-xs text-muted-foreground">
+                            <th className="px-3 py-2 font-medium">Repartidor</th>
+                            <th className="px-3 py-2 font-medium">Horas</th>
+                            <th className="px-3 py-2 font-medium">Bruto</th>
+                            <th className="px-3 py-2 font-medium">Penaliz.</th>
+                            <th className="px-3 py-2 font-medium">Neto</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {honorarios.riders.map((r) => (
+                            <tr key={r.rider_id} className="border-b last:border-0">
+                              <td className="px-3 py-2 font-medium">{r.rider_name}</td>
+                              <td className="px-3 py-2">{r.hours_billed}</td>
+                              <td className="px-3 py-2">{formatMoney(r.gross_honorario)}</td>
+                              <td className="px-3 py-2">{formatMoney(r.penalties_total)}</td>
+                              <td className="px-3 py-2 font-semibold">{formatMoney(r.net_honorario)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
 
                   {honorarios.adjustments.length > 0 && (
                     <div>
-                      <p className="text-sm font-medium mb-2">Ajustes de honorario</p>
-                      <ul className="space-y-1 max-h-40 overflow-y-auto text-xs">
-                        {honorarios.adjustments.map((a) => (
-                          <li key={a.id} className="rounded bg-muted/40 px-2 py-1">
-                            {a.code} · rider #{a.rider_id} · {a.type} {formatMoney(a.amount)}
-                            {a.notes ? ` — ${a.notes}` : ""}
-                          </li>
-                        ))}
-                      </ul>
+                      <p className="mb-2 text-sm font-medium">Ajustes de honorario</p>
+                      <div className="overflow-x-auto rounded-lg border border-border/60">
+                        <table className="w-full text-xs">
+                          <thead>
+                            <tr className="border-b bg-muted/40 text-left text-muted-foreground">
+                              <th className="px-3 py-2 font-medium">Tipo</th>
+                              <th className="px-3 py-2 font-medium">Repartidor</th>
+                              <th className="px-3 py-2 font-medium">Monto</th>
+                              <th className="px-3 py-2 font-medium">Notas</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {honorarios.adjustments.map((a) => (
+                              <tr key={a.id} className="border-b last:border-0">
+                                <td className="px-3 py-2">{adjustmentTypeLabel(a.type)}</td>
+                                <td className="px-3 py-2">#{a.rider_id}</td>
+                                <td className="px-3 py-2">{formatMoney(a.amount)}</td>
+                                <td className="px-3 py-2 text-muted-foreground">{a.notes ?? "—"}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
                     </div>
                   )}
 
                   {allowManualAdjustments && isOpenSelected && (
-                  <div className="rounded-lg border bg-muted/20 p-3 space-y-2">
+                  <div className="space-y-2 border-t border-border/60 pt-4">
                     <p className="text-xs font-medium text-muted-foreground uppercase">Ajuste manual</p>
                     <div className="grid gap-2 sm:grid-cols-3">
                       <select
@@ -613,11 +674,11 @@ export default function PoolLiquidationsSection({
                   </div>
 
                   {adminPayoutCbu && (
-                    <div className="rounded-lg border bg-muted/20 px-3 py-2 text-sm">
+                    <div className="border-t border-border/60 pt-4 text-sm">
                       <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
                         CBU administrador del pool
                       </p>
-                      <div className="mt-1 flex items-center gap-2">
+                      <div className="mt-1 flex flex-wrap items-center gap-2">
                         <span className="font-mono text-xs break-all">{adminPayoutCbu}</span>
                         <Button type="button" size="sm" variant="outline" onClick={() => void handleCopyCbu()}>
                           <Copy className="h-3.5 w-3.5 mr-1" />

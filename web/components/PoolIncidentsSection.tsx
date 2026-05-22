@@ -1,7 +1,9 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
-import { Card } from "@/components/ui/card"
+import { Separator } from "@/components/ui/separator"
+import { PoolSectionTitle, poolListClass, poolListRowClass, poolSectionClass } from "@/components/pool/pool-ui"
+import { AlertTriangle } from "lucide-react"
 
 type Incident = {
   id: number
@@ -51,27 +53,33 @@ export default function PoolIncidentsSection({ poolId, authFetch }: Props) {
   }, [load])
 
   return (
-    <Card className="p-4 space-y-3">
-      <h3 className="text-lg font-semibold">Incidencias (últimos 30 días)</h3>
+    <section className={poolSectionClass}>
+      <PoolSectionTitle icon={AlertTriangle}>Incidencias (últimos 30 días)</PoolSectionTitle>
+      <Separator />
       {loading && <p className="text-sm text-muted-foreground">Cargando…</p>}
       {error && <p className="text-sm text-destructive">{error}</p>}
       {!loading && !error && incidents.length === 0 && (
         <p className="text-sm text-muted-foreground">Sin incidencias en el período.</p>
       )}
       {!loading && incidents.length > 0 && (
-        <ul className="space-y-2 text-sm">
+        <ul className={poolListClass}>
           {incidents.map((i) => (
-            <li key={i.id} className="rounded border p-2">
-              <span className="font-medium">{i.code_label ?? i.code}</span>
-              {" · "}
-              Pedido #{i.order_id}
-              {" · "}
-              {new Date(i.created_at).toLocaleString("es-AR")}
-              {i.notes ? <p className="text-muted-foreground mt-1">{i.notes}</p> : null}
+            <li key={i.id} className={`${poolListRowClass} flex-col items-start sm:flex-row sm:items-center`}>
+              <div>
+                <span className="font-medium">{i.code_label ?? i.code}</span>
+                <span className="text-muted-foreground">
+                  {" · "}
+                  Pedido #{i.order_id}
+                </span>
+              </div>
+              <span className="text-xs text-muted-foreground">
+                {new Date(i.created_at).toLocaleString("es-AR")}
+              </span>
+              {i.notes ? <p className="w-full text-xs text-muted-foreground">{i.notes}</p> : null}
             </li>
           ))}
         </ul>
       )}
-    </Card>
+    </section>
   )
 }
