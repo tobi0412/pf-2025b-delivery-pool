@@ -2,10 +2,11 @@
 
 import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
-import { Bike, Plus, ArrowLeft, RefreshCw, CheckCircle2, XCircle, MapPin } from "lucide-react"
+import { Bike, Plus, RefreshCw, CheckCircle2, XCircle, MapPin } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
+import { CommerceAppScreen } from "@/components/CommerceAppScreen"
 import {
   Dialog,
   DialogContent,
@@ -17,6 +18,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { apiFetch } from "@/lib/api-client"
 
 const API_CONFIG = {
   baseUrl:
@@ -36,7 +38,7 @@ interface Rider {
   identification: string
   type: VehicleType
   license_plate: string
-  available: boolean
+  on_shift?: boolean
   active: boolean
   latitude?: number | null
   longitude?: number | null
@@ -82,7 +84,7 @@ export default function RidersPage() {
     try {
       setLoading(true)
       setError(null)
-      const response = await fetch(`${API_CONFIG.baseUrl}/api/riders`)
+      const response = await apiFetch("/api/riders", {}, { baseUrl: API_CONFIG.baseUrl })
       
       if (!response.ok) {
         throw new Error(`Error al cargar riders: ${response.status}`)
@@ -136,8 +138,8 @@ export default function RidersPage() {
       setUpdatingLocation(true)
       setError(null)
 
-      const response = await fetch(
-        `${API_CONFIG.baseUrl}/api/riders/${selectedRider.id}/location`,
+      const response = await apiFetch(
+        `/api/riders/${selectedRider.id}/location`,
         {
           method: "PATCH",
           headers: {
@@ -147,7 +149,8 @@ export default function RidersPage() {
             latitude,
             longitude,
           }),
-        }
+        },
+        { baseUrl: API_CONFIG.baseUrl }
       )
 
       if (!response.ok) {
@@ -173,30 +176,19 @@ export default function RidersPage() {
   }
 
   return (
-    <main className="min-h-screen bg-gradient-to-br from-background via-muted to-background p-4 md:p-8">
-      <div className="max-w-6xl mx-auto">
-        {/* Header */}
+    <CommerceAppScreen mainClassName="p-4 md:p-8">
+      <div className="mx-auto max-w-6xl">
         <div className="mb-8">
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-4">
-              <Button
-                variant="outline"
-                onClick={() => router.push("/")}
-                className="flex items-center gap-2"
-              >
-                <ArrowLeft className="h-4 w-4" />
-                Volver
-              </Button>
-              <Button
-                variant="outline"
-                onClick={loadRiders}
-                disabled={loading}
-                className="flex items-center gap-2"
-              >
-                <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-                Actualizar
-              </Button>
-            </div>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <Button
+              variant="outline"
+              onClick={loadRiders}
+              disabled={loading}
+              className="flex items-center gap-2"
+            >
+              <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+              Actualizar
+            </Button>
             <Button
               onClick={() => router.push("/riders/create")}
               className="flex items-center gap-2"
@@ -310,22 +302,22 @@ export default function RidersPage() {
                     <div className="flex items-center justify-between mt-4">
                       <div className="flex items-center gap-2 flex-wrap">
                         <Badge
-                          variant={rider.available ? "default" : "secondary"}
+                          variant={rider.on_shift ? "default" : "secondary"}
                           className={
-                            rider.available
+                            rider.on_shift
                               ? "bg-green-500/20 text-green-700 dark:bg-green-500/20 dark:text-green-300 border-green-300/50"
                               : "bg-gray-500/20 text-gray-700 dark:bg-gray-500/20 dark:text-gray-300 border-gray-300/50"
                           }
                         >
-                          {rider.available ? (
+                          {rider.on_shift ? (
                             <>
                               <CheckCircle2 className="h-3 w-3 mr-1" />
-                              Disponible
+                              En turno
                             </>
                           ) : (
                             <>
                               <XCircle className="h-3 w-3 mr-1" />
-                              No disponible
+                              Fuera de turno
                             </>
                           )}
                         </Badge>
@@ -430,6 +422,6 @@ export default function RidersPage() {
           </>
         )}
       </div>
-    </main>
+    </CommerceAppScreen>
   )
 }

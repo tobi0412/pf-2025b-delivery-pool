@@ -8,7 +8,6 @@ import jakarta.persistence.TypedQuery;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 public class DaoUtils {
 
@@ -49,7 +48,10 @@ public class DaoUtils {
 
 
         @SuppressWarnings("unchecked")
-        final List<Long> idList = (List<Long>) nativeQuery.getResultStream().map(n -> (Long)((Number)n).longValue()).collect(Collectors.toList());
+        List<Number> rawIds = nativeQuery.getResultList();
+        List<Long> idList = rawIds.stream()
+            .map(Number::longValue)
+            .toList();
 
         if (idList.isEmpty()){
             return Collections.emptyList();

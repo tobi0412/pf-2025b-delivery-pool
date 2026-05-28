@@ -1,0 +1,298 @@
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { AppState, type AppStateStatus } from 'react-native';
+import {
+  subscribeDeliveryRealtime,
+  type RealtimeConnectionStatus,
+} from '../services/supabase-realtime.service';
+import {
+  offlineSyncEngine,
+  subscribeConnectivity,
+  type ConnectivityMode,
+  type FlushResult,
+  type OfflineConflict,
+} from '../offline';
+import { useAuth } from './AuthContext';
+
+const POLL_INTERVAL_MS = 30_000;
+const REALTIME_CONNECT_TIMEOUT_MS = 5_000;
+
+type SyncListener = {
+  id: symbol;
+  onOrdersChange?: () => void;
+  onRiderProfileChange?: () => void;
+  onShiftBookingsChange?: () => void;
+};
+
+type DeliverySyncContextValue = {
+  realtimeStatus: RealtimeConnectionStatus;
+  connectivity: ConnectivityMode;
+  offlinePendingCount: number;
+  isFlushing: boolean;
+  lastFlushError: string | null;
+  conflicts: OfflineConflict[];
+  registerListener: (listener: Omit<SyncListener, 'id'>) => () => void;
+  flushOfflineQueue: () => Promise<FlushResult>;
+  dismissConflict: (id: string) => void;
+};
+
+const DeliverySyncContext = createContext<DeliverySyncContextValue | undefined>(
+  undefined
+);
+
+export function DeliverySyncProvider({ children }: { children: ReactNode }) {
+  const { repartidor, recargarRepartidor } = useAuth();
+  const [realtimeStatus, setRealtimeStatus] =
+    useState<RealtimeConnectionStatus>('unconfigured');
+  const [connectivity, setConnectivity] = useState<ConnectivityMode>('online');
+  const [offlinePendingCount, setOfflinePendingCount] = useState(0);
+  const [isFlushing, setIsFlushing] = useState(false);
+  const [lastFlushError, setLastFlushError] = useState<string | null>(null);
+  const [conflicts, setConflicts] = useState<OfflineConflict[]>([]);
+
+  const listenersRef = useRef<SyncListener[]>([]);
+  const realtimeConnectedRef = useRef(false);
+  const emitOrdersRef = useRef<() => void>(() => {});
+  const emitRiderProfileRef = useRef<() => void>(() => {});
+  const emitShiftBookingsRef = useRef<() => void>(() => {});
+
+  const emitOrders = useCallback(() => {
+    listenersRef.current.forEach((l) => l.onOrdersChange?.());
+  }, []);
+
+  const emitRiderProfile = useCallback(() => {
+    listenersRef.current.forEach((l) => l.onRiderProfileChange?.());
+  }, []);
+
+  const emitShiftBookings = useCallback(() => {
+    listenersRef.current.forEach((l) => l.onShiftBookingsChange?.());
+  }, []);
+
+  useEffect(() => {
+    emitOrdersRef.current = emitOrders;
+    emitRiderProfileRef.current = emitRiderProfile;
+    emitShiftBookingsRef.current = emitShiftBookings;
+  }, [emitOrders, emitRiderProfile, emitShiftBookings]);
+
+  const registerListener = useCallback(
+    (listener: Omit<SyncListener, 'id'>) => {
+      const entry: SyncListener = { id: Symbol(), ...listener };
+      listenersRef.current = [...listenersRef.current, entry];
+      return () => {
+        listenersRef.current = listenersRef.current.filter((l) => l.id !== entry.id);
+      };
+    },
+    []
+  );
+
+  const flushOfflineQueue = useCallback(async (): Promise<FlushResult> => {
+    return offlineSyncEngine.flush();
+  }, []);
+
+  const dismissConflict = useCallback((id: string) => {
+    setConflicts((prev) => prev.filter((c) => c.id !== id));
+  }, []);
+
+  useEffect(() => {
+    offlineSyncEngine.setListeners({
+      onPendingCountChange: setOfflinePendingCount,
+      onFlushingChange: setIsFlushing,
+      onLastErrorChange: setLastFlushError,
+      onConflict: (conflict) => {
+        setConflicts((prev) => {
+          if (prev.some((c) => c.id === conflict.id)) return prev;
+          return [...prev, conflict];
+        });
+      },
+      onOrdersMerged: () => emitOrdersRef.current(),
+      onDeliveredAcked: () => {
+        void recargarRepartidor().catch((err) =>
+          console.error('Error recargando repartidor tras sync offline:', err)
+        );
+      },
+    });
+  }, [recargarRepartidor]);
+
+  useEffect(() => {
+    const riderId = repartidor?.id ?? null;
+    void offlineSyncEngine.init(riderId).then(() => {
+      setOfflinePendingCount(offlineSyncEngine.getPendingCount());
+    });
+  }, [repartidor?.id]);
+
+  useEffect(() => {
+    const unsub = subscribeConnectivity((mode) => {
+      setConnectivity(mode);
+      offlineSyncEngine.setConnectivity(mode);
+    });
+    return unsub;
+  }, []);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next === 'active' && connectivity !== 'offline') {
+        void offlineSyncEngine.flush();
+      }
+    });
+    return () => sub.remove();
+  }, [connectivity]);
+
+  useEffect(() => {
+    const riderId = repartidor?.id;
+    if (riderId == null) {
+      setRealtimeStatus('unconfigured');
+      realtimeConnectedRef.current = false;
+      return;
+    }
+
+    let pollTimer: ReturnType<typeof setInterval> | null = null;
+    let connectTimeout: ReturnType<typeof setTimeout> | null = null;
+    let appState: AppStateStatus = AppState.currentState;
+
+    const stopPolling = () => {
+      if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
+    };
+
+    const startPolling = () => {
+      if (pollTimer) return;
+      pollTimer = setInterval(() => {
+        if (appState === 'active') {
+          emitOrdersRef.current();
+        }
+      }, POLL_INTERVAL_MS);
+    };
+
+    const poolId = repartidor?.pool_id ?? null;
+
+    const sub = subscribeDeliveryRealtime({
+      riderId,
+      poolId,
+      onOrdersChange: () => emitOrdersRef.current(),
+      onRiderProfileChange: () => emitRiderProfileRef.current(),
+      onShiftBookingsChange: () => emitShiftBookingsRef.current(),
+      onConnectionStatus: (status) => {
+        setRealtimeStatus(status);
+        realtimeConnectedRef.current = status === 'connected';
+        if (status === 'connected') {
+          stopPolling();
+          if (connectTimeout) {
+            clearTimeout(connectTimeout);
+            connectTimeout = null;
+          }
+          if (connectivity !== 'offline') {
+            void offlineSyncEngine.flush();
+          }
+        } else if (status === 'disconnected') {
+          startPolling();
+        }
+      },
+    });
+
+    if (!sub.isConfigured) {
+      setRealtimeStatus('unconfigured');
+      startPolling();
+    } else {
+      setRealtimeStatus('disconnected');
+      connectTimeout = setTimeout(() => {
+        if (!realtimeConnectedRef.current) {
+          startPolling();
+        }
+      }, REALTIME_CONNECT_TIMEOUT_MS);
+    }
+
+    const appSub = AppState.addEventListener('change', (next) => {
+      appState = next;
+      if (next !== 'active') {
+        stopPolling();
+      } else if (!realtimeConnectedRef.current || !sub.isConfigured) {
+        startPolling();
+      }
+    });
+
+    return () => {
+      sub.unsubscribe();
+      stopPolling();
+      if (connectTimeout) clearTimeout(connectTimeout);
+      appSub.remove();
+      realtimeConnectedRef.current = false;
+    };
+  }, [repartidor?.id, repartidor?.pool_id, connectivity]);
+
+  return (
+    <DeliverySyncContext.Provider
+      value={{
+        realtimeStatus,
+        connectivity,
+        offlinePendingCount,
+        isFlushing,
+        lastFlushError,
+        conflicts,
+        registerListener,
+        flushOfflineQueue,
+        dismissConflict,
+      }}
+    >
+      {children}
+    </DeliverySyncContext.Provider>
+  );
+}
+
+export function useDeliverySync(options: {
+  onOrdersChange?: () => void;
+  onRiderProfileChange?: () => void;
+  onShiftBookingsChange?: () => void;
+}) {
+  const ctx = useContext(DeliverySyncContext);
+  if (!ctx) {
+    throw new Error('useDeliverySync debe usarse dentro de DeliverySyncProvider');
+  }
+
+  const ordersRef = useRef(options.onOrdersChange);
+  const riderRef = useRef(options.onRiderProfileChange);
+  const shiftsRef = useRef(options.onShiftBookingsChange);
+  ordersRef.current = options.onOrdersChange;
+  riderRef.current = options.onRiderProfileChange;
+  shiftsRef.current = options.onShiftBookingsChange;
+
+  useEffect(() => {
+    return ctx.registerListener({
+      onOrdersChange: () => ordersRef.current?.(),
+      onRiderProfileChange: () => riderRef.current?.(),
+      onShiftBookingsChange: () => shiftsRef.current?.(),
+    });
+  }, [ctx]);
+}
+
+export function useDeliveryRealtimeStatus(): RealtimeConnectionStatus {
+  const ctx = useContext(DeliverySyncContext);
+  if (!ctx) {
+    throw new Error('useDeliveryRealtimeStatus debe usarse dentro de DeliverySyncProvider');
+  }
+  return ctx.realtimeStatus;
+}
+
+export function useOfflineSync() {
+  const ctx = useContext(DeliverySyncContext);
+  if (!ctx) {
+    throw new Error('useOfflineSync debe usarse dentro de DeliverySyncProvider');
+  }
+  return {
+    connectivity: ctx.connectivity,
+    offlinePendingCount: ctx.offlinePendingCount,
+    isFlushing: ctx.isFlushing,
+    lastFlushError: ctx.lastFlushError,
+    conflicts: ctx.conflicts,
+    flushOfflineQueue: ctx.flushOfflineQueue,
+    dismissConflict: ctx.dismissConflict,
+  };
+}

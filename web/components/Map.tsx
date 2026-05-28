@@ -27,12 +27,15 @@ export interface MapLocation {
   name: string
   address: string
   position: [number, number]
-  type?: "business" | "order" | "rider" | "current"
+  type?: "business" | "order" | "rider" | "current" | "poolLocale" | "poolStop"
+  /** Etiqueta opaca en pins del pool (L1, P2, …). */
+  stopLabel?: string
+  stopKind?: "pickup" | "delivery"
   status?: string
   description?: string
   amount?: number
   vehicleType?: string
-  available?: boolean
+  on_shift?: boolean
   businessId?: number
   assignedRiderId?: number
   clientPhone?: string
@@ -62,7 +65,14 @@ interface MapProps {
 }
 
 // Función para crear iconos personalizados
-function createCustomIcon(type: "business" | "order" | "rider" | "current", status?: string, vehicleType?: string, available?: boolean) {
+function createCustomIcon(
+  type: "business" | "order" | "rider" | "current" | "poolLocale" | "poolStop",
+  status?: string,
+  vehicleType?: string,
+  onShift?: boolean,
+  stopLabel?: string,
+  stopKind?: "pickup" | "delivery",
+) {
   if (typeof window === "undefined") return null
 
   const L = require("leaflet")
@@ -71,7 +81,34 @@ function createCustomIcon(type: "business" | "order" | "rider" | "current", stat
   let iconSize: [number, number] = [32, 32]
   let iconAnchor: [number, number] = [16, 32]
 
-  if (type === "business") {
+
+  if (type === "poolLocale" || type === "poolStop") {
+    const label = stopLabel ?? "·"
+    const bg =
+      type === "poolLocale"
+        ? "#64748b"
+        : stopKind === "pickup"
+          ? "#d97706"
+          : "#7c3aed"
+    iconSize = [22, 22]
+    iconAnchor = [11, 11]
+    iconHtml = `<div style="
+        background: ${bg};
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        border: 2px solid white;
+        box-shadow: 0 1px 4px rgba(0,0,0,0.35);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: white;
+        font-size: 9px;
+        font-weight: 700;
+        font-family: system-ui, sans-serif;
+        line-height: 1;
+      ">${label}</div>`
+  } else if (type === "business") {
     // Icono de tienda (store) - azul
     iconHtml = `
       <div style="
@@ -137,8 +174,8 @@ function createCustomIcon(type: "business" | "order" | "rider" | "current", stat
     iconSize = [24, 24]
     iconAnchor = [12, 12]
   } else if (type === "rider") {
-    // Icono de rider - color según disponibilidad y tipo de vehículo
-    let color = available ? "#10b981" : "#6b7280" // verde si disponible, gris si no
+    // Icono de rider - color según turno activo y tipo de vehículo
+    let color = onShift ? "#10b981" : "#6b7280" // verde si en turno, gris si no
     let emoji = "🚴" // bicicleta por defecto
     if (vehicleType === "MOTORCYCLE") emoji = "🏍️"
     if (vehicleType === "CAR") emoji = "🚗"
@@ -160,7 +197,7 @@ function createCustomIcon(type: "business" | "order" | "rider" | "current", stat
           color: white;
           font-size: 24px;
         ">${emoji}</div>
-        ${available ? `
+        ${onShift ? `
           <div style="
             position: absolute;
             top: -2px;
@@ -222,24 +259,39 @@ export function Map({ apiKey, center = [-34.6037, -58.3816], zoom = 13, location
           minZoom={1}
         />
         {locations.map((location) => {
-          const icon = location.type ? createCustomIcon(location.type, location.status, location.vehicleType, location.available) : undefined
-          // Usar tipo + id para garantizar keys únicas
-          const uniqueKey = `${location.type || 'unknown'}-${location.id}`
-          
-          // Determinar si mostrar todos los campos o solo los básicos
-          // Si es un pedido (order), solo mostrar campos adicionales si pertenece al comercio seleccionado
-          const isOwnOrder = location.type === "order" && selectedBusinessId && location.businessId === selectedBusinessId
-          const showAllFields = location.type !== "order" || isOwnOrder || !selectedBusinessId
+          const icon = location.type
+            ? createCustomIcon(
+                location.type,
+                location.status,
+                location.vehicleType,
+                location.on_shift,
+                location.stopLabel,
+                location.stopKind,
+              )
+            : undefined
+          const uniqueKey = `${location.type || "unknown"}-${location.stopLabel ?? location.id}`
+          const isPoolPin = location.type === "poolLocale" || location.type === "poolStop"
+          const isOwnOrder =
+            location.type === "order" && selectedBusinessId && location.businessId === selectedBusinessId
+          const showAllFields =
+            !isPoolPin && (location.type !== "order" || isOwnOrder || !selectedBusinessId)
           
           return (
             <Marker key={uniqueKey} position={location.position} icon={icon}>
               <Popup>
-                <div style={{ minWidth: "200px" }}>
+                <div style={{ minWidth: isPoolPin ? "120px" : "200px" }}>
                   <b style={{ fontSize: "14px", display: "block", marginBottom: "4px" }}>{location.name}</b>
-                  {location.description && (
+                  {!isPoolPin && location.description && (
                     <p style={{ fontSize: "12px", margin: "4px 0", color: "#666" }}>{location.description}</p>
                   )}
-                  <p style={{ fontSize: "11px", margin: "4px 0", color: "#888" }}>{location.address}</p>
+                  {!isPoolPin && (
+                    <p style={{ fontSize: "11px", margin: "4px 0", color: "#888" }}>{location.address}</p>
+                  )}
+                  {isPoolPin && (
+                    <p style={{ fontSize: "11px", margin: "4px 0", color: "#888" }}>
+                      {location.type === "poolLocale" ? "Otro local del pool" : "Parada del pool"}
+                    </p>
+                  )}
                   {location.status && (
                     <span
                       style={{
@@ -287,7 +339,7 @@ export function Map({ apiKey, center = [-34.6037, -58.3816], zoom = 13, location
                       <span style={{ fontWeight: "bold" }}>Vehículo:</span> {location.vehicleType}
                     </p>
                   )}
-                  {location.available !== undefined && (
+                  {location.on_shift !== undefined && (
                     <span
                       style={{
                         display: "inline-block",
@@ -296,11 +348,11 @@ export function Map({ apiKey, center = [-34.6037, -58.3816], zoom = 13, location
                         fontSize: "10px",
                         fontWeight: "bold",
                         marginTop: "4px",
-                        backgroundColor: location.available ? "#d1fae5" : "#e5e7eb",
-                        color: location.available ? "#065f46" : "#374151",
+                        backgroundColor: location.on_shift ? "#d1fae5" : "#e5e7eb",
+                        color: location.on_shift ? "#065f46" : "#374151",
                       }}
                     >
-                      {location.available ? "Disponible" : "No disponible"}
+                      {location.on_shift ? "En turno" : "Fuera de turno"}
                     </span>
                   )}
                 </div>

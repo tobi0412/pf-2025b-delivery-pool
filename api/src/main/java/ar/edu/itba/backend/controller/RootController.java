@@ -11,6 +11,15 @@ import java.util.Map;
 @RestController
 public class RootController {
 
+    @GetMapping("/health")
+    public ResponseEntity<Map<String, Object>> health() {
+        Map<String, Object> response = new HashMap<>();
+        response.put("status", "running");
+        response.put("service", "DeliveryPool API");
+        response.put("environment", System.getenv().getOrDefault("SPRING_PROFILES_ACTIVE", "development"));
+        return ResponseEntity.ok(response);
+    }
+
     @GetMapping("/")
     public ResponseEntity<Map<String, Object>> root() {
         Map<String, Object> response = new HashMap<>();

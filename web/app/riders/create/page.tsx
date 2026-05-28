@@ -2,10 +2,10 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { Bike, ArrowLeft, CheckCircle2, AlertCircle } from "lucide-react"
+import { Bike, CheckCircle2, AlertCircle } from "lucide-react"
 import { Card } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
 import { CreateRiderForm } from "@/components/CreateRiderForm"
+import { CommerceAppScreen } from "@/components/CommerceAppScreen"
 
 const API_CONFIG = {
   baseUrl:
@@ -29,20 +29,9 @@ export default function CreateRiderPage() {
   }
 
   return (
-    <main className="min-h-screen bg-gradient-to-br from-background via-muted to-background p-4 md:p-8">
-      <div className="max-w-2xl mx-auto">
-        {/* Header */}
+    <CommerceAppScreen mainClassName="p-4 md:p-8">
+      <div className="mx-auto max-w-2xl">
         <div className="mb-8">
-          <div className="flex items-center gap-4 mb-4">
-            <Button
-              variant="outline"
-              onClick={() => router.push("/riders")}
-              className="flex items-center gap-2"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              Volver
-            </Button>
-          </div>
           <div className="flex items-center gap-3">
             <div className="p-3 bg-primary rounded-lg shadow-lg">
               <Bike className="h-8 w-8 text-primary-foreground" />
@@ -87,6 +76,6 @@ export default function CreateRiderPage() {
           onSuccess={handleSuccess}
         />
       </div>
-    </main>
+    </CommerceAppScreen>
   )
 }

@@ -1,0 +1,161 @@
+package ar.edu.itba.backend.security;
+
+import ar.edu.itba.backend.model.Business;
+import ar.edu.itba.backend.model.Pool;
+import ar.edu.itba.backend.model.PoolInviteeType;
+import ar.edu.itba.backend.model.Rider;
+import ar.edu.itba.backend.persistence.BusinessJpaDao;
+import ar.edu.itba.backend.persistence.PoolInvitationJpaDao;
+import ar.edu.itba.backend.persistence.PoolJpaDao;
+import ar.edu.itba.backend.persistence.PoolShiftSlotJpaDao;
+import ar.edu.itba.backend.persistence.RiderJpaDao;
+
+import java.time.LocalDateTime;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+import java.util.Optional;
+
+import org.springframework.security.core.Authentication;
+
+@Component("poolAuthz")
+public class PoolAuthorization {
+
+    private final PoolJpaDao poolJpaDao;
+    private final BusinessJpaDao businessJpaDao;
+    private final PoolShiftSlotJpaDao poolShiftSlotJpaDao;
+    private final PoolInvitationJpaDao poolInvitationJpaDao;
+    private final RiderJpaDao riderJpaDao;
+
+    public PoolAuthorization(
+        PoolJpaDao poolJpaDao,
+        BusinessJpaDao businessJpaDao,
+        PoolShiftSlotJpaDao poolShiftSlotJpaDao,
+        PoolInvitationJpaDao poolInvitationJpaDao,
+        RiderJpaDao riderJpaDao
+    ) {
+        this.poolJpaDao = poolJpaDao;
+        this.businessJpaDao = businessJpaDao;
+        this.poolShiftSlotJpaDao = poolShiftSlotJpaDao;
+        this.poolInvitationJpaDao = poolInvitationJpaDao;
+        this.riderJpaDao = riderJpaDao;
+    }
+
+    public boolean isAdmin(Authentication auth) {
+        return AuthUserIds.hasAuthority(auth, "ROLE_ADMIN");
+    }
+
+    public boolean canUpdatePool(Authentication authentication, long poolId) {
+        if (isAdmin(authentication)) {
+            return true;
+        }
+        return isPoolOwner(authentication, poolId);
+    }
+
+    public boolean canManagePoolMembership(Authentication authentication, long poolId) {
+        if (isAdmin(authentication)) {
+            return true;
+        }
+        return isPoolOwner(authentication, poolId);
+    }
+
+    /** Editar slot: mismo criterio que administrar el pool. */
+    public boolean canManageShiftSlot(Authentication authentication, long slotId) {
+        return poolShiftSlotJpaDao.findById(slotId)
+            .map(slot -> canUpdatePool(authentication, slot.getPool().getId()))
+            .orElse(false);
+    }
+
+    /** Términos del pool: miembros, invitación vigente o admin. */
+    public boolean canViewPoolTerms(Authentication authentication, long poolId, String invitationToken) {
+        if (canViewPoolRoster(authentication, poolId)) {
+            return true;
+        }
+        if (isRiderInPool(authentication, poolId)) {
+            return true;
+        }
+        if (invitationToken == null || invitationToken.isBlank()) {
+            return false;
+        }
+        return poolInvitationJpaDao.findByToken(invitationToken.trim())
+            .filter(inv -> inv.getPool().getId().equals(poolId))
+            .filter(inv -> inv.getConsumedAt() == null)
+            .filter(inv -> inv.getExpiresAt().isAfter(LocalDateTime.now()))
+            .isPresent();
+    }
+
+    public boolean canViewShiftAvailability(Authentication authentication, long poolId, String invitationToken) {
+        if (canViewPoolRoster(authentication, poolId)) {
+            return true;
+        }
+        if (isRiderInPool(authentication, poolId)) {
+            return true;
+        }
+        if (invitationToken == null || invitationToken.isBlank()) {
+            return false;
+        }
+        return poolInvitationJpaDao.findByToken(invitationToken.trim())
+            .filter(inv -> inv.getPool().getId().equals(poolId))
+            .filter(inv -> inv.getInviteeType() == PoolInviteeType.RIDER)
+            .filter(inv -> inv.getConsumedAt() == null)
+            .filter(inv -> inv.getExpiresAt().isAfter(LocalDateTime.now()))
+            .isPresent();
+    }
+
+    public boolean isRiderInPool(Authentication authentication, long poolId) {
+        Optional<String> sub = AuthUserIds.jwtSubject(authentication);
+        if (sub.isEmpty()) {
+            return false;
+        }
+        return riderJpaDao.findByAuthUserId(sub.get())
+            .map(Rider::getPool)
+            .filter(p -> p != null && p.getId().equals(poolId))
+            .isPresent();
+    }
+
+    /** CBU / datos de cobro: miembros comercio, admin del pool o rider del pool. */
+    public boolean canViewPoolPayoutInfo(Authentication authentication, long poolId) {
+        if (canViewPoolRoster(authentication, poolId)) {
+            return true;
+        }
+        return isRiderInPool(authentication, poolId);
+    }
+
+    public boolean isPoolAdmin(Authentication authentication, long poolId) {
+        if (isAdmin(authentication)) {
+            return true;
+        }
+        return isPoolOwner(authentication, poolId);
+    }
+
+    /** Ver roster: administradores globales o cualquier comercio miembro del pool. */
+    public boolean canViewPoolRoster(Authentication authentication, long poolId) {
+        if (isAdmin(authentication)) {
+            return true;
+        }
+        Optional<String> sub = AuthUserIds.jwtSubject(authentication);
+        if (sub.isEmpty()) {
+            return false;
+        }
+        List<Business> mine = businessJpaDao.findByAuthUserId(sub.get());
+        for (Business b : mine) {
+            if (b.getPool() != null && b.getPool().getId().equals(poolId)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean isPoolOwner(Authentication authentication, long poolId) {
+        Optional<String> sub = AuthUserIds.jwtSubject(authentication);
+        if (sub.isEmpty()) {
+            return false;
+        }
+        Pool pool = poolJpaDao.findById(poolId).orElse(null);
+        if (pool == null || pool.getAdminBusinessId() == null) {
+            return false;
+        }
+        Business b = businessJpaDao.findById(pool.getAdminBusinessId()).orElse(null);
+        return b != null && sub.get().equals(b.getAuthUserId());
+    }
+}

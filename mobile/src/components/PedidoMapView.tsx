@@ -1,33 +1,52 @@
-import React, { useEffect, useState, useMemo, useRef } from 'react';
-import { View, StyleSheet, ActivityIndicator, Text, Dimensions } from 'react-native';
+import React, { useEffect, useState, useMemo, useRef, useCallback } from 'react';
+import { View, StyleSheet, Text, Dimensions } from 'react-native';
 import MapView, { Marker, Polyline, PROVIDER_DEFAULT, Region } from 'react-native-maps';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import type { ComponentProps } from 'react';
 import { PedidoResponse, OrderStatus } from '../types/pedido';
-import { geocodingService, Coordinates } from '../services/geocoding.service';
+import { Coordinates, geocodingService } from '../services/geocoding.service';
 import { routeService, RouteCoordinate } from '../services/route.service';
+import { ubicacionApi } from '../services/api.service';
+import { coordinatesFromStored } from '../utils/coordinates';
 
 interface PedidoMapViewProps {
   pedido: PedidoResponse;
   repartidorLocation?: Coordinates | null;
 }
 
+type MciName = ComponentProps<typeof MaterialCommunityIcons>['name'];
+
+const MARKER_COLORS = {
+  rider: '#8b5cf6',
+  business: '#3b82f6',
+  destination: '#10b981',
+} as const;
+
 const { width, height } = Dimensions.get('window');
 const ASPECT_RATIO = width / height;
 const LATITUDE_DELTA = 0.02;
 const LONGITUDE_DELTA = LATITUDE_DELTA * ASPECT_RATIO;
+const REGION_PADDING = 1.4;
+const ZOOM_ANIMATION_MS = 300;
 
-// Caché para evitar recálculos innecesarios (limitado a 50 entradas)
 const routeCache = new Map<string, {
   route1: RouteCoordinate[];
   route2: RouteCoordinate[];
-  info: any;
+  info: RouteInfo | null;
 }>();
 
-// Limpiar caché cuando exceda el límite
+type RouteInfo = {
+  distance1?: string;
+  duration1?: string;
+  distance2?: string;
+  duration2?: string;
+  totalDistance?: string;
+  totalDuration?: string;
+};
+
 const MAX_CACHE_SIZE = 50;
 const cleanCache = () => {
   if (routeCache.size > MAX_CACHE_SIZE) {
-    // Eliminar las entradas más antiguas (primera mitad)
     const entriesToDelete = Math.floor(routeCache.size / 2);
     const keys = Array.from(routeCache.keys());
     for (let i = 0; i < entriesToDelete; i++) {
@@ -36,323 +55,375 @@ const cleanCache = () => {
   }
 };
 
+function regionFromPoints(points: Coordinates[]): Region {
+  if (points.length === 0) {
+    return {
+      latitude: -34.6037,
+      longitude: -58.3816,
+      latitudeDelta: LATITUDE_DELTA * 5,
+      longitudeDelta: LONGITUDE_DELTA * 5,
+    };
+  }
+
+  const minLat = Math.min(...points.map((p) => p.latitude));
+  const maxLat = Math.max(...points.map((p) => p.latitude));
+  const minLng = Math.min(...points.map((p) => p.longitude));
+  const maxLng = Math.max(...points.map((p) => p.longitude));
+
+  const centerLat = (minLat + maxLat) / 2;
+  const centerLng = (minLng + maxLng) / 2;
+  const latDelta = Math.max((maxLat - minLat) * REGION_PADDING, LATITUDE_DELTA);
+  const lngDelta = Math.max((maxLng - minLng) * REGION_PADDING, LONGITUDE_DELTA);
+
+  return {
+    latitude: centerLat,
+    longitude: centerLng,
+    latitudeDelta: latDelta,
+    longitudeDelta: lngDelta,
+  };
+}
+
+/** Marcador en mapa: emoji en Text (los iconos vectoriales no se rasterizan en Marker). */
+function MapPointMarker({ glyph, color }: { glyph: string; color: string }) {
+  return (
+    <View style={[markerStyles.wrap, { borderColor: color }]} collapsable={false}>
+      <Text style={markerStyles.glyph}>{glyph}</Text>
+    </View>
+  );
+}
+
+function MapLegend() {
+  const items: { icon: MciName; color: string; label: string }[] = [
+    { icon: 'moped', color: MARKER_COLORS.rider, label: 'Vos' },
+    { icon: 'store', color: MARKER_COLORS.business, label: 'Local' },
+    { icon: 'home-map-marker', color: MARKER_COLORS.destination, label: 'Entrega' },
+  ];
+
+  return (
+    <View style={styles.legend} pointerEvents="none">
+      {items.map((item) => (
+        <View key={item.label} style={styles.legendItem}>
+          <View style={[markerStyles.legendDot, { borderColor: item.color }]}>
+            <MaterialCommunityIcons name={item.icon} size={14} color={item.color} />
+          </View>
+          <Text style={styles.legendLabel}>{item.label}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 export default function PedidoMapView({ pedido, repartidorLocation }: PedidoMapViewProps) {
-  const [loadingRoutes, setLoadingRoutes] = useState(false);
+  const mapRef = useRef<MapView>(null);
   const [error, setError] = useState<string | null>(null);
   const [repartidorCoords, setRepartidorCoords] = useState<Coordinates | null>(repartidorLocation || null);
   const [comercioCoords, setComercioCoords] = useState<Coordinates | null>(null);
   const [destinoCoords, setDestinoCoords] = useState<Coordinates | null>(null);
   const [route1Coordinates, setRoute1Coordinates] = useState<RouteCoordinate[]>([]);
   const [route2Coordinates, setRoute2Coordinates] = useState<RouteCoordinate[]>([]);
-  const [routeInfo, setRouteInfo] = useState<{ 
-    distance1?: string; 
-    duration1?: string;
-    distance2?: string; 
-    duration2?: string;
-    totalDistance?: string;
-    totalDuration?: string;
-  } | null>(null);
-  
-  // Ref para evitar recálculos innecesarios
-  const loadingRef = React.useRef(false);
-  const pedidoIdRef = React.useRef<number | null>(null);
+  const [routeInfo, setRouteInfo] = useState<RouteInfo | null>(null);
 
-  // Resetear todo cuando cambia el pedido
+  const loadingRef = useRef(false);
+  const pedidoIdRef = useRef<number | null>(null);
+  const [tracksMarkerViews, setTracksMarkerViews] = useState(true);
+  const [mapReady, setMapReady] = useState(false);
+
   useEffect(() => {
     if (pedidoIdRef.current !== pedido.id) {
       pedidoIdRef.current = pedido.id;
-      // Resetear todo el estado
       setComercioCoords(null);
       setDestinoCoords(null);
       setRoute1Coordinates([]);
       setRoute2Coordinates([]);
       setRouteInfo(null);
       setError(null);
-      setLoadingRoutes(false);
       loadingRef.current = false;
     }
-    
+
     if (repartidorLocation) {
       setRepartidorCoords(repartidorLocation);
     }
   }, [pedido.id, repartidorLocation]);
 
-  // Cargar coordenadas y rutas en paralelo, sin bloquear el render
-  // Siempre cargar desde cero, no depender de estado previo
-  useEffect(() => {
-    let isMounted = true;
-    let cancelled = false;
-    
-    const cargarTodo = async () => {
-      // Esperar un tick para asegurar que el reset del estado anterior se complete
-      await new Promise(resolve => setTimeout(resolve, 0));
-      
-      if (!isMounted || cancelled || loadingRef.current) return;
-      
-      loadingRef.current = true;
-      
-      try {
-        setError(null);
-        setLoadingRoutes(true);
-
-        // Siempre geocodificar desde cero, no usar coordenadas previas
-        const [comercio, destino] = await Promise.all([
-          geocodingService.geocodeWithCache(pedido.business.address),
-          geocodingService.geocodeWithCache(pedido.destination_address)
-        ]);
-
-        if (!isMounted || cancelled) {
-          loadingRef.current = false;
-          return;
-        }
-
-        if (!comercio || !destino) {
-          setError('No se pudieron encontrar las ubicaciones');
-          setLoadingRoutes(false);
-          loadingRef.current = false;
-          return;
-        }
-
-        setComercioCoords(comercio);
-        setDestinoCoords(destino);
-        
-        // Calcular rutas inmediatamente después con las coordenadas obtenidas
-        await calcularRutas(comercio, destino);
-        loadingRef.current = false;
-      } catch (error) {
-        console.error('Error cargando coordenadas:', error);
-        if (isMounted && !cancelled) {
-          setError('Error cargando el mapa');
-          setLoadingRoutes(false);
-        }
-        loadingRef.current = false;
-      }
-    };
-    
-    const calcularRutas = async (comercio: Coordinates, destino: Coordinates) => {
-      if (!isMounted || cancelled) return;
-      
+  const cargarMapaYRuta = useCallback(
+    async (cacheKey: string | undefined, comercio: Coordinates, destino: Coordinates) => {
       const currentRepartidorCoords = repartidorLocation || repartidorCoords;
-      const cacheKey = `${pedido.id}-${pedido.status}-${repartidorLocation?.latitude}-${repartidorLocation?.longitude}`;
-      
-      // Verificar caché
-      if (routeCache.has(cacheKey)) {
-        const cached = routeCache.get(cacheKey)!;
-        if (isMounted && !cancelled) {
-          setRoute1Coordinates(cached.route1);
-          setRoute2Coordinates(cached.route2);
-          setRouteInfo(cached.info);
-          setLoadingRoutes(false);
-        }
-        return;
-      }
-      
-      await cargarMapaYRuta(cacheKey, comercio, destino);
-    };
-    
-    cargarTodo();
-    
-    return () => {
-      cancelled = true;
-      isMounted = false;
-      loadingRef.current = false;
-    };
-  }, [pedido.id, pedido.status, pedido.business.address, pedido.destination_address, repartidorLocation?.latitude, repartidorLocation?.longitude]);
 
-  const cargarMapaYRuta = async (cacheKey?: string, comercio?: Coordinates, destino?: Coordinates) => {
-    try {
-      // Usar coordenadas pasadas como parámetro o las del estado
-      const comercioFinal = comercio || comercioCoords;
-      const destinoFinal = destino || destinoCoords;
-      
-      if (!comercioFinal || !destinoFinal) {
-        console.warn('⚠️ Intentando calcular ruta sin coordenadas');
-        return;
-      }
-
-      // Calcular rutas según el estado del pedido
-      const currentRepartidorCoords = repartidorLocation || repartidorCoords;
-      
       let route1: RouteCoordinate[] = [];
       let route2: RouteCoordinate[] = [];
-      let info: any = null;
-      
+      let info: RouteInfo | null = null;
+
       if (pedido.status === OrderStatus.ASSIGNED && currentRepartidorCoords) {
-        // Estado ASIGNADO: Mostrar dos rutas
         try {
-          const route1Data = await routeService.calculateRoute(currentRepartidorCoords, comercioFinal);
-          const route2Data = await routeService.calculateRoute(comercioFinal, destinoFinal);
-          
+          const route1Data = await routeService.calculateRoute(currentRepartidorCoords, comercio);
+          const route2Data = await routeService.calculateRoute(comercio, destino);
+
           route1 = route1Data.coordinates;
           route2 = route2Data.coordinates;
-
-          const totalDistance = route1Data.distance + route2Data.distance;
-          const totalDuration = route1Data.duration + route2Data.duration;
-
           info = {
             distance1: routeService.formatDistance(route1Data.distance),
             duration1: routeService.formatDuration(route1Data.duration),
             distance2: routeService.formatDistance(route2Data.distance),
             duration2: routeService.formatDuration(route2Data.duration),
-            totalDistance: routeService.formatDistance(totalDistance),
-            totalDuration: routeService.formatDuration(totalDuration),
+            totalDistance: routeService.formatDistance(route1Data.distance + route2Data.distance),
+            totalDuration: routeService.formatDuration(route1Data.duration + route2Data.duration),
           };
-        } catch (routeError) {
-          console.error('Error calculando rutas:', routeError);
-          // Fallback: ruta comercio → destino
+        } catch {
           try {
-            const route = await routeService.calculateRoute(comercioFinal, destinoFinal);
+            const route = await routeService.calculateRoute(comercio, destino);
             route1 = route.coordinates;
-            route2 = [];
             info = {
               totalDistance: routeService.formatDistance(route.distance),
               totalDuration: routeService.formatDuration(route.duration),
             };
-          } catch (fallbackError) {
-            console.error('Error en ruta de respaldo:', fallbackError);
+          } catch {
+            /* sin ruta */
           }
         }
       } else if (pedido.status === OrderStatus.IN_TRAVEL && currentRepartidorCoords) {
-        // Estado EN_CAMINO: Mostrar una ruta directa
         try {
-          const route = await routeService.calculateRoute(currentRepartidorCoords, destinoFinal);
+          const route = await routeService.calculateRoute(currentRepartidorCoords, destino);
           route1 = route.coordinates;
-          route2 = [];
           info = {
             totalDistance: routeService.formatDistance(route.distance),
             totalDuration: routeService.formatDuration(route.duration),
           };
-        } catch (routeError) {
-          console.error('Error calculando ruta:', routeError);
+        } catch {
+          /* sin ruta */
         }
       } else {
-        // Si no hay ubicación del repartidor, mostrar ruta comercio → destino
         try {
-          const route = await routeService.calculateRoute(comercioFinal, destinoFinal);
+          const route = await routeService.calculateRoute(comercio, destino);
           route1 = route.coordinates;
-          route2 = [];
           info = {
             totalDistance: routeService.formatDistance(route.distance),
             totalDuration: routeService.formatDuration(route.duration),
           };
-        } catch (routeError) {
-          console.error('Error calculando ruta:', routeError);
+        } catch {
+          /* sin ruta */
         }
       }
 
-      // Guardar en caché si se proporcionó la clave
       if (cacheKey && route1.length > 0) {
         routeCache.set(cacheKey, { route1, route2, info });
-        cleanCache(); // Limpiar caché si es necesario
+        cleanCache();
       }
 
-      // Validar coordenadas antes de actualizar
-      const validRoute1 = route1.filter(coord => 
-        typeof coord.latitude === 'number' && 
-        typeof coord.longitude === 'number' &&
-        !isNaN(coord.latitude) && 
-        !isNaN(coord.longitude) &&
-        coord.latitude >= -90 && coord.latitude <= 90 &&
-        coord.longitude >= -180 && coord.longitude <= 180
-      );
-      
-      const validRoute2 = route2.filter(coord => 
-        typeof coord.latitude === 'number' && 
-        typeof coord.longitude === 'number' &&
-        !isNaN(coord.latitude) && 
-        !isNaN(coord.longitude) &&
-        coord.latitude >= -90 && coord.latitude <= 90 &&
-        coord.longitude >= -180 && coord.longitude <= 180
-      );
+      const valid = (coords: RouteCoordinate[]) =>
+        coords.filter(
+          (c) =>
+            typeof c.latitude === 'number' &&
+            typeof c.longitude === 'number' &&
+            !isNaN(c.latitude) &&
+            !isNaN(c.longitude),
+        );
 
-      console.log(`🗺️ Rutas calculadas - Ruta1: ${validRoute1.length} puntos, Ruta2: ${validRoute2.length} puntos`);
-
-      // Actualizar estado
-      setRoute1Coordinates(validRoute1);
-      setRoute2Coordinates(validRoute2);
+      setRoute1Coordinates(valid(route1));
+      setRoute2Coordinates(valid(route2));
       setRouteInfo(info);
-      setLoadingRoutes(false);
-    } catch (error) {
-      console.error('Error cargando ruta:', error);
-      setError('Error calculando la ruta');
-      setLoadingRoutes(false);
-    }
-  };
+    },
+    [pedido.status, repartidorLocation, repartidorCoords],
+  );
 
-  // Calcular región para mostrar todos los puntos relevantes
-  // IMPORTANTE: Todos los hooks deben estar antes de cualquier return condicional
-  const currentRepartidorCoords = repartidorLocation || repartidorCoords;
-  
-  const mapRegion: Region = useMemo(() => {
-    // Si no hay coordenadas todavía, usar coordenadas por defecto (centro de la ciudad)
-    // Esto permite que el mapa se renderice inmediatamente
-    if (!comercioCoords || !destinoCoords) {
-      // Coordenadas aproximadas del centro (puedes ajustar según tu ubicación)
-      return {
-        latitude: -34.6037, // Buenos Aires por defecto
-        longitude: -58.3816,
-        latitudeDelta: LATITUDE_DELTA * 5,
-        longitudeDelta: LONGITUDE_DELTA * 5,
-      };
-    }
-    
-    const allPoints: Coordinates[] = [comercioCoords, destinoCoords];
-    if (currentRepartidorCoords) {
-      allPoints.push(currentRepartidorCoords);
-    }
+  useEffect(() => {
+    let isMounted = true;
+    let cancelled = false;
 
-    const minLat = Math.min(...allPoints.map(p => p.latitude));
-    const maxLat = Math.max(...allPoints.map(p => p.latitude));
-    const minLng = Math.min(...allPoints.map(p => p.longitude));
-    const maxLng = Math.max(...allPoints.map(p => p.longitude));
+    const cargarTodo = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      if (!isMounted || cancelled || loadingRef.current) return;
 
-    const centerLat = (minLat + maxLat) / 2;
-    const centerLng = (minLng + maxLng) / 2;
-    const latDelta = Math.max((maxLat - minLat) * 1.5, LATITUDE_DELTA);
-    const lngDelta = Math.max((maxLng - minLng) * 1.5, LONGITUDE_DELTA);
+      loadingRef.current = true;
 
-    return {
-      latitude: centerLat,
-      longitude: centerLng,
-      latitudeDelta: latDelta,
-      longitudeDelta: lngDelta,
+      try {
+        setError(null);
+
+        let comercio = coordinatesFromStored(
+          pedido.business.latitude,
+          pedido.business.longitude,
+        );
+        let destino = coordinatesFromStored(
+          pedido.destination_latitude,
+          pedido.destination_longitude,
+        );
+
+        let comercioPorGeocode = false;
+        let destinoPorGeocode = false;
+
+        if (!comercio && pedido.business.address?.trim()) {
+          const g = await geocodingService.geocodeWithCache(pedido.business.address.trim());
+          comercio = g;
+          comercioPorGeocode = !!g;
+        }
+        if (!destino && pedido.destination_address?.trim()) {
+          const g = await geocodingService.geocodeWithCache(pedido.destination_address.trim());
+          destino = g;
+          destinoPorGeocode = !!g;
+        }
+
+        if (!comercio || !destino) {
+          setError(
+            'No hay coordenadas guardadas ni se pudo geocodificar el local o el destino (sin dirección o sin red). Revisá el pedido en el servidor o la clave Geoapify.',
+          );
+          loadingRef.current = false;
+          return;
+        }
+
+        try {
+          if (comercioPorGeocode) {
+            await ubicacionApi.persistirComercioSiFaltaban(
+              pedido.business.id,
+              comercio.latitude,
+              comercio.longitude,
+            );
+          }
+          if (destinoPorGeocode) {
+            await ubicacionApi.persistirDestinoPedidoSiFaltaban(
+              pedido.id,
+              destino.latitude,
+              destino.longitude,
+            );
+          }
+        } catch (persistErr) {
+          console.warn('No se pudieron guardar coords en el servidor tras geocode:', persistErr);
+        }
+
+        setComercioCoords(comercio);
+        setDestinoCoords(destino);
+
+        const currentRepartidorCoords = repartidorLocation || repartidorCoords;
+        const cacheKey = `${pedido.id}-${pedido.status}-${repartidorLocation?.latitude}-${repartidorLocation?.longitude}`;
+
+        if (routeCache.has(cacheKey)) {
+          const cached = routeCache.get(cacheKey)!;
+          if (isMounted && !cancelled) {
+            setRoute1Coordinates(cached.route1);
+            setRoute2Coordinates(cached.route2);
+            setRouteInfo(cached.info);
+          }
+        } else {
+          await cargarMapaYRuta(cacheKey, comercio, destino);
+        }
+      } catch {
+        if (isMounted && !cancelled) {
+          setError('Error cargando el mapa');
+        }
+      } finally {
+        loadingRef.current = false;
+      }
     };
-  }, [comercioCoords, destinoCoords, currentRepartidorCoords]);
 
-  // Verificar que las coordenadas de las rutas sean válidas
-  const validRoute1 = useMemo(() => {
-    const valid = route1Coordinates.filter(coord => 
-      typeof coord.latitude === 'number' && 
-      typeof coord.longitude === 'number' &&
-      !isNaN(coord.latitude) && 
-      !isNaN(coord.longitude) &&
-      coord.latitude >= -90 && coord.latitude <= 90 &&
-      coord.longitude >= -180 && coord.longitude <= 180
-    );
-    if (valid.length > 0) {
-      console.log(`✅ Ruta 1 válida: ${valid.length} puntos, primer punto:`, valid[0]);
-    }
-    return valid;
-  }, [route1Coordinates]);
-  
-  const validRoute2 = useMemo(() => {
-    const valid = route2Coordinates.filter(coord => 
-      typeof coord.latitude === 'number' && 
-      typeof coord.longitude === 'number' &&
-      !isNaN(coord.latitude) && 
-      !isNaN(coord.longitude) &&
-      coord.latitude >= -90 && coord.latitude <= 90 &&
-      coord.longitude >= -180 && coord.longitude <= 180
-    );
-    if (valid.length > 0) {
-      console.log(`✅ Ruta 2 válida: ${valid.length} puntos, primer punto:`, valid[0]);
-    }
-    return valid;
-  }, [route2Coordinates]);
+    cargarTodo();
 
-  // Ahora sí, los returns condicionales después de todos los hooks
-  // Renderizar el mapa inmediatamente, incluso sin coordenadas (usará valores por defecto)
-  // Solo mostrar error si hay un error real
+    return () => {
+      cancelled = true;
+      isMounted = false;
+      loadingRef.current = false;
+    };
+  }, [
+    pedido.id,
+    pedido.status,
+    pedido.business.latitude,
+    pedido.business.longitude,
+    pedido.destination_latitude,
+    pedido.destination_longitude,
+    pedido.business.address,
+    pedido.destination_address,
+    pedido.business.id,
+    repartidorLocation?.latitude,
+    repartidorLocation?.longitude,
+    cargarMapaYRuta,
+    repartidorCoords,
+    repartidorLocation,
+  ]);
+
+  const currentRepartidorCoords = repartidorLocation || repartidorCoords;
+
+  const mapRegion: Region = useMemo(() => {
+    if (!comercioCoords || !destinoCoords) {
+      return regionFromPoints([]);
+    }
+
+    let focusPoints: Coordinates[];
+
+    if (pedido.status === OrderStatus.IN_TRAVEL && currentRepartidorCoords) {
+      focusPoints = [currentRepartidorCoords, destinoCoords];
+    } else if (pedido.status === OrderStatus.ASSIGNED && currentRepartidorCoords) {
+      focusPoints = [currentRepartidorCoords, comercioCoords];
+    } else {
+      focusPoints = [comercioCoords, destinoCoords];
+    }
+
+    return regionFromPoints(focusPoints);
+  }, [comercioCoords, destinoCoords, currentRepartidorCoords, pedido.status]);
+
+  const regionKey = useMemo(
+    () =>
+      [
+        pedido.status,
+        mapRegion.latitude.toFixed(5),
+        mapRegion.longitude.toFixed(5),
+        mapRegion.latitudeDelta.toFixed(5),
+      ].join('|'),
+    [mapRegion, pedido.status],
+  );
+
+  const handleMapReady = useCallback(() => {
+    setMapReady(true);
+    setTracksMarkerViews(true);
+    if (!comercioCoords || !destinoCoords) return;
+    mapRef.current?.animateToRegion(mapRegion, ZOOM_ANIMATION_MS);
+    setTimeout(() => setTracksMarkerViews(false), 1200);
+  }, [comercioCoords, destinoCoords, mapRegion]);
+
+  const applyMapRegion = useCallback(() => {
+    if (!mapReady || !comercioCoords || !destinoCoords) return;
+    mapRef.current?.animateToRegion(mapRegion, ZOOM_ANIMATION_MS);
+  }, [mapReady, comercioCoords, destinoCoords, mapRegion]);
+
+  useEffect(() => {
+    applyMapRegion();
+  }, [regionKey, applyMapRegion]);
+
+  useEffect(() => {
+    if (!comercioCoords || !destinoCoords) return;
+    setTracksMarkerViews(true);
+    const timer = setTimeout(() => setTracksMarkerViews(false), 1200);
+    return () => clearTimeout(timer);
+  }, [
+    comercioCoords?.latitude,
+    comercioCoords?.longitude,
+    destinoCoords?.latitude,
+    destinoCoords?.longitude,
+    currentRepartidorCoords?.latitude,
+    currentRepartidorCoords?.longitude,
+    pedido.id,
+  ]);
+
+  const validRoute1 = useMemo(
+    () =>
+      route1Coordinates.filter(
+        (c) =>
+          typeof c.latitude === 'number' &&
+          typeof c.longitude === 'number' &&
+          !isNaN(c.latitude) &&
+          !isNaN(c.longitude),
+      ),
+    [route1Coordinates],
+  );
+
+  const validRoute2 = useMemo(
+    () =>
+      route2Coordinates.filter(
+        (c) =>
+          typeof c.latitude === 'number' &&
+          typeof c.longitude === 'number' &&
+          !isNaN(c.latitude) &&
+          !isNaN(c.longitude),
+      ),
+    [route2Coordinates],
+  );
+
   if (error && !comercioCoords && !destinoCoords) {
     return (
       <View style={styles.errorContainer}>
@@ -365,47 +436,57 @@ export default function PedidoMapView({ pedido, repartidorLocation }: PedidoMapV
   return (
     <View style={styles.container}>
       <MapView
+        ref={mapRef}
         provider={PROVIDER_DEFAULT}
-        style={routeInfo ? styles.mapWithInfo : styles.map}
-        region={mapRegion}
-        key={`map-${pedido.id}-${route1Coordinates.length}-${route2Coordinates.length}`}
+        style={styles.map}
+        initialRegion={mapRegion}
+        onMapReady={handleMapReady}
+        showsUserLocation={false}
+        showsMyLocationButton={false}
       >
-        {/* Marcador del repartidor (ubicación actual) */}
-        {currentRepartidorCoords && (
+        {mapReady && currentRepartidorCoords && (
           <Marker
             coordinate={currentRepartidorCoords}
             title="Tu ubicación"
             description="Repartidor"
-            pinColor="#8b5cf6"
-          />
+            anchor={{ x: 0.5, y: 0.5 }}
+            zIndex={3}
+            tracksViewChanges={tracksMarkerViews}
+          >
+            <MapPointMarker glyph="🛵" color={MARKER_COLORS.rider} />
+          </Marker>
         )}
 
-        {/* Marcador del comercio */}
-        {comercioCoords && (
+        {mapReady && comercioCoords && (
           <Marker
             coordinate={comercioCoords}
             title="Recoger en"
             description={pedido.business.name}
-            pinColor="#3b82f6"
-          />
+            anchor={{ x: 0.5, y: 0.5 }}
+            zIndex={2}
+            tracksViewChanges={tracksMarkerViews}
+          >
+            <MapPointMarker glyph="🏪" color={MARKER_COLORS.business} />
+          </Marker>
         )}
 
-        {/* Marcador del destino */}
-        {destinoCoords && (
+        {mapReady && destinoCoords && (
           <Marker
             coordinate={destinoCoords}
             title="Entregar en"
             description={pedido.destination_address}
-            pinColor="#10b981"
-          />
+            anchor={{ x: 0.5, y: 0.5 }}
+            zIndex={2}
+            tracksViewChanges={tracksMarkerViews}
+          >
+            <MapPointMarker glyph="🏠" color={MARKER_COLORS.destination} />
+          </Marker>
         )}
 
-        {/* Ruta 1: Repartidor → Comercio (ASIGNADO) o Repartidor → Destino (EN_CAMINO) */}
         {validRoute1.length >= 2 && (
           <Polyline
-            key={`route1-${pedido.id}-${validRoute1.length}`}
             coordinates={validRoute1}
-            strokeColor={pedido.status === OrderStatus.ASSIGNED ? "#3b82f6" : "#8b5cf6"}
+            strokeColor={pedido.status === OrderStatus.ASSIGNED ? '#3b82f6' : '#8b5cf6'}
             strokeWidth={6}
             lineDashPattern={pedido.status === OrderStatus.ASSIGNED ? [5, 5] : undefined}
             lineCap="round"
@@ -415,10 +496,8 @@ export default function PedidoMapView({ pedido, repartidorLocation }: PedidoMapV
           />
         )}
 
-        {/* Ruta 2: Comercio → Destino (solo cuando está ASIGNADO) */}
         {validRoute2.length >= 2 && (
           <Polyline
-            key={`route2-${pedido.id}-${validRoute2.length}`}
             coordinates={validRoute2}
             strokeColor="#f59e0b"
             strokeWidth={6}
@@ -431,11 +510,11 @@ export default function PedidoMapView({ pedido, repartidorLocation }: PedidoMapV
         )}
       </MapView>
 
-      {/* Información de la ruta - Flotante arriba del mapa */}
+      <MapLegend />
+
       {routeInfo && (
-        <View style={styles.routeInfoCardTop}>
+        <View style={styles.routeInfoCardBottom} pointerEvents="none">
           {pedido.status === OrderStatus.ASSIGNED && routeInfo.distance1 && routeInfo.distance2 ? (
-            // Estado ASIGNADO: Mostrar información de ambas rutas
             <>
               <View style={styles.routeInfoRow}>
                 <View style={styles.routeInfoItem}>
@@ -443,34 +522,32 @@ export default function PedidoMapView({ pedido, repartidorLocation }: PedidoMapV
                     <MaterialCommunityIcons name="map-marker-distance" size={18} color="#3b82f6" />
                   </View>
                   <View>
-                    <Text style={styles.routeInfoLabel}>Al Comercio</Text>
+                    <Text style={styles.routeInfoLabel}>Al local</Text>
                     <Text style={styles.routeInfoValue}>{routeInfo.distance1}</Text>
                     <Text style={styles.routeInfoSubValue}>{routeInfo.duration1}</Text>
                   </View>
                 </View>
-                
                 <View style={styles.routeInfoDivider} />
-                
                 <View style={styles.routeInfoItem}>
                   <View style={styles.iconContainer}>
                     <MaterialCommunityIcons name="map-marker-distance" size={18} color="#f59e0b" />
                   </View>
                   <View>
-                    <Text style={styles.routeInfoLabel}>Al Destino</Text>
+                    <Text style={styles.routeInfoLabel}>Al destino</Text>
                     <Text style={styles.routeInfoValue}>{routeInfo.distance2}</Text>
                     <Text style={styles.routeInfoSubValue}>{routeInfo.duration2}</Text>
                   </View>
                 </View>
               </View>
-              
               {routeInfo.totalDistance && (
                 <View style={styles.totalRouteInfo}>
-                  <Text style={styles.totalRouteLabel}>Total: {routeInfo.totalDistance} • {routeInfo.totalDuration}</Text>
+                  <Text style={styles.totalRouteLabel}>
+                    Total: {routeInfo.totalDistance} · {routeInfo.totalDuration}
+                  </Text>
                 </View>
               )}
             </>
           ) : (
-            // Estado EN_CAMINO o sin ubicación: Mostrar información total
             <View style={styles.routeInfoRow}>
               <View style={styles.routeInfoItem}>
                 <View style={styles.iconContainer}>
@@ -481,15 +558,13 @@ export default function PedidoMapView({ pedido, repartidorLocation }: PedidoMapV
                   <Text style={styles.routeInfoValue}>{routeInfo.totalDistance || 'N/A'}</Text>
                 </View>
               </View>
-              
               <View style={styles.routeInfoDivider} />
-              
               <View style={styles.routeInfoItem}>
                 <View style={styles.iconContainer}>
                   <MaterialCommunityIcons name="clock-outline" size={18} color="#f59e0b" />
                 </View>
                 <View>
-                  <Text style={styles.routeInfoLabel}>Tiempo Est.</Text>
+                  <Text style={styles.routeInfoLabel}>Tiempo est.</Text>
                   <Text style={styles.routeInfoValue}>{routeInfo.totalDuration || 'N/A'}</Text>
                 </View>
               </View>
@@ -501,27 +576,71 @@ export default function PedidoMapView({ pedido, repartidorLocation }: PedidoMapV
   );
 }
 
+const markerStyles = StyleSheet.create({
+  wrap: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#ffffff',
+    borderWidth: 3,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 6,
+  },
+  glyph: {
+    fontSize: 20,
+    lineHeight: 24,
+    textAlign: 'center',
+  },
+  legendDot: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: '#ffffff',
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
   map: {
-    flex: 1,
+    ...StyleSheet.absoluteFillObject,
   },
-  mapWithInfo: {
-    flex: 1,
-    paddingTop: 80,
+  legend: {
+    position: 'absolute',
+    top: 10,
+    left: 10,
+    right: 10,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    backgroundColor: 'rgba(255,255,255,0.95)',
+    borderRadius: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.12,
+    shadowRadius: 3,
+    elevation: 4,
   },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
+  legendItem: {
+    flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f5f5f5',
+    gap: 6,
   },
-  loadingText: {
-    marginTop: 10,
-    fontSize: 14,
-    color: '#6b7280',
+  legendLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#374151',
   },
   errorContainer: {
     flex: 1,
@@ -539,21 +658,21 @@ const styles = StyleSheet.create({
     color: '#6b7280',
     textAlign: 'center',
   },
-  routeInfoCardTop: {
+  routeInfoCardBottom: {
     position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    backgroundColor: 'white',
+    left: 10,
+    right: 10,
+    bottom: 10,
+    backgroundColor: 'rgba(255,255,255,0.96)',
     padding: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#e5e7eb',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
+    shadowOpacity: 0.12,
     shadowRadius: 4,
     elevation: 6,
-    zIndex: 10,
   },
   routeInfoRow: {
     flexDirection: 'row',
@@ -605,4 +724,3 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 });
-

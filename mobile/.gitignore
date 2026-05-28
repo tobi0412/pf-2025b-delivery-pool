@@ -1,10 +1,18 @@
 # Expo
 .expo/
+.expo-shared/
 dist/
 web-build/
 
 # Dependencies
 node_modules/
+
+# Native builds
+ios/Pods/
+ios/build/
+android/.gradle/
+android/app/build/
+android/build/
 
 # Logs
 npm-debug.*
@@ -15,10 +23,12 @@ yarn-error.*
 .DS_Store
 *.pem
 
-# Local env files
+# Env local (plantilla: .env.example)
 .env
+.env.local
 
-
-# typescript
+# TypeScript
 *.tsbuildinfo
 
+# Metro
+.metro-health-check*

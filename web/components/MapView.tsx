@@ -3,22 +3,33 @@
 import type React from "react"
 import { useEffect, useState } from "react"
 import { Map as MapComponent, type MapLocation, type Route } from "@/components/Map"
+import { apiFetch } from "@/lib/api-client"
+import { persistResolvedMapPositionIfNeeded } from "@/lib/persist-geocoded-coords"
+import { fetchPoolMapContext } from "@/lib/pool-map-context"
+import { isOrderVisibleOnMap } from "@/lib/order-map-visibility"
+import { resolveMapPositionWithOptionalGeocode } from "@/lib/resolve-map-position"
+import { cn } from "@/lib/utils"
 
 // Geoapify API Key - puede configurarse mediante variable de entorno
 const GEOAPIFY_API_KEY = process.env.NEXT_PUBLIC_GEOAPIFY_API_KEY || ""
 
-type OrderStatus = "PENDING" | "ASSIGNED" | "IN_TRAVEL" | "DELIVERED" | "CANCELLED"
+type OrderStatus = "PENDING" | "READY" | "ASSIGNED" | "IN_TRAVEL" | "DELIVERED" | "CANCELLED"
 
 interface Business {
   id: number
   name: string
   address: string
+  latitude?: number | null
+  longitude?: number | null
+  pool_id?: number | null
 }
 
 interface Order {
   id: number
   description: string
   destination_address: string
+  destination_latitude?: number | null
+  destination_longitude?: number | null
   status: OrderStatus
   business: Business
   rider: { id: number; name: string } | null
@@ -41,16 +52,19 @@ interface Rider {
   identification: string
   type: VehicleType
   license_plate: string
-  available: boolean
+  on_shift?: boolean
   active: boolean
   latitude?: number | null
   longitude?: number | null
+  pool_id?: number | null
 }
 
 interface MapViewProps {
   apiBaseUrl: string
   selectedBusinessId?: number
+  poolId?: number | null
   refreshKey?: number
+  fillContainer?: boolean
 }
 
 // Función para asignar un color único a cada rider
@@ -77,31 +91,6 @@ const getRiderColor = (riderId: number): string => {
   
   // Usar módulo para asignar color de manera consistente
   return colors[riderId % colors.length]
-}
-
-// Función para geocodificar una dirección usando Geoapify
-async function geocodeAddress(address: string, apiKey: string): Promise<[number, number] | null> {
-  try {
-    const url = `https://api.geoapify.com/v1/geocode/search?text=${encodeURIComponent(address)}&apiKey=${apiKey}`
-    const response = await fetch(url)
-    
-    if (!response.ok) {
-      console.error("Error en geocodificación:", response.status)
-      return null
-    }
-    
-    const data = await response.json()
-    
-    if (data.features && data.features.length > 0) {
-      const [lon, lat] = data.features[0].geometry.coordinates
-      return [lat, lon] // Leaflet usa [lat, lon]
-    }
-    
-    return null
-  } catch (error) {
-    console.error("Error geocodificando dirección:", error)
-    return null
-  }
 }
 
 // Función para obtener ruta entre dos puntos usando Geoapify
@@ -168,11 +157,18 @@ async function getRoute(from: [number, number], to: [number, number], apiKey: st
   }
 }
 
-export function MapView({ apiBaseUrl, selectedBusinessId, refreshKey }: MapViewProps) {
+export function MapView({
+  apiBaseUrl,
+  selectedBusinessId,
+  poolId,
+  refreshKey,
+  fillContainer = false,
+}: MapViewProps) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [businessLocations, setBusinessLocations] = useState<MapLocation[]>([])
   const [orderLocations, setOrderLocations] = useState<MapLocation[]>([])
+  const [poolOverlayLocations, setPoolOverlayLocations] = useState<MapLocation[]>([])
   const [riderLocations, setRiderLocations] = useState<MapLocation[]>([])
   const [routes, setRoutes] = useState<Route[]>([])
   const [mapCenter, setMapCenter] = useState<[number, number]>([-34.6037, -58.3816]) // Buenos Aires por defecto
@@ -191,71 +187,128 @@ export function MapView({ apiBaseUrl, selectedBusinessId, refreshKey }: MapViewP
         setError(null)
 
         // Obtener businesses del backend
-        const businessesRes = await fetch(`${apiBaseUrl}/api/businesses`)
+        const businessesRes = await apiFetch("/api/businesses", {}, { baseUrl: apiBaseUrl })
         if (!businessesRes.ok) {
           throw new Error("Error fetching businesses")
         }
         const businessesData: Business[] = await businessesRes.json()
 
         // Obtener orders del backend
-        const ordersRes = await fetch(`${apiBaseUrl}/api/orders`)
+        const ordersRes = await apiFetch("/api/orders", {}, { baseUrl: apiBaseUrl })
         if (!ordersRes.ok) {
           throw new Error("Error fetching orders")
         }
-        const ordersData: Order[] = await ordersRes.json()
+        const ordersData: Order[] = (await ordersRes.json()).filter((o) =>
+          isOrderVisibleOnMap(o.status),
+        )
 
         // Obtener riders del backend
-        const ridersRes = await fetch(`${apiBaseUrl}/api/riders`)
+        const ridersRes = await apiFetch("/api/riders", {}, { baseUrl: apiBaseUrl })
         if (!ridersRes.ok) {
           throw new Error("Error fetching riders")
         }
         const ridersData: Rider[] = await ridersRes.json()
 
-        // Geocodificar todas las direcciones de los businesses
-        const businessLocationPromises = businessesData.map(async (business) => {
-          const position = await geocodeAddress(business.address, GEOAPIFY_API_KEY)
-          if (position) {
-            return {
-              id: business.id,
-              name: business.name,
-              address: business.address,
-              position,
-              type: "business" as const,
-            } as MapLocation
+        const effectivePoolId =
+          poolId ??
+          businessesData.find((b) => b.id === selectedBusinessId)?.pool_id ??
+          businessesData.find((b) => b.pool_id != null)?.pool_id ??
+          null
+
+        let overlay: MapLocation[] = []
+        if (effectivePoolId != null && effectivePoolId > 0) {
+          const ctx = await fetchPoolMapContext(apiBaseUrl, effectivePoolId)
+          if (ctx) {
+            let seq = 0
+            for (const pin of ctx.locale_pins) {
+              if (pin.is_own) continue
+              overlay.push({
+                id: -(++seq),
+                name: `Local ${pin.label}`,
+                address: "",
+                position: [pin.latitude, pin.longitude],
+                type: "poolLocale",
+                stopLabel: pin.label,
+              })
+            }
+            for (const pin of ctx.stop_pins) {
+              if (pin.is_own) continue
+              overlay.push({
+                id: -(++seq),
+                name: `Parada ${pin.label}`,
+                address: "",
+                position: [pin.latitude, pin.longitude],
+                type: "poolStop",
+                stopLabel: pin.label,
+                stopKind: pin.kind,
+                status: pin.status,
+              })
+            }
           }
-          return null
-        })
+        }
+        setPoolOverlayLocations(overlay)
 
-        // Geocodificar todas las direcciones de las órdenes
-        const orderLocationPromises = ordersData.map(async (order) => {
-          const position = await geocodeAddress(order.destination_address, GEOAPIFY_API_KEY)
-          if (position) {
-            return {
-              id: order.id,
-              name: `Orden #${order.id}`,
-              address: order.destination_address,
-              position,
-              type: "order" as const,
-              status: order.status,
-              description: order.description,
-              amount: order.amount,
-              businessId: order.business.id,
-              assignedRiderId: order.rider?.id,
-              clientPhone: order.client_phone,
-              estimatedReadyTime: order.estimated_ready_time,
-              paymentMethod: order.payment_method,
-            } as MapLocation
-          }
-          return null
-        })
+        // API primero; si faltan coordenadas, geocode con caché local (no repetir en cada refresco).
+        const businessLocations = (
+          await Promise.all(
+            businessesData.map(async (business) => {
+              const resolved = await resolveMapPositionWithOptionalGeocode({
+                address: business.address,
+                latitude: business.latitude,
+                longitude: business.longitude,
+                apiKey: GEOAPIFY_API_KEY,
+              })
+              if (!resolved) return null
+              await persistResolvedMapPositionIfNeeded(apiBaseUrl, "business", business.id, resolved)
+              return {
+                id: business.id,
+                name: business.name,
+                address: business.address,
+                position: resolved.coords,
+                type: "business" as const,
+              } as MapLocation
+            }),
+          )
+        ).filter((loc): loc is MapLocation => loc !== null)
 
-        const businessLocations = (await Promise.all(businessLocationPromises)).filter((loc) => loc !== null) as MapLocation[]
-        const orderLocations = (await Promise.all(orderLocationPromises)).filter((loc) => loc !== null) as MapLocation[]
+        const orderLocations = (
+          await Promise.all(
+            ordersData.map(async (order) => {
+              const resolved = await resolveMapPositionWithOptionalGeocode({
+                address: order.destination_address,
+                latitude: order.destination_latitude,
+                longitude: order.destination_longitude,
+                apiKey: GEOAPIFY_API_KEY,
+              })
+              if (!resolved) return null
+              await persistResolvedMapPositionIfNeeded(apiBaseUrl, "order", order.id, resolved)
+              return {
+                id: order.id,
+                name: `Orden #${order.id}`,
+                address: order.destination_address,
+                position: resolved.coords,
+                type: "order" as const,
+                status: order.status,
+                description: order.description,
+                amount: order.amount,
+                businessId: order.business.id,
+                assignedRiderId: order.rider?.id,
+                clientPhone: order.client_phone,
+                estimatedReadyTime: order.estimated_ready_time,
+                paymentMethod: order.payment_method,
+              } as MapLocation
+            }),
+          )
+        ).filter((loc): loc is MapLocation => loc !== null)
 
-        // Crear ubicaciones de riders desde el backend (solo los que tienen latitud y longitud)
         const riderLocations: MapLocation[] = ridersData
-          .filter((rider) => rider.latitude !== null && rider.latitude !== undefined && 
-                           rider.longitude !== null && rider.longitude !== undefined)
+          .filter((rider) => {
+            if (rider.latitude == null || rider.longitude == null) return false
+            if (effectivePoolId != null && effectivePoolId > 0) {
+              return rider.pool_id === effectivePoolId
+            }
+            return true
+          })
           .map((rider) => ({
             id: rider.id,
             name: `${rider.first_name} ${rider.surname}`,
@@ -263,7 +316,7 @@ export function MapView({ apiBaseUrl, selectedBusinessId, refreshKey }: MapViewP
             position: [rider.latitude!, rider.longitude!] as [number, number],
             type: "rider" as const,
             vehicleType: rider.type,
-            available: rider.available,
+            on_shift: rider.on_shift,
           }))
 
         setBusinessLocations(businessLocations)
@@ -422,10 +475,15 @@ export function MapView({ apiBaseUrl, selectedBusinessId, refreshKey }: MapViewP
         setRoutes(routes)
 
         // Centrar el mapa en el promedio de las coordenadas
-        const allLocations = [...businessLocations, ...orderLocations, ...riderLocations]
-        if (allLocations.length > 0) {
-          const avgLat = allLocations.reduce((sum, loc) => sum + loc.position[0], 0) / allLocations.length
-          const avgLon = allLocations.reduce((sum, loc) => sum + loc.position[1], 0) / allLocations.length
+        const allForCenter = [
+          ...businessLocations,
+          ...orderLocations,
+          ...overlay,
+          ...riderLocations,
+        ]
+        if (allForCenter.length > 0) {
+          const avgLat = allForCenter.reduce((sum, loc) => sum + loc.position[0], 0) / allForCenter.length
+          const avgLon = allForCenter.reduce((sum, loc) => sum + loc.position[1], 0) / allForCenter.length
           setMapCenter([avgLat, avgLon])
           setMapZoom(12)
         }
@@ -440,11 +498,13 @@ export function MapView({ apiBaseUrl, selectedBusinessId, refreshKey }: MapViewP
     }
 
     initializeMap()
-  }, [apiBaseUrl, refreshKey])
+  }, [apiBaseUrl, refreshKey, poolId, selectedBusinessId])
+
+  const stateHeightClass = fillContainer ? "h-full min-h-[12rem]" : "h-[600px]"
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-[600px] bg-muted/20 rounded-lg">
+      <div className={cn("flex items-center justify-center bg-muted/20 rounded-lg", stateHeightClass)}>
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
           <p className="text-muted-foreground">Cargando mapa...</p>
@@ -455,7 +515,7 @@ export function MapView({ apiBaseUrl, selectedBusinessId, refreshKey }: MapViewP
 
   if (error) {
     return (
-      <div className="flex items-center justify-center h-[600px] bg-muted/20 rounded-lg">
+      <div className={cn("flex items-center justify-center bg-muted/20 rounded-lg", stateHeightClass)}>
         <div className="text-center p-8">
           <p className="text-destructive font-semibold mb-2">Error</p>
           <p className="text-muted-foreground text-sm">{error}</p>
@@ -464,18 +524,64 @@ export function MapView({ apiBaseUrl, selectedBusinessId, refreshKey }: MapViewP
     )
   }
 
-  const allLocations = [...businessLocations, ...orderLocations, ...riderLocations]
+  const allLocations = [
+    ...businessLocations,
+    ...orderLocations,
+    ...poolOverlayLocations,
+    ...riderLocations,
+  ]
+
+  const legend =
+    poolOverlayLocations.length > 0 ? (
+      <div className="flex shrink-0 flex-wrap gap-3 px-1 pt-2 text-xs text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block h-3 w-3 rounded-full bg-slate-500 border border-white shadow" />
+          L* = otro local del pool
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block h-3 w-3 rounded-full bg-amber-600 border border-white shadow" />
+          P* retiro
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block h-3 w-3 rounded-full bg-violet-600 border border-white shadow" />
+          P* entrega
+        </span>
+      </div>
+    ) : null
+
+  if (fillContainer) {
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        <div className="min-h-0 flex-1">
+          <MapComponent
+            apiKey={GEOAPIFY_API_KEY}
+            center={mapCenter}
+            zoom={mapZoom}
+            locations={allLocations}
+            routes={routes}
+            height="100%"
+            className="h-full"
+            selectedBusinessId={selectedBusinessId}
+          />
+        </div>
+        {legend}
+      </div>
+    )
+  }
 
   return (
-    <MapComponent
-      apiKey={GEOAPIFY_API_KEY}
-      center={mapCenter}
-      zoom={mapZoom}
-      locations={allLocations}
-      routes={routes}
-      height="600px"
-      selectedBusinessId={selectedBusinessId}
-    />
+    <div className="space-y-3">
+      <MapComponent
+        apiKey={GEOAPIFY_API_KEY}
+        center={mapCenter}
+        zoom={mapZoom}
+        locations={allLocations}
+        routes={routes}
+        height="600px"
+        selectedBusinessId={selectedBusinessId}
+      />
+      {legend}
+    </div>
   )
 }
 

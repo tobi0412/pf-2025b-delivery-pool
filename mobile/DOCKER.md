@@ -100,6 +100,31 @@ docker-compose up --build
 - Busca líneas que contengan "exp://" para obtener la URL manualmente
 - Verifica que el contenedor esté ejecutándose: `docker ps`
 
+### "Unknown error" / "The internet connection appears to be offline"
+
+Suele pasar al abrir **`exp://192.168.x.x:8081`** cuando Metro no es alcanzable:
+
+1. **Si usás Docker con modo tunnel (por defecto)**  
+   No ingreses la URL LAN a mano. Esperá **"Tunnel ready"** en los logs y escaneá **ese** QR (URL tipo `exp://…exp.direct…` o `exp.host`).
+
+2. **Si querés LAN (`exp://192.168.1.59:8081`)**  
+   - Teléfono y Mac en la **misma Wi‑Fi** (no datos móviles ni invitados).  
+   - En `.env` del host o `mobile/.env`:
+     ```bash
+     EXPO_PACKAGER_HOSTNAME=192.168.1.59   # ipconfig getifaddr en0
+     EXPO_MODE=lan
+     EXPO_PUBLIC_API_URL=http://192.168.1.59:8080
+     ```
+   - Reconstruí: `docker compose down && docker compose up --build`  
+   - **No** uses `REACT_NATIVE_PACKAGER_HOSTNAME=0.0.0.0` (el teléfono no puede conectar).
+
+3. **Firewall macOS**: permití conexiones entrantes a **Node/Docker** en el puerto **8081**.
+
+4. **Alternativa sin Docker** (suele ser lo más simple en LAN):
+   ```bash
+   cd mobile && npm install && npx expo start --lan
+   ```
+
 ### No puedo conectarme desde el teléfono
 - **Modo Tunnel**: Debería funcionar desde cualquier red. Verifica que veas "Tunnel ready" en los logs
 - **Modo LAN**: Asegúrate de que tu teléfono y computadora estén en la misma red WiFi

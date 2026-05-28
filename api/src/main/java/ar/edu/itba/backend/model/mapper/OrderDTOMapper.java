@@ -3,6 +3,7 @@ package ar.edu.itba.backend.model.mapper;
 import ar.edu.itba.backend.dto.BusinessDTO;
 import ar.edu.itba.backend.dto.OrderDTO;
 import ar.edu.itba.backend.model.Order;
+import ar.edu.itba.backend.time.EstimatedReadyTimeUtc;
 
 public class OrderDTOMapper {
 
@@ -21,6 +22,8 @@ public class OrderDTOMapper {
             order.getId(),
             order.getDescription(),
             order.getDestinationAddress(),
+            order.getDestinationLatitude(),
+            order.getDestinationLongitude(),
             order.getStatus(),
             businessDTO,
             riderDTO,
@@ -28,8 +31,9 @@ public class OrderDTOMapper {
             order.getCreationDate(),
             order.getNotes(),
             order.getClientPhone(),
-            order.getEstimatedReadyTime(),
-            order.getPaymentMethod()
+            EstimatedReadyTimeUtc.toInstant(order.getEstimatedReadyTime()),
+            order.getPaymentMethod(),
+            order.getGeocodeFailed()
         );
     }
 }

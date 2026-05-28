@@ -11,21 +11,18 @@ function riderToUpdateBody(r: RepartidorResponse) {
     identification: r.identification,
     type: r.type as VehicleType,
     license_plate: r.license_plate,
-    available: r.available,
     active: r.active,
     latitude: r.latitude,
     longitude: r.longitude,
+    pool_id: r.pool_id ?? undefined,
+    current_cash_amount: r.current_cash_amount ?? undefined,
+    cash_limit: r.cash_limit ?? undefined,
   };
 }
 
 export const repartidorApi = {
-  obtenerTodos: async (): Promise<RepartidorResponse[]> => {
-    const response = await api.get<RepartidorResponse[]>('/riders');
-    return response.data;
-  },
-
-  obtenerDisponibles: async (): Promise<RepartidorResponse[]> => {
-    const response = await api.get<RepartidorResponse[]>('/riders/available');
+  obtenerMe: async (): Promise<RepartidorResponse> => {
+    const response = await api.get<RepartidorResponse>('/riders/me');
     return response.data;
   },
 
@@ -34,14 +31,28 @@ export const repartidorApi = {
     return response.data;
   },
 
-  marcarDisponible: async (id: number): Promise<RepartidorResponse> => {
-    const current = await repartidorApi.obtenerPorId(id);
-    await api.put(`/riders/${id}`, riderToUpdateBody({ ...current, available: true }));
-    return repartidorApi.obtenerPorId(id);
+  actualizarUbicacion: async (id: number, latitude: number, longitude: number): Promise<void> => {
+    await api.patch(`/riders/${id}/location`, { latitude, longitude });
   },
 
-  marcarNoDisponible: async (id: number): Promise<void> => {
-    const current = await repartidorApi.obtenerPorId(id);
-    await api.put(`/riders/${id}`, riderToUpdateBody({ ...current, available: false }));
+  obtenerSaldoEfectivo: async (
+    id: number
+  ): Promise<{
+    current_cash_amount: number;
+    cash_limit: number;
+    cash_settlement_blocked: boolean;
+    settlement_required: boolean;
+  }> => {
+    const response = await api.get(`/riders/${id}/cash-balance`);
+    return response.data;
+  },
+
+  /** POST /api/riders/link-account — vincula JWT Supabase al rider con el mismo email (SPEC §16.3). */
+  vincularCuentaSupabase: async (): Promise<void> => {
+    await api.post('/riders/link-account');
+  },
+
+  leavePool: async (): Promise<void> => {
+    await api.post('/riders/me/leave-pool');
   },
 };

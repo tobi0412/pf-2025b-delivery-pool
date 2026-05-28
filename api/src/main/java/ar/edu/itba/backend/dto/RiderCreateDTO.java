@@ -24,10 +24,7 @@ public record RiderCreateDTO(
     
     @JsonProperty("license_plate")
     String licensePlate,
-    
-    @JsonProperty("available")
-    Boolean available,
-    
+
     @JsonProperty("active")
     Boolean active,
     
@@ -35,6 +32,15 @@ public record RiderCreateDTO(
     Double latitude,
     
     @JsonProperty("longitude")
-    Double longitude
+    Double longitude,
+
+    @JsonProperty("pool_id")
+    Long poolId,
+
+    @JsonProperty("current_cash_amount")
+    java.math.BigDecimal currentCashAmount,
+
+    @JsonProperty("cash_limit")
+    java.math.BigDecimal cashLimit
 ) {
 }

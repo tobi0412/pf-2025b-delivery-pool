@@ -1,47 +1,106 @@
+import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
-/**
- * Configuración de la URL del Backend API
- * 
- * IMPORTANTE: La aplicación se ejecuta en el dispositivo físico del usuario.
- * Las peticiones HTTP se realizan desde el dispositivo, por lo que no se puede
- * utilizar localhost como dirección del backend.
- * 
- * La URL del backend debe configurarse mediante la variable de entorno
- * EXPO_PUBLIC_API_URL. Esta variable debe establecerse antes de ejecutar
- * la aplicación y no debe incluirse en el repositorio por razones de seguridad.
- * 
- * Configuración:
- * - Crear archivo .env en el directorio mobile/ con: EXPO_PUBLIC_API_URL=http://URL:8080
- * - O establecer la variable de entorno del sistema antes de ejecutar Docker
- */
+const API_PORT = (process.env.EXPO_PUBLIC_API_PORT || '8080').trim();
+
+function isPrivateLanHost(host: string): boolean {
+  return (
+    host.startsWith('192.168.') ||
+    host.startsWith('10.') ||
+    /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
+  );
+}
+
+function parseLanHostFromExpo(): string | null {
+  const candidates: (string | undefined)[] = [
+    Constants.expoGo?.debuggerHost,
+    Constants.expoConfig?.hostUri,
+    (Constants.manifest as { debuggerHost?: string } | null)?.debuggerHost,
+  ];
+
+  for (const raw of candidates) {
+    if (!raw) continue;
+    const host = raw.replace(/^https?:\/\//, '').split(':')[0]?.trim();
+    if (host && isPrivateLanHost(host)) {
+      return host;
+    }
+  }
+  return null;
+}
+
+function getApiDevUrlFromExtra(): string | null {
+  const url = Constants.expoConfig?.extra?.apiDevUrl;
+  if (typeof url === 'string' && url.trim()) {
+    return url.trim().replace(/\/$/, '');
+  }
+  return null;
+}
 
 const getBackendUrl = (): string => {
-  // La URL del backend debe estar configurada mediante variable de entorno
-  const apiUrl = process.env.EXPO_PUBLIC_API_URL;
-  
-  if (!apiUrl || apiUrl.trim() === '') {
-    const errorMsg = '❌ ERROR: EXPO_PUBLIC_API_URL no está configurada. ' +
-      'Configure la variable de entorno EXPO_PUBLIC_API_URL con la URL del backend. ' +
-      'Ejemplo: EXPO_PUBLIC_API_URL=http://192.168.0.77:8080';
-    console.error(errorMsg);
-    throw new Error(errorMsg);
+  const explicit = process.env.EXPO_PUBLIC_API_URL?.trim();
+  const normalizedExplicit = explicit?.replace(/\/$/, '');
+  const explicitIsLocalhost =
+    !!normalizedExplicit &&
+    /\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(normalizedExplicit);
+
+  if (__DEV__) {
+    if (normalizedExplicit && !explicitIsLocalhost) {
+      console.log('✅ API (EXPO_PUBLIC_API_URL):', normalizedExplicit);
+      return normalizedExplicit;
+    }
+
+    // IP LAN del Mac (app.config.js al arrancar Metro). Prioridad sobre 127.0.0.1:
+    // en Expo Go, Constants.isDevice a veces es false en iPhone físico y rompía con localhost.
+    const fromExtra = getApiDevUrlFromExtra();
+    if (
+      fromExtra &&
+      !/\/\/(localhost|127\.0\.0\.1)/i.test(fromExtra) &&
+      (!normalizedExplicit || explicitIsLocalhost)
+    ) {
+      console.log('✅ API (LAN del Mac):', fromExtra);
+      return fromExtra;
+    }
+
+    const lanHost = parseLanHostFromExpo();
+    if (lanHost) {
+      const url = `http://${lanHost}:${API_PORT}`;
+      console.log('✅ API (debuggerHost):', url);
+      return url;
+    }
+
+    // Simulador / web en el mismo Mac (solo si no hubo IP LAN arriba).
+    if (!Constants.isDevice) {
+      if (Platform.OS === 'android') {
+        const url = `http://10.0.2.2:${API_PORT}`;
+        console.log('✅ API (emulador Android):', url);
+        return url;
+      }
+      const url = `http://127.0.0.1:${API_PORT}`;
+      console.log('✅ API (simulador iOS / web):', url);
+      return url;
+    }
   }
 
-  console.log('✅ Usando EXPO_PUBLIC_API_URL:', apiUrl);
-  return apiUrl.trim();
+  if (normalizedExplicit && !(explicitIsLocalhost && Constants.isDevice)) {
+    return normalizedExplicit;
+  }
+
+  throw new Error(
+    'No se pudo resolver la URL del API. Levantá el backend en :8080 y reiniciá Metro (npm start).',
+  );
 };
 
+const baseUrl = getBackendUrl();
+
 export const API_CONFIG = {
-  BASE_URL: getBackendUrl(),
-  API_BASE_URL: `${getBackendUrl()}/api`,
-  WS_URL: `${getBackendUrl()}/ws`,
+  BASE_URL: baseUrl,
+  API_BASE_URL: `${baseUrl}/api`,
   TIMEOUT: 10000,
 };
 
-console.log('🔗 API Config:', {
-  BASE_URL: API_CONFIG.BASE_URL,
-  API_BASE_URL: API_CONFIG.API_BASE_URL,
-  WS_URL: API_CONFIG.WS_URL,
-});
-
+if (__DEV__) {
+  console.log('🔗 API Config:', {
+    BASE_URL: API_CONFIG.BASE_URL,
+    API_BASE_URL: API_CONFIG.API_BASE_URL,
+  });
+}

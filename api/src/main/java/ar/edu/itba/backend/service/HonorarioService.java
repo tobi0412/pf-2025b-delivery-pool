@@ -1,0 +1,407 @@
+package ar.edu.itba.backend.service;
+
+import ar.edu.itba.backend.exception.NotFoundException;
+import ar.edu.itba.backend.model.Business;
+import ar.edu.itba.backend.model.HonorarioSnapshot;
+import ar.edu.itba.backend.model.PaymentType;
+import ar.edu.itba.backend.model.Pool;
+import ar.edu.itba.backend.model.PoolShiftSlot;
+import ar.edu.itba.backend.model.Rider;
+import ar.edu.itba.backend.model.RiderHonorarioAdjustment;
+import ar.edu.itba.backend.model.ShiftReservation;
+import ar.edu.itba.backend.model.ShiftReservationEvent;
+import ar.edu.itba.backend.model.HonorarioAdjustmentType;
+import ar.edu.itba.backend.persistence.BusinessJpaDao;
+import ar.edu.itba.backend.persistence.OrderJpaDao;
+import ar.edu.itba.backend.persistence.PaymentJpaDao;
+import ar.edu.itba.backend.persistence.PoolJpaDao;
+import ar.edu.itba.backend.persistence.RiderHonorarioAdjustmentJpaDao;
+import ar.edu.itba.backend.persistence.ShiftReservationEventJpaDao;
+import ar.edu.itba.backend.persistence.ShiftReservationJpaDao;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+@Service
+public class HonorarioService {
+
+    /** Política H1: horas del slot cumplido. */
+    private static final String HOUR_POLICY = "H1";
+
+    /** Fallback B2 cuando Σ n_b = 0: repartir tramo dinámico en partes iguales entre comercios activos. */
+    public static final String DYNAMIC_FALLBACK_EQUAL = "EQUAL_SPLIT_WHEN_NO_DELIVERIES";
+
+    private static final int MONEY_SCALE = 2;
+    private static final int HOUR_SCALE = 4;
+
+    private final PoolJpaDao poolJpaDao;
+    private final BusinessJpaDao businessJpaDao;
+    private final ShiftReservationEventJpaDao eventJpaDao;
+    private final ShiftReservationJpaDao reservationJpaDao;
+    private final OrderJpaDao orderJpaDao;
+    private final PaymentJpaDao paymentJpaDao;
+    private final RiderHonorarioAdjustmentJpaDao adjustmentJpaDao;
+
+    public HonorarioService(
+        PoolJpaDao poolJpaDao,
+        BusinessJpaDao businessJpaDao,
+        ShiftReservationEventJpaDao eventJpaDao,
+        ShiftReservationJpaDao reservationJpaDao,
+        OrderJpaDao orderJpaDao,
+        PaymentJpaDao paymentJpaDao,
+        RiderHonorarioAdjustmentJpaDao adjustmentJpaDao
+    ) {
+        this.poolJpaDao = poolJpaDao;
+        this.businessJpaDao = businessJpaDao;
+        this.eventJpaDao = eventJpaDao;
+        this.reservationJpaDao = reservationJpaDao;
+        this.orderJpaDao = orderJpaDao;
+        this.paymentJpaDao = paymentJpaDao;
+        this.adjustmentJpaDao = adjustmentJpaDao;
+    }
+
+    @Transactional(readOnly = true)
+    public HonorarioSnapshot compute(long poolId, LocalDateTime periodStart, LocalDateTime periodEnd) {
+        return compute(poolId, periodStart, periodEnd, null);
+    }
+
+    @Transactional(readOnly = true)
+    public HonorarioSnapshot compute(
+        long poolId,
+        LocalDateTime periodStart,
+        LocalDateTime periodEnd,
+        Long liquidationId
+    ) {
+        validatePeriod(periodStart, periodEnd);
+        Pool pool = poolJpaDao.findById(poolId).orElseThrow(NotFoundException::new);
+
+        BigDecimal hourlyRate = pool.getHourlyRate() != null ? pool.getHourlyRate() : BigDecimal.ZERO;
+        BigDecimal alpha = pool.getCostEqualShareRatio() != null
+            ? pool.getCostEqualShareRatio()
+            : new BigDecimal("0.5000");
+
+        List<Business> activeBusinesses = businessJpaDao.findByPoolIdOrdered(poolId).stream()
+            .filter(b -> Boolean.TRUE.equals(b.getActive()))
+            .toList();
+        if (activeBusinesses.isEmpty()) {
+            throw new IllegalStateException("no_active_businesses");
+        }
+
+        Map<Long, RiderAccumulator> riderHours = accumulateRiderHours(poolId, periodStart, periodEnd);
+        List<RiderHonorarioAdjustment> periodAdjustments =
+            adjustmentJpaDao.findForPoolInPeriod(poolId, periodStart, periodEnd);
+        List<HonorarioSnapshot.RiderHonorarioLine> riderLines = buildRiderLines(
+            poolId,
+            periodStart,
+            periodEnd,
+            hourlyRate,
+            riderHours,
+            periodAdjustments
+        );
+
+        BigDecimal costoTotalPool = riderLines.stream()
+            .map(HonorarioSnapshot.RiderHonorarioLine::grossHonorario)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        Map<Long, Long> deliveriesByBusiness = loadDeliveriesByBusiness(poolId, periodStart, periodEnd);
+        long totalDeliveries = deliveriesByBusiness.values().stream().mapToLong(Long::longValue).sum();
+
+        List<HonorarioSnapshot.BusinessHonorarioLine> businessLines = buildBusinessLines(
+            activeBusinesses,
+            deliveriesByBusiness,
+            costoTotalPool,
+            alpha,
+            totalDeliveries
+        );
+
+        boolean reconciliationOk = reconcileBusinessTotals(businessLines, costoTotalPool);
+
+        List<HonorarioSnapshot.AdjustmentLine> adjustmentLines = periodAdjustments.stream()
+            .map(this::toAdjustmentLine)
+            .toList();
+
+        return new HonorarioSnapshot(
+            poolId,
+            liquidationId,
+            periodStart,
+            periodEnd,
+            money(costoTotalPool),
+            alpha,
+            reconciliationOk,
+            HOUR_POLICY,
+            totalDeliveries == 0 ? DYNAMIC_FALLBACK_EQUAL : null,
+            riderLines,
+            businessLines,
+            adjustmentLines
+        );
+    }
+
+    private static void validatePeriod(LocalDateTime periodStart, LocalDateTime periodEnd) {
+        if (periodStart == null || periodEnd == null) {
+            throw new IllegalArgumentException("period_start y period_end son obligatorios");
+        }
+        if (!periodStart.isBefore(periodEnd)) {
+            throw new IllegalArgumentException("period_start debe ser anterior a period_end");
+        }
+    }
+
+    private Map<Long, RiderAccumulator> accumulateRiderHours(
+        long poolId,
+        LocalDateTime periodStart,
+        LocalDateTime periodEnd
+    ) {
+        Map<Long, RiderAccumulator> byRider = new LinkedHashMap<>();
+        for (ShiftReservationEvent event : eventJpaDao.findBillableCompletedInPoolBetween(poolId, periodStart, periodEnd)) {
+            Rider rider = event.getRider();
+            BigDecimal hours = slotHours(event.getSlot());
+            RiderAccumulator acc = byRider.computeIfAbsent(rider.getId(), id -> new RiderAccumulator(rider));
+            acc.addHours(hours);
+            acc.incrementSlots();
+        }
+        for (ShiftReservation reservation : reservationJpaDao.findCheckedInOverlappingPeriod(poolId, periodStart, periodEnd)) {
+            if (reservation.getCheckedOutAt() != null) {
+                continue;
+            }
+            Rider rider = reservation.getRider();
+            BigDecimal hours = slotHours(reservation.getSlot());
+            RiderAccumulator acc = byRider.computeIfAbsent(rider.getId(), id -> new RiderAccumulator(rider));
+            acc.addHours(hours);
+            acc.incrementSlots();
+        }
+        return byRider;
+    }
+
+    private List<HonorarioSnapshot.RiderHonorarioLine> buildRiderLines(
+        long poolId,
+        LocalDateTime periodStart,
+        LocalDateTime periodEnd,
+        BigDecimal hourlyRate,
+        Map<Long, RiderAccumulator> riderHours,
+        List<RiderHonorarioAdjustment> adjustments
+    ) {
+        Map<Long, BigDecimal> penaltiesByRider = new HashMap<>();
+        Map<Long, BigDecimal> bonusesByRider = new HashMap<>();
+        for (RiderHonorarioAdjustment adj : adjustments) {
+            long riderId = adj.getRider().getId();
+            if (adj.getType() == HonorarioAdjustmentType.PENALTY) {
+                penaltiesByRider.merge(riderId, adj.getAmount(), BigDecimal::add);
+            } else {
+                bonusesByRider.merge(riderId, adj.getAmount(), BigDecimal::add);
+            }
+        }
+
+        Map<Long, Rider> ridersById = new LinkedHashMap<>();
+        for (RiderAccumulator acc : riderHours.values()) {
+            ridersById.put(acc.rider().getId(), acc.rider());
+        }
+        for (RiderHonorarioAdjustment adj : adjustments) {
+            ridersById.putIfAbsent(adj.getRider().getId(), adj.getRider());
+        }
+
+        List<HonorarioSnapshot.RiderHonorarioLine> lines = new ArrayList<>();
+        for (Rider rider : ridersById.values()) {
+            RiderAccumulator acc = riderHours.get(rider.getId());
+            boolean blocked = Boolean.TRUE.equals(rider.getCashSettlementBlocked());
+            BigDecimal hours = blocked || acc == null ? BigDecimal.ZERO : acc.hours();
+            BigDecimal gross = money(hours.multiply(hourlyRate));
+
+            BigDecimal collected = paymentJpaDao.sumAmountByRiderAndTypeInPeriod(
+                PaymentType.CASH_COLLECTED,
+                rider.getId(),
+                poolId,
+                periodStart,
+                periodEnd
+            );
+            BigDecimal settled = paymentJpaDao.sumAmountByRiderAndTypeInPeriod(
+                PaymentType.CASH_SETTLED,
+                rider.getId(),
+                poolId,
+                periodStart,
+                periodEnd
+            );
+            BigDecimal cashCompensation = money(collected.subtract(settled).max(BigDecimal.ZERO));
+            BigDecimal penalties = money(penaltiesByRider.getOrDefault(rider.getId(), BigDecimal.ZERO));
+            BigDecimal bonuses = money(bonusesByRider.getOrDefault(rider.getId(), BigDecimal.ZERO));
+            BigDecimal net = money(gross.subtract(penalties).add(bonuses).subtract(cashCompensation));
+
+            lines.add(new HonorarioSnapshot.RiderHonorarioLine(
+                rider.getId(),
+                rider.getFirstName() + " " + rider.getSurname(),
+                rider.getType() != null ? rider.getType().name() : null,
+                hours.setScale(HOUR_SCALE, RoundingMode.HALF_UP),
+                hourlyRate,
+                gross,
+                penalties,
+                bonuses,
+                cashCompensation,
+                net,
+                blocked,
+                blocked,
+                acc != null ? acc.slots() : 0
+            ));
+        }
+        lines.sort(Comparator.comparing(HonorarioSnapshot.RiderHonorarioLine::riderId));
+        return lines;
+    }
+
+    private HonorarioSnapshot.AdjustmentLine toAdjustmentLine(RiderHonorarioAdjustment adj) {
+        return new HonorarioSnapshot.AdjustmentLine(
+            adj.getId(),
+            adj.getRider().getId(),
+            adj.getType().name(),
+            adj.getCode().name(),
+            money(adj.getAmount()),
+            adj.getOrder() != null ? adj.getOrder().getId() : null,
+            adj.getNotes()
+        );
+    }
+
+    private Map<Long, Long> loadDeliveriesByBusiness(
+        long poolId,
+        LocalDateTime periodStart,
+        LocalDateTime periodEnd
+    ) {
+        Map<Long, Long> map = new HashMap<>();
+        for (Object[] row : orderJpaDao.countDeliveredByBusinessInPoolBetween(poolId, periodStart, periodEnd)) {
+            Long businessId = (Long) row[0];
+            Long count = (Long) row[1];
+            map.put(businessId, count);
+        }
+        return map;
+    }
+
+    private List<HonorarioSnapshot.BusinessHonorarioLine> buildBusinessLines(
+        List<Business> activeBusinesses,
+        Map<Long, Long> deliveriesByBusiness,
+        BigDecimal costoTotalPool,
+        BigDecimal alpha,
+        long totalDeliveries
+    ) {
+        int businessCount = activeBusinesses.size();
+        BigDecimal tramoIgual = money(costoTotalPool.multiply(alpha));
+        BigDecimal tramoDinamico = money(costoTotalPool.subtract(tramoIgual));
+        BigDecimal equalShareEach = businessCount > 0
+            ? money(tramoIgual.divide(BigDecimal.valueOf(businessCount), MONEY_SCALE + 4, RoundingMode.HALF_UP))
+            : BigDecimal.ZERO;
+
+        List<HonorarioSnapshot.BusinessHonorarioLine> lines = new ArrayList<>();
+        for (Business business : activeBusinesses) {
+            long deliveries = deliveriesByBusiness.getOrDefault(business.getId(), 0L);
+            BigDecimal dynamicShare;
+            if (totalDeliveries == 0) {
+                dynamicShare = businessCount > 0
+                    ? money(tramoDinamico.divide(BigDecimal.valueOf(businessCount), MONEY_SCALE + 4, RoundingMode.HALF_UP))
+                    : BigDecimal.ZERO;
+            } else if (deliveries == 0) {
+                dynamicShare = money(BigDecimal.ZERO);
+            } else {
+                BigDecimal weight = BigDecimal.valueOf(deliveries)
+                    .divide(BigDecimal.valueOf(totalDeliveries), MONEY_SCALE + 4, RoundingMode.HALF_UP);
+                dynamicShare = money(tramoDinamico.multiply(weight));
+            }
+            BigDecimal total = money(equalShareEach.add(dynamicShare));
+            lines.add(new HonorarioSnapshot.BusinessHonorarioLine(
+                business.getId(),
+                business.getName(),
+                deliveries,
+                equalShareEach,
+                dynamicShare,
+                total
+            ));
+        }
+
+        applyRoundingAdjustment(lines, costoTotalPool);
+        return lines;
+    }
+
+    /** B20: ajuste ±0.01 al comercio con mayor peso para cuadrar totales. */
+    private void applyRoundingAdjustment(
+        List<HonorarioSnapshot.BusinessHonorarioLine> lines,
+        BigDecimal costoTotalPool
+    ) {
+        if (lines.isEmpty()) {
+            return;
+        }
+        BigDecimal sum = lines.stream()
+            .map(HonorarioSnapshot.BusinessHonorarioLine::totalCost)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal diff = money(costoTotalPool.subtract(sum));
+        if (diff.signum() == 0) {
+            return;
+        }
+        HonorarioSnapshot.BusinessHonorarioLine target = lines.stream()
+            .max(Comparator.comparing(HonorarioSnapshot.BusinessHonorarioLine::deliveriesCount)
+                .thenComparing(HonorarioSnapshot.BusinessHonorarioLine::businessId))
+            .orElseThrow();
+        int idx = lines.indexOf(target);
+        HonorarioSnapshot.BusinessHonorarioLine adjusted = new HonorarioSnapshot.BusinessHonorarioLine(
+            target.businessId(),
+            target.businessName(),
+            target.deliveriesCount(),
+            target.equalShare(),
+            money(target.dynamicShare().add(diff)),
+            money(target.totalCost().add(diff))
+        );
+        lines.set(idx, adjusted);
+    }
+
+    private boolean reconcileBusinessTotals(
+        List<HonorarioSnapshot.BusinessHonorarioLine> businessLines,
+        BigDecimal costoTotalPool
+    ) {
+        BigDecimal sum = businessLines.stream()
+            .map(HonorarioSnapshot.BusinessHonorarioLine::totalCost)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        return money(sum).compareTo(money(costoTotalPool)) == 0;
+    }
+
+    static BigDecimal slotHours(PoolShiftSlot slot) {
+        long minutes = Duration.between(slot.getStartTime(), slot.getEndTime()).toMinutes();
+        return BigDecimal.valueOf(minutes)
+            .divide(BigDecimal.valueOf(60), HOUR_SCALE, RoundingMode.HALF_UP);
+    }
+
+    private static BigDecimal money(BigDecimal value) {
+        return value.setScale(MONEY_SCALE, RoundingMode.HALF_UP);
+    }
+
+    private static final class RiderAccumulator {
+        private final Rider rider;
+        private BigDecimal hours = BigDecimal.ZERO;
+        private int slots;
+
+        RiderAccumulator(Rider rider) {
+            this.rider = rider;
+        }
+
+        void addHours(BigDecimal h) {
+            hours = hours.add(h);
+        }
+
+        void incrementSlots() {
+            slots++;
+        }
+
+        Rider rider() {
+            return rider;
+        }
+
+        BigDecimal hours() {
+            return hours;
+        }
+
+        int slots() {
+            return slots;
+        }
+    }
+}

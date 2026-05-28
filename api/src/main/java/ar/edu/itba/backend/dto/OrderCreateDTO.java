@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 public record OrderCreateDTO(
     @JsonProperty("description")
@@ -14,6 +14,12 @@ public record OrderCreateDTO(
     @JsonProperty("destinationAddress")
     @NotBlank(message = "La dirección de destino es requerida")
     String destinationAddress,
+
+    @JsonProperty("destinationLatitude")
+    Double destinationLatitude,
+
+    @JsonProperty("destinationLongitude")
+    Double destinationLongitude,
     
     @JsonProperty("businessId")
     @NotNull(message = "El ID del negocio es requerido")
@@ -31,7 +37,7 @@ public record OrderCreateDTO(
     String clientPhone,
     
     @JsonProperty("estimatedReadyTime")
-    LocalDateTime estimatedReadyTime,
+    Instant estimatedReadyTime,
     
     @JsonProperty("paymentMethod")
     @NotBlank(message = "El método de pago es requerido")

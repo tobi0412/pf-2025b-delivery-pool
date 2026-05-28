@@ -3,6 +3,7 @@ package ar.edu.itba.backend.dto;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import ar.edu.itba.backend.model.OrderStatus;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDateTime;
 
 public record OrderDTO(
@@ -14,6 +15,12 @@ public record OrderDTO(
     
     @JsonProperty("destination_address")
     String destinationAddress,
+
+    @JsonProperty("destination_latitude")
+    Double destinationLatitude,
+
+    @JsonProperty("destination_longitude")
+    Double destinationLongitude,
     
     @JsonProperty("status")
     OrderStatus status,
@@ -37,10 +44,13 @@ public record OrderDTO(
     String clientPhone,
     
     @JsonProperty("estimated_ready_time")
-    LocalDateTime estimatedReadyTime,
+    Instant estimatedReadyTime,
     
     @JsonProperty("payment_method")
-    String paymentMethod
+    String paymentMethod,
+
+    @JsonProperty("geocode_failed")
+    Boolean geocodeFailed
 ) {
     // DTO interno para Rider (solo id y name)
     public record RiderDTO(

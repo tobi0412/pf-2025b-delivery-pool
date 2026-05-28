@@ -4,135 +4,60 @@ import type React from "react"
 import { useEffect, useState } from "react"
 import { MapPin, Navigation, Store, Package, Bike, Phone, Clock, CreditCard } from "lucide-react"
 import { Card } from "@/components/ui/card"
+import { CommerceAppScreen } from "@/components/CommerceAppScreen"
 import { GeoapifyContext } from "@geoapify/react-geocoder-autocomplete"
 import "@geoapify/geocoder-autocomplete/styles/minimal.css"
 import { Map, type MapLocation, type Route } from "@/components/Map"
+import { apiFetch } from "@/lib/api-client"
+import { persistResolvedMapPositionIfNeeded } from "@/lib/persist-geocoded-coords"
+import { isOrderVisibleOnMap } from "@/lib/order-map-visibility"
+import { resolveMapPositionWithOptionalGeocode } from "@/lib/resolve-map-position"
 
 // Geoapify API Key - puede configurarse mediante variable de entorno
 const GEOAPIFY_API_KEY = process.env.NEXT_PUBLIC_GEOAPIFY_API_KEY || ""
 
-type OrderStatus = "PENDING" | "ASSIGNED" | "IN_TRAVEL" | "DELIVERED" | "CANCELLED"
+type OrderStatus = "PENDING" | "READY" | "ASSIGNED" | "IN_TRAVEL" | "DELIVERED" | "CANCELLED"
 type VehicleType = "BIKE" | "MOTORCYCLE" | "CAR"
 
-// Businesses hardcodeados
-const HARDCODED_BUSINESSES = [
-  {
-    id: 1,
-    name: "Business Villa Urquiza",
-    address: "Altolaguirre 2210, Villa Urquiza, C1431 Buenos Aires, Argentina",
-  },
-  {
-    id: 2,
-    name: "Business Belgrano",
-    address: "Juramento 3456, Belgrano, C1428 Buenos Aires, Argentina",
-  },
-  {
-    id: 3,
-    name: "Business Colegiales",
-    address: "Conde 1800, Colegiales, C1426 Buenos Aires, Argentina",
-  },
-]
+function getApiBaseUrl(): string {
+  if (typeof window === "undefined") return "http://localhost:8080"
+  return (
+    (window as unknown as { __DELIVERY_API_BASE_URL?: string }).__DELIVERY_API_BASE_URL ||
+    process.env.NEXT_PUBLIC_API_URL ||
+    "http://localhost:8080"
+  )
+}
 
-// Órdenes hardcodeadas con asignación de riders
-const HARDCODED_ORDERS = [
-  {
-    id: 101,
-    description: "Pizza Margherita x2",
-    destination_address: "Av. Santa Fe 2500, Palermo, C1425 Buenos Aires, Argentina",
-    status: "PENDING" as OrderStatus,
-    amount: 4500,
-    businessId: 1,
-    assignedRiderId: undefined, // Sin rider asignado
-  },
-  {
-    id: 102,
-    description: "Hamburguesa completa con papas",
-    destination_address: "Av. Corrientes 3500, Almagro, C1193 Buenos Aires, Argentina",
-    status: "ASSIGNED" as OrderStatus,
-    amount: 3200,
-    businessId: 2,
-    assignedRiderId: 201, // Juan Pérez asignado, va al local
-  },
-  {
-    id: 103,
-    description: "Sushi combo para 2 personas",
-    destination_address: "Av. Cabildo 2000, Belgrano, C1428 Buenos Aires, Argentina",
-    status: "IN_TRAVEL" as OrderStatus,
-    amount: 8500,
-    businessId: 3,
-    assignedRiderId: 202, // María González asignada, va al destino
-  },
-  {
-    id: 104,
-    description: "Empanadas x12 (variadas)",
-    destination_address: "Av. Córdoba 1800, Palermo, C1055 Buenos Aires, Argentina",
-    status: "PENDING" as OrderStatus,
-    amount: 2800,
-    businessId: 1,
-    assignedRiderId: undefined, // Sin rider asignado
-  },
-  {
-    id: 105,
-    description: "Pasta carbonara x2",
-    destination_address: "Av. Scalabrini Ortiz 1200, Palermo, C1414 Buenos Aires, Argentina",
-    status: "ASSIGNED" as OrderStatus,
-    amount: 5200,
-    businessId: 2,
-    assignedRiderId: 204, // Ana Martínez asignada, va al local
-  },
-]
+interface ApiBusiness {
+  id: number
+  name: string
+  address: string
+  latitude?: number | null
+  longitude?: number | null
+}
 
-// Riders hardcodeados
-const HARDCODED_RIDERS = [
-  {
-    id: 201,
-    firstName: "Juan",
-    surname: "Pérez",
-    vehicleType: "BIKE" as VehicleType,
-    available: true,
-    licensePlate: "ABC123",
-  },
-  {
-    id: 202,
-    firstName: "María",
-    surname: "González",
-    vehicleType: "MOTORCYCLE" as VehicleType,
-    available: true,
-    licensePlate: "DEF456",
-  },
-  {
-    id: 203,
-    firstName: "Carlos",
-    surname: "Rodríguez",
-    vehicleType: "CAR" as VehicleType,
-    available: false,
-    licensePlate: "GHI789",
-  },
-  {
-    id: 204,
-    firstName: "Ana",
-    surname: "Martínez",
-    vehicleType: "BIKE" as VehicleType,
-    available: true,
-    licensePlate: "JKL012",
-  },
-  {
-    id: 205,
-    firstName: "Luis",
-    surname: "Fernández",
-    vehicleType: "MOTORCYCLE" as VehicleType,
-    available: true,
-    licensePlate: "MNO345",
-  },
-  {
-    id: 206,
-    firstName: "Laura",
-    surname: "López",
-    vehicleType: "CAR" as VehicleType,
-    available: true,
-    licensePlate: "PQR678",
-  },
-]
+interface ApiOrder {
+  id: number
+  description: string
+  destination_address: string
+  destination_latitude?: number | null
+  destination_longitude?: number | null
+  status: OrderStatus
+  amount: number
+  business: { id: number; name: string; address: string; latitude?: number | null; longitude?: number | null }
+  rider?: { id: number; name: string } | null
+}
+
+interface ApiRider {
+  id: number
+  first_name: string
+  surname: string
+  type: VehicleType
+  license_plate: string
+  on_shift?: boolean
+  latitude?: number | null
+  longitude?: number | null
+}
 
 // Función para generar una ubicación cerca de un punto de referencia (business u orden)
 // A una distancia de 5-6 cuadras (500-600 metros) como mínimo
@@ -170,25 +95,6 @@ function generateLocationNearReference(referencePoint: [number, number]): [numbe
   const clampedLon = Math.max(minLon, Math.min(maxLon, newLon))
   
   return [clampedLat, clampedLon]
-}
-
-// Función para geocodificar una dirección usando Geoapify
-async function geocodeAddress(address: string, apiKey: string): Promise<[number, number] | null> {
-  try {
-    const response = await fetch(
-      `https://api.geoapify.com/v1/geocode/search?text=${encodeURIComponent(address)}&apiKey=${apiKey}&limit=1`,
-    )
-    const data = await response.json()
-
-    if (data.features && data.features.length > 0) {
-      const [lon, lat] = data.features[0].geometry.coordinates
-      return [lat, lon]
-    }
-    return null
-  } catch (error) {
-    console.error("Error geocodificando dirección:", error)
-    return null
-  }
 }
 
 // Función para obtener ruta real usando la API de routing de Geoapify
@@ -295,64 +201,94 @@ export default function MapPage() {
 
     const initializeMap = async () => {
       try {
-        // Geocodificar todas las direcciones de los businesses
-        const businessLocationPromises = HARDCODED_BUSINESSES.map(async (business) => {
-          const position = await geocodeAddress(business.address, GEOAPIFY_API_KEY)
-          if (position) {
-            return {
-              id: business.id,
-              name: business.name,
-              address: business.address,
-              position,
-              type: "business" as const,
-            } as MapLocation
-          }
-          return null
-        })
+        const base = getApiBaseUrl()
+        const [bizRes, ordRes, ridRes] = await Promise.all([
+          apiFetch("/api/businesses", {}, { baseUrl: base }),
+          apiFetch("/api/orders", {}, { baseUrl: base }),
+          apiFetch("/api/riders", {}, { baseUrl: base }),
+        ])
+        if (!bizRes.ok || !ordRes.ok || !ridRes.ok) {
+          setError("No se pudieron cargar negocios, pedidos o riders desde el backend.")
+          setLoading(false)
+          return
+        }
+        const businessesFromApi: ApiBusiness[] = await bizRes.json()
+        const ordersFromApi: ApiOrder[] = (await ordRes.json()).filter((o) =>
+          isOrderVisibleOnMap(o.status),
+        )
+        const ridersFromApi: ApiRider[] = await ridRes.json()
 
-        // Geocodificar todas las direcciones de las órdenes
-        const orderLocationPromises = HARDCODED_ORDERS.map(async (order) => {
-          const position = await geocodeAddress(order.destination_address, GEOAPIFY_API_KEY)
-          if (position) {
-            return {
-              id: order.id,
-              name: `Orden #${order.id}`,
-              address: order.destination_address,
-              position,
-              type: "order" as const,
-              status: order.status,
-              description: order.description,
-              amount: order.amount,
-              businessId: order.businessId,
-              assignedRiderId: order.assignedRiderId,
-            } as MapLocation
-          }
-          return null
-        })
+        const businessLocations = (
+          await Promise.all(
+            businessesFromApi.map(async (business) => {
+              const resolved = await resolveMapPositionWithOptionalGeocode({
+                address: business.address,
+                latitude: business.latitude,
+                longitude: business.longitude,
+                apiKey: GEOAPIFY_API_KEY,
+              })
+              if (!resolved) return null
+              await persistResolvedMapPositionIfNeeded(base, "business", business.id, resolved)
+              return {
+                id: business.id,
+                name: business.name,
+                address: business.address,
+                position: resolved.coords,
+                type: "business" as const,
+              } as MapLocation
+            }),
+          )
+        ).filter((loc): loc is MapLocation => loc !== null)
 
-        const businessLocations = (await Promise.all(businessLocationPromises)).filter((loc) => loc !== null) as MapLocation[]
-        const orderLocations = (await Promise.all(orderLocationPromises)).filter((loc) => loc !== null) as MapLocation[]
+        const orderLocations = (
+          await Promise.all(
+            ordersFromApi.map(async (order) => {
+              const resolved = await resolveMapPositionWithOptionalGeocode({
+                address: order.destination_address,
+                latitude: order.destination_latitude,
+                longitude: order.destination_longitude,
+                apiKey: GEOAPIFY_API_KEY,
+              })
+              if (!resolved) return null
+              await persistResolvedMapPositionIfNeeded(base, "order", order.id, resolved)
+              return {
+                id: order.id,
+                name: `Orden #${order.id}`,
+                address: order.destination_address,
+                position: resolved.coords,
+                type: "order" as const,
+                status: order.status,
+                description: order.description,
+                amount: order.amount,
+                businessId: order.business.id,
+                assignedRiderId: order.rider?.id,
+              } as MapLocation
+            }),
+          )
+        ).filter((loc): loc is MapLocation => loc !== null)
 
-        // Generar ubicaciones para los riders cerca de businesses u órdenes
-        // Combinar todas las ubicaciones de referencia (businesses + órdenes)
         const allReferenceLocations = [...businessLocations, ...orderLocations]
-        
-        const riderLocations: MapLocation[] = HARDCODED_RIDERS.map((rider, index) => {
-          // Seleccionar un punto de referencia aleatorio (business u orden)
-          const referenceIndex = index % allReferenceLocations.length
-          const referencePoint = allReferenceLocations[referenceIndex]?.position || [-34.6037, -58.3816] // fallback a centro de CABA
-          
-          // Generar ubicación cerca del punto de referencia (5-6 cuadras mínimo)
-          const position = generateLocationNearReference(referencePoint)
-          
+        const fallbackCenter: [number, number] = [-34.6037, -58.3816]
+
+        const riderLocations: MapLocation[] = ridersFromApi.map((rider, index) => {
+          let position: [number, number] | null = null
+          if (rider.latitude != null && rider.longitude != null) {
+            position = [rider.latitude, rider.longitude]
+          } else if (allReferenceLocations.length > 0) {
+            const referenceIndex = index % allReferenceLocations.length
+            const referencePoint = allReferenceLocations[referenceIndex]?.position || fallbackCenter
+            position = generateLocationNearReference(referencePoint)
+          } else {
+            position = fallbackCenter
+          }
           return {
             id: rider.id,
-            name: `${rider.firstName} ${rider.surname}`,
-            address: `Patente: ${rider.licensePlate}`,
+            name: `${rider.first_name} ${rider.surname}`,
+            address: `Patente: ${rider.license_plate}`,
             position,
             type: "rider" as const,
-            vehicleType: rider.vehicleType,
-            available: rider.available,
+            vehicleType: rider.type,
+            on_shift: rider.on_shift,
           }
         })
 
@@ -475,23 +411,24 @@ export default function MapPage() {
   if (loading) {
     return (
       <GeoapifyContext apiKey={GEOAPIFY_API_KEY}>
-        <div className="flex items-center justify-center h-screen">
-          <div className="text-center">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
-            <p className="text-muted-foreground">Cargando mapa...</p>
+        <CommerceAppScreen loadingMessage="Cargando mapa…" mainClassName="p-4 md:p-8">
+          <div className="flex items-center justify-center py-24">
+            <div className="text-center">
+              <div className="mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-b-2 border-primary" />
+              <p className="text-muted-foreground">Preparando mapa…</p>
+            </div>
           </div>
-        </div>
+        </CommerceAppScreen>
       </GeoapifyContext>
     )
   }
 
   return (
     <GeoapifyContext apiKey={GEOAPIFY_API_KEY}>
-      <main className="min-h-screen bg-gradient-to-br from-background via-muted to-background p-4 md:p-8">
-        <div className="max-w-7xl mx-auto">
-          {/* Header */}
+      <CommerceAppScreen mainClassName="p-4 md:p-8">
+        <div className="mx-auto max-w-7xl">
           <div className="mb-8">
-            <div className="flex items-center gap-3 mb-2">
+            <div className="mb-2 flex items-center gap-3">
               <div className="p-3 bg-primary rounded-lg shadow-lg">
                 <Navigation className="h-8 w-8 text-primary-foreground" />
               </div>
@@ -619,7 +556,7 @@ export default function MapPage() {
                                 </span>
                               </div>
                             )}
-                            <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
                               {order.status && (
                                 <span className={`inline-block px-2 py-1 rounded-full text-xs font-bold ${getStatusColor(order.status)}`}>
                                   {order.status}
@@ -657,8 +594,8 @@ export default function MapPage() {
                         className="p-4 bg-muted/30 rounded-lg border border-muted/60 hover:border-primary/50 transition-all"
                       >
                         <div className="flex items-start gap-3">
-                          <div className={`p-2 rounded-lg ${rider.available ? "bg-green-500/10" : "bg-gray-500/10"}`}>
-                            <Bike className={`h-5 w-5 ${rider.available ? "text-green-500" : "text-gray-500"}`} />
+                          <div className={`p-2 rounded-lg ${rider.on_shift ? "bg-green-500/10" : "bg-gray-500/10"}`}>
+                            <Bike className={`h-5 w-5 ${rider.on_shift ? "text-green-500" : "text-gray-500"}`} />
                           </div>
                           <div className="flex-1 min-w-0">
                             <h4 className="font-bold text-foreground mb-1">{rider.name}</h4>
@@ -670,12 +607,12 @@ export default function MapPage() {
                             <div className="flex items-center gap-2">
                               <span
                                 className={`inline-block px-2 py-1 rounded-full text-xs font-bold ${
-                                  rider.available
+                                  rider.on_shift
                                     ? "bg-green-400/20 text-green-700 dark:bg-green-500/20 dark:text-green-300 border border-green-300/50"
                                     : "bg-gray-400/20 text-gray-700 dark:bg-gray-500/20 dark:text-gray-300 border border-gray-300/50"
                                 }`}
                               >
-                                {rider.available ? "Disponible" : "No disponible"}
+                                {rider.on_shift ? "En turno" : "Fuera de turno"}
                               </span>
                             </div>
                             <p className="text-xs text-muted-foreground mt-2">
@@ -710,7 +647,7 @@ export default function MapPage() {
             )}
           </Card>
         </div>
-      </main>
+      </CommerceAppScreen>
     </GeoapifyContext>
   )
 }

@@ -1,33 +1,17 @@
+# Backend apuntando solo a Supabase (sin Postgres local).
+# 1) Completa la raíz del repo .env con SPRING_DATASOURCE_* de Supabase.
+# 2) Desde esta carpeta: docker compose up --build
 version: '3.9'
 
 services:
-  postgres:
-    image: postgres:16
-    container_name: deliverypool_postgres
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: deliverypool
-    ports:
-      - "5432:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-
   backend:
     build:
       context: .
       dockerfile: Dockerfile
     container_name: deliverypool_backend
-    depends_on:
-      - postgres
+    env_file:
+      - ../.env
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/deliverypool
-      SPRING_DATASOURCE_USERNAME: postgres
-      SPRING_DATASOURCE_PASSWORD: postgres
-      SPRING_JPA_HIBERNATE_DDL_AUTO: create
-      JWT_SECRET: your-super-secret-jwt-key-change-in-production-256-bits-minimum
+      SPRING_JPA_HIBERNATE_DDL_AUTO: ${SPRING_JPA_HIBERNATE_DDL_AUTO:-update}
     ports:
       - "8080:8080"
-
-volumes:
-  postgres_data:

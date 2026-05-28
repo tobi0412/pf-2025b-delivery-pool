@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { PedidoResponse, OrderStatusType } from '../types/pedido';
 import { API_CONFIG } from '../config/api.config';
+import { supabase } from '../lib/supabaseClient';
 
 const api = axios.create({
   baseURL: API_CONFIG.API_BASE_URL,
@@ -10,22 +11,64 @@ const api = axios.create({
   },
 });
 
+api.interceptors.request.use(async (config) => {
+  try {
+    if (supabase) {
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      if (token) {
+        config.headers.Authorization = `Bearer ${token}`;
+      }
+    }
+  } catch {
+    /* sin sesión Supabase */
+  }
+  return config;
+});
+
+/** Solo completa coords en BD si estaban vacías (backfill tras geocode en app). */
+export const ubicacionApi = {
+  persistirComercioSiFaltaban: async (
+    businessId: number,
+    latitude: number,
+    longitude: number
+  ): Promise<void> => {
+    await api.patch(`/businesses/${businessId}/coordinates`, { latitude, longitude });
+  },
+  persistirDestinoPedidoSiFaltaban: async (
+    orderId: number,
+    latitude: number,
+    longitude: number
+  ): Promise<void> => {
+    await api.patch(`/orders/${orderId}/destination-coordinates`, { latitude, longitude });
+  },
+};
+
 export const pedidosApi = {
-  obtenerTodos: async (): Promise<PedidoResponse[]> => {
-    const response = await api.get<PedidoResponse[]>('/orders');
-    return response.data;
+  /** Pedidos activos del JWT (riderId solo se usa para caché offline). */
+  obtenerActivosPorRepartidor: async (_riderId: number): Promise<PedidoResponse[]> => {
+    const [assignedRes, inTravelRes] = await Promise.all([
+      api.get<PedidoResponse[]>('/orders', { params: { status: 'ASSIGNED' } }),
+      api.get<PedidoResponse[]>('/orders', { params: { status: 'IN_TRAVEL' } }),
+    ]);
+    const byId = new Map<number, PedidoResponse>();
+    for (const p of [...assignedRes.data, ...inTravelRes.data]) {
+      byId.set(p.id, p);
+    }
+    return Array.from(byId.values());
   },
 
-  obtenerPendientes: async (): Promise<PedidoResponse[]> => {
+  /** Pedidos READY asignados al repartidor (solo lectura). */
+  obtenerPendientesPool: async (_riderId: number): Promise<PedidoResponse[]> => {
     const response = await api.get<PedidoResponse[]>('/orders/pending');
     return response.data;
   },
 
-  obtenerPorRepartidor: async (riderId: number): Promise<PedidoResponse[]> => {
+  obtenerHistorialEntregados: async (_riderId: number): Promise<PedidoResponse[]> => {
     const response = await api.get<PedidoResponse[]>('/orders', {
-      params: { riderId },
+      params: { status: 'DELIVERED' },
     });
-    return response.data;
+    return response.data.slice(0, 30);
   },
 
   obtenerPorId: async (pedidoId: number): Promise<PedidoResponse> => {
@@ -33,22 +76,7 @@ export const pedidosApi = {
     return response.data;
   },
 
-  /**
-   * Asigna un repartidor a un pedido PENDING (POST /api/orders/{id}/assign/{riderId}).
-   */
-  asignarRepartidor: async (
-    pedidoId: number,
-    riderId: number
-  ): Promise<PedidoResponse> => {
-    const response = await api.post<PedidoResponse>(
-      `/orders/${pedidoId}/assign/${riderId}`
-    );
-    return response.data;
-  },
-
-  /**
-   * Actualiza solo el estado (PATCH /api/orders/{id}/status), cuerpo = enum JSON.
-   */
+  /** PATCH /api/orders/{id}/status */
   actualizarEstado: async (
     pedidoId: number,
     status: OrderStatusType
@@ -56,9 +84,7 @@ export const pedidosApi = {
     const url = `/orders/${pedidoId}/status`;
     console.log('🔵 Actualizando estado del pedido:', pedidoId, '→', status);
     try {
-      const response = await api.patch<PedidoResponse>(url, JSON.stringify(status), {
-        headers: { 'Content-Type': 'application/json' },
-      });
+      const response = await api.patch<PedidoResponse>(url, { status });
       console.log('✅ Estado actualizado correctamente');
       return response.data;
     } catch (error: unknown) {
@@ -69,6 +95,14 @@ export const pedidosApi = {
       );
       throw error;
     }
+  },
+
+  reportarIncidencia: async (
+    pedidoId: number,
+    code: string,
+    notes?: string
+  ): Promise<void> => {
+    await api.post(`/orders/${pedidoId}/incidents`, { code, notes: notes ?? '' });
   },
 };
 

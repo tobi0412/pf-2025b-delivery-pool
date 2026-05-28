@@ -1,59 +1,94 @@
-# 🚚 DeliveryPool - Sistema de Delivery Colaborativo
+# DeliveryPool — Sistema de delivery colaborativo
 
-Sistema completo de gestión de pedidos en tiempo real con arquitectura de microservicios. Incluye backend en Spring Boot, panel web para comercios y aplicación móvil para repartidores.
+Plataforma para que varios comercios compartan un **pool** de repartidores: creación y seguimiento de pedidos, asignación, manejo de efectivo y actualizaciones en tiempo real. Incluye **API Spring Boot**, **panel web (Next.js)** y **app móvil (Expo)**.
 
-## 📋 Descripción
+La base de datos vive en **PostgreSQL (Supabase)**. Los clientes usan **Supabase Realtime** para refrescos en vivo. El **WebSocket STOMP** del backend está **deprecado** (solo legacy en web hasta migración completa).
 
-**DeliveryPool** es una plataforma que permite a los comercios gestionar pedidos de delivery. Los comercios pueden cargar pedidos desde un panel web y recibir actualizaciones en tiempo real a través de WebSockets. Los repartidores pueden ver y aceptar pedidos desde la aplicación móvil.
+---
 
-## 🛠 Stack Tecnológico
+## Qué incluye esta versión
 
-- **Backend**: Spring Boot 3.2 + Java 17 + PostgreSQL 16
-- **Frontend Web**: Next.js 16 + React 19 + TypeScript
-- **App Móvil**: React Native + Expo + TypeScript
-- **WebSockets**: Spring WebSocket + STOMP
+- **Pools de entrega**: agrupar comercios y repartidores con límites operativos (radio, tope de efectivo por defecto).
+- **Comercios y repartidores**: CRUD REST, disponibilidad del repartidor, ubicación y saldo de efectivo.
+- **Pedidos (órdenes)**: alta, listado con filtros, pendientes, detalle, cambio de estado y asignación explícita a repartidor.
+- **Pagos**: listado de pagos y liquidación de efectivo (`cash settlement`) vía API.
+- **Seguridad**: Spring Security con **JWT HS256 de Supabase** cuando configurás el secret; si no hay JWT, `/api/**` queda abierto para desarrollo local.
+- **Datos semilla**: `api/src/main/resources/data.sql` crea un pool demo, tres comercios, dos repartidores y un pedido de ejemplo (tras el esquema JPA).
+- **Infraestructura opcional**: carpeta `infra/` con **Terraform** (ECS Fargate, ALB, ECR) para desplegar **API + panel web** en AWS; **no es necesaria** para desarrollo local.
 
-## ⚠️ Requisitos Obligatorios
+Especificación detallada del dominio y decisiones: [SPEC.md](SPEC.md).
 
-- **Docker** (versión 20.10 o superior)
-- **Docker Compose** (versión 2.0 o superior)
-- **Node.js 20+** y npm (para frontends)
+**Diseño de producto:** [documentacion/guide.md](documentacion/guide.md) · **Implementación por pasos:** [specs/README.md](specs/README.md) (001–016).
 
-## 🚀 Inicio Rápido
+---
 
-### 1️⃣ Backend (API)
+## Stack
 
-El backend se ejecuta exclusivamente con Docker:
+| Capa | Tecnología |
+|------|------------|
+| API | Spring Boot 3.5, Java 21, JPA/Hibernate, PostgreSQL (JDBC) |
+| Web | Next.js 16, React 19, TypeScript, Leaflet, `@supabase/supabase-js` (STOMP legacy) |
+| Mobile | Expo 54, React Native, TypeScript, Supabase Realtime, Expo Push |
+| BD / auth / realtime | Supabase (Postgres + JWT + Realtime) |
+| Contenedores | Docker (API en `api/docker-compose.yml`; mobile opcional con `mobile/docker-compose.yml`) |
+
+---
+
+## Requisitos
+
+- **Docker** y **Docker Compose** (plugin `docker compose`) para levantar la API.
+- **Node.js 20+** y npm para `web/` y `mobile/`.
+- Cuenta **Supabase** (proyecto con Postgres) y credenciales de base de datos y API.
+
+---
+
+## Desarrollo local (sin AWS)
+
+No hace falta el Learner Lab ni aplicar Terraform: ignorá `infra/` hasta que quieras desplegar en la nube.
+
+### 1. Variables de entorno
+
+1. En la **raíz del repo**, copiá el ejemplo y completá valores reales de tu proyecto Supabase:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+   Variables clave del **backend** (se leen desde `../.env` al usar Docker en `api/`):
+
+   - `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` — Supabase → *Settings → Database* (URL JDBC con `sslmode=require`).
+   - `SPRING_JPA_HIBERNATE_DDL_AUTO` — suele ser `update` si el esquema ya existe en Supabase.
+   - `APP_SECURITY_SUPABASE_JWT_SECRET` — JWT secret del proyecto (Supabase → *Settings → API* / JWT). Si lo dejás vacío, la API no exige JWT en `/api/**`.
+
+2. **Web**: Next no carga el `.env` de la raíz. Creá `web/.env.local` con al menos:
+
+   - `NEXT_PUBLIC_API_URL=http://localhost:8080`
+   - `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+   - Opcional: `NEXT_PUBLIC_GEOAPIFY_API_KEY`, `NEXT_PUBLIC_GRAPHHOPPER_API_KEY` (mapas / routing en el front).
+
+3. **Mobile**: copiá `mobile/.env.example` a `mobile/.env` y ajustá `EXPO_PUBLIC_*`. En un **teléfono físico**, `EXPO_PUBLIC_API_URL` debe ser la IP de tu PC en la LAN (ej. `http://192.168.0.10:8080`), no `localhost`.
+
+Para despliegue con Terraform hay ejemplo en `infra/terraform.tfvars.example` (opcional). Si querés que el despliegue de Supabase sea **automático**, usá `supabase_provision=true` (ver `infra/README.md`).
+
+### 2. Backend (API)
+
+Desde la carpeta `api/`:
 
 ```bash
 cd api
-docker-compose up --build
+docker compose up --build
 ```
 
-El backend estará disponible en `http://localhost:8080`
+La API queda en `http://localhost:8080`. Healthcheck: `GET http://localhost:8080/health`.
 
-**⚠️ Primera vez o después de cambios en la base de datos:**
-```bash
-cd api
-docker-compose down -v
-docker-compose up --build
-```
+**Notas**
 
-Esto creará automáticamente:
-- 3 comercios de prueba
-- 5 repartidores de prueba (inicialmente NO disponibles)
-- Tablas necesarias
+- El `docker-compose` actual **solo** construye y ejecuta el contenedor del backend; la base es la que indiques por JDBC (típicamente Supabase).
+- Si cambiás mucho el modelo y querés recrear tablas, coordiná `SPRING_JPA_HIBERNATE_DDL_AUTO` y backups: en Supabase conviene `update` y migraciones conscientes.
 
-**📝 Nota sobre disponibilidad de repartidores:**
-Los repartidores inician como "no disponibles" hasta que abren su perfil en la app móvil. Cuando cierran sesión, vuelven a "no disponibles".
+Comandos útiles: `docker compose logs -f`, `docker compose down`.
 
-**Comandos útiles:**
-- Detener: `docker-compose down`
-- Ver logs: `docker-compose logs -f`
-- Reiniciar: `docker-compose restart`
-- Reiniciar con datos limpios: `docker-compose down -v && docker-compose up --build`
-
-### 2️⃣ Frontend Web
+### 3. Frontend web
 
 ```bash
 cd web
@@ -61,173 +96,88 @@ npm install --legacy-peer-deps
 npm run dev
 ```
 
-El frontend web estará disponible en `http://localhost:3000`
+App en `http://localhost:3000`. El hook `web/hooks/use-delivery-realtime.ts` y `web/lib/supabase/client.ts` conectan Realtime de Supabase cuando las variables públicas están definidas.
 
-### 3️⃣ App Móvil (Repartidores)
+**Producción AWS:** `terraform apply` en `infra/` (incluye panel web en ECS) y luego `./infra/scripts/deploy-web.sh` para publicar la imagen Next.js. Ver [`infra/README.md`](infra/README.md).
 
-La aplicación móvil se ejecuta mediante Docker utilizando Expo:
+### 4. App móvil (repartidores)
+
+**Opción A — Node en el host (rápido para desarrollo)**
 
 ```bash
 cd mobile
-docker-compose up --build
+npm install
+npm start
 ```
 
-Una vez iniciado el contenedor, se mostrará un código QR en la terminal. Para conectar un dispositivo:
+Escanear el QR con **Expo Go** (misma red WiFi que el backend si usás IP local).
 
-1. **Instalar Expo Go** en el dispositivo móvil:
-   - [Android - Google Play](https://play.google.com/store/apps/details?id=host.exp.exponent)
-   - [iOS - App Store](https://apps.apple.com/app/expo-go/id982107779)
+**Opción B — Docker** (variables de entorno ya inyectadas en `mobile/docker-compose.yml`)
 
-2. **Escanear el código QR** utilizando Expo Go (Android) o la aplicación Cámara (iOS)
+```bash
+cd mobile
+docker compose up --build
+```
 
-3. La aplicación se conectará automáticamente al servidor de desarrollo
+En el compose podés usar `EXPO_MODE=tunnel` o `lan` según necesidad de red.
 
-**Comandos de gestión:**
-- Detener: `docker-compose down`
-- Ver logs: `docker logs deliverypool-mobile -f`
-- Recargar aplicación: Presionar `r` en la terminal o reiniciar Expo Go
+---
 
-#### Funcionalidades de la App Móvil
+## API REST (prefijos actuales)
 
-- 📱 Ver pedidos pendientes en tiempo real
-- ✅ Aceptar pedidos disponibles
-- 🗺️ **Visualizar rutas de entrega con Stadia Maps**
-- 📍 Seguimiento de ubicación en tiempo real
-- 🚚 Cambiar estado del pedido (Asignado → En Camino → Entregado)
-- 📏 Calcular distancia y tiempo estimado de entrega
-- 🔔 Notificaciones en tiempo real vía WebSocket
+Todas bajo el mismo host (`NEXT_PUBLIC_API_URL` / `EXPO_PUBLIC_API_URL`), puerto 8080 por defecto.
 
-## 📡 Endpoints Principales
+| Recurso | Base | Operaciones destacadas |
+|---------|------|-------------------------|
+| Pedidos | `/api/orders` | `GET` (filtros `status`, `businessId`, `riderId`), `POST`, `GET /pending`, `GET /{id}`, `PATCH /{id}/status`, `POST /{id}/assign/{riderId}` |
+| Repartidores | `/api/riders` | `GET`, `GET /available`, `GET /{id}`, `POST`, `PUT /{id}`, `PATCH /{id}/location`, `PATCH /{id}/availability`, `GET /{id}/cash-balance` |
+| Comercios | `/api/businesses` | `GET`, `GET /{id}`, `POST`, `PUT /{id}` |
+| Pools | `/api/pools` | `GET`, `GET /{id}`, `POST`, `PUT /{id}`, `POST/DELETE /{id}/businesses/{businessId}`, `POST/DELETE /{id}/riders/{riderId}` |
+| Pagos | `/api/payments` | `GET` (query `riderId` opcional), `POST /cash-settlement` |
+| Sistema | `/`, `/health` | Estado del servicio |
 
-### Pedidos
-- `POST /api/pedidos` - Crear pedido
-- `GET /api/pedidos` - Listar pedidos
-- `GET /api/pedidos/pendientes` - Pedidos pendientes
-- `GET /api/pedidos/{id}` - Obtener pedido por ID
-- `PATCH /api/pedidos/{id}/estado` - Actualizar estado
+Con JWT activo, las rutas `/api/**` requieren Bearer token emitido por Supabase.
 
-### Repartidores
-- `GET /api/repartidores` - Listar repartidores
-- `GET /api/repartidores/{id}` - Obtener repartidor por ID
-- `GET /api/repartidores/disponibles` - Repartidores disponibles
+---
 
-**WebSocket**: `ws://localhost:8080/ws` (Protocolo STOMP)
+## Tiempo real
 
-📖 **Documentación detallada**: [api/README_REPARTIDORES.md](api/README_REPARTIDORES.md)
+- **WebSocket (STOMP, deprecado)**: `ws://localhost:8080/ws` — no usar en mobile; web en migración a Supabase Realtime.
+- **Supabase Realtime**: suscripciones desde web y mobile (`supabase-realtime` / hooks) para eventos sobre datos sincronizados con Postgres; la **lógica de negocio** sigue en la API Spring.
 
-## 📂 Estructura del Proyecto
+---
+
+## Estructura del repositorio
 
 ```
 pf-2025b-delivery-pool/
-├── api/              # Backend - Spring Boot (Docker obligatorio)
-│   ├── docker-compose.yml
-│   ├── Dockerfile
-│   └── src/
-├── web/              # Frontend Web - Next.js
-├── mobile/           # App Móvil - React Native + Expo
-│   ├── docker-compose.yml
-│   ├── Dockerfile
-│   ├── app.json      # Configuración de Expo
-│   └── src/
-└── README.md         # Este archivo
+├── .env.example          # Plantilla raíz (BD + claves públicas compartidas)
+├── SPEC.md               # Especificación funcional y de arquitectura
+├── api/                  # Spring Boot + Dockerfile + docker-compose
+├── web/                  # Next.js (usar web/.env.local)
+├── mobile/               # Expo (usar mobile/.env)
+└── infra/                # Terraform AWS (opcional, no requerido en local)
 ```
 
-## 🔧 Configuración
+---
 
-### Variables de Entorno del Backend
+## Documentación y tareas
 
-Las variables están configuradas en `api/docker-compose.yml`:
+- [SPEC.md](SPEC.md) — contrato conceptual, reglas de negocio y arquitectura objetivo.
+- [documentacion/arquitectura-produccion.md](documentacion/arquitectura-produccion.md) — arquitectura en prod, escalado N instancias y ElastiCache.
+- **Migraciones SQL (prod):** con `ddl-auto=validate`, el backend aplica V002+ al arrancar (`SchemaMigrationRunner`, tabla `schema_migrations`). Variable `DB_SCHEMA_MIGRATIONS_ENABLED=true` (default). Ver `api/src/main/resources/db/migration/`.
+- [TASK.md](TASK.md) — seguimiento de tareas del proyecto (si está en uso en tu fork).
 
-- `DB_HOST`: postgres
-- `DB_PORT`: 5432
-- `DB_NAME`: deliverypool
-- `DB_USER`: postgres
-- `DB_PASSWORD`: postgres
-- `JWT_SECRET`: your-super-secret-jwt-key-change-in-production-256-bits-minimum
+---
 
-Para entornos de producción, se debe editar `api/docker-compose.yml` y actualizar estas variables según corresponda.
+## Mapas y geocodificación
 
-### 🔗 Configuración de la URL del Backend en la App Móvil
+Las claves opcionales `NEXT_PUBLIC_GEOAPIFY_API_KEY` / `EXPO_PUBLIC_GEOAPIFY_API_KEY` y GraphHopper en web se usan para autocompletado y routing en el panel. Sin claves, algunas funciones de mapa pueden estar limitadas o deshabilitadas según el código del front.
 
-**Importante:** La aplicación móvil se ejecuta en el dispositivo físico del usuario, no en un servidor. Las peticiones HTTP se realizan desde el dispositivo, por lo que no se puede utilizar `localhost` como dirección del backend.
+---
 
-La URL del backend debe configurarse mediante la variable de entorno `EXPO_PUBLIC_API_URL`. Esta variable no debe incluirse en el repositorio por razones de seguridad.
+## Resolución de problemas breve
 
-### 🗺️ Configuración de Mapas (Stadia Maps)
-
-La aplicación móvil incluye visualización de rutas de entrega con Stadia Maps. Para más detalles, consulta [mobile/STADIA_MAPS_CONFIG.md](mobile/STADIA_MAPS_CONFIG.md).
-
-**Configuración rápida:**
-- **Sin API Key:** Funciona por defecto con límites de uso
-- **Con API Key (Recomendado):** Obtén una cuenta gratuita en [stadiamaps.com](https://stadiamaps.com/)
-
-Para configurar con API Key, agrega al archivo `.env`:
-```env
-EXPO_PUBLIC_STADIA_API_KEY=tu-api-key-aqui
-```
-
-#### Configuración mediante Variable de Entorno
-
-**Método 1: Archivo `.env` (Recomendado)**
-
-1. Copiar el archivo de ejemplo:
-   ```bash
-   cd mobile
-   cp .env.example .env
-   ```
-
-2. Editar el archivo `.env` y configurar la URL del backend:
-
-   **Para URL pública (producción):**
-   ```env
-   EXPO_PUBLIC_API_URL=http://DIRECCION_IP_PUBLICA:8080
-   ```
-
-   **Para URL local (desarrollo):**
-   ```env
-   EXPO_PUBLIC_API_URL=http://192.168.0.77:8080
-   ```
-
-**Método 2: Variable de entorno del sistema**
-
-Configurar la variable antes de ejecutar Docker:
-
-**Windows PowerShell:**
-```powershell
-$env:EXPO_PUBLIC_API_URL="http://DIRECCION_IP:8080"
-cd mobile
-docker-compose up
-```
-
-**Mac/Linux:**
-```bash
-export EXPO_PUBLIC_API_URL="http://DIRECCION_IP:8080"
-cd mobile
-docker-compose up
-```
-
-#### Obtener la Dirección IP Local
-
-Para desarrollo local, obtener la dirección IP del sistema:
-
-**Windows:**
-```powershell
-ipconfig
-```
-Buscar "IPv4 Address" en el adaptador de red WiFi/Ethernet activo (ejemplo: `192.168.0.77`)
-
-**Mac/Linux:**
-```bash
-ifconfig
-# o
-ip addr
-```
-Buscar la dirección IP en la interfaz `en0` (WiFi) o `eth0` (Ethernet)
-
-#### Requisitos para URL Local
-
-- El dispositivo móvil y la computadora deben estar en la misma red WiFi
-- El backend debe estar ejecutándose y ser accesible desde la red local
-- El firewall no debe bloquear el puerto 8080
-
-
+- **401 en `/api/*`**: configuraste `APP_SECURITY_SUPABASE_JWT_SECRET` y el cliente no envía `Authorization: Bearer <jwt>` válido de Supabase Auth.
+- **La app móvil no llega al backend**: comprobá firewall, misma red y `EXPO_PUBLIC_API_URL` con IP LAN, no `localhost`.
+- **Errores de conexión a la BD**: revisá URL JDBC (`sslmode=require`), usuario `postgres` y contraseña de Supabase.

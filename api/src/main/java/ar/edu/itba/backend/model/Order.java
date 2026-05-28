@@ -16,6 +16,13 @@ public class Order {
     @Column(name="destination_address")
     private String destinationAddress;
 
+    /** Coordenadas del punto elegido en geocoder (evita ambigüedad al re-geocodificar solo texto). */
+    @Column(name = "destination_latitude")
+    private Double destinationLatitude;
+
+    @Column(name = "destination_longitude")
+    private Double destinationLongitude;
+
     @Enumerated(EnumType.STRING)
     private OrderStatus status;
 
@@ -43,6 +50,15 @@ public class Order {
     @Column(name="payment_method")
     private String paymentMethod;
 
+    @Column(name = "picked_up_date")
+    private LocalDateTime pickedUpDate;
+
+    @Column(name = "cancelled_date")
+    private LocalDateTime cancelledDate;
+
+    /** true si el geocode al crear falló; excluido de planning hasta retry (spec 005). */
+    @Column(name = "geocode_failed")
+    private Boolean geocodeFailed;
 
     public Order(){
     }
@@ -87,6 +103,22 @@ public class Order {
 
     public void setDestinationAddress(String destinationAddress) {
         this.destinationAddress = destinationAddress;
+    }
+
+    public Double getDestinationLatitude() {
+        return destinationLatitude;
+    }
+
+    public void setDestinationLatitude(Double destinationLatitude) {
+        this.destinationLatitude = destinationLatitude;
+    }
+
+    public Double getDestinationLongitude() {
+        return destinationLongitude;
+    }
+
+    public void setDestinationLongitude(Double destinationLongitude) {
+        this.destinationLongitude = destinationLongitude;
     }
 
     public OrderStatus getStatus() {
@@ -175,5 +207,29 @@ public class Order {
 
     public void setPaymentMethod(String paymentMethod) {
         this.paymentMethod = paymentMethod;
+    }
+
+    public LocalDateTime getPickedUpDate() {
+        return pickedUpDate;
+    }
+
+    public void setPickedUpDate(LocalDateTime pickedUpDate) {
+        this.pickedUpDate = pickedUpDate;
+    }
+
+    public LocalDateTime getCancelledDate() {
+        return cancelledDate;
+    }
+
+    public void setCancelledDate(LocalDateTime cancelledDate) {
+        this.cancelledDate = cancelledDate;
+    }
+
+    public Boolean getGeocodeFailed() {
+        return geocodeFailed;
+    }
+
+    public void setGeocodeFailed(Boolean geocodeFailed) {
+        this.geocodeFailed = geocodeFailed;
     }
 }
