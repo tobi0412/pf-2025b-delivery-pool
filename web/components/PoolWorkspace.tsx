@@ -21,7 +21,6 @@ import {
 } from "@/components/pool/pool-ui"
 import PoolConfigSummarySection from "@/components/PoolConfigSummarySection"
 import PoolJoinRequestsSection from "@/components/PoolJoinRequestsSection"
-import PoolLiquidationsSection from "@/components/PoolLiquidationsSection"
 import PoolPayoutSection from "@/components/PoolPayoutSection"
 import CashSettlementsPendingSection from "@/components/CashSettlementsPendingSection"
 import PoolShiftsDayPanel from "@/components/pool/PoolShiftsDayPanel"
@@ -146,7 +145,7 @@ type PoolWorkspaceProps = {
   initialTab?: string
 }
 
-const POOL_TABS = ["resumen", "turnos", "rendiciones", "liquidaciones", "solicitudes", "invitaciones"] as const
+const POOL_TABS = ["resumen", "turnos", "rendiciones", "solicitudes", "invitaciones"] as const
 
 export default function PoolWorkspace({
   poolId,
@@ -314,10 +313,6 @@ export default function PoolWorkspace({
               <Wallet className="h-3.5 w-3.5" />
               Rendiciones
             </PoolTabsTrigger>
-            <PoolTabsTrigger value="liquidaciones" className="gap-1.5">
-              <ClipboardList className="h-3.5 w-3.5" />
-              Liquidaciones
-            </PoolTabsTrigger>
             {isAdminHere ? (
               <PoolTabsTrigger value="solicitudes" className="gap-1.5">
                 <UserCircle2 className="h-3.5 w-3.5" />
@@ -455,6 +450,22 @@ export default function PoolWorkspace({
                 authFetch={authFetch}
               />
             )}
+            <div className="rounded-lg border border-border/60 bg-muted/25 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm font-semibold">Liquidaciones</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Los pagos, saldos y comprobantes ahora viven en una pantalla propia.
+                  </p>
+                </div>
+                <Button size="sm" className="gap-2" asChild>
+                  <Link href="/liquidaciones">
+                    <ClipboardList className="h-4 w-4" />
+                    Abrir liquidaciones
+                  </Link>
+                </Button>
+              </div>
+            </div>
         </TabsContent>
 
         <TabsContent value="turnos" className="px-3 pb-5 pt-4 sm:px-5">
@@ -467,17 +478,6 @@ export default function PoolWorkspace({
 
         <TabsContent value="rendiciones" className="px-3 pb-5 pt-4 sm:px-5">
           <CashSettlementsPendingSection authFetch={authFetch} poolId={poolId} />
-        </TabsContent>
-
-        <TabsContent value="liquidaciones" className="px-3 pb-5 pt-4 sm:px-5">
-            <div className="**:data-[testid=liquidation-section]:border-0 **:data-[testid=liquidation-section]:p-0">
-              <PoolLiquidationsSection
-                poolId={poolId}
-                isAdmin={!!isAdminHere}
-                myBusinessIds={myIds}
-                authFetch={authFetch}
-              />
-            </div>
         </TabsContent>
 
         {isAdminHere ? (

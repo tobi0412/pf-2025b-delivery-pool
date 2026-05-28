@@ -159,6 +159,12 @@ export default function PedidosScreen() {
         icon: 'calendar-clock',
         onPress: () => router.push('/mis-turnos'),
       });
+      items.push({
+        key: 'liquidaciones',
+        label: 'Liquidaciones',
+        icon: 'script-text-outline',
+        onPress: () => router.push('/liquidaciones'),
+      });
     }
     return items;
   }, [enPool, router, turnosHint]);
@@ -830,6 +836,7 @@ export default function PedidosScreen() {
     ? [
         { key: 'pool', label: 'Mi pool', icon: 'account-group-outline' as const, onPress: () => router.push('/mi-pool') },
         { key: 'turnos', label: 'Mis turnos', icon: 'calendar-clock-outline' as const, onPress: () => router.push('/mis-turnos') },
+        { key: 'liquidaciones', label: 'Cobros', icon: 'script-text-outline' as const, onPress: () => router.push('/liquidaciones') },
         { key: 'perfil', label: 'Mi perfil', icon: 'account-outline' as const, onPress: () => router.push('/mi-perfil') },
       ]
     : [];

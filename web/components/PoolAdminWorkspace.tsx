@@ -1,13 +1,13 @@
 "use client"
 
 import { Card } from "@/components/ui/card"
-import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
+import Link from "next/link"
+import { Button } from "@/components/ui/button"
 import PoolComplianceSection from "@/components/PoolComplianceSection"
 import PoolHonorarioConfigSection from "@/components/PoolHonorarioConfigSection"
 import PoolIncidentsSection from "@/components/PoolIncidentsSection"
 import CashSettlementsPendingSection from "@/components/CashSettlementsPendingSection"
-import PoolLiquidationsSection from "@/components/PoolLiquidationsSection"
 import PoolPayoutSection from "@/components/PoolPayoutSection"
 import PoolRadiusConfigSection from "@/components/PoolRadiusConfigSection"
 import PoolCashLimitConfigSection from "@/components/PoolCashLimitConfigSection"
@@ -78,7 +78,6 @@ export default function PoolAdminWorkspace({
             <PoolTabsTrigger value="honorarios">Honorarios</PoolTabsTrigger>
             <PoolTabsTrigger value="cobros">Cobros</PoolTabsTrigger>
             <PoolTabsTrigger value="turnos">Turnos</PoolTabsTrigger>
-            <PoolTabsTrigger value="liquidaciones">Liquidaciones</PoolTabsTrigger>
             <PoolTabsTrigger value="registro">Registro</PoolTabsTrigger>
           </PoolTabsList>
         </div>
@@ -114,21 +113,18 @@ export default function PoolAdminWorkspace({
           />
         </TabsContent>
 
-        <TabsContent value="liquidaciones" className="space-y-6 px-3 pb-5 pt-4 sm:px-5">
+        <TabsContent value="registro" className={`space-y-8 px-3 pb-5 pt-4 sm:px-5 ${FLAT_EMBEDDED}`}>
           <div className={poolSectionClass}>
-            <PoolSectionTitle icon={Wallet}>Liquidaciones y ajustes</PoolSectionTitle>
+            <PoolSectionTitle icon={Wallet}>Liquidaciones</PoolSectionTitle>
             <p className="text-xs leading-relaxed text-muted-foreground">
-              Cada lunes se abre la liquidación de la semana en curso (preview en vivo). Los ajustes
-              manuales impactan el neto mientras esté en curso; al cerrar queda congelada.
+              Pagos a repartidores, saldos entre comercios y comprobantes ahora tienen pantalla propia.
             </p>
-            <Separator />
-            <PoolLiquidationsSection
-              poolId={poolId}
-              isAdmin
-              myBusinessIds={myBusinessIds}
-              authFetch={authFetch}
-              allowManualAdjustments
-            />
+            <Button size="sm" className="w-fit gap-2" asChild>
+              <Link href="/liquidaciones">
+                <Wallet className="h-4 w-4" />
+                Abrir liquidaciones
+              </Link>
+            </Button>
           </div>
           <div className={FLAT_EMBEDDED}>
             <PoolDailyCashCompensationSection
@@ -137,9 +133,6 @@ export default function PoolAdminWorkspace({
               onMessage={onError}
             />
           </div>
-        </TabsContent>
-
-        <TabsContent value="registro" className={`space-y-8 px-3 pb-5 pt-4 sm:px-5 ${FLAT_EMBEDDED}`}>
           <CashSettlementsPendingSection poolId={poolId} authFetch={authFetch} readOnly />
           <PoolIncidentsSection poolId={poolId} authFetch={authFetch} />
           <PoolComplianceSection poolId={poolId} authFetch={authFetch} />

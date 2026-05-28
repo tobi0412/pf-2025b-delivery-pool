@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { History, LayoutDashboard, UserCircle, Users } from "lucide-react"
+import { ClipboardList, History, LayoutDashboard, UserCircle, Users } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
@@ -10,6 +10,7 @@ const NAV_ITEMS = [
   { href: "/", label: "Operaciones", icon: LayoutDashboard, exact: true },
   { href: "/orders/history", label: "Historial", icon: History },
   { href: "/pools", label: "Pools", icon: Users },
+  { href: "/liquidaciones", label: "Liquidaciones", icon: ClipboardList },
   { href: "/profile", label: "Perfil", icon: UserCircle },
 ] as const
 
@@ -32,8 +33,9 @@ export function CommerceAppNav() {
 
   return (
     <div className="flex items-center gap-0.5 sm:gap-1">
-      {NAV_ITEMS.map(({ href, label, icon: Icon, exact }) => {
-        const active = isNavActive(pathname, href, exact)
+      {NAV_ITEMS.map((item) => {
+        const { href, label, icon: Icon } = item
+        const active = isNavActive(pathname, href, "exact" in item ? item.exact : undefined)
         return (
           <Button
             key={href}

@@ -17,6 +17,12 @@ type PoolPayoutInfo = {
     payout_cbu: string | null
     payout_alias: string | null
   }[]
+  business_payouts?: {
+    business_id: number
+    business_name: string
+    payout_cbu: string | null
+    payout_alias: string | null
+  }[]
 }
 
 type Props = {

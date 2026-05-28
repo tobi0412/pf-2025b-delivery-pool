@@ -8,6 +8,7 @@ import ar.edu.itba.backend.dto.PoolJoinDTO;
 import ar.edu.itba.backend.dto.PoolMapContextDTO;
 import ar.edu.itba.backend.dto.PoolMapLocalePinDTO;
 import ar.edu.itba.backend.dto.PoolMapStopPinDTO;
+import ar.edu.itba.backend.dto.PoolPayoutBusinessLineDTO;
 import ar.edu.itba.backend.dto.PoolRosterBusinessDTO;
 import ar.edu.itba.backend.dto.PoolRosterDTO;
 import ar.edu.itba.backend.dto.PoolJoinPreviewDTO;
@@ -278,6 +279,7 @@ public class PoolService {
         String myCbu = null;
         String myAlias = null;
         List<PoolPayoutRiderLineDTO> riderLines = List.of();
+        List<PoolPayoutBusinessLineDTO> businessLines = List.of();
 
         Optional<String> sub = AuthUserIds.jwtSubject(authentication);
         if (sub.isPresent()) {
@@ -307,9 +309,17 @@ public class PoolService {
                     r.getPayoutAlias()
                 ))
                 .toList();
+            businessLines = businessJpaDao.findByPoolIdOrdered(poolId).stream()
+                .map(b -> new PoolPayoutBusinessLineDTO(
+                    b.getId(),
+                    b.getName(),
+                    b.getPayoutCbu(),
+                    b.getPayoutAlias()
+                ))
+                .toList();
         }
 
-        return new PoolPayoutInfoDTO(poolId, adminCbu, adminAlias, myCbu, myAlias, riderLines);
+        return new PoolPayoutInfoDTO(poolId, adminCbu, adminAlias, myCbu, myAlias, riderLines, businessLines);
     }
 
     /**
