@@ -2,6 +2,7 @@ package ar.edu.itba.backend.planning;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
@@ -22,9 +23,20 @@ public class PlanningProposalPostProcessor {
     private static final Logger log = LoggerFactory.getLogger(PlanningProposalPostProcessor.class);
 
     private final RefillGateEvaluator refillGateEvaluator;
+    private final PlanningBenchTraceCollector benchTraceCollector;
 
-    public PlanningProposalPostProcessor(RefillGateEvaluator refillGateEvaluator) {
+    /** Tests unitarios (mismo paquete). */
+    PlanningProposalPostProcessor(RefillGateEvaluator refillGateEvaluator) {
+        this(refillGateEvaluator, PlanningBenchTraceCollector.noop());
+    }
+
+    @Autowired
+    public PlanningProposalPostProcessor(
+        RefillGateEvaluator refillGateEvaluator,
+        PlanningBenchTraceCollector benchTraceCollector
+    ) {
         this.refillGateEvaluator = refillGateEvaluator;
+        this.benchTraceCollector = benchTraceCollector;
     }
 
     public List<PlanningProposal> filter(List<PlanningProposal> raw, PlanningOptimizationInput input) {
@@ -63,6 +75,7 @@ public class PlanningProposalPostProcessor {
             Integer left = slotsLeft.get(p.riderId());
             if (left == null || left <= 0) {
                 log.debug("planning_reject order={} rider={} reason=rider_at_capacity", p.orderId(), p.riderId());
+                benchTraceCollector.recordReject(p.orderId(), p.riderId(), "rider_at_capacity");
                 continue;
             }
 
@@ -75,12 +88,14 @@ public class PlanningProposalPostProcessor {
                     now
                 );
                 if (refillReject.isPresent()) {
+                    String reason = "refill_" + refillReject.get();
                     log.info(
-                        "planning_reject order={} rider={} reason=refill_{}",
+                        "planning_reject order={} rider={} reason={}",
                         p.orderId(),
                         p.riderId(),
-                        refillReject.get()
+                        reason
                     );
+                    benchTraceCollector.recordReject(p.orderId(), p.riderId(), reason);
                     continue;
                 }
             } else {
@@ -92,12 +107,14 @@ public class PlanningProposalPostProcessor {
                     now
                 );
                 if (assignReject.isPresent()) {
+                    String reason = assignReject.get();
                     log.info(
                         "planning_reject order={} rider={} reason={}",
                         p.orderId(),
                         p.riderId(),
-                        assignReject.get()
+                        reason
                     );
+                    benchTraceCollector.recordReject(p.orderId(), p.riderId(), reason);
                     continue;
                 }
             }

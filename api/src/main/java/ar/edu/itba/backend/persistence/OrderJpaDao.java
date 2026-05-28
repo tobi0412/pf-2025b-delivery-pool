@@ -387,4 +387,52 @@ public class OrderJpaDao {
             .getSingleResult();
         return n != null ? n : 0L;
     }
+
+    /**
+     * Elimina pedidos {@link OrderStatus#DELIVERED} y {@link OrderStatus#CANCELLED} del pool
+     * (solo bench / reset de escenarios; borra dependencias con FK).
+     */
+    public int purgeTerminalOrdersForPool(long poolId) {
+        List<String> terminal = List.of(OrderStatus.DELIVERED.name(), OrderStatus.CANCELLED.name());
+        deleteChildRowsForTerminalPoolOrders("order_incidents", poolId, terminal);
+        deleteChildRowsForTerminalPoolOrders("payments", poolId, terminal);
+        deleteChildRowsForTerminalPoolOrders("rider_honorario_adjustments", poolId, terminal);
+        return deleteTerminalPoolOrders(poolId, terminal);
+    }
+
+    private void deleteChildRowsForTerminalPoolOrders(
+        String table,
+        long poolId,
+        List<String> terminalStatuses
+    ) {
+        em.createNativeQuery(
+                """
+                DELETE FROM %s
+                WHERE order_id IN (
+                    SELECT o.id FROM orders o
+                    INNER JOIN businesses b ON o.business_id = b.id
+                    WHERE b.pool_id = :poolId AND o.status IN :statuses
+                )
+                """.formatted(table)
+            )
+            .setParameter("poolId", poolId)
+            .setParameter("statuses", terminalStatuses)
+            .executeUpdate();
+    }
+
+    private int deleteTerminalPoolOrders(long poolId, List<String> terminalStatuses) {
+        return em.createNativeQuery(
+                """
+                DELETE FROM orders
+                WHERE id IN (
+                    SELECT o.id FROM orders o
+                    INNER JOIN businesses b ON o.business_id = b.id
+                    WHERE b.pool_id = :poolId AND o.status IN :statuses
+                )
+                """
+            )
+            .setParameter("poolId", poolId)
+            .setParameter("statuses", terminalStatuses)
+            .executeUpdate();
+    }
 }

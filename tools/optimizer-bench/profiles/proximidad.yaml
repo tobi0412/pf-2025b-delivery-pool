@@ -1,0 +1,6 @@
+name: proximidad
+description: Mayor peso a distancia al pickup
+overrides:
+  weightProximity: 0.003
+  weightWait: 0.5
+  plannerBatchMax: 20

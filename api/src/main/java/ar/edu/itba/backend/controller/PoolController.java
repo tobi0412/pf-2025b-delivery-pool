@@ -10,6 +10,10 @@ import ar.edu.itba.backend.dto.PoolPayoutInfoDTO;
 import ar.edu.itba.backend.dto.PoolRosterDTO;
 import ar.edu.itba.backend.dto.PoolTermsDTO;
 import ar.edu.itba.backend.dto.PlanningRunReportDTO;
+import ar.edu.itba.backend.dto.PlanningRunRequestDTO;
+import ar.edu.itba.backend.dto.PoolBenchPurgeResultDTO;
+import ar.edu.itba.backend.planning.PlanningRunOptions;
+import ar.edu.itba.backend.planning.config.PlanningProperties;
 import ar.edu.itba.backend.dto.PoolPlanningDiagnosticsDTO;
 import ar.edu.itba.backend.dto.PoolDiscoveryCardDTO;
 import ar.edu.itba.backend.dto.PoolJoinRequestCompleteDTO;
@@ -29,6 +33,7 @@ import ar.edu.itba.backend.dto.PoolInvitationDTO;
 import ar.edu.itba.backend.service.PoolJoinRequestService;
 import ar.edu.itba.backend.service.PoolService;
 import ar.edu.itba.backend.service.OrderIncidentService;
+import ar.edu.itba.backend.service.OrderService;
 import ar.edu.itba.backend.service.PaymentService;
 import ar.edu.itba.backend.dto.CashSettlementResponse;
 import jakarta.validation.Valid;
@@ -53,6 +58,8 @@ public class PoolController {
     private final PoolPlanningDiagnosticsService poolPlanningDiagnosticsService;
     private final PoolDiscoveryService poolDiscoveryService;
     private final PoolJoinRequestService poolJoinRequestService;
+    private final PlanningProperties planningProperties;
+    private final OrderService orderService;
 
     public PoolController(
         PoolService poolService,
@@ -62,7 +69,9 @@ public class PoolController {
         PaymentService paymentService,
         PoolPlanningDiagnosticsService poolPlanningDiagnosticsService,
         PoolDiscoveryService poolDiscoveryService,
-        PoolJoinRequestService poolJoinRequestService
+        PoolJoinRequestService poolJoinRequestService,
+        PlanningProperties planningProperties,
+        OrderService orderService
     ) {
         this.poolService = poolService;
         this.poolAutoAssignmentService = poolAutoAssignmentService;
@@ -72,6 +81,8 @@ public class PoolController {
         this.poolPlanningDiagnosticsService = poolPlanningDiagnosticsService;
         this.poolDiscoveryService = poolDiscoveryService;
         this.poolJoinRequestService = poolJoinRequestService;
+        this.planningProperties = planningProperties;
+        this.orderService = orderService;
     }
 
     @GetMapping
@@ -226,10 +237,52 @@ public class PoolController {
     /** Reintento manual de auto-asignación (miembros del pool o admin global). */
     @PreAuthorize("hasRole('ADMIN') or @poolAuthz.canViewPoolRoster(authentication, #id)")
     @PostMapping("/{id}/planning/run")
-    public ResponseEntity<Void> runPlanning(@PathVariable long id) {
+    public ResponseEntity<Void> runPlanning(
+        @PathVariable long id,
+        @RequestParam(name = "optimizer", required = false) String optimizer,
+        @RequestBody(required = false) PlanningRunRequestDTO body,
+        @RequestHeader(name = "X-Planning-Run-Id", required = false) String headerRunId
+    ) {
         poolService.getPool(id);
-        poolAutoAssignmentService.assignForPool(id);
+        if (body != null && body.policyOverrides() != null && !body.policyOverrides().isEmpty()
+            && !planningProperties.isBenchMode()) {
+            return ResponseEntity.status(403).build();
+        }
+        String opt = optimizer;
+        if (body != null && body.optimizer() != null && !body.optimizer().isBlank()) {
+            opt = body.optimizer();
+        }
+        String runId = headerRunId;
+        if (body != null && body.runId() != null && !body.runId().isBlank()) {
+            runId = body.runId();
+        }
+        var overrides = body != null && body.policyOverrides() != null
+            ? body.policyOverrides()
+            : java.util.Map.<String, Object>of();
+        java.time.LocalDateTime simulationNow = null;
+        if (body != null && body.simulationNow() != null) {
+            simulationNow = ar.edu.itba.backend.time.EstimatedReadyTimeUtc.toStored(body.simulationNow());
+        }
+        poolAutoAssignmentService.assignForPool(
+            id,
+            true,
+            new PlanningRunOptions(opt, runId, overrides, simulationNow)
+        );
         return ResponseEntity.accepted().build();
+    }
+
+    /**
+     * Elimina pedidos DELIVERED/CANCELLED del pool (reset optimizer-bench).
+     * Requiere {@code APP_PLANNING_BENCH_MODE=true}.
+     */
+    @PreAuthorize("hasRole('ADMIN') or @poolAuthz.canViewPoolRoster(authentication, #id)")
+    @PostMapping("/{id}/bench/purge-completed-orders")
+    public ResponseEntity<PoolBenchPurgeResultDTO> purgeCompletedBenchOrders(@PathVariable long id) {
+        if (!planningProperties.isBenchMode()) {
+            return ResponseEntity.status(403).build();
+        }
+        int purged = orderService.purgeTerminalOrdersForPool(id);
+        return ResponseEntity.ok(new PoolBenchPurgeResultDTO(purged));
     }
 
     /** Diagnóstico cuando hay pedidos READY sin asignar (§6.7). */
@@ -243,10 +296,13 @@ public class PoolController {
     /** Última corrida de planificación del pool (§13.1 observabilidad). */
     @PreAuthorize("@poolAuthz.canViewPoolRoster(authentication, #id)")
     @GetMapping("/{id}/planning/metrics")
-    public ResponseEntity<PlanningRunReportDTO> lastPlanningRun(@PathVariable long id) {
+    public ResponseEntity<PlanningRunReportDTO> lastPlanningRun(
+        @PathVariable long id,
+        @RequestParam(name = "include_trace", defaultValue = "false") boolean includeTrace
+    ) {
         poolService.getPool(id);
         return planningMetricsService.getLastRun(id)
-            .map(r -> ResponseEntity.ok(planningMetricsService.toDto(r)))
+            .map(r -> ResponseEntity.ok(planningMetricsService.toDto(r, includeTrace)))
             .orElseGet(() -> ResponseEntity.notFound().build());
     }
 

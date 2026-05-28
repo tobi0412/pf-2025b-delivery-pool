@@ -24,6 +24,7 @@ import ar.edu.itba.backend.service.PoolJoinRequestService;
 import ar.edu.itba.backend.service.PaymentService;
 import ar.edu.itba.backend.service.SettlementSuggestionService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -44,6 +45,7 @@ public class RiderController {
     private final SettlementSuggestionService settlementSuggestionService;
     private final RiderDtoEnricher riderDtoEnricher;
     private final PoolJoinRequestService poolJoinRequestService;
+    private final boolean requireAuth;
 
     @Autowired
     public RiderController(
@@ -52,7 +54,8 @@ public class RiderController {
         PaymentService paymentService,
         SettlementSuggestionService settlementSuggestionService,
         RiderDtoEnricher riderDtoEnricher,
-        PoolJoinRequestService poolJoinRequestService
+        PoolJoinRequestService poolJoinRequestService,
+        @Value("${app.security.require-auth:true}") boolean requireAuth
     ) {
         this.riderService = riderService;
         this.shiftReservationService = shiftReservationService;
@@ -60,6 +63,7 @@ public class RiderController {
         this.settlementSuggestionService = settlementSuggestionService;
         this.riderDtoEnricher = riderDtoEnricher;
         this.poolJoinRequestService = poolJoinRequestService;
+        this.requireAuth = requireAuth;
     }
 
     @GetMapping
@@ -107,13 +111,15 @@ public class RiderController {
         @RequestBody RiderCreateDTO rider,
         Authentication authentication
     ) {
-        String jwtEmail = AuthUserIds.jwtEmail(authentication)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
-        if (rider.email() == null || !jwtEmail.equalsIgnoreCase(rider.email().trim())) {
-            throw new ResponseStatusException(
-                HttpStatus.FORBIDDEN,
-                "Solo podés crear un perfil de repartidor con el email de tu sesión"
-            );
+        if (requireAuth) {
+            String jwtEmail = AuthUserIds.jwtEmail(authentication)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+            if (rider.email() == null || !jwtEmail.equalsIgnoreCase(rider.email().trim())) {
+                throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Solo podés crear un perfil de repartidor con el email de tu sesión"
+                );
+            }
         }
         var created = riderService.create(rider);
         return ResponseEntity.ok(RiderDTOMapper.map(created));

@@ -1,0 +1,37 @@
+# Cola READY: 2 riders en hub, gaps 1–2 min, oleadas Centro → Palermo → Belgrano.
+name: caba-backlog
+pool_center_lat: -34.6037
+pool_center_lon: -58.3816
+operation_radius_meters: 50000
+max_active_orders_per_rider: 2
+seed: 271828
+ready_mode: staggered
+ready_schedule: gaps
+ready_gap_minutes_min: 1
+ready_gap_minutes_max: 2
+ready_interval_seconds: 0
+ready_time_scale: 0.1
+ready_advance_mode: timestamps
+rider_speed_kmh: 22.0
+pickup_stop_seconds: 45
+delivery_stop_seconds: 25
+businesses:
+  - { key: b0, name: Demo Centro, lat: -34.6025, lon: -58.3810 }
+  - { key: b1, name: Demo Palermo, lat: -34.5870, lon: -58.4250 }
+  - { key: b2, name: Demo Belgrano, lat: -34.5620, lon: -58.4550 }
+riders:
+  - { key: r0, lat: -34.6040, lon: -58.3820, current_cash: 200000, cash_limit: 500000 }
+  - { key: r1, lat: -34.6035, lon: -58.3815, current_cash: 200000, cash_limit: 500000 }
+orders:
+  - { key: o0, business_index: 0, dest_lat: -34.6005, dest_lon: -58.3790, amount: 1200, payment_method: CARD, wait_minutes: 50 }
+  - { key: o1, business_index: 0, dest_lat: -34.5995, dest_lon: -58.3780, amount: 1300, payment_method: CARD, wait_minutes: 48 }
+  - { key: o2, business_index: 0, dest_lat: -34.6015, dest_lon: -58.3800, amount: 1400, payment_method: CARD, wait_minutes: 46 }
+  - { key: o3, business_index: 0, dest_lat: -34.5985, dest_lon: -58.3775, amount: 1500, payment_method: CARD, wait_minutes: 44 }
+  - { key: o4, business_index: 1, dest_lat: -34.5845, dest_lon: -58.4285, amount: 1600, payment_method: CARD, wait_minutes: 12 }
+  - { key: o5, business_index: 1, dest_lat: -34.5835, dest_lon: -58.4295, amount: 1700, payment_method: CARD, wait_minutes: 11 }
+  - { key: o6, business_index: 1, dest_lat: -34.5855, dest_lon: -58.4275, amount: 1800, payment_method: CARD, wait_minutes: 10 }
+  - { key: o7, business_index: 1, dest_lat: -34.5825, dest_lon: -58.4305, amount: 1900, payment_method: CARD, wait_minutes: 9 }
+  - { key: o8, business_index: 2, dest_lat: -34.5595, dest_lon: -58.4615, amount: 2000, payment_method: CARD, wait_minutes: 8 }
+  - { key: o9, business_index: 2, dest_lat: -34.5585, dest_lon: -58.4625, amount: 2100, payment_method: CARD, wait_minutes: 7 }
+  - { key: o10, business_index: 2, dest_lat: -34.5605, dest_lon: -58.4605, amount: 2200, payment_method: CARD, wait_minutes: 6 }
+  - { key: o11, business_index: 2, dest_lat: -34.5575, dest_lon: -58.4635, amount: 2300, payment_method: CARD, wait_minutes: 5 }

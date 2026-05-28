@@ -1,0 +1,48 @@
+name: caba-small
+pool_center_lat: -34.6037
+pool_center_lon: -58.3816
+operation_radius_meters: 50000
+max_active_orders_per_rider: 2
+seed: 42
+ready_mode: staggered
+ready_schedule: gaps
+ready_gap_minutes_min: 5
+ready_gap_minutes_max: 15
+ready_interval_seconds: 0
+ready_time_scale: 0.1
+ready_advance_mode: timestamps
+businesses:
+  - key: b0
+    name: Demo Café Centro
+    lat: -34.6020
+    lon: -58.3800
+  - key: b1
+    name: Demo Sushi Norte
+    lat: -34.6080
+    lon: -58.3880
+riders:
+  - key: r0
+    lat: -34.6040
+    lon: -58.3820
+    current_cash: 0
+  - key: r1
+    lat: -34.6015
+    lon: -58.3790
+    current_cash: 80000
+  - key: r2
+    lat: -34.6060
+    lon: -58.3855
+    current_cash: 0
+  - key: r3
+    lat: -34.6025
+    lon: -58.3830
+    current_cash: 50000
+orders:
+  - { key: o0, business_index: 0, dest_lat: -34.5985, dest_lon: -58.3755, amount: 1500, payment_method: CARD, wait_minutes: 45 }
+  - { key: o1, business_index: 0, dest_lat: -34.5955, dest_lon: -58.3720, amount: 2200, payment_method: CASH, wait_minutes: 60 }
+  - { key: o2, business_index: 1, dest_lat: -34.6120, dest_lon: -58.3920, amount: 1800, payment_method: CARD, wait_minutes: 20 }
+  - { key: o3, business_index: 1, dest_lat: -34.6090, dest_lon: -58.3890, amount: 2500, payment_method: CARD, wait_minutes: 15 }
+  - { key: o4, business_index: 0, dest_lat: -34.6010, dest_lon: -58.3785, amount: 1200, payment_method: CASH, wait_minutes: 35 }
+  - { key: o5, business_index: 1, dest_lat: -34.6150, dest_lon: -58.3950, amount: 3000, payment_method: CARD, wait_minutes: 10 }
+  - { key: o6, business_index: 0, dest_lat: -34.5925, dest_lon: -58.3695, amount: 1600, payment_method: CARD, wait_minutes: 55 }
+  - { key: o7, business_index: 1, dest_lat: -34.6175, dest_lon: -58.3980, amount: 1900, payment_method: CASH, wait_minutes: 25 }

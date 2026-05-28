@@ -24,6 +24,7 @@ public class PlanningMetricsService {
     private static final Logger log = LoggerFactory.getLogger(PlanningMetricsService.class);
 
     private final ConcurrentHashMap<Long, PlanningRunReport> lastRunByPool = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<Long, PlanningBenchTrace> lastTraceByPool = new ConcurrentHashMap<>();
     private final ThreadLocal<AtomicReference<Map<String, Integer>>> matrixReasons = new ThreadLocal<>();
 
     public void beginMatrixTracking() {
@@ -81,6 +82,14 @@ public class PlanningMetricsService {
         logRun(report);
     }
 
+    public void recordBenchTrace(long poolId, PlanningBenchTrace trace) {
+        lastTraceByPool.put(poolId, trace);
+    }
+
+    public Optional<PlanningBenchTrace> getLastTrace(long poolId) {
+        return Optional.ofNullable(lastTraceByPool.get(poolId));
+    }
+
     public void logRun(PlanningRunReport report) {
         log.info(
             "planning_metrics pool={} optimizer={} ready_total={} prefetch={} fetched={} batch={} "
@@ -130,6 +139,13 @@ public class PlanningMetricsService {
     }
 
     public PlanningRunReportDTO toDto(PlanningRunReport report) {
+        return toDto(report, false);
+    }
+
+    public PlanningRunReportDTO toDto(PlanningRunReport report, boolean includeTrace) {
+        var traceDto = includeTrace
+            ? getLastTrace(report.poolId()).map(ar.edu.itba.backend.dto.PlanningBenchTraceDTO::from)
+            : Optional.<ar.edu.itba.backend.dto.PlanningBenchTraceDTO>empty();
         return new PlanningRunReportDTO(
             report.poolId(),
             report.completedAt(),
@@ -149,7 +165,8 @@ public class PlanningMetricsService {
             report.pendingWaitP95Minutes(),
             report.primaryClusterCell(),
             report.assignFailureReasons(),
-            report.matrixInfeasibleReasons()
+            report.matrixInfeasibleReasons(),
+            traceDto.orElse(null)
         );
     }
 

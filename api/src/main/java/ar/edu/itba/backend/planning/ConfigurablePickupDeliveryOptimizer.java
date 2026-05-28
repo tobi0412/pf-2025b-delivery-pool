@@ -28,7 +28,22 @@ public class ConfigurablePickupDeliveryOptimizer implements PickupDeliveryOptimi
 
     @Override
     public PlanningResult optimize(PlanningOptimizationInput input, TravelCostsEstimator estimator) {
-        String provider = props.getPlanningOptimizerProvider();
+        return optimize(input, estimator, null);
+    }
+
+    /**
+     * @param providerOverride si no es null/blank, ignora {@code PLANNING_OPTIMIZER_PROVIDER} para esta corrida
+     *        (demo: comparar local y fifo sin reiniciar el backend).
+     */
+    public PlanningResult optimize(
+        PlanningOptimizationInput input,
+        TravelCostsEstimator estimator,
+        String providerOverride
+    ) {
+        String provider = providerOverride;
+        if (provider == null || provider.isBlank()) {
+            provider = props.getPlanningOptimizerProvider();
+        }
         if (provider == null) {
             provider = "local";
         }

@@ -5,7 +5,9 @@ import ar.edu.itba.backend.dto.OrderDTO;
 import ar.edu.itba.backend.dto.OrderPageDTO;
 import ar.edu.itba.backend.dto.OrderIncidentCreateDTO;
 import ar.edu.itba.backend.dto.OrderIncidentDTO;
+import ar.edu.itba.backend.dto.OrderSimulationTimestampsDTO;
 import ar.edu.itba.backend.dto.OrderStatusPatchDTO;
+import ar.edu.itba.backend.planning.config.PlanningProperties;
 import ar.edu.itba.backend.dto.PersistGeocodedCoordsDTO;
 import ar.edu.itba.backend.model.Order;
 import ar.edu.itba.backend.model.OrderStatus;
@@ -29,18 +31,21 @@ public class OrderController {
     private final AuthService authService;
     private final OrderIncidentService orderIncidentService;
     private final OrderReassignService orderReassignService;
+    private final PlanningProperties planningProperties;
 
     @Autowired
     public OrderController(
         OrderService orderService,
         AuthService authService,
         OrderIncidentService orderIncidentService,
-        OrderReassignService orderReassignService
+        OrderReassignService orderReassignService,
+        PlanningProperties planningProperties
     ) {
         this.orderService = orderService;
         this.authService = authService;
         this.orderIncidentService = orderIncidentService;
         this.orderReassignService = orderReassignService;
+        this.planningProperties = planningProperties;
     }
 
     @GetMapping
@@ -125,6 +130,27 @@ public class OrderController {
             authentication
         );
         return ResponseEntity.ok(OrderDTOMapper.map(updated));
+    }
+
+    @PatchMapping("/{id}/simulation-timestamps")
+    public ResponseEntity<OrderDTO> patchSimulationTimestamps(
+        @PathVariable long id,
+        @Valid @RequestBody OrderSimulationTimestampsDTO body,
+        Authentication authentication
+    ) {
+        if (!planningProperties.isBenchMode()) {
+            return ResponseEntity.status(403).build();
+        }
+        return ResponseEntity.ok(
+            OrderDTOMapper.map(
+                orderService.patchSimulationTimestamps(
+                    id,
+                    body.creationDate(),
+                    body.estimatedReadyTime(),
+                    authentication
+                )
+            )
+        );
     }
 
     @PostMapping("/{id}/mark-ready")

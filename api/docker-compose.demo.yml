@@ -1,0 +1,54 @@
+# Demo optimizador: Postgres + backend (sin Supabase).
+# Requisito: Docker Desktop en ejecución.
+#
+#   cd api
+#   docker compose -f docker-compose.demo.yml up --build
+#
+# UI Streamlit sigue en el host: API_BASE_URL=http://localhost:8080
+
+version: '3.9'
+
+services:
+  postgres:
+    image: postgres:16
+    container_name: deliverypool_demo_pg
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: deliverypool
+    ports:
+      - "5433:5432"   # host 5433 si 5432 ya está ocupado (Postgres local, otro contenedor)
+    volumes:
+      - deliverypool_demo_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d deliverypool"]
+      interval: 3s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: deliverypool_demo_backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/deliverypool
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
+      SPRING_JPA_HIBERNATE_DDL_AUTO: create
+      SPRING_SQL_INIT_MODE: always
+      APP_SECURITY_REQUIRE_AUTH: "false"
+      # Bench dispara planning/run con simulation_now; evitar doble corrida (auto + bench).
+      AUTO_ASSIGN_ENABLED: "false"
+      PLANNING_OPTIMIZER_PROVIDER: local
+      PLANNING_TRAVEL_COST_PROVIDER: geoapify
+      GEOAPIFY_API_KEY: ${GEOAPIFY_API_KEY:?Definí GEOAPIFY_API_KEY en el entorno antes de levantar la demo}
+      APP_PLANNING_BENCH_MODE: "true"
+
+volumes:
+  deliverypool_demo_pg_data:

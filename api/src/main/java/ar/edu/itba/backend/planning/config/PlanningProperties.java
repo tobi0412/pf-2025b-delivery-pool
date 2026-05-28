@@ -93,6 +93,9 @@ public class PlanningProperties {
     private int plannerBatchMaxGeoapify = 18;
     private double matrixRoutingDoubtRatio = 0.85;
 
+    /** Trace estructurado y overrides por corrida (optimizer-bench / demo). */
+    private boolean benchMode = false;
+
     public PlanningPoliciesSnapshot toPoliciesSnapshot(int shiftEndSlackMinutes) {
         return new PlanningPoliciesSnapshot(
             weightWait,
@@ -416,6 +419,38 @@ public class PlanningProperties {
         this.sameBusinessDiscountMeters = sameBusinessDiscountMeters;
     }
 
+    public double getNominalSpeedPeakMetersPerSecond() {
+        return nominalSpeedPeakMetersPerSecond;
+    }
+
+    public void setNominalSpeedPeakMetersPerSecond(double nominalSpeedPeakMetersPerSecond) {
+        this.nominalSpeedPeakMetersPerSecond = nominalSpeedPeakMetersPerSecond;
+    }
+
+    public double getNominalSpeedOffPeakMetersPerSecond() {
+        return nominalSpeedOffPeakMetersPerSecond;
+    }
+
+    public void setNominalSpeedOffPeakMetersPerSecond(double nominalSpeedOffPeakMetersPerSecond) {
+        this.nominalSpeedOffPeakMetersPerSecond = nominalSpeedOffPeakMetersPerSecond;
+    }
+
+    public int getPeakTrafficHourStart() {
+        return peakTrafficHourStart;
+    }
+
+    public void setPeakTrafficHourStart(int peakTrafficHourStart) {
+        this.peakTrafficHourStart = peakTrafficHourStart;
+    }
+
+    public int getPeakTrafficHourEnd() {
+        return peakTrafficHourEnd;
+    }
+
+    public void setPeakTrafficHourEnd(int peakTrafficHourEnd) {
+        this.peakTrafficHourEnd = peakTrafficHourEnd;
+    }
+
     public int getPlannerBatchMaxGeoapify() {
         return plannerBatchMaxGeoapify;
     }
@@ -454,5 +489,13 @@ public class PlanningProperties {
 
     public void setAssignedStaleMinutes(int assignedStaleMinutes) {
         this.assignedStaleMinutes = assignedStaleMinutes;
+    }
+
+    public boolean isBenchMode() {
+        return benchMode;
+    }
+
+    public void setBenchMode(boolean benchMode) {
+        this.benchMode = benchMode;
     }
 }

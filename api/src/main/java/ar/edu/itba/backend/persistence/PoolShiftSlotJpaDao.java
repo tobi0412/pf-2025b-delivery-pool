@@ -72,33 +72,60 @@ public class PoolShiftSlotJpaDao {
         Long excludeId
     ) {
         String normalizedLabel = label != null ? label.trim() : "";
-        var query = em.createQuery(
-                """
-                SELECT COUNT(s) FROM PoolShiftSlot s
-                WHERE s.pool.id = :poolId
-                  AND s.startTime = :startTime
-                  AND s.endTime = :endTime
-                  AND s.maxMotorcycles = :maxMotorcycles
-                  AND (
-                    (:dayOfWeek IS NOT NULL AND s.dayOfWeek = :dayOfWeek)
-                    OR (:localDate IS NOT NULL AND s.localDate = :localDate)
-                  )
-                  AND (:excludeId IS NULL OR s.id <> :excludeId)
+        String labelClause = """
                   AND (
                     (:normalizedLabel = '' AND (s.label IS NULL OR TRIM(s.label) = ''))
                     OR (s.label IS NOT NULL AND TRIM(s.label) = :normalizedLabel)
                   )
-                """,
-                Long.class
-            )
-            .setParameter("poolId", poolId)
-            .setParameter("dayOfWeek", dayOfWeek)
-            .setParameter("localDate", localDate)
-            .setParameter("startTime", startTime)
-            .setParameter("endTime", endTime)
-            .setParameter("maxMotorcycles", maxMotorcycles)
-            .setParameter("normalizedLabel", normalizedLabel)
-            .setParameter("excludeId", excludeId);
-        return query.getSingleResult() > 0;
+            """;
+        String excludeClause = " AND (:excludeId IS NULL OR s.id <> :excludeId)";
+
+        Long count;
+        if (dayOfWeek != null) {
+            count = em.createQuery(
+                    """
+                    SELECT COUNT(s) FROM PoolShiftSlot s
+                    WHERE s.pool.id = :poolId
+                      AND s.dayOfWeek = :dayOfWeek
+                      AND s.localDate IS NULL
+                      AND s.startTime = :startTime
+                      AND s.endTime = :endTime
+                      AND s.maxMotorcycles = :maxMotorcycles
+                    """ + excludeClause + labelClause,
+                    Long.class
+                )
+                .setParameter("poolId", poolId)
+                .setParameter("dayOfWeek", dayOfWeek)
+                .setParameter("startTime", startTime)
+                .setParameter("endTime", endTime)
+                .setParameter("maxMotorcycles", maxMotorcycles)
+                .setParameter("normalizedLabel", normalizedLabel)
+                .setParameter("excludeId", excludeId)
+                .getSingleResult();
+        } else if (localDate != null) {
+            count = em.createQuery(
+                    """
+                    SELECT COUNT(s) FROM PoolShiftSlot s
+                    WHERE s.pool.id = :poolId
+                      AND s.localDate = :localDate
+                      AND s.dayOfWeek IS NULL
+                      AND s.startTime = :startTime
+                      AND s.endTime = :endTime
+                      AND s.maxMotorcycles = :maxMotorcycles
+                    """ + excludeClause + labelClause,
+                    Long.class
+                )
+                .setParameter("poolId", poolId)
+                .setParameter("localDate", localDate)
+                .setParameter("startTime", startTime)
+                .setParameter("endTime", endTime)
+                .setParameter("maxMotorcycles", maxMotorcycles)
+                .setParameter("normalizedLabel", normalizedLabel)
+                .setParameter("excludeId", excludeId)
+                .getSingleResult();
+        } else {
+            return false;
+        }
+        return count > 0;
     }
 }

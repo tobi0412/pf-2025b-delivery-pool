@@ -24,5 +24,6 @@ public record PlanningRunReportDTO(
     @JsonProperty("pending_wait_p95_minutes") double pendingWaitP95Minutes,
     @JsonProperty("primary_cluster_cell") String primaryClusterCell,
     @JsonProperty("assign_failure_reasons") Map<String, Integer> assignFailureReasons,
-    @JsonProperty("matrix_infeasible_reasons") Map<String, Integer> matrixInfeasibleReasons
+    @JsonProperty("matrix_infeasible_reasons") Map<String, Integer> matrixInfeasibleReasons,
+    @JsonProperty("trace") PlanningBenchTraceDTO trace
 ) {}

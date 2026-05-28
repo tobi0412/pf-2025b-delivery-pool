@@ -1,0 +1,4 @@
+profiles:
+  - balanceado
+  - sla_agresivo
+  - proximidad

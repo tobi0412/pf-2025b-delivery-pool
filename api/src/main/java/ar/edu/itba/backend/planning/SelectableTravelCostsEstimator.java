@@ -27,11 +27,11 @@ public class SelectableTravelCostsEstimator implements TravelCostsEstimator {
 
     @Override
     public Optional<Double> estimateMeters(double fromLat, double fromLon, double toLat, double toLon) {
-        if ("geoapify".equalsIgnoreCase(props.getPlanningTravelCostProvider()) && geoapify.isConfigured()) {
-            Optional<Double> routed = geoapify.estimateMeters(fromLat, fromLon, toLat, toLon);
-            if (routed.isPresent()) {
-                return routed;
+        if ("geoapify".equalsIgnoreCase(props.getPlanningTravelCostProvider())) {
+            if (!geoapify.isConfigured()) {
+                return Optional.empty();
             }
+            return geoapify.estimateMeters(fromLat, fromLon, toLat, toLon);
         }
         return haversine.estimateMeters(fromLat, fromLon, toLat, toLon);
     }

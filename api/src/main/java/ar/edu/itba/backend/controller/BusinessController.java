@@ -15,6 +15,7 @@ import ar.edu.itba.backend.service.PoolJoinRequestService;
 import ar.edu.itba.backend.service.PoolService;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -31,22 +32,31 @@ public class BusinessController {
     private final BusinessService businessService;
     private final PoolService poolService;
     private final PoolJoinRequestService poolJoinRequestService;
+    private final boolean requireAuth;
 
     @Autowired
     public BusinessController(
         BusinessService businessService,
         PoolService poolService,
-        PoolJoinRequestService poolJoinRequestService
+        PoolJoinRequestService poolJoinRequestService,
+        @Value("${app.security.require-auth:true}") boolean requireAuth
     ) {
         this.businessService = businessService;
         this.poolService = poolService;
         this.poolJoinRequestService = poolJoinRequestService;
+        this.requireAuth = requireAuth;
+    }
+
+    private Optional<String> authSubject(Authentication authentication) {
+        if (!requireAuth) {
+            return Optional.empty();
+        }
+        return AuthUserIds.jwtSubject(authentication);
     }
 
     @GetMapping
     public ResponseEntity<List<BusinessDTO>> getAll(Authentication authentication) {
-        Optional<String> sub = AuthUserIds.jwtSubject(authentication);
-        List<Business> businesses = businessService.listForAuthUser(sub);
+        List<Business> businesses = businessService.listForAuthUser(authSubject(authentication));
 
         List<BusinessDTO> response = businesses.stream()
             .map(BusinessDTOMapper::map)
@@ -60,8 +70,7 @@ public class BusinessController {
         @PathVariable long id,
         Authentication authentication
     ) {
-        Optional<String> sub = AuthUserIds.jwtSubject(authentication);
-        var business = businessService.getByIdForAuthUser(id, sub);
+        var business = businessService.getByIdForAuthUser(id, authSubject(authentication));
 
         return ResponseEntity.ok(
             BusinessDTOMapper.map(business)
@@ -73,8 +82,7 @@ public class BusinessController {
         @RequestBody BusinessCreateDTO business,
         Authentication authentication
     ) {
-        Optional<String> sub = AuthUserIds.jwtSubject(authentication);
-        businessService.create(business, sub);
+        businessService.create(business, authSubject(authentication));
     }
 
     @PutMapping("/{id}")

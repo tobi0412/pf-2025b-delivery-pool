@@ -24,6 +24,7 @@ import org.springframework.stereotype.Service;
 
 import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -208,6 +209,40 @@ public class OrderService {
         Order saved = orderDao.create(order);
         maybePromoteToReadyOnCreate(saved);
         return saved;
+    }
+
+    /**
+     * Ajusta fechas del pedido para simulación comprimida (solo bench).
+     */
+    public Order patchSimulationTimestamps(
+        long orderId,
+        Instant creationDate,
+        Instant estimatedReadyTime,
+        Authentication authentication
+    ) {
+        if (!planningProperties.isBenchMode()) {
+            throw new IllegalStateException("APP_PLANNING_BENCH_MODE requerido para simulation-timestamps");
+        }
+        Order order = orderDao.findById(orderId).orElseThrow(NotFoundException::new);
+        assertCanReadOrder(order, authentication);
+        if (creationDate != null) {
+            order.setCreationDate(EstimatedReadyTimeUtc.toStored(creationDate));
+        }
+        if (estimatedReadyTime != null) {
+            order.setEstimatedReadyTime(EstimatedReadyTimeUtc.toStored(estimatedReadyTime));
+        }
+        return order;
+    }
+
+    /**
+     * Borra pedidos DELIVERED/CANCELLED del pool (reset optimizer-bench; solo bench mode).
+     */
+    public int purgeTerminalOrdersForPool(long poolId) {
+        if (!planningProperties.isBenchMode()) {
+            throw new IllegalStateException("APP_PLANNING_BENCH_MODE requerido para bench purge");
+        }
+        poolService.getPool(poolId);
+        return orderDao.purgeTerminalOrdersForPool(poolId);
     }
 
     /**

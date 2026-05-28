@@ -11,6 +11,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -28,7 +29,8 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(
         HttpSecurity http,
         ObjectProvider<JwtDecoder> jwtDecoderProvider,
-        AppJwtAuthenticationConverter appJwtAuthenticationConverter
+        AppJwtAuthenticationConverter appJwtAuthenticationConverter,
+        ObjectProvider<DemoDevAuthenticationFilter> demoDevAuthenticationFilter
     ) throws Exception {
         JwtDecoder jwtDecoder = jwtDecoderProvider.getIfAvailable();
 
@@ -51,6 +53,10 @@ public class SecurityConfig {
             }
             authorize.anyRequest().permitAll();
         });
+
+        demoDevAuthenticationFilter.ifAvailable(filter ->
+            http.addFilterBefore(filter, UsernamePasswordAuthenticationFilter.class)
+        );
 
         return http.build();
     }

@@ -1,0 +1,6 @@
+name: sla_agresivo
+description: Prioriza espera y SLA
+overrides:
+  weightWait: 2.0
+  weightSla: 4.0
+  fairnessReservedSlots: 5
