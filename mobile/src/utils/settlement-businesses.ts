@@ -4,6 +4,7 @@ type BusinessSource = {
   id: number;
   name: string;
   address?: string;
+  phone?: string | null;
 };
 
 export function mergeSettlementBusinesses(
@@ -17,6 +18,7 @@ export function mergeSettlementBusinesses(
         id: b.id,
         name: b.name,
         address: b.address ?? '',
+        phone: b.phone ?? null,
       });
     }
   }

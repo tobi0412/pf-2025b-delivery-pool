@@ -14,6 +14,7 @@ export interface RouteStop {
   coordinates: Coordinates;
   businessId: number;
   businessName: string;
+  businessPhone?: string | null;
   orderIds: number[];
   label: string;
 }
@@ -115,12 +116,14 @@ export function buildRiderRoutePlan(
       orders,
       coords: coords?.business ?? null,
       name: sample.business.name,
+      phone: sample.business.phone ?? null,
     };
   }).filter((e) => e.coords != null) as {
     businessId: number;
     orders: PedidoResponse[];
     coords: Coordinates;
     name: string;
+    phone: string | null;
   }[];
 
   const sortedBusinesses = cursor
@@ -138,6 +141,7 @@ export function buildRiderRoutePlan(
       coordinates: b.coords,
       businessId: b.businessId,
       businessName: b.name,
+      businessPhone: b.phone,
       orderIds,
       label: `Retirar en ${b.name}`,
     });
@@ -165,6 +169,7 @@ export function buildRiderRoutePlan(
       coordinates: d.coords,
       businessId: d.pedido.business.id,
       businessName: d.pedido.business.name,
+      businessPhone: d.pedido.business.phone ?? null,
       orderIds: [d.pedido.id],
       label: `Entregar pedido #${d.pedido.id}`,
     });

@@ -22,6 +22,8 @@ import type { RiderNavInstruction } from './RiderMapView';
 import type { SheetSnap } from './RiderDraggableSheet';
 import RiderSheetHint from './RiderSheetHint';
 import { riderUi } from '../theme/rider-ui';
+import WhatsAppContactButton from './WhatsAppContactButton';
+import { riderBusinessWhatsAppMessage } from '../utils/whatsapp';
 
 type Props = {
   plan: RiderRoutePlan | null;
@@ -180,6 +182,17 @@ export default function RiderOrdersSheet({
           </View>
         </View>
 
+        {siguiente ? (
+          <WhatsAppContactButton
+            phone={
+              siguiente.businessPhone ??
+              pedidosActivos.find((p) => p.business.id === siguiente.businessId)?.business.phone
+            }
+            message={riderBusinessWhatsAppMessage(siguiente.businessName, siguiente.orderIds)}
+            label="WhatsApp comercio"
+          />
+        ) : null}
+
         {navigationActive && navInstruction ? (
           <View style={styles.navActiveBox}>
             <View style={styles.navActiveDistanceCol}>
@@ -288,6 +301,12 @@ export default function RiderOrdersSheet({
                   {p.destination_address}
                 </Text>
                 <Text style={styles.cardAmount}>${pedidoAmount(p).toFixed(2)}</Text>
+                <WhatsAppContactButton
+                  phone={p.business.phone}
+                  message={riderBusinessWhatsAppMessage(p.business.name, [p.id])}
+                  label="Comercio"
+                  compact
+                />
                 {canAct && p.status === OrderStatus.ASSIGNED && (
                   <TouchableOpacity
                     style={styles.ctaSmall}

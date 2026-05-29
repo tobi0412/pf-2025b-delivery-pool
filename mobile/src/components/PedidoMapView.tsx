@@ -8,6 +8,8 @@ import { Coordinates, geocodingService } from '../services/geocoding.service';
 import { routeService, RouteCoordinate } from '../services/route.service';
 import { ubicacionApi } from '../services/api.service';
 import { coordinatesFromStored } from '../utils/coordinates';
+import WhatsAppContactButton from './WhatsAppContactButton';
+import { riderBusinessWhatsAppMessage } from '../utils/whatsapp';
 
 interface PedidoMapViewProps {
   pedido: PedidoResponse;
@@ -512,6 +514,16 @@ export default function PedidoMapView({ pedido, repartidorLocation }: PedidoMapV
 
       <MapLegend />
 
+      {pedido.status === OrderStatus.ASSIGNED || pedido.status === OrderStatus.IN_TRAVEL ? (
+        <View style={styles.waOverlay} pointerEvents="box-none">
+          <WhatsAppContactButton
+            phone={pedido.business.phone}
+            message={riderBusinessWhatsAppMessage(pedido.business.name, [pedido.id])}
+            label="WhatsApp comercio"
+          />
+        </View>
+      ) : null}
+
       {routeInfo && (
         <View style={styles.routeInfoCardBottom} pointerEvents="none">
           {pedido.status === OrderStatus.ASSIGNED && routeInfo.distance1 && routeInfo.distance2 ? (
@@ -641,6 +653,12 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     color: '#374151',
+  },
+  waOverlay: {
+    position: 'absolute',
+    top: 56,
+    right: 10,
+    zIndex: 5,
   },
   errorContainer: {
     flex: 1,

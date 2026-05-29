@@ -6,6 +6,8 @@ import { OrderStatus, pedidoAmount } from '../types/pedido';
 import type { OrderSnapshot } from '../offline/types';
 import { canReportIncident } from '../offline/status-rank';
 import { riderUi } from '../theme/rider-ui';
+import WhatsAppContactButton from './WhatsAppContactButton';
+import { riderBusinessWhatsAppMessage } from '../utils/whatsapp';
 
 type OrderItem = PedidoResponse | OrderSnapshot;
 
@@ -45,6 +47,12 @@ export default function RiderPedidoCard({
           <Text style={styles.orderId}>Pedido #{item.id}</Text>
         </View>
         <View style={styles.badges}>
+          <WhatsAppContactButton
+            phone={item.business.phone}
+            message={riderBusinessWhatsAppMessage(item.business.name, [item.id])}
+            label="Comercio"
+            compact
+          />
           {pendingMutations > 0 ? (
             <View style={styles.syncChip}>
               <MaterialCommunityIcons name="cloud-sync-outline" size={12} color="#b45309" />
