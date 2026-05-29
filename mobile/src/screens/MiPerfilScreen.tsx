@@ -13,7 +13,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../contexts/AuthContext';
-import { poolApi } from '../services/pool.service';
 import { shiftApi, ShiftReservation } from '../services/shift.service';
 import { repartidorNombreCompleto } from '../types/repartidor';
 import api from '../services/api.service';
@@ -25,7 +24,6 @@ import RiderFormSheet, {
   RiderFormSheetFooter,
   riderFormInputStyle,
 } from '../components/RiderFormSheet';
-import type { PayoutInfo } from '../services/pool.service';
 
 type Props = {
   onBack: () => void;
@@ -114,30 +112,19 @@ export default function MiPerfilScreen({ onBack }: Props) {
       setLoading(false);
       return;
     }
-    const payoutKey = `pool:${poolId}:payout`;
-    const cachedPayout = getCachedQuery<PayoutInfo>(payoutKey);
     const cachedShifts = getCachedQuery<ShiftReservation[]>('shift-reservations');
     if (!opts?.force) {
-      if (cachedPayout) {
-        setCbu(cachedPayout.my_payout_cbu ?? '');
-        setAlias(cachedPayout.my_payout_alias ?? '');
-      }
       if (cachedShifts) setBookings(cachedShifts);
-      if (cachedPayout || cachedShifts) setLoading(false);
+      if (cachedShifts) setLoading(false);
       else setLoading(true);
     } else {
       setLoading(true);
     }
     try {
-      const [payout, shifts] = await Promise.all([
-        poolApi.payoutInfo(poolId, { force: opts?.force }),
-        shiftApi.myReservations({ force: opts?.force }),
-      ]);
-      setCbu(payout.my_payout_cbu ?? '');
-      setAlias(payout.my_payout_alias ?? '');
+      const shifts = await shiftApi.myReservations({ force: opts?.force });
       setBookings(shifts);
     } catch (e) {
-      if (!cachedPayout && !cachedShifts) {
+      if (!cachedShifts) {
         Alert.alert('Error', e instanceof Error ? e.message : 'No se pudo cargar el perfil');
       }
     } finally {
@@ -148,6 +135,11 @@ export default function MiPerfilScreen({ onBack }: Props) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    setCbu(repartidor?.payout_cbu ?? '');
+    setAlias(repartidor?.payout_alias ?? '');
+  }, [repartidor?.payout_cbu, repartidor?.payout_alias]);
 
   const openEditModal = () => {
     setEditPhone(repartidor?.phone ?? '');
@@ -177,6 +169,8 @@ export default function MiPerfilScreen({ onBack }: Props) {
         latitude: repartidor.latitude,
         longitude: repartidor.longitude,
         pool_id: repartidor.pool_id ?? undefined,
+        payout_cbu: repartidor.payout_cbu ?? undefined,
+        payout_alias: repartidor.payout_alias ?? undefined,
       });
       setEditModal(false);
       Alert.alert('Guardado', 'Tu perfil fue actualizado.');
@@ -189,17 +183,22 @@ export default function MiPerfilScreen({ onBack }: Props) {
   };
 
   const guardarCobro = async () => {
-    if (!poolId) return;
+    const normalizedCbu = editCbu.replace(/\s+/g, '');
+    if (!/^\d{22}$/.test(normalizedCbu)) {
+      Alert.alert('CBU inválido', 'El CBU debe tener 22 dígitos.');
+      return;
+    }
     setSavingPayout(true);
     try {
       await api.patch('/riders/me/payout-details', {
-        payout_cbu: editCbu.trim() || null,
+        payout_cbu: normalizedCbu,
         payout_alias: editAlias.trim() || null,
       });
       setPayoutModal(false);
-      poolApi.invalidatePoolCache(poolId);
       Alert.alert('Guardado', 'Tus datos de cobro fueron actualizados.');
-      await load({ force: true });
+      setCbu(normalizedCbu);
+      setAlias(editAlias.trim());
+      await recargarRepartidor();
     } catch (e) {
       Alert.alert('Error', e instanceof Error ? e.message : 'No se pudo guardar');
     } finally {
@@ -271,6 +270,16 @@ export default function MiPerfilScreen({ onBack }: Props) {
                 </View>
               ) : null}
 
+              <SectionDivider />
+              <SectionHeader title="Datos de cobro" actionLabel="Editar CBU" onAction={openPayoutModal} />
+              <Text style={styles.hint}>
+                Estos datos se usan para transferirte honorarios por fuera de la app.
+              </Text>
+              <View style={styles.rows}>
+                <ProfileRow label="Tu CBU" value={cbu || 'Sin cargar'} icon="bank" />
+                <ProfileRow label="Alias" value={alias || '—'} icon="at" />
+              </View>
+
               {poolId ? (
                 <>
                   <SectionDivider />
@@ -295,20 +304,11 @@ export default function MiPerfilScreen({ onBack }: Props) {
                     </View>
                   )}
 
-                  <SectionDivider />
-                  <SectionHeader title="Datos de cobro" actionLabel="Editar CBU" onAction={openPayoutModal} />
-                  <Text style={styles.hint}>
-                    El admin del pool te paga honorarios por fuera de la app.
-                  </Text>
-                  <View style={styles.rows}>
-                    <ProfileRow label="Tu CBU" value={cbu || 'Sin cargar'} icon="bank" />
-                    <ProfileRow label="Alias" value={alias || '—'} icon="at" />
-                  </View>
                 </>
               ) : (
                 <>
                   <SectionDivider />
-                  <Text style={styles.hint}>Unite a un pool para ver franjas y datos de cobro.</Text>
+                  <Text style={styles.hint}>Unite a un pool para ver y reservar franjas.</Text>
                 </>
               )}
             </View>

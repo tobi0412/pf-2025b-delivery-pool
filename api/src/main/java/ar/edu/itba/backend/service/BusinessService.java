@@ -132,6 +132,8 @@ public class BusinessService {
             businessDTO.phone(),
             businessDTO.address()
         );
+        business.setPayoutCbu(requirePayoutCbu(businessDTO.payoutCbu()));
+        business.setPayoutAlias(PayoutCbuValidator.normalizeAlias(businessDTO.payoutAlias()));
         if (businessDTO.active() != null) {
             business.setActive(businessDTO.active());
         }
@@ -159,6 +161,14 @@ public class BusinessService {
         Double lonCheck = business.longitude() != null ? business.longitude() : existing.getLongitude();
         if (pool != null) {
             poolService.assertCoordinatesInsidePoolGeofence(pool, latCheck, lonCheck);
+        }
+        if (business.payoutCbu() != null) {
+            existing.setPayoutCbu(requirePayoutCbu(business.payoutCbu()));
+        } else if (existing.getPayoutCbu() == null || existing.getPayoutCbu().isBlank()) {
+            throw new IllegalArgumentException("El CBU es obligatorio");
+        }
+        if (business.payoutAlias() != null) {
+            existing.setPayoutAlias(PayoutCbuValidator.normalizeAlias(business.payoutAlias()));
         }
         businessDao.modify(
             existing,
@@ -206,12 +216,18 @@ public class BusinessService {
 
     public void updatePayoutDetails(String authSub, PayoutDetailsPatchDTO dto) {
         Business business = resolveOwnedBusiness(authSub, null);
-        if (dto.payoutCbu() != null) {
-            business.setPayoutCbu(PayoutCbuValidator.normalizeCbu(dto.payoutCbu()));
-        }
+        business.setPayoutCbu(requirePayoutCbu(dto.payoutCbu()));
         if (dto.payoutAlias() != null) {
             business.setPayoutAlias(PayoutCbuValidator.normalizeAlias(dto.payoutAlias()));
         }
+    }
+
+    private static String requirePayoutCbu(String raw) {
+        String normalized = PayoutCbuValidator.normalizeCbu(raw);
+        if (normalized == null) {
+            throw new IllegalArgumentException("El CBU es obligatorio");
+        }
+        return normalized;
     }
 
     private Business resolveOwnedBusiness(String authSub, Long businessIdOpt) {

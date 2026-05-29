@@ -34,6 +34,8 @@ export default function RegisterScreen({ onIrALogin }: Props) {
   const [phone, setPhone] = useState('');
   const [identification, setIdentification] = useState('');
   const [licensePlate, setLicensePlate] = useState('');
+  const [payoutCbu, setPayoutCbu] = useState('');
+  const [payoutAlias, setPayoutAlias] = useState('');
   const [password, setPassword] = useState('');
   const [type, setType] = useState<VehicleType>('MOTORCYCLE');
   const [loading, setLoading] = useState(false);
@@ -46,12 +48,18 @@ export default function RegisterScreen({ onIrALogin }: Props) {
       !phone.trim() ||
       !identification.trim() ||
       !licensePlate.trim() ||
+      !payoutCbu.trim() ||
       password.length < 8
     ) {
       Alert.alert(
         'Datos incompletos',
         'Completá todos los campos. La contraseña debe tener al menos 8 caracteres.',
       );
+      return;
+    }
+    const normalizedCbu = payoutCbu.replace(/\s+/g, '');
+    if (!/^\d{22}$/.test(normalizedCbu)) {
+      Alert.alert('CBU inválido', 'El CBU debe tener 22 dígitos.');
       return;
     }
 
@@ -64,6 +72,8 @@ export default function RegisterScreen({ onIrALogin }: Props) {
         phone: phone.trim(),
         identification: identification.trim(),
         license_plate: licensePlate.trim(),
+        payout_cbu: normalizedCbu,
+        payout_alias: payoutAlias.trim(),
         password,
         type,
       });
@@ -137,6 +147,23 @@ export default function RegisterScreen({ onIrALogin }: Props) {
             value={licensePlate}
             onChangeText={setLicensePlate}
             autoCapitalize="characters"
+          />
+
+          <TextInput
+            style={styles.input}
+            placeholder="CBU de cobro"
+            value={payoutCbu}
+            onChangeText={setPayoutCbu}
+            keyboardType="number-pad"
+            maxLength={22}
+          />
+          <TextInput
+            style={styles.input}
+            placeholder="Alias de cobro (opcional)"
+            value={payoutAlias}
+            onChangeText={setPayoutAlias}
+            autoCapitalize="none"
+            autoCorrect={false}
           />
 
           <Text style={styles.label}>Vehículo</Text>

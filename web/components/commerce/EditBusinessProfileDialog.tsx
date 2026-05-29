@@ -30,6 +30,8 @@ export type BusinessDetail = {
   pool_center_latitude?: number | null
   pool_center_longitude?: number | null
   pool_operation_radius_meters?: number | null
+  payout_cbu?: string | null
+  payout_alias?: string | null
 }
 
 type FormState = {
@@ -37,6 +39,8 @@ type FormState = {
   address: string
   email: string
   phone: string
+  payout_cbu: string
+  payout_alias: string
   latitude: number | null
   longitude: number | null
 }
@@ -72,6 +76,8 @@ export default function EditBusinessProfileDialog({
     address: "",
     email: "",
     phone: "",
+    payout_cbu: "",
+    payout_alias: "",
     latitude: null,
     longitude: null,
   })
@@ -87,6 +93,8 @@ export default function EditBusinessProfileDialog({
       address: business.address ?? "",
       email: business.email ?? "",
       phone: business.phone ?? "",
+      payout_cbu: business.payout_cbu ?? "",
+      payout_alias: business.payout_alias ?? "",
       latitude: business.latitude ?? null,
       longitude: business.longitude ?? null,
     })
@@ -114,8 +122,13 @@ export default function EditBusinessProfileDialog({
 
   const handleSubmit = async () => {
     if (!business) return
-    if (!form.name.trim() || !form.address.trim()) {
-      setError("Nombre y dirección son obligatorios.")
+    if (!form.name.trim() || !form.address.trim() || !form.payout_cbu.trim()) {
+      setError("Nombre, dirección y CBU son obligatorios.")
+      return
+    }
+    const normalizedCbu = form.payout_cbu.replace(/\s+/g, "")
+    if (!/^\d{22}$/.test(normalizedCbu)) {
+      setError("El CBU debe tener 22 dígitos.")
       return
     }
     setSaving(true)
@@ -126,6 +139,8 @@ export default function EditBusinessProfileDialog({
         address: form.address.trim(),
         email: form.email.trim() || null,
         phone: form.phone.trim() || null,
+        payout_cbu: normalizedCbu,
+        payout_alias: form.payout_alias.trim() || null,
         active: business.active !== false,
         pool_id: business.pool_id,
       }
@@ -247,6 +262,29 @@ export default function EditBusinessProfileDialog({
               value={form.phone}
               onChange={(e) => setForm((p) => ({ ...p, phone: e.target.value }))}
             />
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="edit-payout-cbu">CBU de cobro</Label>
+              <Input
+                id="edit-payout-cbu"
+                inputMode="numeric"
+                maxLength={22}
+                value={form.payout_cbu}
+                onChange={(e) => setForm((p) => ({ ...p, payout_cbu: e.target.value }))}
+                placeholder="0000000000000000000000"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="edit-payout-alias">Alias de cobro</Label>
+              <Input
+                id="edit-payout-alias"
+                value={form.payout_alias}
+                onChange={(e) => setForm((p) => ({ ...p, payout_alias: e.target.value }))}
+                placeholder="mi.alias.mp"
+              />
+            </div>
           </div>
         </div>
 

@@ -21,7 +21,6 @@ import {
 } from "@/components/pool/pool-ui"
 import PoolConfigSummarySection from "@/components/PoolConfigSummarySection"
 import PoolJoinRequestsSection from "@/components/PoolJoinRequestsSection"
-import PoolPayoutSection from "@/components/PoolPayoutSection"
 import CashSettlementsPendingSection from "@/components/CashSettlementsPendingSection"
 import PoolShiftsDayPanel from "@/components/pool/PoolShiftsDayPanel"
 import type { ShiftSlotRow } from "@/lib/pool-shift-slot-utils"
@@ -442,14 +441,6 @@ export default function PoolWorkspace({
               </div>
             </div>
 
-            {mine.length > 0 && !isAdminHere && (
-              <PoolPayoutSection
-                poolId={poolId}
-                isAdmin={false}
-                isBusinessMember
-                authFetch={authFetch}
-              />
-            )}
             <div className="rounded-lg border border-border/60 bg-muted/25 p-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>

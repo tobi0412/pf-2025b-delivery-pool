@@ -45,6 +45,8 @@ class RiderDuplicateEmailIntegrationTest {
             null,
             null,
             null,
+            null,
+            "0170077120000004705445",
             null
         );
     }

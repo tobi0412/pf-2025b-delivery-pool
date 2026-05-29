@@ -7,6 +7,8 @@ type BusinessPayload = {
   address: string
   email: string
   phone: string
+  payout_cbu?: string | null
+  payout_alias?: string | null
   latitude?: number | null
   longitude?: number | null
 }
@@ -45,8 +47,13 @@ export async function POST(req: Request) {
   const address = typeof b.address === "string" ? b.address.trim() : ""
   const bizEmail = typeof b.email === "string" ? b.email.trim() : ""
   const phone = typeof b.phone === "string" ? b.phone.trim() : ""
-  if (!name || !address || !bizEmail || !phone) {
-    return NextResponse.json({ error: "Completá nombre, dirección, email y teléfono del comercio." }, { status: 400 })
+  const payoutCbu = typeof b.payout_cbu === "string" ? b.payout_cbu.replace(/\s+/g, "") : ""
+  const payoutAlias = typeof b.payout_alias === "string" ? b.payout_alias.trim() : ""
+  if (!name || !address || !bizEmail || !phone || !payoutCbu) {
+    return NextResponse.json({ error: "Completá nombre, dirección, email, teléfono y CBU del comercio." }, { status: 400 })
+  }
+  if (!/^\d{22}$/.test(payoutCbu)) {
+    return NextResponse.json({ error: "El CBU debe tener 22 dígitos." }, { status: 400 })
   }
 
   const poolId = typeof body.pool_id === "number" ? body.pool_id : undefined
@@ -96,6 +103,8 @@ export async function POST(req: Request) {
       address,
       email: bizEmail,
       phone,
+      payout_cbu: payoutCbu,
+      payout_alias: payoutAlias || null,
       pool_id: poolId ?? null,
       ...(latitude !== undefined ? { latitude } : {}),
       ...(longitude !== undefined ? { longitude } : {}),

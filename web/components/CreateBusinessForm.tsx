@@ -16,6 +16,8 @@ export interface BusinessFormFields {
   address: string
   email: string
   phone: string
+  payout_cbu: string
+  payout_alias: string
   /** Punto elegido en geocoder (evita ambigüedad si solo guardáramos texto). */
   latitude?: number | null
   longitude?: number | null
@@ -57,6 +59,8 @@ export function CreateBusinessForm({
     address: initialValues?.address ?? "",
     email: initialValues?.email ?? "",
     phone: initialValues?.phone ?? "",
+    payout_cbu: initialValues?.payout_cbu ?? "",
+    payout_alias: initialValues?.payout_alias ?? "",
     latitude: initialValues?.latitude ?? null,
     longitude: initialValues?.longitude ?? null,
   }))
@@ -70,6 +74,8 @@ export function CreateBusinessForm({
       address: initialValues.address !== undefined ? initialValues.address : prev.address,
       email: initialValues.email !== undefined ? initialValues.email : prev.email,
       phone: initialValues.phone !== undefined ? initialValues.phone : prev.phone,
+      payout_cbu: initialValues.payout_cbu !== undefined ? initialValues.payout_cbu : prev.payout_cbu,
+      payout_alias: initialValues.payout_alias !== undefined ? initialValues.payout_alias : prev.payout_alias,
       latitude: initialValues.latitude !== undefined ? initialValues.latitude : prev.latitude,
       longitude: initialValues.longitude !== undefined ? initialValues.longitude : prev.longitude,
     }))
@@ -78,6 +84,8 @@ export function CreateBusinessForm({
     initialValues?.address,
     initialValues?.email,
     initialValues?.phone,
+    initialValues?.payout_cbu,
+    initialValues?.payout_alias,
     initialValues?.latitude,
     initialValues?.longitude,
   ])
@@ -108,7 +116,7 @@ export function CreateBusinessForm({
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
 
-    if (!formData.name || !formData.address || !formData.email || !formData.phone) {
+    if (!formData.name || !formData.address || !formData.email || !formData.phone || !formData.payout_cbu) {
       onError("Por favor completa todos los campos requeridos")
       return
     }
@@ -116,6 +124,11 @@ export function CreateBusinessForm({
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
     if (!emailRegex.test(formData.email)) {
       onError("Por favor ingresa un email válido")
+      return
+    }
+    const normalizedCbu = formData.payout_cbu.replace(/\s+/g, "")
+    if (!/^\d{22}$/.test(normalizedCbu)) {
+      onError("El CBU debe tener 22 dígitos")
       return
     }
 
@@ -149,6 +162,8 @@ export function CreateBusinessForm({
         address: formData.address,
         email: formData.email,
         phone: formData.phone,
+        payout_cbu: normalizedCbu,
+        payout_alias: formData.payout_alias.trim() || null,
       }
       if (formData.latitude != null && formData.longitude != null) {
         payload.latitude = formData.latitude
@@ -181,6 +196,8 @@ export function CreateBusinessForm({
         address: "",
         email: "",
         phone: "",
+        payout_cbu: "",
+        payout_alias: "",
         latitude: null,
         longitude: null,
       })
@@ -299,6 +316,43 @@ export function CreateBusinessForm({
     </div>
   )
 
+  const fieldPayoutCbu = (
+    <div>
+      <label htmlFor="payout_cbu" className="block text-sm font-bold text-foreground mb-2">
+        CBU de cobro *
+      </label>
+      <Input
+        id="payout_cbu"
+        name="payout_cbu"
+        type="text"
+        inputMode="numeric"
+        value={formData.payout_cbu}
+        onChange={handleInputChange}
+        required
+        maxLength={22}
+        placeholder="0000000000000000000000"
+        className={inputClass}
+      />
+    </div>
+  )
+
+  const fieldPayoutAlias = (
+    <div>
+      <label htmlFor="payout_alias" className="block text-sm font-bold text-foreground mb-2">
+        Alias de cobro (opcional)
+      </label>
+      <Input
+        id="payout_alias"
+        name="payout_alias"
+        type="text"
+        value={formData.payout_alias}
+        onChange={handleInputChange}
+        placeholder="mi.alias.mp"
+        className={inputClass}
+      />
+    </div>
+  )
+
   const fieldPassword = (
     <div>
       <label htmlFor="register-password" className="block text-sm font-bold text-foreground mb-2">
@@ -347,6 +401,8 @@ export function CreateBusinessForm({
             {fieldName}
             {fieldAddress}
             {fieldPhone}
+            {fieldPayoutCbu}
+            {fieldPayoutAlias}
           </>
         ) : (
           <>
@@ -354,6 +410,8 @@ export function CreateBusinessForm({
             {fieldAddress}
             {fieldEmail}
             {fieldPhone}
+            {fieldPayoutCbu}
+            {fieldPayoutAlias}
           </>
         )}
 

@@ -8,7 +8,6 @@ import PoolComplianceSection from "@/components/PoolComplianceSection"
 import PoolHonorarioConfigSection from "@/components/PoolHonorarioConfigSection"
 import PoolIncidentsSection from "@/components/PoolIncidentsSection"
 import CashSettlementsPendingSection from "@/components/CashSettlementsPendingSection"
-import PoolPayoutSection from "@/components/PoolPayoutSection"
 import PoolRadiusConfigSection from "@/components/PoolRadiusConfigSection"
 import PoolCashLimitConfigSection from "@/components/PoolCashLimitConfigSection"
 import PoolDiscoveryConfigSection from "@/components/PoolDiscoveryConfigSection"
@@ -76,7 +75,6 @@ export default function PoolAdminWorkspace({
           <PoolTabsList>
             <PoolTabsTrigger value="operacion">Operación</PoolTabsTrigger>
             <PoolTabsTrigger value="honorarios">Honorarios</PoolTabsTrigger>
-            <PoolTabsTrigger value="cobros">Cobros</PoolTabsTrigger>
             <PoolTabsTrigger value="turnos">Turnos</PoolTabsTrigger>
             <PoolTabsTrigger value="registro">Registro</PoolTabsTrigger>
           </PoolTabsList>
@@ -91,16 +89,6 @@ export default function PoolAdminWorkspace({
         <TabsContent value="honorarios" className={`px-3 pb-5 pt-4 sm:px-5 ${FLAT_EMBEDDED}`}>
           <PoolHonorarioConfigSection poolId={poolId} isAdmin authFetch={authFetch} />
           <PoolCashCompensationConfigSection poolId={poolId} authFetch={authFetch} />
-        </TabsContent>
-
-        <TabsContent value="cobros" className={`px-3 pb-5 pt-4 sm:px-5 ${FLAT_EMBEDDED}`}>
-          <PoolPayoutSection
-            poolId={poolId}
-            isAdmin
-            isBusinessMember={myBusinessIds.length > 0}
-            authFetch={authFetch}
-            mode="admin-config"
-          />
         </TabsContent>
 
         <TabsContent value="turnos" className={`px-3 pb-5 pt-4 sm:px-5 ${FLAT_EMBEDDED}`}>

@@ -5,6 +5,8 @@ export type PendingBusinessPayload = {
   address: string
   phone: string
   email?: string
+  payout_cbu?: string
+  payout_alias?: string
   latitude?: number | null
   longitude?: number | null
 }

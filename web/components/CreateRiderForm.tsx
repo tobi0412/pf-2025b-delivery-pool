@@ -21,6 +21,8 @@ interface CreateRiderRequest {
   identification: string
   type: VehicleType | ""
   license_plate: string
+  payout_cbu: string
+  payout_alias: string
   active: boolean
   latitude?: number | null
   longitude?: number | null
@@ -45,6 +47,8 @@ export function CreateRiderForm({
     identification: "",
     type: "",
     license_plate: "",
+    payout_cbu: "",
+    payout_alias: "",
     active: true,
     latitude: null,
     longitude: null,
@@ -84,7 +88,8 @@ export function CreateRiderForm({
       !formData.phone ||
       !formData.identification ||
       !formData.type ||
-      !formData.license_plate
+      !formData.license_plate ||
+      !formData.payout_cbu
     ) {
       onError("Por favor completa todos los campos requeridos")
       return
@@ -94,6 +99,11 @@ export function CreateRiderForm({
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
     if (!emailRegex.test(formData.email)) {
       onError("Por favor ingresa un email válido")
+      return
+    }
+    const normalizedCbu = formData.payout_cbu.replace(/\s+/g, "")
+    if (!/^\d{22}$/.test(normalizedCbu)) {
+      onError("El CBU debe tener 22 dígitos")
       return
     }
 
@@ -114,6 +124,8 @@ export function CreateRiderForm({
           identification: formData.identification,
           type: formData.type,
           license_plate: formData.license_plate,
+          payout_cbu: normalizedCbu,
+          payout_alias: formData.payout_alias.trim() || null,
           active: formData.active,
           latitude: formData.latitude,
           longitude: formData.longitude,
@@ -135,6 +147,8 @@ export function CreateRiderForm({
         identification: "",
         type: "",
         license_plate: "",
+        payout_cbu: "",
+        payout_alias: "",
         active: true,
         latitude: null,
         longitude: null,
@@ -299,6 +313,41 @@ export function CreateRiderForm({
               onChange={handleInputChange}
               required
               placeholder="ABC123"
+              className="w-full px-4 py-3 border-2 border-primary/30 rounded-lg bg-card text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <Label htmlFor="payout_cbu" className="block text-sm font-bold text-foreground mb-2">
+              CBU de cobro *
+            </Label>
+            <Input
+              id="payout_cbu"
+              name="payout_cbu"
+              type="text"
+              inputMode="numeric"
+              value={formData.payout_cbu}
+              onChange={handleInputChange}
+              required
+              maxLength={22}
+              placeholder="0000000000000000000000"
+              className="w-full px-4 py-3 border-2 border-primary/30 rounded-lg bg-card text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
+            />
+          </div>
+
+          <div>
+            <Label htmlFor="payout_alias" className="block text-sm font-bold text-foreground mb-2">
+              Alias de cobro (opcional)
+            </Label>
+            <Input
+              id="payout_alias"
+              name="payout_alias"
+              type="text"
+              value={formData.payout_alias}
+              onChange={handleInputChange}
+              placeholder="mi.alias.mp"
               className="w-full px-4 py-3 border-2 border-primary/30 rounded-lg bg-card text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
             />
           </div>

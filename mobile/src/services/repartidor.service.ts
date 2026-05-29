@@ -17,6 +17,8 @@ function riderToUpdateBody(r: RepartidorResponse) {
     pool_id: r.pool_id ?? undefined,
     current_cash_amount: r.current_cash_amount ?? undefined,
     cash_limit: r.cash_limit ?? undefined,
+    payout_cbu: r.payout_cbu ?? undefined,
+    payout_alias: r.payout_alias ?? undefined,
   };
 }
 

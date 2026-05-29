@@ -13,6 +13,7 @@ import ar.edu.itba.backend.persistence.PoolInvitationJpaDao;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
 import ar.edu.itba.backend.security.AuthUserIds;
+import ar.edu.itba.backend.util.PayoutCbuValidator;
 import ar.edu.itba.backend.event.PoolPlanningTriggerEvent;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
@@ -102,6 +103,8 @@ public class RiderService {
             riderDTO.latitude(),
             riderDTO.longitude()
         );
+        rider.setPayoutCbu(requirePayoutCbu(riderDTO.payoutCbu()));
+        rider.setPayoutAlias(PayoutCbuValidator.normalizeAlias(riderDTO.payoutAlias()));
         if (riderDTO.poolId() != null) {
             Pool pool = poolJpaDao.findById(riderDTO.poolId())
                 .orElseThrow(() -> new NotFoundException("Pool no encontrado: " + riderDTO.poolId()));
@@ -126,6 +129,14 @@ public class RiderService {
             : rider.getPool();
         BigDecimal cash = riderDTO.currentCashAmount() != null ? riderDTO.currentCashAmount() : rider.getCurrentCashAmount();
         BigDecimal limit = riderDTO.cashLimit() != null ? riderDTO.cashLimit() : rider.getCashLimit();
+        if (riderDTO.payoutCbu() != null) {
+            rider.setPayoutCbu(requirePayoutCbu(riderDTO.payoutCbu()));
+        } else if (rider.getPayoutCbu() == null || rider.getPayoutCbu().isBlank()) {
+            throw new IllegalArgumentException("El CBU es obligatorio");
+        }
+        if (riderDTO.payoutAlias() != null) {
+            rider.setPayoutAlias(PayoutCbuValidator.normalizeAlias(riderDTO.payoutAlias()));
+        }
         riderDao.modify(
             rider,
             riderDTO.firstName(),
@@ -214,12 +225,18 @@ public class RiderService {
 
     public void updatePayoutDetails(String authUserId, ar.edu.itba.backend.dto.PayoutDetailsPatchDTO dto) {
         Rider rider = riderDao.findByAuthUserId(authUserId).orElseThrow(NotFoundException::new);
-        if (dto.payoutCbu() != null) {
-            rider.setPayoutCbu(ar.edu.itba.backend.util.PayoutCbuValidator.normalizeCbu(dto.payoutCbu()));
-        }
+        rider.setPayoutCbu(requirePayoutCbu(dto.payoutCbu()));
         if (dto.payoutAlias() != null) {
-            rider.setPayoutAlias(ar.edu.itba.backend.util.PayoutCbuValidator.normalizeAlias(dto.payoutAlias()));
+            rider.setPayoutAlias(PayoutCbuValidator.normalizeAlias(dto.payoutAlias()));
         }
+    }
+
+    private static String requirePayoutCbu(String raw) {
+        String normalized = PayoutCbuValidator.normalizeCbu(raw);
+        if (normalized == null) {
+            throw new IllegalArgumentException("El CBU es obligatorio");
+        }
+        return normalized;
     }
 
 

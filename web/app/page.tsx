@@ -176,6 +176,8 @@ export default function DeliveryPoolPanel() {
                   address: pending.address,
                   email: (pending.email || user.email || "").trim(),
                   phone: pending.phone,
+                  payout_cbu: pending.payout_cbu,
+                  payout_alias: pending.payout_alias || null,
                   active: true,
                   pool_id: DEFAULT_POOL_ID,
                   ...(pending.latitude != null && pending.longitude != null

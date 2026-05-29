@@ -25,6 +25,8 @@ export type RegisterRiderInput = {
   identification: string;
   type: VehicleType;
   license_plate: string;
+  payout_cbu: string;
+  payout_alias?: string;
 };
 
 function assertSupabase() {
@@ -60,6 +62,8 @@ async function crearPerfilRepartidor(input: RegisterRiderInput): Promise<void> {
     identification: input.identification.trim(),
     type: input.type,
     license_plate: input.license_plate.trim(),
+    payout_cbu: input.payout_cbu.replace(/\s+/g, ''),
+    payout_alias: input.payout_alias?.trim() || null,
     active: true,
   });
 }

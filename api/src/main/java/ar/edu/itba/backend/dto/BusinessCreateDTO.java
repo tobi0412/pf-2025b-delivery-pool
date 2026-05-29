@@ -8,9 +8,11 @@ public record BusinessCreateDTO(
     Boolean active,
     Double latitude,
     Double longitude,
-    Long poolId
+    Long poolId,
+    String payoutCbu,
+    String payoutAlias
 ) {
     public BusinessCreateDTO(String name, String address, String email, String phone) {
-        this(name, address, email, phone, true, null, null, null);
+        this(name, address, email, phone, true, null, null, null, null, null);
     }
 }

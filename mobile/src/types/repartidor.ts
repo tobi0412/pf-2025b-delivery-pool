@@ -25,6 +25,8 @@ export interface RepartidorResponse {
   settlement_due_business_id?: number | null;
   settlement_due_business_name?: string | null;
   settlement_due_deadline_at?: string | null;
+  payout_cbu?: string | null;
+  payout_alias?: string | null;
   pool_join_blocked?: boolean;
   pool_join_blocked_reason?: string | null;
 }

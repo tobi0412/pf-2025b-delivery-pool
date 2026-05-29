@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
-import { Mail, MapPin, Pencil, Phone, Store, UsersRound } from "lucide-react"
+import { AtSign, Landmark, Mail, MapPin, Pencil, Phone, Store, UsersRound } from "lucide-react"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -57,6 +57,8 @@ function mapBusinessDetail(raw: Record<string, unknown>): BusinessDetail | null 
       typeof raw.pool_operation_radius_meters === "number"
         ? raw.pool_operation_radius_meters
         : null,
+    payout_cbu: raw.payout_cbu != null ? String(raw.payout_cbu) : null,
+    payout_alias: raw.payout_alias != null ? String(raw.payout_alias) : null,
   }
 }
 
@@ -207,6 +209,16 @@ export default function ProfilePage() {
                 {business.email ? (
                   <CommerceInfoRow icon={Mail} label="Correo del comercio" value={business.email} />
                 ) : null}
+              </div>
+            </div>
+
+            <div>
+              <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Datos de cobro
+              </p>
+              <div className="space-y-4 rounded-xl border border-border/60 bg-muted/20 p-4">
+                <CommerceInfoRow icon={Landmark} label="CBU" value={business.payout_cbu || "—"} />
+                <CommerceInfoRow icon={AtSign} label="Alias" value={business.payout_alias || "—"} />
               </div>
             </div>
 

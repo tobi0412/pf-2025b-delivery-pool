@@ -732,9 +732,7 @@ public class CashCompensationService {
         if (admin == null) {
             return false;
         }
-        boolean hasCbu = admin.getPayoutCbu() != null && !admin.getPayoutCbu().isBlank();
-        boolean hasAlias = admin.getPayoutAlias() != null && !admin.getPayoutAlias().isBlank();
-        return hasCbu || hasAlias;
+        return admin.getPayoutCbu() != null && !admin.getPayoutCbu().isBlank();
     }
 
     private void notifyAdminMissingPayout(Pool pool) {

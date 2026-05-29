@@ -41,6 +41,12 @@ public record RiderCreateDTO(
     java.math.BigDecimal currentCashAmount,
 
     @JsonProperty("cash_limit")
-    java.math.BigDecimal cashLimit
+    java.math.BigDecimal cashLimit,
+
+    @JsonProperty("payout_cbu")
+    String payoutCbu,
+
+    @JsonProperty("payout_alias")
+    String payoutAlias
 ) {
 }

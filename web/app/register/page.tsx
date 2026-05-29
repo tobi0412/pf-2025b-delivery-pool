@@ -75,6 +75,8 @@ export default function RegisterCommercePage() {
           address: data.address.trim(),
           email: data.email.trim(),
           phone: data.phone.trim(),
+          payout_cbu: data.payout_cbu.replace(/\s+/g, ""),
+          payout_alias: data.payout_alias.trim() || null,
           ...(data.latitude != null && data.longitude != null
             ? { latitude: data.latitude, longitude: data.longitude }
             : {}),
@@ -110,6 +112,8 @@ export default function RegisterCommercePage() {
       address: data.address.trim(),
       phone: data.phone.trim(),
       email: data.email.trim(),
+      payout_cbu: data.payout_cbu.replace(/\s+/g, ""),
+      payout_alias: data.payout_alias.trim(),
       latitude: data.latitude ?? null,
       longitude: data.longitude ?? null,
     })

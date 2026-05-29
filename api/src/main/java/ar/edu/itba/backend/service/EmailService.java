@@ -185,8 +185,8 @@ public class EmailService {
         String subject = "Configurá CBU del admin — compensación diaria";
         String body =
             "No se pudo abrir el ciclo diario de compensación en \"" + (poolName != null ? poolName : "pool")
-                + "\" porque falta CBU o alias del administrador.\n\n"
-                + "Completá los datos de cobro en la configuración del pool.";
+                + "\" porque falta el CBU del administrador.\n\n"
+                + "Completá los datos de cobro en Mi perfil.";
         send(toEmail.trim(), subject, body);
     }
 
