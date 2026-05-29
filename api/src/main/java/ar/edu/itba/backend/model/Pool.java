@@ -134,7 +134,7 @@ public class Pool {
             penalizeOrderAbandoned = false;
         }
         if (dailyCashCompensationEnabled == null) {
-            dailyCashCompensationEnabled = false;
+            dailyCashCompensationEnabled = true;
         }
         if (dailyCashCompensationTime == null) {
             dailyCashCompensationTime = LocalTime.of(23, 0);

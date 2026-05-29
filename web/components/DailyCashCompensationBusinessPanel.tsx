@@ -1,7 +1,6 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
 import {
   Dialog,
@@ -10,14 +9,19 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import DailyCompensationCalendar from "@/components/DailyCompensationCalendar"
+import CollapsibleDailyCompensationCalendar from "@/components/CollapsibleDailyCompensationCalendar"
 import PaymentObligationCard from "@/components/PaymentObligationCard"
 import {
   cycleDayKey,
   cycleDayLabel,
   isPaymentActionRequired,
+  payerSubtitle,
   paymentStatusLabel,
 } from "@/lib/payment-flow"
+import {
+  getStoredDailyCycleId,
+  setStoredDailyCycleId,
+} from "@/lib/liquidaciones-preferences"
 import { AlertCircle, Banknote, Landmark } from "lucide-react"
 import { Button } from "@/components/ui/button"
 
@@ -65,6 +69,19 @@ function formatMoney(value: number | null | undefined) {
   return money.format(value)
 }
 
+function pickCycleId(rows: CycleRow[], poolId: number, preferId?: number | null) {
+  const candidates = [
+    preferId,
+    getStoredDailyCycleId(poolId),
+    rows.find((c) => c.status === "AWAITING_INBOUND" || c.status === "AWAITING_OUTBOUND")?.id,
+    rows[0]?.id,
+  ]
+  for (const id of candidates) {
+    if (id != null && rows.some((c) => c.id === id)) return id
+  }
+  return null
+}
+
 export default function DailyCashCompensationBusinessPanel({
   poolId,
   myBusinessIds,
@@ -76,13 +93,24 @@ export default function DailyCashCompensationBusinessPanel({
   const [selectedCycleId, setSelectedCycleId] = useState<number | null>(null)
   const [payout, setPayout] = useState<PayoutInfo | null>(null)
   const [loading, setLoading] = useState(true)
+  const [cycleLoading, setCycleLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busyTransferId, setBusyTransferId] = useState<number | null>(null)
   const [detailTransfer, setDetailTransfer] = useState<TransferRow | null>(null)
 
+  const applyCycle = useCallback((rows: CycleRow[], cycleId: number | null) => {
+    setSelectedCycleId(cycleId)
+    if (cycleId == null) {
+      setCycle(null)
+      return
+    }
+    setStoredDailyCycleId(poolId, cycleId)
+    setCycle(rows.find((c) => c.id === cycleId) ?? null)
+  }, [poolId])
+
   const load = useCallback(
-    async (keepCycleId?: number | null) => {
-      setLoading(true)
+    async (keepCycleId?: number | null, options?: { silent?: boolean }) => {
+      if (!options?.silent) setLoading(true)
       setError(null)
       try {
         const [cyclesRes, payoutRes] = await Promise.all([
@@ -92,29 +120,19 @@ export default function DailyCashCompensationBusinessPanel({
         if (!cyclesRes.ok) {
           setCycle(null)
           setCycles([])
-          if (cyclesRes.status !== 404) setError(await cyclesRes.text())
+          const text = await cyclesRes.text()
+          if (cyclesRes.status === 404) {
+            setError(
+              "El backend no expone compensación diaria — reconstruí el contenedor API (docker compose up --build).",
+            )
+          } else {
+            setError(text || `Error ${cyclesRes.status} al cargar ciclos`)
+          }
           return
         }
         const rows: CycleRow[] = await cyclesRes.json()
         setCycles(rows)
-        const defaultCycleId =
-          rows.find((c) => c.status === "AWAITING_INBOUND" || c.status === "AWAITING_OUTBOUND")?.id ??
-          rows[0]?.id ??
-          null
-        const cycleId =
-          keepCycleId != null && rows.some((c) => c.id === keepCycleId) ? keepCycleId : defaultCycleId
-        setSelectedCycleId(cycleId)
-        if (cycleId == null) {
-          setCycle(null)
-          return
-        }
-        const cycleRes = await authFetch(`/api/pools/${poolId}/cash-compensation/cycles/${cycleId}`)
-        if (!cycleRes.ok) {
-          setCycle(null)
-          setError(await cycleRes.text())
-          return
-        }
-        setCycle(await cycleRes.json())
+        applyCycle(rows, pickCycleId(rows, poolId, keepCycleId))
         if (payoutRes.ok) setPayout(await payoutRes.json())
       } catch (e) {
         setError(e instanceof Error ? e.message : "No se pudo cargar la compensación diaria")
@@ -122,25 +140,31 @@ export default function DailyCashCompensationBusinessPanel({
         setLoading(false)
       }
     },
-    [authFetch, poolId],
+    [applyCycle, authFetch, poolId],
   )
 
   const loadCycle = useCallback(
-    async (cycleId: number) => {
-      setLoading(true)
-      setError(null)
-      try {
-        const cycleRes = await authFetch(`/api/pools/${poolId}/cash-compensation/cycles/${cycleId}`)
-        if (!cycleRes.ok) throw new Error(await cycleRes.text())
-        setCycle(await cycleRes.json())
-        setSelectedCycleId(cycleId)
-      } catch (e) {
-        setError(e instanceof Error ? e.message : "No se pudo cargar el día seleccionado")
-      } finally {
-        setLoading(false)
+    (cycleId: number) => {
+      setStoredDailyCycleId(poolId, cycleId)
+      setSelectedCycleId(cycleId)
+      const fromList = cycles.find((c) => c.id === cycleId)
+      if (fromList) {
+        setCycle(fromList)
+        return
       }
+      setCycleLoading(true)
+      setError(null)
+      void authFetch(`/api/pools/${poolId}/cash-compensation/cycles/${cycleId}`)
+        .then(async (cycleRes) => {
+          if (!cycleRes.ok) throw new Error(await cycleRes.text())
+          setCycle(await cycleRes.json())
+        })
+        .catch((e) => {
+          setError(e instanceof Error ? e.message : "No se pudo cargar el día seleccionado")
+        })
+        .finally(() => setCycleLoading(false))
     },
-    [authFetch, poolId],
+    [authFetch, cycles, poolId],
   )
 
   useEffect(() => {
@@ -175,7 +199,7 @@ export default function DailyCashCompensationBusinessPanel({
       })
       if (!res.ok) throw new Error(await res.text())
       onMessage?.("Pago declarado — queda en revisión")
-      await load(selectedCycleId)
+      await load(selectedCycleId, { silent: true })
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo declarar el pago")
     } finally {
@@ -194,7 +218,7 @@ export default function DailyCashCompensationBusinessPanel({
       })
       if (!res.ok) throw new Error(await res.text())
       onMessage?.("Evidencia adjuntada")
-      await load(selectedCycleId)
+      await load(selectedCycleId, { silent: true })
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo subir la evidencia")
     } finally {
@@ -225,35 +249,38 @@ export default function DailyCashCompensationBusinessPanel({
     return <p className="text-sm text-muted-foreground">Cargando compensación diaria…</p>
   }
 
-  if (error) {
-    return (
-      <div className="flex items-start gap-2 rounded-lg border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-        {error}
-      </div>
-    )
-  }
-
-  if (!cycle && cycles.length === 0) {
-    return (
-      <Card className="border-dashed p-8 text-center" data-testid="daily-cash-compensation-empty">
-        <Banknote className="mx-auto h-8 w-8 text-muted-foreground" />
-        <p className="mt-3 font-semibold">Sin ciclo diario activo</p>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Cuando el pool cierre el corte del día, acá vas a ver si tenés que transferir o si te corresponde cobrar.
-        </p>
-      </Card>
-    )
-  }
-
   return (
     <div className="space-y-4" data-testid="daily-cash-compensation-business">
-      <DailyCompensationCalendar
-        cycles={cycles}
-        selectedCycleId={selectedCycleId}
-        paymentDueDayKeys={paymentDueDayKeys}
-        onSelectCycle={(id) => void loadCycle(id)}
-      />
+      {cycles.length > 0 ? (
+        <CollapsibleDailyCompensationCalendar
+          cycles={cycles}
+          selectedCycleId={selectedCycleId}
+          paymentDueDayKeys={paymentDueDayKeys}
+          onSelectCycle={loadCycle}
+          subtitle="Los días resaltados tienen un pago pendiente tuyo."
+        />
+      ) : (
+        <Card className="border-dashed p-6 text-center text-sm text-muted-foreground">
+          Todavía no hay días con compensación diaria.
+        </Card>
+      )}
+
+      {error ? (
+        <div className="flex items-start gap-2 rounded-lg border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          {error}
+        </div>
+      ) : null}
+
+      {!cycle && cycles.length === 0 && !loading ? (
+        <Card className="border-dashed p-8 text-center" data-testid="daily-cash-compensation-empty">
+          <Banknote className="mx-auto h-8 w-8 text-muted-foreground" />
+          <p className="mt-3 font-semibold">Sin ciclo diario activo</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Cuando el pool cierre el corte del día, acá vas a ver si tenés que transferir o si te corresponde cobrar.
+          </p>
+        </Card>
+      ) : null}
 
       {cycle ? (
         <div className="rounded-lg border bg-muted/25 px-4 py-3 text-sm">
@@ -278,45 +305,52 @@ export default function DailyCashCompensationBusinessPanel({
         </div>
       )}
 
-      {myTransfers.length === 0 ? (
+      {cycleLoading ? (
+        <p className="text-sm text-muted-foreground">Actualizando día…</p>
+      ) : null}
+
+      {!loading && cycle && myTransfers.length === 0 ? (
         <Card className="border-dashed p-8 text-center text-sm text-muted-foreground">
           No hay movimientos de efectivo para tus comercios en este día.
         </Card>
-      ) : (
-        myTransfers.map((transfer) => {
-          const mustPay = transfer.direction === "BUSINESS_TO_ADMIN"
-          const canDeclare = mustPay && isPaymentActionRequired(transfer.status)
-          const canUpload =
-            mustPay &&
-            (isPaymentActionRequired(transfer.status) || transfer.status === "PROOF_SUBMITTED")
-          return (
-            <PaymentObligationCard
-              key={transfer.id}
-              title={transfer.business_name}
-              subtitle={mustPay ? "Transferir al administrador" : "El administrador te transfiere"}
-              amount={transfer.amount}
-              tone={mustPay ? "pay" : "receive"}
-              status={transfer.status}
-              rejectionReason={transfer.rejection_reason}
-              busy={busyTransferId === transfer.id}
-              canDeclarePaid={canDeclare}
-              canUploadProof={canUpload}
-              canViewProof={transfer.has_proof}
-              onDeclarePaid={() => void declarePaid(transfer)}
-              onUploadProof={(file) => void uploadProof(transfer, file)}
-              onViewProof={() => void viewProof(transfer.id)}
-              onCopyAmount={() => void copy("Importe", String(Math.round(transfer.amount)))}
-              onCopyCbu={
-                mustPay
-                  ? () => void copy("CBU", payout?.admin_payout_alias ?? payout?.admin_payout_cbu ?? "")
-                  : undefined
-              }
-              copyCbuDisabled={!payout?.admin_payout_cbu && !payout?.admin_payout_alias}
-              onViewDetail={() => setDetailTransfer(transfer)}
-            />
-          )
-        })
-      )}
+      ) : null}
+
+      {cycle
+        ? myTransfers.map((transfer) => {
+            const mustPay = transfer.direction === "BUSINESS_TO_ADMIN"
+            const canDeclare = mustPay && isPaymentActionRequired(transfer.status)
+            const canUpload =
+              mustPay &&
+              (isPaymentActionRequired(transfer.status) || transfer.status === "PROOF_SUBMITTED")
+            return (
+              <PaymentObligationCard
+                key={transfer.id}
+                title={transfer.business_name}
+                subtitle={
+                  mustPay ? payerSubtitle(transfer.status) : "El administrador te transfiere efectivo del día"
+                }
+                amount={transfer.amount}
+                status={transfer.status}
+                rejectionReason={transfer.rejection_reason}
+                busy={busyTransferId === transfer.id}
+                canDeclarePaid={canDeclare}
+                canUploadProof={canUpload}
+                canViewProof={transfer.has_proof}
+                onDeclarePaid={() => void declarePaid(transfer)}
+                onUploadProof={(file) => void uploadProof(transfer, file)}
+                onViewProof={() => void viewProof(transfer.id)}
+                onCopyAmount={() => void copy("Importe", String(Math.round(transfer.amount)))}
+                onCopyCbu={
+                  mustPay
+                    ? () => void copy("CBU", payout?.admin_payout_alias ?? payout?.admin_payout_cbu ?? "")
+                    : undefined
+                }
+                copyCbuDisabled={!payout?.admin_payout_cbu && !payout?.admin_payout_alias}
+                onViewDetail={() => setDetailTransfer(transfer)}
+              />
+            )
+          })
+        : null}
 
       <Dialog open={Boolean(detailTransfer)} onOpenChange={(open) => !open && setDetailTransfer(null)}>
         <DialogContent className="sm:max-w-lg">

@@ -52,6 +52,8 @@ public class CashCompensationService {
 
     private static final Logger log = LoggerFactory.getLogger(CashCompensationService.class);
     private static final Set<String> ALLOWED_MIME = Set.of("image/jpeg", "image/png", "application/pdf");
+    private static final int CATCHUP_MAX_LOOKBACK_DAYS = 90;
+    private static final int LIST_CYCLES_LIMIT = 365;
 
     private final PoolJpaDao poolJpaDao;
     private final BusinessJpaDao businessJpaDao;
@@ -85,16 +87,16 @@ public class CashCompensationService {
         this.poolAuthorization = poolAuthorization;
     }
 
-    @Transactional(readOnly = true)
     public CashCompensationConfigDTO getConfig(long poolId) {
         Pool pool = loadPool(poolId);
+        ensureDailyCompensationEnabled(pool);
         return toConfigDto(pool);
     }
 
     public CashCompensationConfigDTO patchConfig(long poolId, CashCompensationConfigPatchDTO patch) {
         Pool pool = loadPool(poolId);
         if (patch.dailyCashCompensationEnabled() != null) {
-            pool.setDailyCashCompensationEnabled(patch.dailyCashCompensationEnabled());
+            // Ignorado: la compensación diaria está siempre activa en pools activos.
         }
         if (patch.dailyCashCompensationTime() != null) {
             pool.setDailyCashCompensationTime(patch.dailyCashCompensationTime());
@@ -112,12 +114,14 @@ public class CashCompensationService {
         if (patch.requireAllInboundBeforePayout() != null) {
             pool.setRequireAllInboundBeforePayout(patch.requireAllInboundBeforePayout());
         }
+        pool.setDailyCashCompensationEnabled(true);
         poolJpaDao.merge(pool);
+        catchUpMissedCycles(pool);
         return toConfigDto(pool);
     }
 
     public void closeDailyCycleIfDue(Pool pool) {
-        if (!Boolean.TRUE.equals(pool.getDailyCashCompensationEnabled())) {
+        if (!isDailyCompensationPool(pool)) {
             return;
         }
         ZoneId zone = zoneId(pool);
@@ -129,23 +133,43 @@ public class CashCompensationService {
         createCycleForPeriodEnd(pool, todayCut.toLocalDateTime());
     }
 
-    public void catchUpMissedCycles(Pool pool) {
-        if (!Boolean.TRUE.equals(pool.getDailyCashCompensationEnabled())) {
-            return;
+    public int catchUpMissedCycles(Pool pool) {
+        if (!isDailyCompensationPool(pool)) {
+            return 0;
         }
         ZoneId zone = zoneId(pool);
         ZonedDateTime now = ZonedDateTime.now(zone);
         LocalDate firstDate = cycleJpaDao.findLatestByPoolId(pool.getId())
             .map(c -> c.getPeriodEnd().atZone(zone).toLocalDate().plusDays(1))
-            .orElse(now.toLocalDate());
+            .orElseGet(() -> catchUpStartDate(pool, now.toLocalDate(), zone));
 
+        int created = 0;
         for (LocalDate date = firstDate; !date.isAfter(now.toLocalDate()); date = date.plusDays(1)) {
             ZonedDateTime cut = date.atTime(cutTime(pool)).atZone(zone);
             if (now.isBefore(cut)) {
                 continue;
             }
-            createCycleForPeriodEnd(pool, cut.toLocalDateTime());
+            if (createCycleForPeriodEnd(pool, cut.toLocalDateTime()).isPresent()) {
+                created++;
+            }
         }
+        return created;
+    }
+
+    public int catchUpMissedCycles(long poolId) {
+        Pool pool = loadPool(poolId);
+        return catchUpMissedCycles(pool);
+    }
+
+    private LocalDate catchUpStartDate(Pool pool, LocalDate today, ZoneId zone) {
+        LocalDate earliest = today.minusDays(CATCHUP_MAX_LOOKBACK_DAYS);
+        if (pool.getCreatedAt() != null) {
+            LocalDate poolDate = pool.getCreatedAt().atZone(zone).toLocalDate();
+            if (poolDate.isAfter(earliest)) {
+                earliest = poolDate;
+            }
+        }
+        return earliest;
     }
 
     public Optional<CashCompensationCycle> createCycleForPeriodEnd(Pool pool, LocalDateTime periodEnd) {
@@ -225,15 +249,15 @@ public class CashCompensationService {
         if (cycle == null) {
             throw new NotFoundException();
         }
-        return toCycleDto(pool, cycle, filterTransfersForUser(cycle, authentication));
+        return toCycleDto(pool, cycle, filterTransfersForUser(pool.getId(), cycle, authentication));
     }
 
     @Transactional(readOnly = true)
     public List<CashCompensationCycleDTO> listCycles(long poolId, Authentication authentication) {
         assertPoolMember(poolId, authentication);
         Pool pool = loadPool(poolId);
-        return cycleJpaDao.findByPoolId(poolId, 50).stream()
-            .map(c -> toCycleDto(pool, c, filterTransfersForUser(c, authentication)))
+        return cycleJpaDao.findByPoolId(poolId, LIST_CYCLES_LIMIT).stream()
+            .map(c -> toCycleDto(pool, c, filterTransfersForUser(poolId, c, authentication)))
             .toList();
     }
 
@@ -242,7 +266,7 @@ public class CashCompensationService {
         assertPoolMember(poolId, authentication);
         Pool pool = loadPool(poolId);
         CashCompensationCycle cycle = loadCycle(poolId, cycleId);
-        List<CashCompensationTransfer> transfers = filterTransfersForUser(cycle, authentication);
+        List<CashCompensationTransfer> transfers = filterTransfersForUser(poolId, cycle, authentication);
         return toCycleDto(pool, cycle, transfers);
     }
 
@@ -517,10 +541,21 @@ public class CashCompensationService {
             .orElseGet(() -> periodEnd.minusDays(1));
     }
 
+    private boolean isDailyCompensationPool(Pool pool) {
+        return pool != null && Boolean.TRUE.equals(pool.getActive());
+    }
+
+    private void ensureDailyCompensationEnabled(Pool pool) {
+        if (!Boolean.TRUE.equals(pool.getDailyCashCompensationEnabled())) {
+            pool.setDailyCashCompensationEnabled(true);
+            poolJpaDao.merge(pool);
+        }
+    }
+
     private CashCompensationConfigDTO toConfigDto(Pool pool) {
         return new CashCompensationConfigDTO(
             pool.getId(),
-            Boolean.TRUE.equals(pool.getDailyCashCompensationEnabled()),
+            true,
             cutTime(pool),
             pool.getDailyCashCompensationTimezone(),
             pool.getDailyCompensationGraceHours() != null ? pool.getDailyCompensationGraceHours() : 24,
@@ -628,11 +663,12 @@ public class CashCompensationService {
     }
 
     private List<CashCompensationTransfer> filterTransfersForUser(
+        long poolId,
         CashCompensationCycle cycle,
         Authentication authentication
     ) {
         List<CashCompensationTransfer> all = transferJpaDao.findByCycleId(cycle.getId());
-        if (poolAuthorization.isPoolAdmin(authentication, cycle.getPool().getId())) {
+        if (poolAuthorization.isPoolAdmin(authentication, poolId)) {
             return all;
         }
         List<Long> myBusinessIds = myBusinessIds(authentication);

@@ -75,14 +75,14 @@ class DailyCashCompensationSchedulerTest {
     }
 
     @Test
-    void scheduler_skipsWhenDisabledOnPool() {
+    void scheduler_skipsWhenPoolInactive() {
         var scenario = fixture.seedPoolWithRiderAndBusiness();
         Pool pool = poolDao.findById(scenario.poolId()).orElseThrow();
-        pool.setDailyCashCompensationEnabled(false);
+        pool.setActive(false);
         entityManager.merge(pool);
         entityManager.flush();
 
         scheduler.runDailyCut();
-        assertFalse(pool.getDailyCashCompensationEnabled());
+        assertFalse(Boolean.TRUE.equals(pool.getActive()));
     }
 }

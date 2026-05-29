@@ -5,7 +5,11 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-import { paymentStatusLabel, paymentStatusVariant } from "@/lib/payment-flow"
+import {
+  isPaymentSettled,
+  paymentStatusLabel,
+  paymentStatusVariant,
+} from "@/lib/payment-flow"
 import { Check, Clipboard, Eye, FileImage, Landmark, X } from "lucide-react"
 
 const money = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 })
@@ -14,7 +18,6 @@ type Props = {
   title: string
   subtitle: string
   amount: number
-  tone?: "pay" | "receive"
   status: string
   rejectionReason?: string | null
   busy?: boolean
@@ -65,7 +68,6 @@ export default function PaymentObligationCard({
   title,
   subtitle,
   amount,
-  tone = "pay",
   status,
   rejectionReason,
   busy,
@@ -85,19 +87,31 @@ export default function PaymentObligationCard({
   onViewDetail,
   copyCbuDisabled,
 }: Props) {
-  const payTone = tone === "pay"
-  const amountClass = payTone ? "text-amber-700" : "text-emerald-700"
-  const subtitleClass = payTone ? "text-amber-800" : "text-emerald-800"
+  const needsAction = status === "PENDING"
+  const rejected = status === "REJECTED"
+  const settled = isPaymentSettled(status)
+  const amountClass = rejected
+    ? "text-destructive"
+    : needsAction
+      ? "text-amber-700"
+      : settled
+        ? "text-emerald-700"
+        : "text-foreground"
+  const subtitleClass = rejected
+    ? "text-destructive"
+    : needsAction
+      ? "text-amber-800"
+      : "text-muted-foreground"
 
   return (
     <Card className="p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold">{title}</p>
-          <p className={`mt-2 text-sm font-semibold ${subtitleClass}`}>{subtitle}</p>
+          <p className={`mt-2 text-sm font-medium ${subtitleClass}`}>{subtitle}</p>
           <p className={`mt-1 text-3xl font-black tracking-tight ${amountClass}`}>{money.format(amount)}</p>
           {rejectionReason ? (
-            <p className="mt-2 text-xs text-destructive">Rechazado: {rejectionReason}</p>
+            <p className="mt-2 text-xs text-destructive">Motivo: {rejectionReason}</p>
           ) : null}
         </div>
         <div className="flex flex-col items-end gap-2">
@@ -149,7 +163,7 @@ export default function PaymentObligationCard({
             </Button>
           ) : null}
           {adminCanReject && onReject ? (
-            <Button type="button" size="sm" variant="destructive" className="h-9 text-xs" disabled={busy} onClick={onReject}>
+            <Button type="button" size="sm" variant="outline" className="h-9 text-xs" disabled={busy} onClick={onReject}>
               <X className="mr-1 h-3.5 w-3.5" />
               Rechazar
             </Button>

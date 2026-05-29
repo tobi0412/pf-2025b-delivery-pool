@@ -60,6 +60,6 @@ public class DailyCashCompensationScheduler {
     }
 
     private List<Pool> enabledPools() {
-        return poolJpaDao.findWithDailyCashCompensationEnabled(500);
+        return poolJpaDao.findActivePoolsForDailyCompensation(500);
     }
 }

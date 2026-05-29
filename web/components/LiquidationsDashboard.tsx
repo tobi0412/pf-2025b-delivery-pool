@@ -33,9 +33,17 @@ import DailyCashCompensationBusinessPanel from "@/components/DailyCashCompensati
 import PaymentObligationCard from "@/components/PaymentObligationCard"
 import PoolDailyCashCompensationSection from "@/components/PoolDailyCashCompensationSection"
 import {
+  adminInboundSubtitle,
   isPaymentActionRequired,
   isPaymentAwaitingReview,
+  payerSubtitle,
 } from "@/lib/payment-flow"
+import {
+  getStoredMainSection,
+  getStoredWeeklyLiquidationId,
+  setStoredMainSection,
+  setStoredWeeklyLiquidationId,
+} from "@/lib/liquidaciones-preferences"
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>
 
@@ -243,7 +251,7 @@ export default function LiquidationsDashboard({
   const [liquidationPendingIds, setLiquidationPendingIds] = useState<Set<number>>(new Set())
   const [copyHint, setCopyHint] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [mainSection, setMainSection] = useState<MainSection>("weekly")
+  const [mainSection, setMainSection] = useState<MainSection>(() => getStoredMainSection())
   const [adminTab, setAdminTab] = useState<"riders" | "businesses">("riders")
   const [riderFilter, setRiderFilter] = useState<"all" | "paid" | "unpaid">("all")
 
@@ -259,7 +267,9 @@ export default function LiquidationsDashboard({
     if (liqsRes.ok) {
       const rows: LiquidationRow[] = await liqsRes.json()
       setLiquidations(rows)
+      const storedId = getStoredWeeklyLiquidationId(pool.id)
       setSelectedLiquidationId((prev) => {
+        if (storedId != null && rows.some((l) => l.id === storedId)) return storedId
         if (prev && rows.some((l) => l.id === prev)) return prev
         return rows.find((l) => l.status === "OPEN")?.id ?? rows[0]?.id ?? null
       })
@@ -286,7 +296,25 @@ export default function LiquidationsDashboard({
     const pRes = isAdmin ? results[3] : null
     if (hRes.ok) setHonorarios(await hRes.json())
     if (sRes.ok) setSummary(await sRes.json())
-    if (bspRes.ok) setBusinessServicePayments(await bspRes.json())
+    if (bspRes.ok) {
+      const payments: BusinessServicePayment[] = await bspRes.json()
+      setBusinessServicePayments(payments)
+      if (selectedLiquidationId != null) {
+        const pending = payments.some((p) => {
+          if (isAdmin) return p.status === "PROOF_SUBMITTED"
+          return (
+            pool.myBusinessIds.includes(p.business_id) &&
+            (p.status === "PENDING" || p.status === "REJECTED")
+          )
+        })
+        setLiquidationPendingIds((prev) => {
+          const next = new Set(prev)
+          if (pending) next.add(selectedLiquidationId)
+          else next.delete(selectedLiquidationId)
+          return next
+        })
+      }
+    }
     if (isAdmin && pRes?.ok) {
       setRiderPayouts(await pRes.json())
     } else if (isAdmin && pRes && !pRes.ok) {
@@ -304,39 +332,6 @@ export default function LiquidationsDashboard({
   useEffect(() => {
     if (mainSection === "weekly") void loadLiquidationDetail()
   }, [loadLiquidationDetail, mainSection])
-
-  const loadLiquidationPendingFlags = useCallback(async () => {
-    if (!pool || liquidations.length === 0 || mainSection !== "weekly") {
-      setLiquidationPendingIds(new Set())
-      return
-    }
-    const results = await Promise.all(
-      liquidations.map(async (l) => {
-        const res = await authFetch(`/api/liquidations/${l.id}/business-service-payments`)
-        if (!res.ok) return { id: l.id, pending: false }
-        const rows: BusinessServicePayment[] = await res.json()
-        const pending = rows.some((p) => {
-          if (isAdmin) {
-            return (
-              p.status === "PENDING" ||
-              p.status === "PROOF_SUBMITTED" ||
-              p.status === "REJECTED"
-            )
-          }
-          return (
-            pool.myBusinessIds.includes(p.business_id) &&
-            (p.status === "PENDING" || p.status === "REJECTED")
-          )
-        })
-        return { id: l.id, pending }
-      }),
-    )
-    setLiquidationPendingIds(new Set(results.filter((r) => r.pending).map((r) => r.id)))
-  }, [authFetch, isAdmin, liquidations, mainSection, pool])
-
-  useEffect(() => {
-    void loadLiquidationPendingFlags()
-  }, [loadLiquidationPendingFlags])
 
   const riderLines = useMemo(() => {
     if (!honorarios) return []
@@ -477,7 +472,6 @@ export default function LiquidationsDashboard({
       setCopyHint("Pago declarado — en revisión")
       window.setTimeout(() => setCopyHint(null), 1800)
       await loadLiquidationDetail()
-      await loadLiquidationPendingFlags()
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo declarar el pago")
     } finally {
@@ -500,7 +494,6 @@ export default function LiquidationsDashboard({
       setCopyHint("Evidencia adjuntada")
       window.setTimeout(() => setCopyHint(null), 1800)
       await loadLiquidationDetail()
-      await loadLiquidationPendingFlags()
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo subir el comprobante")
     } finally {
@@ -527,7 +520,6 @@ export default function LiquidationsDashboard({
       setCopyHint(approved ? "Pago confirmado" : "Pago rechazado")
       window.setTimeout(() => setCopyHint(null), 1800)
       await loadLiquidationDetail()
-      await loadLiquidationPendingFlags()
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo revisar el comprobante")
     } finally {
@@ -577,7 +569,7 @@ export default function LiquidationsDashboard({
             </p>
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Liquidaciones</h1>
-              <Badge variant={isAdmin ? "default" : "secondary"}>
+              <Badge variant="neutral">
                 {isAdmin ? "Admin" : role === "rider" ? "Repartidor" : "Comercio"}
               </Badge>
             </div>
@@ -614,7 +606,11 @@ export default function LiquidationsDashboard({
                 <select
                   className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
                   value={selectedLiquidationId ?? ""}
-                  onChange={(e) => setSelectedLiquidationId(Number(e.target.value))}
+                  onChange={(e) => {
+                    const id = Number(e.target.value)
+                    setSelectedLiquidationId(id)
+                    if (pool) setStoredWeeklyLiquidationId(pool.id, id)
+                  }}
                 >
                   {liquidations.map((l) => (
                     <option key={l.id} value={l.id}>
@@ -636,7 +632,10 @@ export default function LiquidationsDashboard({
           size="sm"
           variant={mainSection === "weekly" ? "default" : "ghost"}
           className="gap-2"
-          onClick={() => setMainSection("weekly")}
+          onClick={() => {
+            setMainSection("weekly")
+            setStoredMainSection("weekly")
+          }}
         >
           <CalendarDays className="h-4 w-4" />
           Liquidacion semanal
@@ -647,7 +646,10 @@ export default function LiquidationsDashboard({
             size="sm"
             variant={mainSection === "daily" ? "default" : "ghost"}
             className="gap-2"
-            onClick={() => setMainSection("daily")}
+            onClick={() => {
+              setMainSection("daily")
+              setStoredMainSection("daily")
+            }}
           >
             <Banknote className="h-4 w-4" />
             Compensacion diaria
@@ -776,7 +778,7 @@ export default function LiquidationsDashboard({
                         </p>
                       </div>
                       <div className="flex flex-wrap items-center gap-2 md:justify-end">
-                        <Badge variant={state === "PAID" ? "default" : "secondary"}>{statusLabel(state)}</Badge>
+                        <Badge variant={state === "PAID" ? "default" : "neutral"}>{statusLabel(state)}</Badge>
                         {payment?.paid_at ? (
                           <span className="text-xs text-muted-foreground">{formatDateTime(payment.paid_at)}</span>
                         ) : null}
@@ -861,13 +863,19 @@ export default function LiquidationsDashboard({
                   <PaymentObligationCard
                     key={line.business_id}
                     title={line.business_name}
-                    subtitle="Pagar al administrador (servicio semanal)"
+                    subtitle={
+                      isAdmin
+                        ? adminInboundSubtitle(payStatus)
+                        : payerSubtitle(payStatus).replace(
+                            "Transferí al administrador",
+                            "Pagá al administrador (servicio semanal)",
+                          )
+                    }
                     amount={line.total_cost}
-                    tone="pay"
                     status={payStatus}
                     rejectionReason={servicePayment?.rejection_reason}
                     busy={busyBusinessId === line.business_id}
-                    extraBadges={<Badge variant="secondary">Semanal</Badge>}
+                    extraBadges={<Badge variant="neutral">Semanal</Badge>}
                     canDeclarePaid={canDeclare}
                     canUploadProof={canUpload}
                     canViewProof={Boolean(servicePayment?.has_proof)}
@@ -947,7 +955,7 @@ export default function LiquidationsDashboard({
               </Button>
               <Button
                 type="button"
-                variant="destructive"
+                variant="outline"
                 disabled={rejectBusinessId == null || busyBusinessId != null}
                 onClick={() =>
                   rejectBusinessId != null &&
@@ -1129,7 +1137,7 @@ function DetailHeader({
       {badges && badges.length > 0 ? (
         <div className="mt-3 flex flex-wrap gap-2">
           {badges.map((badge) => (
-            <Badge key={badge} variant="secondary">
+            <Badge key={badge} variant="neutral">
               {badge}
             </Badge>
           ))}

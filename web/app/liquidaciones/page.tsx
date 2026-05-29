@@ -7,6 +7,7 @@ import { CommercePageFrame } from "@/components/commerce/CommercePageFrame"
 import LiquidationsDashboard from "@/components/LiquidationsDashboard"
 import { getSupabaseBrowserClient, getSupabaseSession } from "@/lib/supabase/client"
 import { apiFetch } from "@/lib/api-client"
+import { getStoredPoolId, setStoredPoolId } from "@/lib/liquidaciones-preferences"
 import { isRiderAccount } from "@/lib/auth-roles"
 
 const API_BASE =
@@ -46,7 +47,7 @@ export default function LiquidacionesPage() {
   const [userEmail, setUserEmail] = useState<string | null>(null)
   const [businesses, setBusinesses] = useState<BusinessRow[]>([])
   const [pools, setPools] = useState<PoolOption[]>([])
-  const [selectedPoolId, setSelectedPoolId] = useState<number | null>(null)
+  const [selectedPoolId, setSelectedPoolId] = useState<number | null>(() => getStoredPoolId())
 
   const authFetch = useCallback((path: string, init?: RequestInit) => apiFetch(path, init, { baseUrl: API_BASE }), [])
 
@@ -102,7 +103,12 @@ export default function LiquidacionesPage() {
       }
       setRole(options.some((p) => p.isAdmin) ? "admin" : "business")
       setPools(options)
-      setSelectedPoolId((prev) => (prev && options.some((p) => p.id === prev) ? prev : options[0]?.id ?? null))
+      setSelectedPoolId((prev) => {
+        const stored = getStoredPoolId()
+        if (stored && options.some((p) => p.id === stored)) return stored
+        if (prev && options.some((p) => p.id === prev)) return prev
+        return options[0]?.id ?? null
+      })
       setLoading(false)
     }
     void run()
@@ -121,7 +127,10 @@ export default function LiquidacionesPage() {
     <LiquidationsDashboard
       pools={pools}
       selectedPoolId={selectedPoolId}
-      onPoolChange={setSelectedPoolId}
+      onPoolChange={(poolId) => {
+        setSelectedPoolId(poolId)
+        setStoredPoolId(poolId)
+      }}
       authFetch={authFetch}
       role={role}
     />

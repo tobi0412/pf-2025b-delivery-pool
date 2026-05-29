@@ -83,7 +83,8 @@ public class CashCompensationCycleJpaDao {
         return em.createQuery(
                 """
                 SELECT c FROM CashCompensationCycle c
-                WHERE c.pool.id = :pid
+                JOIN FETCH c.pool p
+                WHERE p.id = :pid
                 ORDER BY c.periodEnd DESC
                 """,
                 CashCompensationCycle.class

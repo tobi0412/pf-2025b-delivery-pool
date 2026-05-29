@@ -8,7 +8,6 @@ import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 
 type Config = {
-  daily_cash_compensation_enabled: boolean
   daily_cash_compensation_time: string
   daily_cash_compensation_timezone: string
   daily_compensation_grace_hours: number
@@ -33,7 +32,15 @@ export default function PoolCashCompensationConfigSection({ poolId, authFetch }:
     try {
       const res = await authFetch(`/api/pools/${poolId}/cash-compensation-config`)
       if (!res.ok) return
-      setConfig(await res.json())
+      const data = await res.json()
+      setConfig({
+        daily_cash_compensation_time: data.daily_cash_compensation_time,
+        daily_cash_compensation_timezone: data.daily_cash_compensation_timezone,
+        daily_compensation_grace_hours: data.daily_compensation_grace_hours,
+        require_all_inbound_before_payout: data.require_all_inbound_before_payout,
+        next_cut_at: data.next_cut_at,
+        admin_payout_configured: data.admin_payout_configured,
+      })
     } finally {
       setLoading(false)
     }
@@ -52,7 +59,6 @@ export default function PoolCashCompensationConfigSection({ poolId, authFetch }:
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          daily_cash_compensation_enabled: config.daily_cash_compensation_enabled,
           daily_cash_compensation_time: config.daily_cash_compensation_time,
           daily_cash_compensation_timezone: config.daily_cash_compensation_timezone,
           daily_compensation_grace_hours: config.daily_compensation_grace_hours,
@@ -63,7 +69,15 @@ export default function PoolCashCompensationConfigSection({ poolId, authFetch }:
         const text = await res.text()
         throw new Error(text || `Error ${res.status}`)
       }
-      setConfig(await res.json())
+      const data = await res.json()
+      setConfig({
+        daily_cash_compensation_time: data.daily_cash_compensation_time,
+        daily_cash_compensation_timezone: data.daily_cash_compensation_timezone,
+        daily_compensation_grace_hours: data.daily_compensation_grace_hours,
+        require_all_inbound_before_payout: data.require_all_inbound_before_payout,
+        next_cut_at: data.next_cut_at,
+        admin_payout_configured: data.admin_payout_configured,
+      })
       setMessage("Configuración guardada")
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "No se pudo guardar")
@@ -85,26 +99,15 @@ export default function PoolCashCompensationConfigSection({ poolId, authFetch }:
       <div className="space-y-1">
         <p className="text-sm font-bold">Compensación diaria de efectivo</p>
         <p className="text-xs text-muted-foreground">
-          Corte diario con comprobantes entre comercios vía administrador del pool (spec 022).
+          Corte diario automático con comprobantes entre comercios vía administrador del pool.
         </p>
       </div>
 
       {!config.admin_payout_configured ? (
         <p className="mt-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-100">
-          Completá CBU o alias del administrador antes de activar el ciclo diario.
+          Completá CBU o alias del administrador para que los comercios puedan transferir efectivo.
         </p>
       ) : null}
-
-      <div className="mt-4 flex items-center justify-between gap-3">
-        <Label htmlFor="daily-comp-enabled">Activar ciclo diario</Label>
-        <Switch
-          id="daily-comp-enabled"
-          checked={config.daily_cash_compensation_enabled}
-          onCheckedChange={(checked) =>
-            setConfig((c) => (c ? { ...c, daily_cash_compensation_enabled: checked } : c))
-          }
-        />
-      </div>
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <div>

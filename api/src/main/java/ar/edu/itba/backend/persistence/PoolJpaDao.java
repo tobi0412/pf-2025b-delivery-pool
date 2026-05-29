@@ -48,11 +48,11 @@ public class PoolJpaDao {
         return em.merge(pool);
     }
 
-    public List<Pool> findWithDailyCashCompensationEnabled(int limit) {
+    public List<Pool> findActivePoolsForDailyCompensation(int limit) {
         return em.createQuery(
                 """
                 SELECT p FROM Pool p
-                WHERE p.active = true AND p.dailyCashCompensationEnabled = true
+                WHERE p.active = true
                 ORDER BY p.id ASC
                 """,
                 Pool.class

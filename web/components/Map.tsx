@@ -105,7 +105,7 @@ function createCustomIcon(
         color: white;
         font-size: 9px;
         font-weight: 700;
-        font-family: system-ui, sans-serif;
+        font-family: Aptos, "Avenir Next", "Segoe UI Variable", "Segoe UI", sans-serif;
         line-height: 1;
       ">${label}</div>`
   } else if (type === "business") {
@@ -432,4 +432,3 @@ export function Map({ apiKey, center = [-34.6037, -58.3816], zoom = 13, location
     </div>
   )
 }
-

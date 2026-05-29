@@ -34,7 +34,8 @@ public class SchemaMigrationRunner {
         "V008__drop_rider_available.sql",
         "V009__shedlock.sql",
         "V010__rider_payouts.sql",
-        "V011__liquidation_payment_proofs.sql"
+        "V011__liquidation_payment_proofs.sql",
+        "V012__daily_cash_compensation_always_on.sql"
     );
 
     private final JdbcTemplate jdbcTemplate;
@@ -88,9 +89,17 @@ public class SchemaMigrationRunner {
     }
 
     private void applySql(String sql) {
-        for (String statement : sql.split(";")) {
+        StringBuilder cleaned = new StringBuilder();
+        for (String line : sql.split("\n")) {
+            String trimmed = line.trim();
+            if (trimmed.isEmpty() || trimmed.startsWith("--")) {
+                continue;
+            }
+            cleaned.append(line).append('\n');
+        }
+        for (String statement : cleaned.toString().split(";")) {
             String trimmed = statement.trim();
-            if (!trimmed.isEmpty() && !trimmed.startsWith("--")) {
+            if (!trimmed.isEmpty()) {
                 jdbcTemplate.execute(trimmed);
             }
         }

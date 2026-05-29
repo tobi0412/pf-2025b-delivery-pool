@@ -1,5 +1,6 @@
 package ar.edu.itba.backend.controller;
 
+import ar.edu.itba.backend.dto.CashCompensationCatchUpDTO;
 import ar.edu.itba.backend.dto.CashCompensationConfigDTO;
 import ar.edu.itba.backend.dto.CashCompensationConfigPatchDTO;
 import ar.edu.itba.backend.dto.CashCompensationCycleDTO;
@@ -41,6 +42,13 @@ public class CashCompensationController {
         @Valid @RequestBody CashCompensationConfigPatchDTO body
     ) {
         return ResponseEntity.ok(cashCompensationService.patchConfig(poolId, body));
+    }
+
+    @PostMapping("/pools/{poolId}/cash-compensation/catch-up")
+    @PreAuthorize("@poolAuthz.isPoolAdmin(authentication, #poolId)")
+    public ResponseEntity<CashCompensationCatchUpDTO> catchUp(@PathVariable long poolId) {
+        int created = cashCompensationService.catchUpMissedCycles(poolId);
+        return ResponseEntity.ok(new CashCompensationCatchUpDTO(created));
     }
 
     @GetMapping("/pools/{poolId}/cash-compensation/current")

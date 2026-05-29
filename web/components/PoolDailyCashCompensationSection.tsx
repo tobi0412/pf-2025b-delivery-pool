@@ -1,14 +1,18 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
-import DailyCompensationCalendar from "@/components/DailyCompensationCalendar"
-import { cycleDayKey, cycleDayLabel, isPaymentActionRequired, paymentStatusLabel } from "@/lib/payment-flow"
+import CollapsibleDailyCompensationCalendar from "@/components/CollapsibleDailyCompensationCalendar"
+import { cycleDayKey, cycleDayLabel, isPaymentActionRequired, isPaymentAwaitingReview, paymentStatusLabel } from "@/lib/payment-flow"
+import {
+  getStoredDailyCycleId,
+  setStoredDailyCycleId,
+} from "@/lib/liquidaciones-preferences"
 import { Copy, Upload } from "lucide-react"
 
 type TransferRow = {
@@ -61,13 +65,24 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
   const [matrix, setMatrix] = useState<CycleRow | null>(null)
   const [payout, setPayout] = useState<PayoutInfo | null>(null)
   const [loading, setLoading] = useState(true)
+  const [matrixLoading, setMatrixLoading] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [catchUpBusy, setCatchUpBusy] = useState(false)
   const [busyId, setBusyId] = useState<number | null>(null)
   const [rejectReason, setRejectReason] = useState("")
   const [rejectTarget, setRejectTarget] = useState<number | null>(null)
+  const selectedCycleRef = useRef<number | null>(null)
 
   const loadCycles = useCallback(async () => {
     const res = await authFetch(`/api/pools/${poolId}/cash-compensation/cycles`)
-    if (!res.ok) return []
+    if (!res.ok) {
+      const text = await res.text()
+      throw new Error(
+        res.status === 404
+          ? "El backend no expone compensación diaria — reconstruí el contenedor API (docker compose up --build)."
+          : text || `Error ${res.status} al cargar ciclos`,
+      )
+    }
     return (await res.json()) as CycleRow[]
   }, [authFetch, poolId])
 
@@ -86,23 +101,81 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
     return (await res.json()) as PayoutInfo
   }, [authFetch, poolId])
 
-  const refresh = useCallback(async () => {
-    setLoading(true)
-    try {
-      const [list, payoutInfo] = await Promise.all([loadCycles(), loadPayout()])
-      setCycles(list)
-      setPayout(payoutInfo)
-      const cycleId = selectedCycleId ?? list[0]?.id ?? null
-      if (cycleId != null) {
-        setSelectedCycleId(cycleId)
-        setMatrix(await loadMatrix(cycleId))
-      } else {
-        setMatrix(null)
-      }
-    } finally {
-      setLoading(false)
+  const pickCycleId = useCallback((list: CycleRow[]) => {
+    const stored = getStoredDailyCycleId(poolId)
+    const candidates = [
+      selectedCycleRef.current,
+      stored,
+      list.find((c) => c.status === "AWAITING_INBOUND" || c.status === "AWAITING_OUTBOUND")?.id,
+      list[0]?.id,
+    ]
+    for (const id of candidates) {
+      if (id != null && list.some((c) => c.id === id)) return id
     }
-  }, [loadCycles, loadMatrix, loadPayout, selectedCycleId])
+    return null
+  }, [poolId])
+
+  const loadMatrixForCycle = useCallback(
+    async (cycleId: number) => {
+      selectedCycleRef.current = cycleId
+      setSelectedCycleId(cycleId)
+      setStoredDailyCycleId(poolId, cycleId)
+      setMatrixLoading(true)
+      try {
+        setMatrix(await loadMatrix(cycleId))
+      } finally {
+        setMatrixLoading(false)
+      }
+    },
+    [loadMatrix, poolId],
+  )
+
+  const refresh = useCallback(
+    async (options?: { silent?: boolean }) => {
+      if (!options?.silent) setLoading(true)
+      setLoadError(null)
+      try {
+        const [list, payoutInfo] = await Promise.all([loadCycles(), loadPayout()])
+        setCycles(list)
+        setPayout(payoutInfo)
+        const cycleId = pickCycleId(list)
+        if (cycleId != null) {
+          await loadMatrixForCycle(cycleId)
+        } else {
+          setMatrix(null)
+          setSelectedCycleId(null)
+          selectedCycleRef.current = null
+        }
+      } catch (e) {
+        setCycles([])
+        setMatrix(null)
+        setLoadError(e instanceof Error ? e.message : "No se pudieron cargar los ciclos diarios")
+      } finally {
+        setLoading(false)
+      }
+    },
+    [loadCycles, loadMatrixForCycle, loadPayout, pickCycleId],
+  )
+
+  const runCatchUp = async () => {
+    setCatchUpBusy(true)
+    setLoadError(null)
+    try {
+      const res = await authFetch(`/api/pools/${poolId}/cash-compensation/catch-up`, { method: "POST" })
+      if (!res.ok) throw new Error(await res.text())
+      const body = (await res.json()) as { created_count?: number }
+      onMessage?.(
+        body.created_count && body.created_count > 0
+          ? `Se generaron ${body.created_count} ciclo(s) diario(s)`
+          : "No había días pendientes por generar",
+      )
+      await refresh({ silent: true })
+    } catch (e) {
+      setLoadError(e instanceof Error ? e.message : "No se pudo generar ciclos pendientes")
+    } finally {
+      setCatchUpBusy(false)
+    }
+  }
 
   useEffect(() => {
     void refresh()
@@ -122,7 +195,7 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
       const needsAction = cycle.transfers.some(
         (t) =>
           t.direction === "BUSINESS_TO_ADMIN" &&
-          (t.status === "PENDING" || t.status === "PROOF_SUBMITTED" || t.status === "REJECTED"),
+          (isPaymentActionRequired(t.status) || isPaymentAwaitingReview(t.status)),
       )
       if (needsAction) ids.add(cycle.id)
     }
@@ -135,7 +208,7 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
       const needsAction = cycle.transfers.some(
         (t) =>
           t.direction === "BUSINESS_TO_ADMIN" &&
-          (t.status === "PENDING" || t.status === "PROOF_SUBMITTED" || t.status === "REJECTED"),
+          isPaymentActionRequired(t.status),
       )
       if (needsAction) keys.add(cycleDayKey(cycle.period_start))
     }
@@ -165,7 +238,7 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
       })
       if (!res.ok) throw new Error(await res.text())
       onMessage?.(approved ? "Comprobante aprobado" : "Comprobante rechazado")
-      await refresh()
+      await refresh({ silent: true })
     } catch (e) {
       onMessage?.(e instanceof Error ? e.message : "Error al revisar")
     } finally {
@@ -186,7 +259,7 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
       })
       if (!res.ok) throw new Error(await res.text())
       onMessage?.("Comprobante registrado")
-      await refresh()
+      await refresh({ silent: true })
     } catch (e) {
       onMessage?.(e instanceof Error ? e.message : "Error al subir comprobante")
     } finally {
@@ -204,7 +277,7 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
       )
       if (!res.ok) throw new Error(await res.text())
       onMessage?.("Ciclo cerrado")
-      await refresh()
+      await refresh({ silent: true })
     } catch (e) {
       onMessage?.(e instanceof Error ? e.message : "No se pudo cerrar el ciclo")
     } finally {
@@ -219,30 +292,46 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
     onMessage?.("CBU/alias copiado")
   }
 
-  if (loading) {
+  if (loading && cycles.length === 0) {
     return <p className="text-sm text-muted-foreground">Cargando compensación diaria…</p>
   }
 
   if (cycles.length === 0) {
     return (
       <Card className="p-4" data-testid="daily-cash-compensation-empty">
-        <p className="text-sm text-muted-foreground">
-          No hay ciclos diarios aún. Activá la compensación diaria y esperá el primer corte.
-        </p>
+        {loadError ? (
+          <p className="text-sm text-destructive">{loadError}</p>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Todavía no hay ciclos diarios registrados. Si ya pasó la hora de corte, podés generarlos ahora.
+          </p>
+        )}
+        {!loadError ? (
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button type="button" size="sm" disabled={catchUpBusy} onClick={() => void runCatchUp()}>
+              {catchUpBusy ? "Generando…" : "Generar ciclos pendientes"}
+            </Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => void refresh()}>
+              Reintentar
+            </Button>
+          </div>
+        ) : (
+          <Button type="button" size="sm" variant="outline" className="mt-3" onClick={() => void refresh()}>
+            Reintentar
+          </Button>
+        )}
       </Card>
     )
   }
 
   return (
     <Card className="p-4" data-testid="daily-cash-compensation-section">
-      <DailyCompensationCalendar
+      <CollapsibleDailyCompensationCalendar
         cycles={cycles}
         selectedCycleId={selectedCycleId}
         paymentDueDayKeys={paymentDueDayKeys}
-        onSelectCycle={(id) => {
-          setSelectedCycleId(id)
-          void loadMatrix(id).then(setMatrix)
-        }}
+        onSelectCycle={(id) => void loadMatrixForCycle(id)}
+        subtitle="Los días resaltados tienen pagos pendientes de comercios."
       />
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
@@ -260,23 +349,26 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
             value={selectedCycleId ?? ""}
             onChange={(e) => {
               const id = Number(e.target.value)
-              setSelectedCycleId(id)
-              void loadMatrix(id).then(setMatrix)
+              void loadMatrixForCycle(id)
             }}
           >
             {cycles.map((c) => (
               <option key={c.id} value={c.id}>
                 {cyclePendingIds.has(c.id) ? "● " : ""}
-                {cycleDayLabel(c)}
+                {cycleDayLabel(c.period_start, c.status)}
                 {cyclePendingIds.has(c.id) ? " · pendiente" : ""}
               </option>
             ))}
           </select>
-          <Button type="button" size="sm" variant="outline" onClick={() => void refresh()}>
+          <Button type="button" size="sm" variant="outline" onClick={() => void refresh({ silent: true })}>
             Actualizar
           </Button>
         </div>
       </div>
+
+      {matrixLoading ? (
+        <p className="mt-3 text-sm text-muted-foreground">Cargando matriz del día…</p>
+      ) : null}
 
       {matrix ? (
         <>
@@ -284,12 +376,12 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
             <Badge variant="outline">Estado: {matrix.status}</Badge>
             {progress ? (
               <>
-                <Badge variant="secondary">Entradas: {progress.inbound}</Badge>
-                <Badge variant="secondary">Salidas: {progress.outbound}</Badge>
+                <Badge variant="neutral">Entradas: {progress.inbound}</Badge>
+                <Badge variant="neutral">Salidas: {progress.outbound}</Badge>
               </>
             ) : null}
             {matrix.reconciliation_ok === false ? (
-              <Badge variant="destructive">Cuadre pendiente</Badge>
+              <Badge variant="outline">Cuadre pendiente</Badge>
             ) : null}
           </div>
 
@@ -363,7 +455,7 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
                               <Button
                                 type="button"
                                 size="sm"
-                                variant="destructive"
+                                variant="outline"
                                 disabled={busyId === t.id}
                                 onClick={() => setRejectTarget(t.id)}
                               >
