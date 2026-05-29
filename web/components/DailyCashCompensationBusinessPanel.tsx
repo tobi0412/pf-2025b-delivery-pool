@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import CollapsibleDailyCompensationCalendar from "@/components/CollapsibleDailyCompensationCalendar"
+import { ProofPreviewDialog, useProofPreview } from "@/components/ProofPreviewDialog"
 import PaymentObligationCard from "@/components/PaymentObligationCard"
 import {
   cycleDayKey,
@@ -38,6 +39,7 @@ type TransferRow = {
   cash_destination_total: number | null
   net_balance: number | null
   has_proof: boolean
+  proof_uploaded_at: string | null
   rejection_reason: string | null
   proof_deadline_at: string | null
 }
@@ -97,6 +99,7 @@ export default function DailyCashCompensationBusinessPanel({
   const [error, setError] = useState<string | null>(null)
   const [busyTransferId, setBusyTransferId] = useState<number | null>(null)
   const [detailTransfer, setDetailTransfer] = useState<TransferRow | null>(null)
+  const proofPreview = useProofPreview()
 
   const applyCycle = useCallback((rows: CycleRow[], cycleId: number | null) => {
     setSelectedCycleId(cycleId)
@@ -232,14 +235,13 @@ export default function DailyCashCompensationBusinessPanel({
     onMessage?.(`${label} copiado`)
   }
 
-  const viewProof = async (transferId: number) => {
+  const viewProof = async (transfer: TransferRow) => {
     try {
-      const res = await authFetch(`/api/cash-compensation/transfers/${transferId}/proof`)
-      if (!res.ok) throw new Error(await res.text())
-      const blob = await res.blob()
-      const url = URL.createObjectURL(blob)
-      window.open(url, "_blank", "noopener,noreferrer")
-      setTimeout(() => URL.revokeObjectURL(url), 60_000)
+      await proofPreview.openProof(
+        () => authFetch(`/api/cash-compensation/transfers/${transfer.id}/proof`),
+        "Comprobante de pago",
+        transfer.business_name,
+      )
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo abrir el comprobante")
     }
@@ -335,10 +337,10 @@ export default function DailyCashCompensationBusinessPanel({
                 busy={busyTransferId === transfer.id}
                 canDeclarePaid={canDeclare}
                 canUploadProof={canUpload}
-                canViewProof={transfer.has_proof}
+                proof={transfer}
                 onDeclarePaid={() => void declarePaid(transfer)}
                 onUploadProof={(file) => void uploadProof(transfer, file)}
-                onViewProof={() => void viewProof(transfer.id)}
+                onViewProof={() => void viewProof(transfer)}
                 onCopyAmount={() => void copy("Importe", String(Math.round(transfer.amount)))}
                 onCopyCbu={
                   mustPay
@@ -361,6 +363,13 @@ export default function DailyCashCompensationBusinessPanel({
           {detailTransfer ? <DailyTransferAudit transfer={detailTransfer} /> : null}
         </DialogContent>
       </Dialog>
+      <ProofPreviewDialog
+        open={proofPreview.open}
+        preview={proofPreview.preview}
+        loading={proofPreview.loading}
+        error={proofPreview.error}
+        onOpenChange={proofPreview.onOpenChange}
+      />
     </div>
   )
 }

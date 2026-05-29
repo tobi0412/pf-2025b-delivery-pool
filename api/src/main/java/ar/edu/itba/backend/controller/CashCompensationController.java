@@ -7,6 +7,7 @@ import ar.edu.itba.backend.dto.CashCompensationCycleDTO;
 import ar.edu.itba.backend.dto.CashCompensationReviewDTO;
 import ar.edu.itba.backend.dto.CashCompensationTransferDTO;
 import ar.edu.itba.backend.service.CashCompensationService;
+import ar.edu.itba.backend.service.PaymentProofSupport;
 import ar.edu.itba.backend.service.storage.CashCompensationProofStorage;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
@@ -131,7 +132,7 @@ public class CashCompensationController {
         CashCompensationProofStorage.StoredProof proof = cashCompensationService.downloadProof(id, authentication);
         return ResponseEntity.ok()
             .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"comprobante\"")
-            .contentType(MediaType.parseMediaType(proof.contentType()))
+            .contentType(PaymentProofSupport.responseMediaType(proof.contentType()))
             .body(proof.content());
     }
 

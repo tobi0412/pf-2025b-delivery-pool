@@ -8,6 +8,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import CollapsibleDailyCompensationCalendar from "@/components/CollapsibleDailyCompensationCalendar"
+import { ProofPreviewDialog, useProofPreview } from "@/components/ProofPreviewDialog"
+import { hasUploadedProof } from "@/lib/payment-proof"
 import { cycleDayKey, cycleDayLabel, isPaymentActionRequired, isPaymentAwaitingReview, paymentStatusLabel } from "@/lib/payment-flow"
 import {
   getStoredDailyCycleId,
@@ -26,6 +28,7 @@ type TransferRow = {
   cash_destination_total: number | null
   net_balance: number | null
   has_proof: boolean
+  proof_uploaded_at: string | null
   rejection_reason: string | null
   proof_deadline_at: string | null
 }
@@ -71,6 +74,7 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
   const [busyId, setBusyId] = useState<number | null>(null)
   const [rejectReason, setRejectReason] = useState("")
   const [rejectTarget, setRejectTarget] = useState<number | null>(null)
+  const proofPreview = useProofPreview()
   const selectedCycleRef = useRef<number | null>(null)
 
   const loadCycles = useCallback(async () => {
@@ -215,14 +219,13 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
     return keys
   }, [cycles])
 
-  const viewProof = async (transferId: number) => {
+  const viewProof = async (transfer: TransferRow) => {
     try {
-      const res = await authFetch(`/api/cash-compensation/transfers/${transferId}/proof`)
-      if (!res.ok) throw new Error(await res.text())
-      const blob = await res.blob()
-      const url = URL.createObjectURL(blob)
-      window.open(url, "_blank", "noopener,noreferrer")
-      setTimeout(() => URL.revokeObjectURL(url), 60_000)
+      await proofPreview.openProof(
+        () => authFetch(`/api/cash-compensation/transfers/${transfer.id}/proof`),
+        "Comprobante de pago",
+        transfer.business_name,
+      )
     } catch (e) {
       onMessage?.(e instanceof Error ? e.message : "No se pudo abrir el comprobante")
     }
@@ -325,6 +328,7 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
   }
 
   return (
+    <>
     <Card className="p-4" data-testid="daily-cash-compensation-section">
       <CollapsibleDailyCompensationCalendar
         cycles={cycles}
@@ -430,14 +434,14 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
                     </td>
                     <td className="py-2">
                       <div className="flex flex-wrap gap-1">
-                        {t.has_proof ? (
+                        {hasUploadedProof(t) ? (
                           <Button
                             type="button"
                             size="sm"
                             variant="outline"
-                            onClick={() => void viewProof(t.id)}
+                            onClick={() => void viewProof(t)}
                           >
-                            Ver
+                            Ver comprobante
                           </Button>
                         ) : null}
                         {t.direction === "BUSINESS_TO_ADMIN" &&
@@ -522,5 +526,13 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
         </div>
       ) : null}
     </Card>
+    <ProofPreviewDialog
+      open={proofPreview.open}
+      preview={proofPreview.preview}
+      loading={proofPreview.loading}
+      error={proofPreview.error}
+      onOpenChange={proofPreview.onOpenChange}
+    />
+    </>
   )
 }

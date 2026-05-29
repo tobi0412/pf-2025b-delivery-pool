@@ -14,5 +14,11 @@ services:
     environment:
       SPRING_JPA_HIBERNATE_DDL_AUTO: ${SPRING_JPA_HIBERNATE_DDL_AUTO:-update}
       CASH_COMPENSATION_STORAGE: ${CASH_COMPENSATION_STORAGE:-local}
+      CASH_COMPENSATION_LOCAL_STORAGE_PATH: /data/cash-compensation-proofs
     ports:
       - "8080:8080"
+    volumes:
+      - cash_compensation_proofs:/data/cash-compensation-proofs
+
+volumes:
+  cash_compensation_proofs:

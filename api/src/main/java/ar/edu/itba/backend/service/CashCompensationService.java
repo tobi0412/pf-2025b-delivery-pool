@@ -312,7 +312,7 @@ public class CashCompensationService {
         );
 
         transfer.setProofStorageKey(stored.storageKey());
-        transfer.setProofContentType(stored.contentType());
+        transfer.setProofContentType(PaymentProofSupport.normalizeStoredContentType(stored.contentType()));
         transfer.setProofUploadedAt(LocalDateTime.now());
         transfer.setProofUploadedByAuthUserId(authSub);
 

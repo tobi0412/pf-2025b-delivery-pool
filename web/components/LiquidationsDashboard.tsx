@@ -31,6 +31,7 @@ import {
 } from "lucide-react"
 import DailyCashCompensationBusinessPanel from "@/components/DailyCashCompensationBusinessPanel"
 import PaymentObligationCard from "@/components/PaymentObligationCard"
+import { ProofPreviewDialog, useProofPreview } from "@/components/ProofPreviewDialog"
 import PoolDailyCashCompensationSection from "@/components/PoolDailyCashCompensationSection"
 import {
   adminInboundSubtitle,
@@ -44,6 +45,7 @@ import {
   setStoredMainSection,
   setStoredWeeklyLiquidationId,
 } from "@/lib/liquidaciones-preferences"
+import { hasUploadedProof } from "@/lib/payment-proof"
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>
 
@@ -244,6 +246,7 @@ export default function LiquidationsDashboard({
   const [riderPayouts, setRiderPayouts] = useState<RiderPayout[]>([])
   const [businessServicePayments, setBusinessServicePayments] = useState<BusinessServicePayment[]>([])
   const [detail, setDetail] = useState<DetailTarget>(null)
+  const proofPreview = useProofPreview()
   const [busyRiderId, setBusyRiderId] = useState<number | null>(null)
   const [busyBusinessId, setBusyBusinessId] = useState<number | null>(null)
   const [rejectBusinessId, setRejectBusinessId] = useState<number | null>(null)
@@ -445,15 +448,17 @@ export default function LiquidationsDashboard({
     }
   }
 
-  const viewRiderPayoutProof = async (riderId: number) => {
+  const viewRiderPayoutProof = async (r: RiderHonorarioLine) => {
     if (selectedLiquidationId == null) return
     try {
-      const res = await authFetch(`/api/liquidations/${selectedLiquidationId}/rider-payouts/${riderId}/proof`)
-      if (!res.ok) throw new Error(await res.text())
-      const blob = await res.blob()
-      const url = URL.createObjectURL(blob)
-      window.open(url, "_blank", "noopener,noreferrer")
-      setTimeout(() => URL.revokeObjectURL(url), 60_000)
+      await proofPreview.openProof(
+        () =>
+          authFetch(
+            `/api/liquidations/${selectedLiquidationId}/rider-payouts/${r.rider_id}/proof`,
+          ),
+        "Comprobante de pago",
+        r.rider_name,
+      )
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo abrir el comprobante")
     }
@@ -527,17 +532,17 @@ export default function LiquidationsDashboard({
     }
   }
 
-  const viewBusinessServiceProof = async (businessId: number) => {
+  const viewBusinessServiceProof = async (line: BusinessCostLine) => {
     if (selectedLiquidationId == null) return
     try {
-      const res = await authFetch(
-        `/api/liquidations/${selectedLiquidationId}/business-service-payments/${businessId}/proof`,
+      await proofPreview.openProof(
+        () =>
+          authFetch(
+            `/api/liquidations/${selectedLiquidationId}/business-service-payments/${line.business_id}/proof`,
+          ),
+        "Comprobante de pago",
+        line.business_name,
       )
-      if (!res.ok) throw new Error(await res.text())
-      const blob = await res.blob()
-      const url = URL.createObjectURL(blob)
-      window.open(url, "_blank", "noopener,noreferrer")
-      setTimeout(() => URL.revokeObjectURL(url), 60_000)
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo abrir el comprobante")
     }
@@ -797,11 +802,11 @@ export default function LiquidationsDashboard({
                           icon={Eye}
                           onClick={() => setDetail({ kind: "rider", line: r, payout })}
                         />
-                        {payment?.has_proof ? (
+                        {hasUploadedProof(payment) ? (
                           <IconButton
                             label="Ver comprobante"
                             icon={Eye}
-                            onClick={() => void viewRiderPayoutProof(r.rider_id)}
+                            onClick={() => void viewRiderPayoutProof(r)}
                           />
                         ) : null}
                       </div>
@@ -878,12 +883,12 @@ export default function LiquidationsDashboard({
                     extraBadges={<Badge variant="neutral">Semanal</Badge>}
                     canDeclarePaid={canDeclare}
                     canUploadProof={canUpload}
-                    canViewProof={Boolean(servicePayment?.has_proof)}
+                    proof={servicePayment}
                     adminCanApprove={adminCanApprove}
                     adminCanReject={adminCanReject}
                     onDeclarePaid={() => void submitBusinessServicePayment(line.business_id)}
                     onUploadProof={(file) => void uploadBusinessServiceProof(line.business_id, file)}
-                    onViewProof={() => void viewBusinessServiceProof(line.business_id)}
+                    onViewProof={() => void viewBusinessServiceProof(line)}
                     onCopyAmount={() => void copy("Importe", line.total_cost)}
                     onCopyCbu={
                       !isAdmin
@@ -934,6 +939,13 @@ export default function LiquidationsDashboard({
       )}
 
       <DetailDialog detail={detail} isAdmin={isAdmin} onOpenChange={(open) => !open && setDetail(null)} />
+      <ProofPreviewDialog
+        open={proofPreview.open}
+        preview={proofPreview.preview}
+        loading={proofPreview.loading}
+        error={proofPreview.error}
+        onOpenChange={proofPreview.onOpenChange}
+      />
 
       <Dialog open={rejectBusinessId != null} onOpenChange={(open) => !open && setRejectBusinessId(null)}>
         <DialogContent className="sm:max-w-md">

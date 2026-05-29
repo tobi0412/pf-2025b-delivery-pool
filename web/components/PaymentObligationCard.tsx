@@ -10,6 +10,7 @@ import {
   paymentStatusLabel,
   paymentStatusVariant,
 } from "@/lib/payment-flow"
+import { hasUploadedProof, type PaymentProofInfo } from "@/lib/payment-proof"
 import { Check, Clipboard, Eye, FileImage, Landmark, X } from "lucide-react"
 
 const money = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 })
@@ -24,7 +25,7 @@ type Props = {
   extraBadges?: ReactNode
   canDeclarePaid?: boolean
   canUploadProof?: boolean
-  canViewProof?: boolean
+  proof?: PaymentProofInfo | null
   adminCanApprove?: boolean
   adminCanReject?: boolean
   onDeclarePaid?: () => void
@@ -74,7 +75,7 @@ export default function PaymentObligationCard({
   extraBadges,
   canDeclarePaid,
   canUploadProof,
-  canViewProof,
+  proof,
   adminCanApprove,
   adminCanReject,
   onDeclarePaid,
@@ -90,6 +91,7 @@ export default function PaymentObligationCard({
   const needsAction = status === "PENDING"
   const rejected = status === "REJECTED"
   const settled = isPaymentSettled(status)
+  const showViewProof = hasUploadedProof(proof) && Boolean(onViewProof)
   const amountClass = rejected
     ? "text-destructive"
     : needsAction
@@ -153,7 +155,7 @@ export default function PaymentObligationCard({
               />
             </label>
           ) : null}
-          {canViewProof && onViewProof ? (
+          {showViewProof ? (
             <ActionButton label="Ver comprobante" icon={Eye} onClick={onViewProof} disabled={busy} />
           ) : null}
           {adminCanApprove && onApprove ? (

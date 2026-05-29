@@ -14,6 +14,7 @@ import ar.edu.itba.backend.persistence.RiderJpaDao;
 import ar.edu.itba.backend.security.AuthUserIds;
 import ar.edu.itba.backend.security.PoolAuthorization;
 import ar.edu.itba.backend.service.LiquidationService;
+import ar.edu.itba.backend.service.PaymentProofSupport;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -225,7 +226,7 @@ public class LiquidationController {
         CashCompensationProofStorage.StoredProof proof = liquidationService.downloadBusinessServiceProof(id, businessId);
         return ResponseEntity.ok()
             .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"comprobante\"")
-            .contentType(MediaType.parseMediaType(proof.contentType()))
+            .contentType(PaymentProofSupport.responseMediaType(proof.contentType()))
             .body(proof.content());
     }
 
@@ -253,7 +254,7 @@ public class LiquidationController {
         CashCompensationProofStorage.StoredProof proof = liquidationService.downloadRiderPayoutProof(id, riderId);
         return ResponseEntity.ok()
             .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"comprobante\"")
-            .contentType(MediaType.parseMediaType(proof.contentType()))
+            .contentType(PaymentProofSupport.responseMediaType(proof.contentType()))
             .body(proof.content());
     }
 

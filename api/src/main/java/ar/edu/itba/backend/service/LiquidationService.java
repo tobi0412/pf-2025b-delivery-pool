@@ -333,7 +333,7 @@ public class LiquidationService {
             bytes
         );
         payment.setProofStorageKey(stored.storageKey());
-        payment.setProofContentType(stored.contentType());
+        payment.setProofContentType(PaymentProofSupport.normalizeStoredContentType(stored.contentType()));
         payment.setProofUploadedAt(LocalDateTime.now());
         payment.setProofUploadedByAuthUserId(authUserId);
         if (payment.getStatus() != CashCompensationTransferStatus.PROOF_SUBMITTED) {
@@ -452,7 +452,7 @@ public class LiquidationService {
 
         payout.setAmount(line.netHonorario() != null ? line.netHonorario() : BigDecimal.ZERO);
         payout.setProofStorageKey(stored.storageKey());
-        payout.setProofContentType(stored.contentType());
+        payout.setProofContentType(PaymentProofSupport.normalizeStoredContentType(stored.contentType()));
         payout.setProofUploadedAt(LocalDateTime.now());
         payout.setStatus(RiderPayoutStatus.PAID);
         payout.setPaidAt(LocalDateTime.now());

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
+import { hasUploadedProof } from "@/lib/payment-proof"
 import { Banknote, Upload } from "lucide-react"
 
 type TransferRow = {
@@ -12,6 +13,7 @@ type TransferRow = {
   amount: number
   status: string
   has_proof: boolean
+  proof_uploaded_at: string | null
   rejection_reason: string | null
   proof_deadline_at: string | null
 }
@@ -95,7 +97,7 @@ export function PendingDailyCashCompensationBanner({
         (t) =>
           (t.direction === "BUSINESS_TO_ADMIN" &&
             (t.status === "PENDING" || t.status === "REJECTED")) ||
-          (t.direction === "ADMIN_TO_BUSINESS" && t.status === "PAID" && t.has_proof),
+          (t.direction === "ADMIN_TO_BUSINESS" && t.status === "PAID" && hasUploadedProof(t)),
       ),
     [myTransfers],
   )
@@ -218,14 +220,16 @@ export function PendingDailyCashCompensationBanner({
             <p className="text-sm font-semibold text-emerald-950 dark:text-emerald-50">
               Recibiste compensación por {formatMoney(t.amount)}
             </p>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => void viewProof(t.id)}
-            >
-              Ver comprobante
-            </Button>
+            {hasUploadedProof(t) ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => void viewProof(t.id)}
+              >
+                Ver comprobante
+              </Button>
+            ) : null}
           </div>
         )
       })}

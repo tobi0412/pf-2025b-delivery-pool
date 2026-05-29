@@ -18,7 +18,7 @@ final class ProofStorageSupport {
         if ("image/png".equals(contentType)) {
             return ".png";
         }
-        if ("image/jpeg".equals(contentType)) {
+        if ("image/jpeg".equals(contentType) || "image/jpg".equals(contentType)) {
             return ".jpg";
         }
         if ("application/pdf".equals(contentType)) {
