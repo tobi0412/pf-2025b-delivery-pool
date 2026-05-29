@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { CommerceAppScreen } from "@/components/CommerceAppScreen"
+import WhatsAppContactButton from "@/components/WhatsAppContactButton"
 import {
   Dialog,
   DialogContent,
@@ -272,9 +273,15 @@ export default function RidersPage() {
                         <span className="font-semibold">Email:</span>{" "}
                         <span className="text-muted-foreground">{rider.email}</span>
                       </div>
-                      <div className="text-sm">
-                        <span className="font-semibold">Teléfono:</span>{" "}
-                        <span className="text-muted-foreground">{rider.phone}</span>
+                      <div className="flex flex-wrap items-center gap-2 text-sm">
+                        <span>
+                          <span className="font-semibold">Teléfono:</span>{" "}
+                          <span className="text-muted-foreground">{rider.phone}</span>
+                        </span>
+                        <WhatsAppContactButton
+                          phone={rider.phone}
+                          message={`Hola ${rider.first_name}, te escribo desde DeliveryPool.`}
+                        />
                       </div>
                       <div className="text-sm">
                         <span className="font-semibold">DNI:</span>{" "}

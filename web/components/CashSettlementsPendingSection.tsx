@@ -11,13 +11,16 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Textarea } from "@/components/ui/textarea"
+import WhatsAppContactButton from "@/components/WhatsAppContactButton"
 
 export type CashSettlementRow = {
   id: number
   rider_id: number | null
   rider_name: string | null
+  rider_phone?: string | null
   business_id: number | null
   business_name: string | null
+  business_phone?: string | null
   amount: number
   status: "PENDING" | "CONFIRMED" | "REJECTED"
   created_at: string
@@ -143,8 +146,13 @@ export default function CashSettlementsPendingSection({
                     <p className="text-xs text-muted-foreground">Local: {item.business_name}</p>
                   ) : null}
                 </div>
+                <div className="flex flex-wrap gap-2">
+                  <WhatsAppContactButton
+                    phone={item.rider_phone}
+                    message={`Hola ${item.rider_name ?? "repartidor"}, te escribo por la rendición de efectivo en DeliveryPool.`}
+                  />
                 {!readOnly && (
-                  <div className="flex gap-2">
+                  <>
                     <Button
                       size="sm"
                       disabled={busyId === item.id}
@@ -163,8 +171,9 @@ export default function CashSettlementsPendingSection({
                     >
                       Rechazar
                     </Button>
-                  </div>
+                  </>
                 )}
+                </div>
               </div>
             </li>
           ))}

@@ -24,6 +24,7 @@ import PoolJoinRequestsSection from "@/components/PoolJoinRequestsSection"
 import CashSettlementsPendingSection from "@/components/CashSettlementsPendingSection"
 import PoolShiftsDayPanel from "@/components/pool/PoolShiftsDayPanel"
 import type { ShiftSlotRow } from "@/lib/pool-shift-slot-utils"
+import WhatsAppContactButton from "@/components/WhatsAppContactButton"
 import {
   CalendarClock,
   ClipboardList,
@@ -47,10 +48,11 @@ export type PoolRosterApi = {
     cash_limit_default: number | null
     active: boolean | null
   }
-  businesses: { id: number; name: string; is_admin: boolean }[]
+  businesses: { id: number; name: string; phone?: string | null; is_admin: boolean }[]
   riders: {
     id: number
     name: string
+    phone?: string | null
     current_cash_amount?: number | null
     cash_limit?: number | null
     cash_settlement_blocked?: boolean | null
@@ -342,6 +344,10 @@ export default function PoolWorkspace({
                       <li key={mb.id} className={poolListRowClass}>
                         <span className="truncate font-semibold">{mb.name || `Comercio #${mb.id}`}</span>
                         <span className="flex shrink-0 flex-wrap items-center gap-1.5">
+                          <WhatsAppContactButton
+                            phone={mb.phone}
+                            message={`Hola ${mb.name || "comercio"}, te escribo desde DeliveryPool.`}
+                          />
                           {mb.is_admin ? (
                             <PoolRoleBadge variant="admin">Admin</PoolRoleBadge>
                           ) : null}
@@ -397,8 +403,13 @@ export default function PoolWorkspace({
                             </Badge>
                           ) : null}
                         </div>
+                        <div className="flex shrink-0 flex-wrap items-center gap-1">
+                          <WhatsAppContactButton
+                            phone={r.phone}
+                            message={`Hola ${r.name}, te escribo desde DeliveryPool.`}
+                          />
                         {isAdminHere ? (
-                          <div className="flex shrink-0 flex-wrap gap-1">
+                          <>
                             <Button
                               type="button"
                               variant="ghost"
@@ -432,8 +443,9 @@ export default function PoolWorkspace({
                             >
                               Quitar
                             </Button>
-                          </div>
+                          </>
                         ) : null}
+                        </div>
                       </li>
                     ))}
                   </ul>

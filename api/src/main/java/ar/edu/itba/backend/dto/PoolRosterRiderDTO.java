@@ -7,6 +7,7 @@ import java.math.BigDecimal;
 public record PoolRosterRiderDTO(
     Long id,
     String name,
+    String phone,
     @JsonProperty("current_cash_amount")
     BigDecimal currentCashAmount,
     @JsonProperty("cash_limit")

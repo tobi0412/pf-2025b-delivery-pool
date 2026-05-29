@@ -245,6 +245,7 @@ public class PoolService {
             .map(b -> new PoolRosterBusinessDTO(
                 b.getId(),
                 b.getName() != null ? b.getName() : "",
+                b.getPhone(),
                 adminId != null && adminId.equals(b.getId())
             ))
             .toList();
@@ -252,6 +253,7 @@ public class PoolService {
             .map(r -> new PoolRosterRiderDTO(
                 r.getId(),
                 riderDisplayName(r),
+                r.getPhone(),
                 r.getCurrentCashAmount() != null ? r.getCurrentCashAmount() : BigDecimal.ZERO,
                 r.getCashLimit() != null ? r.getCashLimit() : new BigDecimal("500000"),
                 Boolean.TRUE.equals(r.getCashSettlementBlocked()),
@@ -305,6 +307,7 @@ public class PoolService {
                 .map(r -> new PoolPayoutRiderLineDTO(
                     r.getId(),
                     riderDisplayName(r),
+                    r.getPhone(),
                     r.getPayoutCbu(),
                     r.getPayoutAlias()
                 ))

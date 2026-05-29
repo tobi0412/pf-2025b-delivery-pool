@@ -17,6 +17,7 @@ import {
   type OrderStatus,
 } from "@/lib/order-display"
 import type { ActiveOrder } from "@/lib/active-order"
+import WhatsAppContactButton from "@/components/WhatsAppContactButton"
 import { cn } from "@/lib/utils"
 
 const SECTIONS: {
@@ -78,10 +79,18 @@ function OrderCard({
 
           <h3 className="text-sm font-bold leading-snug text-foreground">{order.description}</h3>
 
-          {order.status === "ASSIGNED" && order.rider?.name ? (
-            <p className="text-sm font-medium text-blue-700 dark:text-blue-300">
-              Repartidor: {order.rider.name}
-            </p>
+          {order.rider?.name &&
+          (order.status === "ASSIGNED" || order.status === "IN_TRAVEL") ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-sm font-medium text-blue-700 dark:text-blue-300">
+                Repartidor: {order.rider.name}
+              </p>
+              <WhatsAppContactButton
+                phone={order.rider.phone}
+                label="WhatsApp"
+                message={`Hola ${order.rider.name}, te escribo por el pedido #${order.id} en DeliveryPool.`}
+              />
+            </div>
           ) : null}
 
           <div className="flex flex-wrap gap-x-4 gap-y-1.5">

@@ -58,6 +58,9 @@ public record OrderDTO(
         Long id,
         
         @JsonProperty("name")
-        String name
+        String name,
+
+        @JsonProperty("phone")
+        String phone
     ) {}
 }

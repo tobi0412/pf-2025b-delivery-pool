@@ -15,7 +15,11 @@ public class OrderDTOMapper {
         OrderDTO.RiderDTO riderDTO = null;
         if (order.getRider() != null) {
             String riderName = order.getRider().getFirstName() + " " + order.getRider().getSurname();
-            riderDTO = new OrderDTO.RiderDTO(order.getRider().getId(), riderName);
+            riderDTO = new OrderDTO.RiderDTO(
+                order.getRider().getId(),
+                riderName,
+                order.getRider().getPhone()
+            );
         }
         
         return new OrderDTO(

@@ -32,6 +32,7 @@ import {
 import DailyCashCompensationBusinessPanel from "@/components/DailyCashCompensationBusinessPanel"
 import PaymentObligationCard from "@/components/PaymentObligationCard"
 import { ProofPreviewDialog, useProofPreview } from "@/components/ProofPreviewDialog"
+import WhatsAppContactButton from "@/components/WhatsAppContactButton"
 import PoolDailyCashCompensationSection from "@/components/PoolDailyCashCompensationSection"
 import {
   adminInboundSubtitle,
@@ -113,6 +114,7 @@ type PoolPayoutInfo = {
   rider_payouts: {
     rider_id: number
     rider_name: string
+    phone?: string | null
     payout_cbu: string | null
     payout_alias: string | null
   }[]
@@ -797,6 +799,10 @@ export default function LiquidationsDashboard({
                             <IconButton label="Copiar CBU" icon={Landmark} onClick={() => void copy("CBU", payout?.payout_cbu)} disabled={!payout?.payout_cbu} />
                           </>
                         ) : null}
+                        <WhatsAppContactButton
+                          phone={payout?.phone}
+                          message={`Hola ${r.rider_name}, te escribo por la liquidación en DeliveryPool.`}
+                        />
                         <IconButton
                           label="Ver detalle"
                           icon={Eye}
@@ -1123,6 +1129,14 @@ function DetailDialog({
                 ["Alias", detail.payout?.payout_alias ?? "No informado"],
               ]}
             />
+            {detail.payout?.phone ? (
+              <div className="flex justify-end">
+                <WhatsAppContactButton
+                  phone={detail.payout.phone}
+                  message={`Hola ${detail.line.rider_name}, te escribo por la liquidación en DeliveryPool.`}
+                />
+              </div>
+            ) : null}
           </div>
         ) : null}
         {detail?.kind === "business-service" ? (

@@ -17,7 +17,7 @@ export type ActiveOrder = {
   destination_longitude?: number | null
   status: OrderStatus
   business: ActiveOrderBusiness
-  rider: { id: number; name: string } | null
+  rider: { id: number; name: string; phone?: string | null } | null
   amount: number
   creation_date: string
   notes: string | null
