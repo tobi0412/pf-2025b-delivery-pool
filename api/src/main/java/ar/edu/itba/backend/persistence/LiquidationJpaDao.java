@@ -100,4 +100,21 @@ public class LiquidationJpaDao {
             .getResultList();
         return matches.isEmpty() ? Optional.empty() : Optional.of(matches.getFirst());
     }
+
+    public List<Liquidation> findOpenEndingBefore(long poolId, LocalDateTime cutoff) {
+        return em.createQuery(
+                """
+                SELECT l FROM Liquidation l
+                WHERE l.pool.id = :pid
+                  AND l.status = :open
+                  AND l.periodEnd < :cutoff
+                ORDER BY l.periodStart ASC
+                """,
+                Liquidation.class
+            )
+            .setParameter("pid", poolId)
+            .setParameter("open", LiquidationStatus.OPEN)
+            .setParameter("cutoff", cutoff)
+            .getResultList();
+    }
 }

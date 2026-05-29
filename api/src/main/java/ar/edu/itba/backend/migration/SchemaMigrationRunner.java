@@ -32,7 +32,9 @@ public class SchemaMigrationRunner {
         "V006__settlement_grace.sql",
         "V007__pool_discovery_join_requests.sql",
         "V008__drop_rider_available.sql",
-        "V009__shedlock.sql"
+        "V009__shedlock.sql",
+        "V010__rider_payouts.sql",
+        "V011__liquidation_payment_proofs.sql"
     );
 
     private final JdbcTemplate jdbcTemplate;

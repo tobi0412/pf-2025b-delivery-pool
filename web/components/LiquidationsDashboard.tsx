@@ -12,24 +12,30 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Separator } from "@/components/ui/separator"
+import { Input } from "@/components/ui/input"
 import {
   AlertCircle,
   Banknote,
+  CalendarDays,
   Check,
   Clipboard,
   ClipboardList,
   Eye,
   FileImage,
   Landmark,
-  ReceiptText,
-  Send,
   Store,
   UserCircle2,
   WalletCards,
+  X,
 } from "lucide-react"
+import DailyCashCompensationBusinessPanel from "@/components/DailyCashCompensationBusinessPanel"
+import PaymentObligationCard from "@/components/PaymentObligationCard"
+import PoolDailyCashCompensationSection from "@/components/PoolDailyCashCompensationSection"
+import {
+  isPaymentActionRequired,
+  isPaymentAwaitingReview,
+} from "@/lib/payment-flow"
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>
 
@@ -83,23 +89,6 @@ type HonorarioPreview = {
   adjustments: AdjustmentLine[]
 }
 
-type CashBalanceLine = {
-  business_id: number
-  business_name: string
-  cash_origin_total: number
-  cash_destination_total: number
-  net_balance: number
-  action: "PAY_TO_ADMIN" | "RECEIVE_FROM_ADMIN" | "BALANCED"
-}
-
-type CashBalancePreview = {
-  preview: boolean
-  reconciliation_ok: boolean
-  pool_cash_collected_total: number
-  pool_cash_settled_confirmed_total: number
-  lines: CashBalanceLine[]
-}
-
 type LiquidationSummary = {
   delivered_count: number
   cash_collected: number
@@ -125,35 +114,30 @@ type PoolPayoutInfo = {
   }[]
 }
 
-type CashCompensationTransfer = {
-  id: number
-  cycle_id: number
+type RiderPayout = {
+  id: number | null
+  liquidation_id: number
+  rider_id: number
+  rider_name: string
+  amount: number
+  status: "PENDING" | "PAID"
+  paid_at: string | null
+  paid_by_auth_user_id: string | null
+  has_proof?: boolean
+  proof_uploaded_at?: string | null
+}
+
+type BusinessServicePayment = {
+  id: number | null
+  liquidation_id: number
   business_id: number
   business_name: string
-  direction: "BUSINESS_TO_ADMIN" | "ADMIN_TO_BUSINESS"
   amount: number
-  status: "PENDING" | "PROOF_SUBMITTED" | "APPROVED" | "REJECTED" | "PAID"
+  status: "PENDING" | "PROOF_SUBMITTED" | "APPROVED" | "REJECTED" | "PAID" | string
   has_proof: boolean
   proof_uploaded_at: string | null
   reviewed_at: string | null
   rejection_reason: string | null
-  admin_notes: string | null
-  proof_deadline_at: string | null
-}
-
-type CashCompensationCycle = {
-  id: number
-  pool_id: number
-  period_start: string
-  period_end: string
-  status: string
-  inbound_total: number
-  outbound_total: number
-  inbound_approved_count: number
-  inbound_total_count: number
-  outbound_paid_count: number
-  outbound_total_count: number
-  transfers: CashCompensationTransfer[]
 }
 
 type PoolOption = {
@@ -174,14 +158,10 @@ type Props = {
 
 type DetailTarget =
   | { kind: "rider"; line: RiderHonorarioLine; payout?: PoolPayoutInfo["rider_payouts"][number] }
-  | { kind: "business-cost"; line: BusinessCostLine }
-  | {
-      kind: "cash"
-      line: CashBalanceLine
-      transfer?: CashCompensationTransfer
-      payout?: NonNullable<PoolPayoutInfo["business_payouts"]>[number]
-    }
+  | { kind: "business-service"; line: BusinessCostLine }
   | null
+
+type MainSection = "weekly" | "daily"
 
 const money = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 })
 
@@ -208,7 +188,7 @@ function statusLabel(status: string) {
     OPEN: "En curso",
     CLOSED: "Cerrada",
     PENDING: "Pendiente",
-    PROOF_SUBMITTED: "Comprobante enviado",
+    PROOF_SUBMITTED: "En revisión",
     APPROVED: "Aprobado",
     REJECTED: "Rechazado",
     PAID: "Pagado",
@@ -224,8 +204,18 @@ function copyable(value: string | number | null | undefined) {
   return typeof value === "number" ? String(Math.round(value)) : value
 }
 
-function payoutKey(liquidationId: number | null, riderId: number) {
-  return `liquidation-rider-payout:${liquidationId ?? "none"}:${riderId}`
+function mergeRiderPayouts(previous: RiderPayout[], incoming: RiderPayout[]) {
+  const rows = new Map<number, RiderPayout>()
+  for (const payout of incoming) rows.set(payout.rider_id, payout)
+
+  for (const payout of previous) {
+    const next = rows.get(payout.rider_id)
+    if (payout.status === "PAID" && (!next || next.status !== "PAID")) {
+      rows.set(payout.rider_id, payout)
+    }
+  }
+
+  return Array.from(rows.values())
 }
 
 export default function LiquidationsDashboard({
@@ -241,15 +231,21 @@ export default function LiquidationsDashboard({
   const [liquidations, setLiquidations] = useState<LiquidationRow[]>([])
   const [selectedLiquidationId, setSelectedLiquidationId] = useState<number | null>(null)
   const [honorarios, setHonorarios] = useState<HonorarioPreview | null>(null)
-  const [cashBalances, setCashBalances] = useState<CashBalancePreview | null>(null)
   const [summary, setSummary] = useState<LiquidationSummary | null>(null)
   const [payoutInfo, setPayoutInfo] = useState<PoolPayoutInfo | null>(null)
-  const [cycle, setCycle] = useState<CashCompensationCycle | null>(null)
+  const [riderPayouts, setRiderPayouts] = useState<RiderPayout[]>([])
+  const [businessServicePayments, setBusinessServicePayments] = useState<BusinessServicePayment[]>([])
   const [detail, setDetail] = useState<DetailTarget>(null)
-  const [busyTransferId, setBusyTransferId] = useState<number | null>(null)
+  const [busyRiderId, setBusyRiderId] = useState<number | null>(null)
+  const [busyBusinessId, setBusyBusinessId] = useState<number | null>(null)
+  const [rejectBusinessId, setRejectBusinessId] = useState<number | null>(null)
+  const [rejectReason, setRejectReason] = useState("")
+  const [liquidationPendingIds, setLiquidationPendingIds] = useState<Set<number>>(new Set())
   const [copyHint, setCopyHint] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [riderPayoutStatus, setRiderPayoutStatus] = useState<Record<number, string>>({})
+  const [mainSection, setMainSection] = useState<MainSection>("weekly")
+  const [adminTab, setAdminTab] = useState<"riders" | "businesses">("riders")
+  const [riderFilter, setRiderFilter] = useState<"all" | "paid" | "unpaid">("all")
 
   const selectedLiquidation = liquidations.find((l) => l.id === selectedLiquidationId) ?? null
 
@@ -271,50 +267,76 @@ export default function LiquidationsDashboard({
       setError(await liqsRes.text())
     }
     if (payoutRes.ok) setPayoutInfo(await payoutRes.json())
-
-    const cycleRes = isAdmin
-      ? await authFetch(`/api/pools/${pool.id}/cash-compensation/cycles`)
-      : await authFetch(`/api/pools/${pool.id}/cash-compensation/current`)
-    if (cycleRes.ok) {
-      const data = await cycleRes.json()
-      setCycle(Array.isArray(data) ? data[0] ?? null : data)
-    } else {
-      setCycle(null)
-    }
-  }, [authFetch, isAdmin, pool])
+  }, [authFetch, pool])
 
   const loadLiquidationDetail = useCallback(async () => {
-    if (!pool || selectedLiquidationId == null) return
-    const cashPath = isAdmin
-      ? `/api/liquidations/${selectedLiquidationId}/cash-balances/matrix`
-      : `/api/liquidations/${selectedLiquidationId}/cash-balances`
-    const [hRes, cRes, sRes] = await Promise.all([
+    if (!pool || selectedLiquidationId == null || mainSection !== "weekly") return
+    const requests: Promise<Response>[] = [
       authFetch(`/api/liquidations/${selectedLiquidationId}/honorarios`),
-      authFetch(cashPath),
       authFetch(`/api/liquidations/${selectedLiquidationId}/summary`),
-    ])
+      authFetch(`/api/liquidations/${selectedLiquidationId}/business-service-payments`),
+    ]
+    if (isAdmin) {
+      requests.push(authFetch(`/api/liquidations/${selectedLiquidationId}/rider-payouts`))
+    }
+    const results = await Promise.all(requests)
+    const hRes = results[0]
+    const sRes = results[1]
+    const bspRes = results[2]
+    const pRes = isAdmin ? results[3] : null
     if (hRes.ok) setHonorarios(await hRes.json())
-    if (cRes.ok) setCashBalances(await cRes.json())
-    else setCashBalances(null)
     if (sRes.ok) setSummary(await sRes.json())
-  }, [authFetch, isAdmin, pool, selectedLiquidationId])
+    if (bspRes.ok) setBusinessServicePayments(await bspRes.json())
+    if (isAdmin && pRes?.ok) {
+      setRiderPayouts(await pRes.json())
+    } else if (isAdmin && pRes && !pRes.ok) {
+      setError(await pRes.text())
+      setRiderPayouts([])
+    } else if (!isAdmin) {
+      setRiderPayouts([])
+    }
+  }, [authFetch, isAdmin, mainSection, pool, selectedLiquidationId])
 
   useEffect(() => {
     void loadPoolData()
   }, [loadPoolData])
 
   useEffect(() => {
-    void loadLiquidationDetail()
-  }, [loadLiquidationDetail])
+    if (mainSection === "weekly") void loadLiquidationDetail()
+  }, [loadLiquidationDetail, mainSection])
+
+  const loadLiquidationPendingFlags = useCallback(async () => {
+    if (!pool || liquidations.length === 0 || mainSection !== "weekly") {
+      setLiquidationPendingIds(new Set())
+      return
+    }
+    const results = await Promise.all(
+      liquidations.map(async (l) => {
+        const res = await authFetch(`/api/liquidations/${l.id}/business-service-payments`)
+        if (!res.ok) return { id: l.id, pending: false }
+        const rows: BusinessServicePayment[] = await res.json()
+        const pending = rows.some((p) => {
+          if (isAdmin) {
+            return (
+              p.status === "PENDING" ||
+              p.status === "PROOF_SUBMITTED" ||
+              p.status === "REJECTED"
+            )
+          }
+          return (
+            pool.myBusinessIds.includes(p.business_id) &&
+            (p.status === "PENDING" || p.status === "REJECTED")
+          )
+        })
+        return { id: l.id, pending }
+      }),
+    )
+    setLiquidationPendingIds(new Set(results.filter((r) => r.pending).map((r) => r.id)))
+  }, [authFetch, isAdmin, liquidations, mainSection, pool])
 
   useEffect(() => {
-    if (!honorarios || selectedLiquidationId == null) return
-    const next: Record<number, string> = {}
-    for (const r of honorarios.riders) {
-      next[r.rider_id] = window.localStorage.getItem(payoutKey(selectedLiquidationId, r.rider_id)) ?? "PENDING"
-    }
-    setRiderPayoutStatus(next)
-  }, [honorarios, selectedLiquidationId])
+    void loadLiquidationPendingFlags()
+  }, [loadLiquidationPendingFlags])
 
   const riderLines = useMemo(() => {
     if (!honorarios) return []
@@ -322,35 +344,55 @@ export default function LiquidationsDashboard({
     return honorarios.riders
   }, [honorarios, riderId, role])
 
+  const riderPaymentById = useMemo(() => {
+    const map = new Map<number, RiderPayout>()
+    for (const payout of riderPayouts) map.set(payout.rider_id, payout)
+    return map
+  }, [riderPayouts])
+
+  const filteredRiderLines = useMemo(() => {
+    if (riderFilter === "paid") {
+      return riderLines.filter((r) => riderPaymentById.get(r.rider_id)?.status === "PAID")
+    }
+    if (riderFilter === "unpaid") {
+      return riderLines.filter((r) => riderPaymentById.get(r.rider_id)?.status !== "PAID")
+    }
+    return riderLines
+  }, [riderFilter, riderLines, riderPaymentById])
+
   const businessCostLines = useMemo(() => {
     if (!honorarios || !pool) return []
     if (isAdmin) return honorarios.businesses
     return honorarios.businesses.filter((b) => pool.myBusinessIds.includes(b.business_id))
   }, [honorarios, isAdmin, pool])
 
-  const cashLines = useMemo(() => {
-    if (!cashBalances || !pool) return []
-    if (isAdmin) return cashBalances.lines
-    return cashBalances.lines.filter((l) => pool.myBusinessIds.includes(l.business_id))
-  }, [cashBalances, isAdmin, pool])
-
-  const transferByBusiness = useMemo(() => {
-    const map = new Map<number, CashCompensationTransfer>()
-    for (const transfer of cycle?.transfers ?? []) {
-      map.set(transfer.business_id, transfer)
+  const weeklyAudit = useMemo(() => {
+    if (!honorarios || isAdmin) return null
+    const poolDeliveries = honorarios.businesses.reduce((acc, b) => acc + (b.deliveries_count ?? 0), 0)
+    const myDeliveries = businessCostLines.reduce((acc, b) => acc + (b.deliveries_count ?? 0), 0)
+    const poolHours = honorarios.riders.reduce((acc, r) => acc + Number(r.hours_billed ?? 0), 0)
+    const myLine = businessCostLines[0]
+    return {
+      poolDeliveries,
+      myDeliveries,
+      poolHours,
+      costoTotalPool: honorarios.costo_total_pool,
+      equalShareRatio: honorarios.equal_share_ratio,
+      myEqualShare: myLine?.equal_share ?? 0,
+      myDynamicShare: myLine?.dynamic_share ?? 0,
+      deliveredCount: summary?.delivered_count ?? poolDeliveries,
     }
+  }, [businessCostLines, honorarios, isAdmin, summary])
+
+  const businessServicePaymentById = useMemo(() => {
+    const map = new Map<number, BusinessServicePayment>()
+    for (const payment of businessServicePayments) map.set(payment.business_id, payment)
     return map
-  }, [cycle])
+  }, [businessServicePayments])
 
   const riderPayoutById = useMemo(() => {
     const map = new Map<number, PoolPayoutInfo["rider_payouts"][number]>()
     for (const payout of payoutInfo?.rider_payouts ?? []) map.set(payout.rider_id, payout)
-    return map
-  }, [payoutInfo])
-
-  const businessPayoutById = useMemo(() => {
-    const map = new Map<number, NonNullable<PoolPayoutInfo["business_payouts"]>[number]>()
-    for (const payout of payoutInfo?.business_payouts ?? []) map.set(payout.business_id, payout)
     return map
   }, [payoutInfo])
 
@@ -362,50 +404,153 @@ export default function LiquidationsDashboard({
     window.setTimeout(() => setCopyHint(null), 1600)
   }
 
-  const setRiderStatus = (r: RiderHonorarioLine, status: string) => {
-    if (selectedLiquidationId != null) {
-      window.localStorage.setItem(payoutKey(selectedLiquidationId, r.rider_id), status)
+  const markRiderPaid = async (r: RiderHonorarioLine) => {
+    if (selectedLiquidationId == null) return
+    setBusyRiderId(r.rider_id)
+    setError(null)
+    try {
+      const res = await authFetch(
+        `/api/liquidations/${selectedLiquidationId}/rider-payouts/${r.rider_id}/mark-paid`,
+        { method: "POST" },
+      )
+      if (!res.ok) throw new Error(await res.text())
+      const saved: RiderPayout = await res.json()
+      setRiderPayouts((prev) => mergeRiderPayouts(prev, [saved]))
+      setCopyHint(`Pago registrado para ${r.rider_name}`)
+      window.setTimeout(() => setCopyHint(null), 1800)
+      await loadLiquidationDetail()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo registrar el pago")
+    } finally {
+      setBusyRiderId(null)
     }
-    setRiderPayoutStatus((prev) => ({ ...prev, [r.rider_id]: status }))
   }
 
-  const uploadProof = async (transfer: CashCompensationTransfer, file: File | null | undefined) => {
-    if (!file) return
-    setBusyTransferId(transfer.id)
+  const uploadRiderPayoutProof = async (r: RiderHonorarioLine, file: File | null | undefined) => {
+    if (selectedLiquidationId == null || !file) return
+    setBusyRiderId(r.rider_id)
     setError(null)
     try {
       const form = new FormData()
       form.append("file", file)
-      const res = await authFetch(`/api/cash-compensation/transfers/${transfer.id}/proof`, {
-        method: "POST",
-        body: form,
-      })
+      const res = await authFetch(
+        `/api/liquidations/${selectedLiquidationId}/rider-payouts/${r.rider_id}/proof`,
+        { method: "POST", body: form },
+      )
       if (!res.ok) throw new Error(await res.text())
-      await loadPoolData()
+      const saved: RiderPayout = await res.json()
+      setRiderPayouts((prev) => mergeRiderPayouts(prev, [saved]))
+      setCopyHint(`Comprobante registrado para ${r.rider_name}`)
+      window.setTimeout(() => setCopyHint(null), 1800)
+      await loadLiquidationDetail()
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo subir el comprobante")
     } finally {
-      setBusyTransferId(null)
+      setBusyRiderId(null)
     }
   }
 
-  const reviewTransfer = async (transfer: CashCompensationTransfer, approved: boolean) => {
-    setBusyTransferId(transfer.id)
-    setError(null)
+  const viewRiderPayoutProof = async (riderId: number) => {
+    if (selectedLiquidationId == null) return
     try {
-      const res = await authFetch(`/api/cash-compensation/transfers/${transfer.id}/review`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ approved, reason: approved ? null : "Revisar comprobante" }),
-      })
+      const res = await authFetch(`/api/liquidations/${selectedLiquidationId}/rider-payouts/${riderId}/proof`)
       if (!res.ok) throw new Error(await res.text())
-      await loadPoolData()
+      const blob = await res.blob()
+      const url = URL.createObjectURL(blob)
+      window.open(url, "_blank", "noopener,noreferrer")
+      setTimeout(() => URL.revokeObjectURL(url), 60_000)
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo cambiar el estado")
-    } finally {
-      setBusyTransferId(null)
+      setError(e instanceof Error ? e.message : "No se pudo abrir el comprobante")
     }
   }
+
+  const submitBusinessServicePayment = async (businessId: number) => {
+    if (selectedLiquidationId == null) return
+    setBusyBusinessId(businessId)
+    setError(null)
+    try {
+      const res = await authFetch(
+        `/api/liquidations/${selectedLiquidationId}/business-service-payments/${businessId}/submit`,
+        { method: "POST" },
+      )
+      if (!res.ok) throw new Error(await res.text())
+      setCopyHint("Pago declarado — en revisión")
+      window.setTimeout(() => setCopyHint(null), 1800)
+      await loadLiquidationDetail()
+      await loadLiquidationPendingFlags()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo declarar el pago")
+    } finally {
+      setBusyBusinessId(null)
+    }
+  }
+
+  const uploadBusinessServiceProof = async (businessId: number, file: File | null | undefined) => {
+    if (selectedLiquidationId == null || !file) return
+    setBusyBusinessId(businessId)
+    setError(null)
+    try {
+      const form = new FormData()
+      form.append("file", file)
+      const res = await authFetch(
+        `/api/liquidations/${selectedLiquidationId}/business-service-payments/${businessId}/proof`,
+        { method: "POST", body: form },
+      )
+      if (!res.ok) throw new Error(await res.text())
+      setCopyHint("Evidencia adjuntada")
+      window.setTimeout(() => setCopyHint(null), 1800)
+      await loadLiquidationDetail()
+      await loadLiquidationPendingFlags()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo subir el comprobante")
+    } finally {
+      setBusyBusinessId(null)
+    }
+  }
+
+  const reviewBusinessServicePayment = async (businessId: number, approved: boolean, reason?: string) => {
+    if (selectedLiquidationId == null) return
+    setBusyBusinessId(businessId)
+    setError(null)
+    try {
+      const res = await authFetch(
+        `/api/liquidations/${selectedLiquidationId}/business-service-payments/${businessId}/review`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ approved, reason: reason ?? null }),
+        },
+      )
+      if (!res.ok) throw new Error(await res.text())
+      setRejectBusinessId(null)
+      setRejectReason("")
+      setCopyHint(approved ? "Pago confirmado" : "Pago rechazado")
+      window.setTimeout(() => setCopyHint(null), 1800)
+      await loadLiquidationDetail()
+      await loadLiquidationPendingFlags()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo revisar el comprobante")
+    } finally {
+      setBusyBusinessId(null)
+    }
+  }
+
+  const viewBusinessServiceProof = async (businessId: number) => {
+    if (selectedLiquidationId == null) return
+    try {
+      const res = await authFetch(
+        `/api/liquidations/${selectedLiquidationId}/business-service-payments/${businessId}/proof`,
+      )
+      if (!res.ok) throw new Error(await res.text())
+      const blob = await res.blob()
+      const url = URL.createObjectURL(blob)
+      window.open(url, "_blank", "noopener,noreferrer")
+      setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo abrir el comprobante")
+    }
+  }
+
 
   if (!pool) {
     return (
@@ -419,8 +564,7 @@ export default function LiquidationsDashboard({
 
   const totalRiders = riderLines.reduce((acc, r) => acc + (r.net_honorario ?? 0), 0)
   const totalBusinessCosts = businessCostLines.reduce((acc, b) => acc + (b.total_cost ?? 0), 0)
-  const totalCashToPay = cashLines.reduce((acc, l) => acc + Math.max(l.net_balance, 0), 0)
-  const totalCashToReceive = cashLines.reduce((acc, l) => acc + Math.abs(Math.min(l.net_balance, 0)), 0)
+  const myWeeklyCost = businessCostLines.reduce((acc, b) => acc + (b.total_cost ?? 0), 0)
 
   return (
     <div className="space-y-6">
@@ -438,11 +582,13 @@ export default function LiquidationsDashboard({
               </Badge>
             </div>
             <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
-              {isAdmin
-                ? "Pagos a repartidores, compensaciones entre comercios, estados y comprobantes en una sola pantalla."
-                : role === "rider"
-                  ? "Tu cobro del periodo y el detalle de como se calculo."
-                  : "Tu saldo con el pool y el detalle de costos de honorarios, sin datos bancarios de repartidores."}
+              {mainSection === "weekly"
+                ? isAdmin
+                  ? "Cierre semanal: pagos a motos y costo del servicio por comercio."
+                  : "Lo que tu comercio debe pagar por el servicio del pool en la semana."
+                : isAdmin
+                  ? "Efectivo del dia entre comercios: montos, comprobantes y estados."
+                  : "Compensacion diaria de efectivo: transferi al admin o revisa lo que te corresponde."}
             </p>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
@@ -462,23 +608,52 @@ export default function LiquidationsDashboard({
                 </select>
               </div>
             ) : null}
-            <div className="space-y-1.5">
-              <Label className="text-xs">Periodo</Label>
-              <select
-                className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-                value={selectedLiquidationId ?? ""}
-                onChange={(e) => setSelectedLiquidationId(Number(e.target.value))}
-              >
-                {liquidations.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {periodLabel(l)} · {statusLabel(l.status)}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {mainSection === "weekly" ? (
+              <div className="space-y-1.5">
+                <Label className="text-xs">Periodo semanal</Label>
+                <select
+                  className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                  value={selectedLiquidationId ?? ""}
+                  onChange={(e) => setSelectedLiquidationId(Number(e.target.value))}
+                >
+                  {liquidations.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {liquidationPendingIds.has(l.id) ? "● " : ""}
+                      {periodLabel(l)} · {statusLabel(l.status)}
+                      {liquidationPendingIds.has(l.id) ? " · pendiente" : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
           </div>
         </div>
       </section>
+
+      <div className="flex flex-wrap gap-2 rounded-lg border bg-muted/20 p-1">
+        <Button
+          type="button"
+          size="sm"
+          variant={mainSection === "weekly" ? "default" : "ghost"}
+          className="gap-2"
+          onClick={() => setMainSection("weekly")}
+        >
+          <CalendarDays className="h-4 w-4" />
+          Liquidacion semanal
+        </Button>
+        {role !== "rider" ? (
+          <Button
+            type="button"
+            size="sm"
+            variant={mainSection === "daily" ? "default" : "ghost"}
+            className="gap-2"
+            onClick={() => setMainSection("daily")}
+          >
+            <Banknote className="h-4 w-4" />
+            Compensacion diaria
+          </Button>
+        ) : null}
+      </div>
 
       {error ? (
         <div className="flex items-start gap-2 rounded-lg border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive">
@@ -492,12 +667,36 @@ export default function LiquidationsDashboard({
         </div>
       ) : null}
 
-      <div className="grid gap-3 md:grid-cols-4">
-        <Metric icon={UserCircle2} label="A motos" value={formatMoney(totalRiders)} />
-        <Metric icon={Store} label="Costo comercios" value={formatMoney(totalBusinessCosts)} />
-        <Metric icon={Send} label="Comercios pagan" value={formatMoney(totalCashToPay)} />
-        <Metric icon={Banknote} label="Comercios cobran" value={formatMoney(totalCashToReceive)} />
+      {mainSection === "weekly" ? (
+        <>
+      <div className={`grid gap-3 ${isAdmin ? "md:grid-cols-2" : "md:grid-cols-1"}`}>
+        {isAdmin ? <Metric icon={UserCircle2} label="A motos" value={formatMoney(totalRiders)} /> : null}
+        <Metric
+          icon={Store}
+          label={isAdmin ? "Costo comercios" : "Mi costo semanal"}
+          value={formatMoney(isAdmin ? totalBusinessCosts : myWeeklyCost)}
+        />
       </div>
+
+      {weeklyAudit ? (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <AuditMetric label="Pedidos del pool" value={String(weeklyAudit.poolDeliveries)} />
+          <AuditMetric label="Mis pedidos" value={String(weeklyAudit.myDeliveries)} />
+          <AuditMetric label="Horas moto pool" value={`${weeklyAudit.poolHours.toFixed(1)} h`} />
+          <AuditMetric label="Costo total pool" value={formatMoney(weeklyAudit.costoTotalPool)} />
+          <AuditMetric label="Mi parte fija" value={formatMoney(weeklyAudit.myEqualShare)} />
+          <AuditMetric label="Mi parte por pedidos" value={formatMoney(weeklyAudit.myDynamicShare)} />
+          <AuditMetric
+            label="Ratio reparto fijo"
+            value={
+              weeklyAudit.equalShareRatio != null
+                ? `${(Number(weeklyAudit.equalShareRatio) * 100).toFixed(0)}%`
+                : "-"
+            }
+          />
+          <AuditMetric label="Entregas periodo" value={String(weeklyAudit.deliveredCount)} />
+        </div>
+      ) : null}
 
       {selectedLiquidation && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/25 px-4 py-3 text-sm">
@@ -506,116 +705,128 @@ export default function LiquidationsDashboard({
             {honorarios?.preview ? " · preview en vivo" : ""}
           </span>
           <span className="text-muted-foreground">
-            {summary ? `${summary.delivered_count} entregas · ${formatMoney(summary.cash_collected)} efectivo` : ""}
+            {summary ? `${summary.delivered_count} entregas en el periodo` : ""}
           </span>
         </div>
       )}
 
-      <section className="grid gap-6 xl:grid-cols-[1fr_1fr]">
-        <Panel icon={UserCircle2} title={role === "rider" ? "Mi cobro" : "Honorarios a repartidores"}>
+      {isAdmin && (
+        <div className="flex flex-wrap gap-2 rounded-lg border bg-muted/20 p-1">
+          <Button
+            type="button"
+            size="sm"
+            variant={adminTab === "riders" ? "default" : "ghost"}
+            className="gap-2"
+            onClick={() => setAdminTab("riders")}
+          >
+            <UserCircle2 className="h-4 w-4" />
+            Repartidores
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={adminTab === "businesses" ? "default" : "ghost"}
+            className="gap-2"
+            onClick={() => setAdminTab("businesses")}
+          >
+            <Store className="h-4 w-4" />
+            Comercios
+          </Button>
+        </div>
+      )}
+
+      {isAdmin && adminTab === "riders" && (
+        <Panel icon={UserCircle2} title="Pagos a repartidores">
           <div className="space-y-3">
-            {riderLines.length === 0 ? (
+            {isAdmin ? (
+              <div className="flex flex-wrap gap-2">
+                {[
+                  ["all", "Todos"],
+                  ["unpaid", "No pagados"],
+                  ["paid", "Pagados"],
+                ].map(([key, label]) => (
+                  <Button
+                    key={key}
+                    type="button"
+                    size="sm"
+                    variant={riderFilter === key ? "default" : "outline"}
+                    className="h-8 text-xs"
+                    onClick={() => setRiderFilter(key as typeof riderFilter)}
+                  >
+                    {label}
+                  </Button>
+                ))}
+              </div>
+            ) : null}
+            {filteredRiderLines.length === 0 ? (
               <EmptyLine text="Sin honorarios calculados para este periodo." />
             ) : (
-              riderLines.map((r) => {
+              filteredRiderLines.map((r) => {
                 const payout = riderPayoutById.get(r.rider_id)
-                const state = riderPayoutStatus[r.rider_id] ?? "PENDING"
+                const payment = riderPaymentById.get(r.rider_id)
+                const state = payment?.status ?? "PENDING"
                 return (
-                  <div key={r.rider_id} className="rounded-lg border bg-background p-4">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div key={r.rider_id} className="rounded-lg border bg-background p-4 shadow-sm">
+                    <div className="grid gap-3 md:grid-cols-[1fr_auto] md:items-start">
                       <div className="min-w-0">
                         <p className="truncate font-semibold">{r.rider_name}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {r.hours_billed} h · {r.slots_completed} turnos · neto {formatMoney(r.net_honorario)}
+                        <p className="mt-1 text-2xl font-black tracking-tight sm:text-3xl">{formatMoney(r.net_honorario)}</p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {r.hours_billed} h · {r.slots_completed} turnos · bruto {formatMoney(r.gross_honorario)}
                         </p>
                       </div>
-                      <Badge variant={state === "PAID" ? "default" : "secondary"}>{statusLabel(state)}</Badge>
-                    </div>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      {isAdmin ? (
-                        <>
-                          <IconButton label="Copiar importe" icon={Clipboard} onClick={() => void copy("Importe", r.net_honorario)} />
-                          <IconButton label="Copiar CBU" icon={Landmark} onClick={() => void copy("CBU", payout?.payout_cbu)} disabled={!payout?.payout_cbu} />
-                          <select
-                            className="h-9 rounded-md border border-input bg-background px-2 text-xs"
-                            value={state}
-                            onChange={(e) => setRiderStatus(r, e.target.value)}
-                          >
-                            <option value="PENDING">Pendiente</option>
-                            <option value="PAID">Pagado</option>
-                          </select>
-                        </>
-                      ) : null}
-                      <IconButton
-                        label="Ver detalle"
-                        icon={Eye}
-                        onClick={() => setDetail({ kind: "rider", line: r, payout })}
-                      />
-                    </div>
-                  </div>
-                )
-              })
-            )}
-          </div>
-        </Panel>
-
-        <Panel icon={Store} title={isAdmin ? "Comercios y efectivo" : "Mi comercio con el pool"}>
-          <div className="space-y-3">
-            {cashLines.length === 0 ? (
-              <EmptyLine text="Sin saldos de efectivo para este periodo." />
-            ) : (
-              cashLines.map((line) => {
-                const transfer = transferByBusiness.get(line.business_id)
-                const payout = businessPayoutById.get(line.business_id)
-                const shouldCopyBusinessCbu = isAdmin && line.action === "RECEIVE_FROM_ADMIN"
-                const shouldCopyAdminCbu = !isAdmin && line.action === "PAY_TO_ADMIN"
-                return (
-                  <div key={line.business_id} className="rounded-lg border bg-background p-4">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="truncate font-semibold">{line.business_name}</p>
-                        <p className="text-xs text-muted-foreground">
-                          Balance {formatMoney(line.net_balance)} · {cashActionText(line)}
-                        </p>
+                      <div className="flex flex-wrap items-center gap-2 md:justify-end">
+                        <Badge variant={state === "PAID" ? "default" : "secondary"}>{statusLabel(state)}</Badge>
+                        {payment?.paid_at ? (
+                          <span className="text-xs text-muted-foreground">{formatDateTime(payment.paid_at)}</span>
+                        ) : null}
                       </div>
-                      <Badge variant={transfer?.status === "APPROVED" || transfer?.status === "PAID" ? "default" : "secondary"}>
-                        {transfer ? statusLabel(transfer.status) : "Sin transferencia"}
-                      </Badge>
                     </div>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <IconButton label="Copiar importe" icon={Clipboard} onClick={() => void copy("Importe", Math.abs(line.net_balance))} disabled={line.action === "BALANCED"} />
-                      {shouldCopyBusinessCbu ? (
-                        <IconButton label="Copiar CBU" icon={Landmark} onClick={() => void copy("CBU", payout?.payout_cbu)} disabled={!payout?.payout_cbu} />
-                      ) : null}
-                      {shouldCopyAdminCbu ? (
-                        <IconButton label="Copiar CBU" icon={Landmark} onClick={() => void copy("CBU", payoutInfo?.admin_payout_cbu)} disabled={!payoutInfo?.admin_payout_cbu} />
-                      ) : null}
-                      {transfer && canUploadTransferProof(transfer, isAdmin) ? (
-                        <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-3 text-xs font-medium shadow-sm hover:bg-muted">
-                          <FileImage className="h-3.5 w-3.5" />
-                          Comprobante
-                          <Input
-                            type="file"
-                            accept="image/*,application/pdf"
-                            className="hidden"
-                            disabled={busyTransferId === transfer.id}
-                            onChange={(e) => void uploadProof(transfer, e.target.files?.[0])}
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap gap-2">
+                        {isAdmin ? (
+                          <>
+                            <IconButton label="Copiar importe" icon={Clipboard} onClick={() => void copy("Importe", r.net_honorario)} />
+                            <IconButton label="Copiar CBU" icon={Landmark} onClick={() => void copy("CBU", payout?.payout_cbu)} disabled={!payout?.payout_cbu} />
+                          </>
+                        ) : null}
+                        <IconButton
+                          label="Ver detalle"
+                          icon={Eye}
+                          onClick={() => setDetail({ kind: "rider", line: r, payout })}
+                        />
+                        {payment?.has_proof ? (
+                          <IconButton
+                            label="Ver comprobante"
+                            icon={Eye}
+                            onClick={() => void viewRiderPayoutProof(r.rider_id)}
                           />
-                        </label>
-                      ) : null}
-                      {isAdmin && transfer?.status === "PROOF_SUBMITTED" ? (
-                        <>
-                          <IconButton label="Aprobar" icon={Check} onClick={() => void reviewTransfer(transfer, true)} />
-                          <Button size="sm" variant="outline" className="h-9 text-xs" onClick={() => void reviewTransfer(transfer, false)}>
-                            Rechazar
+                        ) : null}
+                      </div>
+                      {isAdmin && state !== "PAID" ? (
+                        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+                          <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-3 text-xs font-medium shadow-sm hover:bg-muted">
+                            <FileImage className="h-3.5 w-3.5" />
+                            Adjuntar evidencia
+                            <Input
+                              type="file"
+                              accept="image/*,application/pdf"
+                              className="hidden"
+                              disabled={busyRiderId === r.rider_id}
+                              onChange={(e) => void uploadRiderPayoutProof(r, e.target.files?.[0])}
+                            />
+                          </label>
+                          <Button
+                            type="button"
+                            size="sm"
+                            className="h-9 text-xs"
+                            disabled={busyRiderId === r.rider_id}
+                            onClick={() => void markRiderPaid(r)}
+                          >
+                            {busyRiderId === r.rider_id ? "Registrando…" : "Ya pagué"}
                           </Button>
-                        </>
+                        </div>
                       ) : null}
-                      <IconButton
-                        label="Ver detalle"
-                        icon={Eye}
-                        onClick={() => setDetail({ kind: "cash", line, transfer, payout })}
-                      />
                     </div>
                   </div>
                 )
@@ -623,33 +834,142 @@ export default function LiquidationsDashboard({
             )}
           </div>
         </Panel>
-      </section>
+      )}
 
-      {role !== "rider" ? (
-        <Panel icon={ReceiptText} title={isAdmin ? "Detalle de costos por comercio" : "Detalle de mi costo"}>
-          <div className="grid gap-3 md:grid-cols-2">
-            {businessCostLines.map((line) => (
-              <button
-                key={line.business_id}
-                type="button"
-                className="rounded-lg border bg-background p-4 text-left transition hover:border-primary/30 hover:bg-muted/20"
-                onClick={() => setDetail({ kind: "business-cost", line })}
-              >
-                <p className="font-semibold">{line.business_name}</p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {line.deliveries_count} entregas · total {formatMoney(line.total_cost)}
-                </p>
-                <p className="mt-3 text-xs text-muted-foreground">
-                  Igualitario {formatMoney(line.equal_share)} · Dinamico {formatMoney(line.dynamic_share)}
-                </p>
-              </button>
-            ))}
+      {(!isAdmin || adminTab === "businesses") && (
+        <Panel
+          icon={Store}
+          title={isAdmin ? "Costo del servicio por comercio" : "Mi costo semanal del servicio"}
+          description="Honorarios de motos repartidos entre comercios del pool. No incluye efectivo (ver Compensacion diaria)."
+        >
+          <div className="space-y-3">
+            {businessCostLines.length === 0 ? (
+              <EmptyLine text="Sin costo de servicio calculado para este periodo." />
+            ) : (
+              businessCostLines.map((line) => {
+                const servicePayment = businessServicePaymentById.get(line.business_id)
+                const payStatus = servicePayment?.status ?? "PENDING"
+                const canDeclare = !isAdmin && isPaymentActionRequired(payStatus)
+                const canUpload =
+                  !isAdmin &&
+                  (isPaymentActionRequired(payStatus) || isPaymentAwaitingReview(payStatus))
+                const adminCanApprove =
+                  isAdmin &&
+                  (payStatus === "PENDING" || payStatus === "PROOF_SUBMITTED")
+                const adminCanReject = isAdmin && payStatus === "PROOF_SUBMITTED"
+                return (
+                  <PaymentObligationCard
+                    key={line.business_id}
+                    title={line.business_name}
+                    subtitle="Pagar al administrador (servicio semanal)"
+                    amount={line.total_cost}
+                    tone="pay"
+                    status={payStatus}
+                    rejectionReason={servicePayment?.rejection_reason}
+                    busy={busyBusinessId === line.business_id}
+                    extraBadges={<Badge variant="secondary">Semanal</Badge>}
+                    canDeclarePaid={canDeclare}
+                    canUploadProof={canUpload}
+                    canViewProof={Boolean(servicePayment?.has_proof)}
+                    adminCanApprove={adminCanApprove}
+                    adminCanReject={adminCanReject}
+                    onDeclarePaid={() => void submitBusinessServicePayment(line.business_id)}
+                    onUploadProof={(file) => void uploadBusinessServiceProof(line.business_id, file)}
+                    onViewProof={() => void viewBusinessServiceProof(line.business_id)}
+                    onCopyAmount={() => void copy("Importe", line.total_cost)}
+                    onCopyCbu={
+                      !isAdmin
+                        ? () =>
+                            void copy("CBU", payoutInfo?.admin_payout_alias ?? payoutInfo?.admin_payout_cbu)
+                        : undefined
+                    }
+                    copyCbuDisabled={!payoutInfo?.admin_payout_cbu && !payoutInfo?.admin_payout_alias}
+                    onViewDetail={() => setDetail({ kind: "business-service", line })}
+                    onApprove={() => void reviewBusinessServicePayment(line.business_id, true)}
+                    onReject={() => setRejectBusinessId(line.business_id)}
+                  />
+                )
+              })
+            )}
           </div>
         </Panel>
-      ) : null}
+      )}
 
-      <DetailDialog detail={detail} onOpenChange={(open) => !open && setDetail(null)} />
+        </>
+      ) : (
+        <Panel
+          icon={Banknote}
+          title={isAdmin ? "Compensacion diaria de efectivo" : "Mi compensacion de hoy"}
+          description="Efectivo cobrado y rendido entre comercios. Acá subis comprobantes y ves el detalle del calculo."
+        >
+          {isAdmin ? (
+            <PoolDailyCashCompensationSection
+              poolId={pool.id}
+              authFetch={authFetch}
+              onMessage={(message) => {
+                setCopyHint(message)
+                window.setTimeout(() => setCopyHint(null), 1800)
+              }}
+            />
+          ) : (
+            <DailyCashCompensationBusinessPanel
+              poolId={pool.id}
+              myBusinessIds={pool.myBusinessIds}
+              authFetch={authFetch}
+              onMessage={(message) => {
+                setCopyHint(message)
+                window.setTimeout(() => setCopyHint(null), 1800)
+              }}
+            />
+          )}
+        </Panel>
+      )}
+
+      <DetailDialog detail={detail} isAdmin={isAdmin} onOpenChange={(open) => !open && setDetail(null)} />
+
+      <Dialog open={rejectBusinessId != null} onOpenChange={(open) => !open && setRejectBusinessId(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Rechazar comprobante</DialogTitle>
+            <DialogDescription>Indicá el motivo para que el comercio pueda volver a subir el pago.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <Label htmlFor="reject-reason">Motivo</Label>
+            <Input
+              id="reject-reason"
+              value={rejectReason}
+              onChange={(e) => setRejectReason(e.target.value)}
+              placeholder="Ej: importe incorrecto, CBU distinto..."
+            />
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setRejectBusinessId(null)}>
+                Cancelar
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={rejectBusinessId == null || busyBusinessId != null}
+                onClick={() =>
+                  rejectBusinessId != null &&
+                  void reviewBusinessServicePayment(rejectBusinessId, false, rejectReason || "Rechazado")
+                }
+              >
+                Rechazar
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
+  )
+}
+
+function AuditMetric({ label, value }: { label: string; value: string }) {
+  return (
+    <Card className="rounded-lg border bg-card p-3 shadow-sm">
+      <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{label}</p>
+      <p className="mt-1 text-lg font-bold tabular-nums">{value}</p>
+    </Card>
   )
 }
 
@@ -672,17 +992,22 @@ function Metric({ icon: Icon, label, value }: { icon: ComponentType<{ className?
 function Panel({
   icon: Icon,
   title,
+  description,
   children,
 }: {
   icon: ComponentType<{ className?: string }>
   title: string
+  description?: string
   children: ReactNode
 }) {
   return (
     <Card className="overflow-hidden rounded-lg border bg-card shadow-sm">
       <div className="flex items-center gap-2 border-b bg-muted/25 px-4 py-3">
         <Icon className="h-4 w-4 text-muted-foreground" />
-        <h2 className="font-semibold">{title}</h2>
+        <div>
+          <h2 className="font-semibold">{title}</h2>
+          {description ? <p className="mt-0.5 text-xs text-muted-foreground">{description}</p> : null}
+        </div>
       </div>
       <div className="p-4">{children}</div>
     </Card>
@@ -712,24 +1037,36 @@ function EmptyLine({ text }: { text: string }) {
   return <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">{text}</p>
 }
 
-function cashActionText(line: CashBalanceLine) {
-  if (line.action === "PAY_TO_ADMIN") return "paga al admin"
-  if (line.action === "RECEIVE_FROM_ADMIN") return "cobra del admin"
-  return "sin movimiento"
+function BusinessServiceDetail({ line }: { line: BusinessCostLine }) {
+  return (
+    <div className="space-y-4">
+      <DetailHeader
+        title={line.business_name}
+        subtitle={`Costo del servicio: ${formatMoney(line.total_cost)}`}
+        badges={[`${line.deliveries_count} entregas`, "Liquidacion semanal"]}
+      />
+      <SettlementAccount
+        title="Reparto del costo del pool"
+        rows={[
+          { label: "Parte igualitaria", amount: line.equal_share, sign: "plus" },
+          { label: "Parte por entregas", amount: line.dynamic_share, sign: "plus" },
+        ]}
+        totalLabel="Total a pagar"
+        totalAmount={line.total_cost}
+      />
+      <p className="text-sm text-muted-foreground">
+        Este monto cubre las horas de motos del pool en la semana. El efectivo cobrado por pedidos se compensa por separado en la pestaña Compensacion diaria.
+      </p>
+    </div>
+  )
 }
-
-function canUploadTransferProof(transfer: CashCompensationTransfer, isAdmin: boolean) {
-  if (transfer.direction === "BUSINESS_TO_ADMIN") {
-    return !isAdmin && (transfer.status === "PENDING" || transfer.status === "REJECTED")
-  }
-  return isAdmin && transfer.status === "PENDING"
-}
-
 function DetailDialog({
   detail,
+  isAdmin,
   onOpenChange,
 }: {
   detail: DetailTarget
+  isAdmin: boolean
   onOpenChange: (open: boolean) => void
 }) {
   return (
@@ -741,61 +1078,104 @@ function DetailDialog({
         </DialogHeader>
         {detail?.kind === "rider" ? (
           <div className="space-y-4">
-            <DetailHeader title={detail.line.rider_name} subtitle={`Neto ${formatMoney(detail.line.net_honorario)}`} />
+            <DetailHeader
+              title={detail.line.rider_name}
+              subtitle={`Neto a cobrar: ${formatMoney(detail.line.net_honorario)}`}
+              badges={[
+                `${detail.line.hours_billed} h facturadas`,
+                `${detail.line.slots_completed} turnos`,
+              ]}
+            />
+            <SettlementAccount
+              title="Calculo del honorario"
+              rows={[
+                { label: "Bruto por horas", amount: detail.line.gross_honorario, sign: "plus" },
+                { label: "Penalizaciones", amount: detail.line.penalties_total, sign: "minus" },
+                { label: "Bonificaciones", amount: detail.line.bonuses_total, sign: "plus" },
+                { label: "Compensacion por efectivo", amount: detail.line.cash_compensation, sign: "minus" },
+              ]}
+              totalLabel="Neto a cobrar"
+              totalAmount={detail.line.net_honorario}
+            />
             <DetailGrid
               rows={[
-                ["Horas facturadas", String(detail.line.hours_billed)],
-                ["Turnos completados", String(detail.line.slots_completed)],
-                ["Bruto", formatMoney(detail.line.gross_honorario)],
-                ["Penalizaciones", formatMoney(detail.line.penalties_total)],
-                ["Bonificaciones", formatMoney(detail.line.bonuses_total)],
-                ["Compensacion efectivo", formatMoney(detail.line.cash_compensation)],
                 ["CBU", detail.payout?.payout_cbu ?? "No informado"],
                 ["Alias", detail.payout?.payout_alias ?? "No informado"],
               ]}
             />
           </div>
         ) : null}
-        {detail?.kind === "business-cost" ? (
-          <div className="space-y-4">
-            <DetailHeader title={detail.line.business_name} subtitle={`Costo total ${formatMoney(detail.line.total_cost)}`} />
-            <DetailGrid
-              rows={[
-                ["Entregas", String(detail.line.deliveries_count)],
-                ["Parte igualitaria", formatMoney(detail.line.equal_share)],
-                ["Parte dinamica", formatMoney(detail.line.dynamic_share)],
-                ["Total", formatMoney(detail.line.total_cost)],
-              ]}
-            />
-          </div>
-        ) : null}
-        {detail?.kind === "cash" ? (
-          <div className="space-y-4">
-            <DetailHeader title={detail.line.business_name} subtitle={`Balance ${formatMoney(detail.line.net_balance)}`} />
-            <DetailGrid
-              rows={[
-                ["Efectivo origen", formatMoney(detail.line.cash_origin_total)],
-                ["Efectivo destino", formatMoney(detail.line.cash_destination_total)],
-                ["Accion", cashActionText(detail.line)],
-                ["Estado", detail.transfer ? statusLabel(detail.transfer.status) : "Sin transferencia"],
-                ["Comprobante", detail.transfer?.has_proof ? "Cargado" : "No cargado"],
-                ["Subido", formatDateTime(detail.transfer?.proof_uploaded_at)],
-                ["CBU comercio", detail.payout?.payout_cbu ?? "No informado"],
-                ["Alias comercio", detail.payout?.payout_alias ?? "No informado"],
-              ]}
-            />
-          </div>
+        {detail?.kind === "business-service" ? (
+          <BusinessServiceDetail line={detail.line} />
         ) : null}
       </DialogContent>
     </Dialog>
   )
 }
 
-function DetailHeader({ title, subtitle }: { title: string; subtitle: string }) {
+function DetailHeader({
+  title,
+  subtitle,
+  badges,
+}: {
+  title: string
+  subtitle: string
+  badges?: string[]
+}) {
   return (
     <div className="rounded-lg border bg-muted/25 p-4">
       <p className="font-semibold">{title}</p>
       <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
+      {badges && badges.length > 0 ? (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {badges.map((badge) => (
+            <Badge key={badge} variant="secondary">
+              {badge}
+            </Badge>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+type AccountRow = {
+  label: string
+  amount: number
+  sign: "plus" | "minus" | "info"
+}
+
+function SettlementAccount({
+  title,
+  rows,
+  totalLabel,
+  totalAmount,
+}: {
+  title: string
+  rows: AccountRow[]
+  totalLabel: string
+  totalAmount: number
+}) {
+  return (
+    <div className="overflow-hidden rounded-lg border">
+      <div className="border-b bg-muted/20 px-4 py-2">
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</p>
+      </div>
+      <div className="divide-y">
+        {rows.map((row) => (
+          <div key={row.label} className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
+            <span className="text-muted-foreground">{row.label}</span>
+            <span className="font-medium tabular-nums">
+              {row.sign === "plus" ? "+" : row.sign === "minus" ? "−" : ""}
+              {formatMoney(row.amount)}
+            </span>
+          </div>
+        ))}
+        <div className="flex items-center justify-between gap-4 bg-muted/15 px-4 py-3">
+          <span className="font-semibold">{totalLabel}</span>
+          <span className="text-lg font-black tabular-nums">{formatMoney(totalAmount)}</span>
+        </div>
+      </div>
     </div>
   )
 }

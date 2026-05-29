@@ -230,10 +230,10 @@ public class CashCompensationService {
 
     @Transactional(readOnly = true)
     public List<CashCompensationCycleDTO> listCycles(long poolId, Authentication authentication) {
-        assertPoolAdmin(poolId, authentication);
+        assertPoolMember(poolId, authentication);
         Pool pool = loadPool(poolId);
         return cycleJpaDao.findByPoolId(poolId, 50).stream()
-            .map(c -> toCycleDto(pool, c, transferJpaDao.findByCycleId(c.getId())))
+            .map(c -> toCycleDto(pool, c, filterTransfersForUser(c, authentication)))
             .toList();
     }
 
@@ -263,7 +263,8 @@ public class CashCompensationService {
         if (transfer.getDirection() == CashCompensationTransferDirection.BUSINESS_TO_ADMIN) {
             assertOwnsBusiness(transfer.getBusiness().getId(), authentication);
             if (transfer.getStatus() != CashCompensationTransferStatus.PENDING
-                && transfer.getStatus() != CashCompensationTransferStatus.REJECTED) {
+                && transfer.getStatus() != CashCompensationTransferStatus.REJECTED
+                && transfer.getStatus() != CashCompensationTransferStatus.PROOF_SUBMITTED) {
                 throw new IllegalArgumentException("La transferencia no admite comprobante en este estado");
             }
         } else {
@@ -292,10 +293,12 @@ public class CashCompensationService {
         transfer.setProofUploadedByAuthUserId(authSub);
 
         if (transfer.getDirection() == CashCompensationTransferDirection.BUSINESS_TO_ADMIN) {
-            transfer.setStatus(CashCompensationTransferStatus.PROOF_SUBMITTED);
-            transfer.setRejectionReason(null);
-            transfer.setReviewedAt(null);
-            transfer.setReviewedByAuthUserId(null);
+            if (transfer.getStatus() != CashCompensationTransferStatus.PROOF_SUBMITTED) {
+                transfer.setStatus(CashCompensationTransferStatus.PROOF_SUBMITTED);
+                transfer.setRejectionReason(null);
+                transfer.setReviewedAt(null);
+                transfer.setReviewedByAuthUserId(null);
+            }
         } else {
             transfer.setStatus(CashCompensationTransferStatus.PAID);
             Business business = transfer.getBusiness();
@@ -331,6 +334,29 @@ public class CashCompensationService {
             .orElseThrow(NotFoundException::new);
     }
 
+    public CashCompensationTransferDTO submitPayment(long transferId, Authentication authentication) {
+        CashCompensationTransfer transfer = loadTransfer(transferId);
+        CashCompensationCycle cycle = transfer.getCycle();
+        Pool pool = cycle.getPool();
+
+        if (transfer.getDirection() != CashCompensationTransferDirection.BUSINESS_TO_ADMIN) {
+            throw new IllegalArgumentException("Solo el comercio puede declarar pagos al administrador");
+        }
+        assertOwnsBusiness(transfer.getBusiness().getId(), authentication);
+        if (transfer.getStatus() != CashCompensationTransferStatus.PENDING
+            && transfer.getStatus() != CashCompensationTransferStatus.REJECTED) {
+            throw new IllegalArgumentException("La transferencia no admite declarar pago en este estado");
+        }
+
+        transfer.setStatus(CashCompensationTransferStatus.PROOF_SUBMITTED);
+        transfer.setRejectionReason(null);
+        transfer.setReviewedAt(null);
+        transfer.setReviewedByAuthUserId(null);
+        transferJpaDao.merge(transfer);
+        refreshCycleStatus(cycle);
+        return toTransferDto(pool, cycle, transfer);
+    }
+
     public CashCompensationTransferDTO reviewTransfer(
         long transferId,
         CashCompensationReviewDTO review,
@@ -344,8 +370,13 @@ public class CashCompensationService {
         if (transfer.getDirection() != CashCompensationTransferDirection.BUSINESS_TO_ADMIN) {
             throw new IllegalArgumentException("Solo se revisan transferencias entrantes al admin");
         }
-        if (transfer.getStatus() != CashCompensationTransferStatus.PROOF_SUBMITTED) {
-            throw new IllegalArgumentException("No hay comprobante pendiente de revisión");
+        if (Boolean.TRUE.equals(review.approved())) {
+            if (transfer.getStatus() != CashCompensationTransferStatus.PENDING
+                && transfer.getStatus() != CashCompensationTransferStatus.PROOF_SUBMITTED) {
+                throw new IllegalArgumentException("No hay pago pendiente de confirmar");
+            }
+        } else if (transfer.getStatus() != CashCompensationTransferStatus.PROOF_SUBMITTED) {
+            throw new IllegalArgumentException("Solo se puede rechazar un pago declarado por el comercio");
         }
 
         String authSub = AuthUserIds.jwtSubject(authentication).orElse(null);

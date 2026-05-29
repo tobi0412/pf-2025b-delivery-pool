@@ -67,8 +67,9 @@ public class CashBalanceService {
                     business.getName(),
                     origin,
                     destination,
+                    BigDecimal.ZERO,
                     net,
-                    resolveAction(net)
+                    resolveCashAction(net)
                 );
             })
             .toList();
@@ -92,12 +93,58 @@ public class CashBalanceService {
         );
     }
 
-    private static CashBalanceSnapshot.CashBalanceAction resolveAction(BigDecimal net) {
-        if (net.compareTo(BigDecimal.ZERO) > 0) {
+    /**
+     * Saldo de liquidación = posición de efectivo − costo del servicio.
+     * Positivo: el admin transfiere al comercio. Negativo: el comercio transfiere al admin.
+     */
+    public CashBalanceSnapshot withSettlementBalance(
+        CashBalanceSnapshot snapshot,
+        Map<Long, BigDecimal> serviceCostsByBusiness
+    ) {
+        List<CashBalanceSnapshot.CashBalanceLine> lines = snapshot.lines().stream()
+            .map(line -> {
+                BigDecimal serviceCost = serviceCostsByBusiness.getOrDefault(line.businessId(), BigDecimal.ZERO);
+                BigDecimal cashPosition = line.cashOriginTotal().subtract(line.cashDestinationTotal());
+                BigDecimal settlementBalance = cashPosition.subtract(serviceCost);
+                return new CashBalanceSnapshot.CashBalanceLine(
+                    line.businessId(),
+                    line.businessName(),
+                    line.cashOriginTotal(),
+                    line.cashDestinationTotal(),
+                    serviceCost,
+                    settlementBalance,
+                    resolveSettlementAction(settlementBalance)
+                );
+            })
+            .toList();
+        return new CashBalanceSnapshot(
+            snapshot.poolId(),
+            snapshot.liquidationId(),
+            snapshot.periodStart(),
+            snapshot.periodEnd(),
+            lines,
+            snapshot.poolCashCollectedTotal(),
+            snapshot.poolCashSettledConfirmedTotal(),
+            snapshot.reconciliationOk()
+        );
+    }
+
+    private static CashBalanceSnapshot.CashBalanceAction resolveCashAction(BigDecimal cashNet) {
+        if (cashNet.compareTo(BigDecimal.ZERO) > 0) {
             return CashBalanceSnapshot.CashBalanceAction.PAY_TO_ADMIN;
         }
-        if (net.compareTo(BigDecimal.ZERO) < 0) {
+        if (cashNet.compareTo(BigDecimal.ZERO) < 0) {
             return CashBalanceSnapshot.CashBalanceAction.RECEIVE_FROM_ADMIN;
+        }
+        return CashBalanceSnapshot.CashBalanceAction.BALANCED;
+    }
+
+    private static CashBalanceSnapshot.CashBalanceAction resolveSettlementAction(BigDecimal settlementBalance) {
+        if (settlementBalance.compareTo(BigDecimal.ZERO) > 0) {
+            return CashBalanceSnapshot.CashBalanceAction.RECEIVE_FROM_ADMIN;
+        }
+        if (settlementBalance.compareTo(BigDecimal.ZERO) < 0) {
+            return CashBalanceSnapshot.CashBalanceAction.PAY_TO_ADMIN;
         }
         return CashBalanceSnapshot.CashBalanceAction.BALANCED;
     }

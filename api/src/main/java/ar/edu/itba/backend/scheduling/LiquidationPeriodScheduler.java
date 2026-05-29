@@ -58,7 +58,29 @@ public class LiquidationPeriodScheduler {
         if (!properties.isEnabled()) {
             return;
         }
-        openCurrentWeekForAllPools(LocalDate.now());
+        LocalDate today = LocalDate.now();
+        closeOverdueOpenLiquidationsForAllPools(today);
+        openCurrentWeekForAllPools(today);
+    }
+
+    private void closeOverdueOpenLiquidationsForAllPools(LocalDate today) {
+        LocalDate currentMonday = today.with(DayOfWeek.MONDAY);
+        LocalDateTime cutoff = currentMonday.atStartOfDay();
+        for (Pool pool : activePools()) {
+            for (Liquidation overdue : liquidationJpaDao.findOpenEndingBefore(pool.getId(), cutoff)) {
+                try {
+                    liquidationService.close(overdue.getId());
+                    log.info("liquidation_startup_close_overdue_ok pool={} liquidation={}", pool.getId(), overdue.getId());
+                } catch (Exception e) {
+                    log.warn(
+                        "liquidation_startup_close_overdue_failed pool={} liquidation={}: {}",
+                        pool.getId(),
+                        overdue.getId(),
+                        e.getMessage()
+                    );
+                }
+            }
+        }
     }
 
     private void closePreviousWeekForAllPools(LocalDate today) {

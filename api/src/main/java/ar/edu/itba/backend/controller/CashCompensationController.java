@@ -53,7 +53,7 @@ public class CashCompensationController {
     }
 
     @GetMapping("/pools/{poolId}/cash-compensation/cycles")
-    @PreAuthorize("@poolAuthz.isPoolAdmin(authentication, #poolId)")
+    @PreAuthorize("@poolAuthz.canViewPoolRoster(authentication, #poolId)")
     public ResponseEntity<List<CashCompensationCycleDTO>> listCycles(
         @PathVariable long poolId,
         Authentication authentication
@@ -99,6 +99,14 @@ public class CashCompensationController {
         Authentication authentication
     ) {
         return ResponseEntity.ok(cashCompensationService.forceCloseCycle(poolId, cycleId, authentication));
+    }
+
+    @PostMapping("/cash-compensation/transfers/{id}/submit-payment")
+    public ResponseEntity<CashCompensationTransferDTO> submitPayment(
+        @PathVariable long id,
+        Authentication authentication
+    ) {
+        return ResponseEntity.ok(cashCompensationService.submitPayment(id, authentication));
     }
 
     @PostMapping(value = "/cash-compensation/transfers/{id}/proof", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

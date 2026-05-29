@@ -37,6 +37,8 @@ public record CashBalanceSnapshot(
         BigDecimal cashOriginTotal,
         @JsonProperty("cash_destination_total")
         BigDecimal cashDestinationTotal,
+        @JsonProperty("service_cost")
+        BigDecimal serviceCost,
         @JsonProperty("net_balance")
         BigDecimal netBalance,
         @JsonProperty("action")

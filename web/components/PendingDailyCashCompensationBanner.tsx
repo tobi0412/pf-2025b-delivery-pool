@@ -123,10 +123,26 @@ export function PendingDailyCashCompensationBanner({
         body: form,
       })
       if (!res.ok) throw new Error(await res.text())
-      onAction?.("Comprobante enviado — queda en revisión")
+      onAction?.("Evidencia adjuntada")
       await load()
     } catch (e) {
-      onAction?.(e instanceof Error ? e.message : "No se pudo subir el comprobante")
+      onAction?.(e instanceof Error ? e.message : "No se pudo subir la evidencia")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const declarePaid = async (transferId: number) => {
+    setBusy(true)
+    try {
+      const res = await authFetch(`/api/cash-compensation/transfers/${transferId}/submit-payment`, {
+        method: "POST",
+      })
+      if (!res.ok) throw new Error(await res.text())
+      onAction?.("Pago declarado — queda en revisión")
+      await load()
+    } catch (e) {
+      onAction?.(e instanceof Error ? e.message : "No se pudo declarar el pago")
     } finally {
       setBusy(false)
     }
@@ -165,21 +181,31 @@ export function PendingDailyCashCompensationBanner({
                   ) : null}
                 </div>
               </div>
-              <label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-md bg-sky-600 px-3 py-2 text-sm font-medium text-white hover:bg-sky-700">
-                <Upload className="h-4 w-4" />
-                Subir comprobante
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,application/pdf"
-                  className="hidden"
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
                   disabled={busy}
-                  onChange={(e) => {
-                    const file = e.target.files?.[0]
-                    if (file) void uploadProof(t.id, file)
-                    e.target.value = ""
-                  }}
-                />
-              </label>
+                  onClick={() => void declarePaid(t.id)}
+                >
+                  Ya pagué
+                </Button>
+                <label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-md border border-sky-600 px-3 py-2 text-sm font-medium text-sky-800 hover:bg-sky-100 dark:text-sky-100 dark:hover:bg-sky-900/40">
+                  <Upload className="h-4 w-4" />
+                  Adjuntar evidencia
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,application/pdf"
+                    className="hidden"
+                    disabled={busy}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0]
+                      if (file) void uploadProof(t.id, file)
+                      e.target.value = ""
+                    }}
+                  />
+                </label>
+              </div>
             </div>
           )
         }

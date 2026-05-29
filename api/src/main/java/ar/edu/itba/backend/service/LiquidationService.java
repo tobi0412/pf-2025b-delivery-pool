@@ -1,31 +1,49 @@
 package ar.edu.itba.backend.service;
 
 import ar.edu.itba.backend.dto.BusinessCostosDTO;
+import ar.edu.itba.backend.dto.BusinessServicePaymentDTO;
 import ar.edu.itba.backend.dto.CashBalancePreviewDTO;
+import ar.edu.itba.backend.dto.CashCompensationReviewDTO;
 import ar.edu.itba.backend.dto.HonorarioPreviewDTO;
 import ar.edu.itba.backend.dto.LiquidationCreateDTO;
 import ar.edu.itba.backend.dto.LiquidationDTO;
 import ar.edu.itba.backend.dto.LiquidationSummaryDTO;
+import ar.edu.itba.backend.dto.RiderPayoutDTO;
 import ar.edu.itba.backend.exception.NotFoundException;
+import ar.edu.itba.backend.model.Business;
+import ar.edu.itba.backend.model.BusinessServicePayment;
 import ar.edu.itba.backend.model.CashBalanceSnapshot;
+import ar.edu.itba.backend.model.CashCompensationTransferStatus;
 import ar.edu.itba.backend.model.HonorarioSnapshot;
 import ar.edu.itba.backend.model.Liquidation;
 import ar.edu.itba.backend.model.LiquidationStatus;
 import ar.edu.itba.backend.model.PaymentType;
 import ar.edu.itba.backend.model.Pool;
+import ar.edu.itba.backend.model.Rider;
 import ar.edu.itba.backend.model.RiderHonorarioAdjustment;
+import ar.edu.itba.backend.model.RiderPayout;
+import ar.edu.itba.backend.model.RiderPayoutStatus;
 import ar.edu.itba.backend.persistence.BusinessJpaDao;
+import ar.edu.itba.backend.persistence.BusinessServicePaymentJpaDao;
 import ar.edu.itba.backend.persistence.LiquidationJpaDao;
 import ar.edu.itba.backend.persistence.OrderJpaDao;
 import ar.edu.itba.backend.persistence.PaymentJpaDao;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
 import ar.edu.itba.backend.persistence.RiderHonorarioAdjustmentJpaDao;
+import ar.edu.itba.backend.persistence.RiderJpaDao;
+import ar.edu.itba.backend.persistence.RiderPayoutJpaDao;
+import ar.edu.itba.backend.service.storage.CashCompensationProofStorage;
+import ar.edu.itba.backend.config.CashCompensationProperties;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 @Transactional
@@ -41,6 +59,11 @@ public class LiquidationService {
     private final EmailService emailService;
     private final BusinessJpaDao businessJpaDao;
     private final CashBalanceService cashBalanceService;
+    private final RiderPayoutJpaDao riderPayoutJpaDao;
+    private final RiderJpaDao riderJpaDao;
+    private final BusinessServicePaymentJpaDao businessServicePaymentJpaDao;
+    private final CashCompensationProofStorage proofStorage;
+    private final CashCompensationProperties cashCompensationProperties;
 
     public LiquidationService(
         LiquidationJpaDao liquidationJpaDao,
@@ -52,7 +75,12 @@ public class LiquidationService {
         RiderHonorarioAdjustmentJpaDao adjustmentJpaDao,
         EmailService emailService,
         BusinessJpaDao businessJpaDao,
-        CashBalanceService cashBalanceService
+        CashBalanceService cashBalanceService,
+        RiderPayoutJpaDao riderPayoutJpaDao,
+        RiderJpaDao riderJpaDao,
+        BusinessServicePaymentJpaDao businessServicePaymentJpaDao,
+        CashCompensationProofStorage proofStorage,
+        CashCompensationProperties cashCompensationProperties
     ) {
         this.liquidationJpaDao = liquidationJpaDao;
         this.poolJpaDao = poolJpaDao;
@@ -64,6 +92,11 @@ public class LiquidationService {
         this.emailService = emailService;
         this.businessJpaDao = businessJpaDao;
         this.cashBalanceService = cashBalanceService;
+        this.riderPayoutJpaDao = riderPayoutJpaDao;
+        this.riderJpaDao = riderJpaDao;
+        this.businessServicePaymentJpaDao = businessServicePaymentJpaDao;
+        this.proofStorage = proofStorage;
+        this.cashCompensationProperties = cashCompensationProperties;
     }
 
     public LiquidationDTO create(LiquidationCreateDTO dto) {
@@ -162,6 +195,287 @@ public class LiquidationService {
     @Transactional(readOnly = true)
     public CashBalancePreviewDTO cashBalanceMatrix(long liquidationId) {
         return cashBalances(liquidationId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<RiderPayoutDTO> riderPayouts(long liquidationId) {
+        HonorarioPreviewDTO h = honorarios(liquidationId);
+        Map<Long, RiderPayout> persisted = riderPayoutJpaDao.findByLiquidationId(liquidationId).stream()
+            .collect(Collectors.toMap(p -> p.getRider().getId(), Function.identity()));
+        return h.riders().stream()
+            .map(line -> {
+                RiderPayout payout = persisted.get(line.riderId());
+                if (payout != null) {
+                    return RiderPayoutDTO.from(payout, line.riderName());
+                }
+                return RiderPayoutDTO.pending(
+                    liquidationId,
+                    line.riderId(),
+                    line.riderName(),
+                    line.netHonorario()
+                );
+            })
+            .toList();
+    }
+
+    public RiderPayoutDTO markRiderPaid(long liquidationId, long riderId, String authUserId) {
+        Liquidation liquidation = liquidationJpaDao.findById(liquidationId).orElseThrow(NotFoundException::new);
+        Rider rider = riderJpaDao.findById(riderId).orElseThrow(NotFoundException::new);
+        HonorarioSnapshot.RiderHonorarioLine line = honorarios(liquidationId).riders().stream()
+            .filter(r -> r.riderId() != null && r.riderId().equals(riderId))
+            .findFirst()
+            .orElseThrow(NotFoundException::new);
+
+        RiderPayout payout = riderPayoutJpaDao.findByLiquidationIdAndRiderId(liquidationId, riderId)
+            .orElseGet(() -> {
+                RiderPayout p = new RiderPayout();
+                p.setLiquidation(liquidation);
+                p.setRider(rider);
+                p.setStatus(RiderPayoutStatus.PENDING);
+                return p;
+            });
+
+        if (payout.getStatus() == RiderPayoutStatus.PAID) {
+            return RiderPayoutDTO.from(payout, line.riderName());
+        }
+
+        payout.setAmount(line.netHonorario() != null ? line.netHonorario() : BigDecimal.ZERO);
+        payout.setStatus(RiderPayoutStatus.PAID);
+        payout.setPaidAt(LocalDateTime.now());
+        payout.setPaidByAuthUserId(authUserId);
+
+        if (payout.getId() == null) {
+            riderPayoutJpaDao.create(payout);
+        } else {
+            riderPayoutJpaDao.merge(payout);
+        }
+        riderPayoutJpaDao.flush();
+        RiderPayout saved = riderPayoutJpaDao.findByLiquidationIdAndRiderId(liquidationId, riderId)
+            .orElseThrow(NotFoundException::new);
+        return RiderPayoutDTO.from(saved, line.riderName());
+    }
+
+    @Transactional(readOnly = true)
+    public List<BusinessServicePaymentDTO> businessServicePayments(long liquidationId) {
+        HonorarioPreviewDTO honorarios = honorarios(liquidationId);
+        Map<Long, BusinessServicePayment> persisted = businessServicePaymentJpaDao.findByLiquidationId(liquidationId)
+            .stream()
+            .collect(Collectors.toMap(p -> p.getBusiness().getId(), Function.identity()));
+        return honorarios.businesses().stream()
+            .filter(line -> line.totalCost() != null && line.totalCost().compareTo(BigDecimal.ZERO) > 0)
+            .map(line -> {
+                BusinessServicePayment payment = persisted.get(line.businessId());
+                if (payment != null) {
+                    return BusinessServicePaymentDTO.from(payment);
+                }
+                return BusinessServicePaymentDTO.pending(
+                    liquidationId,
+                    line.businessId(),
+                    line.businessName(),
+                    line.totalCost()
+                );
+            })
+            .toList();
+    }
+
+    public BusinessServicePaymentDTO submitBusinessServicePayment(
+        long liquidationId,
+        long businessId,
+        String authUserId
+    ) {
+        BusinessServicePayment payment = getOrCreateBusinessServicePayment(liquidationId, businessId);
+        if (payment.getStatus() != CashCompensationTransferStatus.PENDING
+            && payment.getStatus() != CashCompensationTransferStatus.REJECTED) {
+            throw new IllegalArgumentException("El pago no admite declararse en este estado");
+        }
+        payment.setAmount(
+            honorarios(liquidationId).businesses().stream()
+                .filter(b -> b.businessId() != null && b.businessId().equals(businessId))
+                .findFirst()
+                .map(HonorarioSnapshot.BusinessHonorarioLine::totalCost)
+                .orElse(payment.getAmount())
+        );
+        payment.setRejectionReason(null);
+        payment.setReviewedAt(null);
+        payment.setReviewedByAuthUserId(null);
+        payment.setStatus(CashCompensationTransferStatus.PROOF_SUBMITTED);
+        businessServicePaymentJpaDao.merge(payment);
+        return BusinessServicePaymentDTO.from(
+            businessServicePaymentJpaDao.findByLiquidationIdAndBusinessId(liquidationId, businessId)
+                .orElseThrow(NotFoundException::new)
+        );
+    }
+
+    public BusinessServicePaymentDTO uploadBusinessServiceProof(
+        long liquidationId,
+        long businessId,
+        MultipartFile file,
+        String authUserId
+    ) {
+        BusinessServicePayment payment = getOrCreateBusinessServicePayment(liquidationId, businessId);
+
+        if (payment.getStatus() != CashCompensationTransferStatus.PENDING
+            && payment.getStatus() != CashCompensationTransferStatus.REJECTED
+            && payment.getStatus() != CashCompensationTransferStatus.PROOF_SUBMITTED) {
+            throw new IllegalArgumentException("El pago no admite comprobante en este estado");
+        }
+
+        PaymentProofSupport.validateMime(file.getContentType());
+        byte[] bytes = PaymentProofSupport.readFile(file, cashCompensationProperties);
+        Liquidation liquidation = liquidationJpaDao.findById(liquidationId).orElseThrow(NotFoundException::new);
+        long poolId = liquidation.getPool().getId();
+        var stored = proofStorage.store(
+            poolId,
+            liquidationId,
+            payment.getId() != null ? payment.getId() : businessId,
+            file.getOriginalFilename(),
+            file.getContentType(),
+            bytes
+        );
+        payment.setProofStorageKey(stored.storageKey());
+        payment.setProofContentType(stored.contentType());
+        payment.setProofUploadedAt(LocalDateTime.now());
+        payment.setProofUploadedByAuthUserId(authUserId);
+        if (payment.getStatus() != CashCompensationTransferStatus.PROOF_SUBMITTED) {
+            payment.setStatus(CashCompensationTransferStatus.PROOF_SUBMITTED);
+            payment.setRejectionReason(null);
+            payment.setReviewedAt(null);
+            payment.setReviewedByAuthUserId(null);
+        }
+        businessServicePaymentJpaDao.merge(payment);
+        return BusinessServicePaymentDTO.from(
+            businessServicePaymentJpaDao.findByLiquidationIdAndBusinessId(liquidationId, businessId)
+                .orElseThrow(NotFoundException::new)
+        );
+    }
+
+    private BusinessServicePayment getOrCreateBusinessServicePayment(long liquidationId, long businessId) {
+        Liquidation liquidation = liquidationJpaDao.findById(liquidationId).orElseThrow(NotFoundException::new);
+        HonorarioSnapshot.BusinessHonorarioLine line = honorarios(liquidationId).businesses().stream()
+            .filter(b -> b.businessId() != null && b.businessId().equals(businessId))
+            .findFirst()
+            .orElseThrow(NotFoundException::new);
+        if (line.totalCost() == null || line.totalCost().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("No hay costo de servicio para registrar");
+        }
+
+        return businessServicePaymentJpaDao
+            .findByLiquidationIdAndBusinessId(liquidationId, businessId)
+            .map(existing -> {
+                existing.setAmount(line.totalCost());
+                return existing;
+            })
+            .orElseGet(() -> {
+                Business business = businessJpaDao.findById(businessId).orElseThrow(NotFoundException::new);
+                BusinessServicePayment created = new BusinessServicePayment();
+                created.setLiquidation(liquidation);
+                created.setBusiness(business);
+                created.setAmount(line.totalCost());
+                created.setStatus(CashCompensationTransferStatus.PENDING);
+                businessServicePaymentJpaDao.create(created);
+                return created;
+            });
+    }
+
+    public BusinessServicePaymentDTO reviewBusinessServicePayment(
+        long liquidationId,
+        long businessId,
+        CashCompensationReviewDTO review,
+        String authUserId
+    ) {
+        BusinessServicePayment payment = getOrCreateBusinessServicePayment(liquidationId, businessId);
+        if (Boolean.TRUE.equals(review.approved())) {
+            if (payment.getStatus() != CashCompensationTransferStatus.PENDING
+                && payment.getStatus() != CashCompensationTransferStatus.PROOF_SUBMITTED) {
+                throw new IllegalArgumentException("No hay pago pendiente de confirmar");
+            }
+        } else if (payment.getStatus() != CashCompensationTransferStatus.PROOF_SUBMITTED) {
+            throw new IllegalArgumentException("Solo se puede rechazar un pago declarado por el comercio");
+        }
+        payment.setReviewedAt(LocalDateTime.now());
+        payment.setReviewedByAuthUserId(authUserId);
+        if (Boolean.TRUE.equals(review.approved())) {
+            payment.setStatus(CashCompensationTransferStatus.APPROVED);
+            payment.setRejectionReason(null);
+        } else {
+            payment.setStatus(CashCompensationTransferStatus.REJECTED);
+            payment.setRejectionReason(review.reason() != null ? review.reason() : "Rechazado");
+        }
+        businessServicePaymentJpaDao.merge(payment);
+        return BusinessServicePaymentDTO.from(payment);
+    }
+
+    @Transactional(readOnly = true)
+    public CashCompensationProofStorage.StoredProof downloadBusinessServiceProof(long liquidationId, long businessId) {
+        BusinessServicePayment payment = businessServicePaymentJpaDao
+            .findByLiquidationIdAndBusinessId(liquidationId, businessId)
+            .orElseThrow(NotFoundException::new);
+        if (!payment.hasProof()) {
+            throw new NotFoundException();
+        }
+        return proofStorage.read(payment.getProofStorageKey()).orElseThrow(NotFoundException::new);
+    }
+
+    public RiderPayoutDTO uploadRiderPayoutProof(
+        long liquidationId,
+        long riderId,
+        MultipartFile file,
+        String authUserId
+    ) {
+        Liquidation liquidation = liquidationJpaDao.findById(liquidationId).orElseThrow(NotFoundException::new);
+        Rider rider = riderJpaDao.findById(riderId).orElseThrow(NotFoundException::new);
+        HonorarioSnapshot.RiderHonorarioLine line = honorarios(liquidationId).riders().stream()
+            .filter(r -> r.riderId() != null && r.riderId().equals(riderId))
+            .findFirst()
+            .orElseThrow(NotFoundException::new);
+
+        RiderPayout payout = riderPayoutJpaDao.findByLiquidationIdAndRiderId(liquidationId, riderId)
+            .orElseGet(() -> {
+                RiderPayout p = new RiderPayout();
+                p.setLiquidation(liquidation);
+                p.setRider(rider);
+                p.setStatus(RiderPayoutStatus.PENDING);
+                return p;
+            });
+
+        PaymentProofSupport.validateMime(file.getContentType());
+        byte[] bytes = PaymentProofSupport.readFile(file, cashCompensationProperties);
+        long poolId = liquidation.getPool().getId();
+        var stored = proofStorage.store(
+            poolId,
+            liquidationId,
+            riderId,
+            file.getOriginalFilename(),
+            file.getContentType(),
+            bytes
+        );
+
+        payout.setAmount(line.netHonorario() != null ? line.netHonorario() : BigDecimal.ZERO);
+        payout.setProofStorageKey(stored.storageKey());
+        payout.setProofContentType(stored.contentType());
+        payout.setProofUploadedAt(LocalDateTime.now());
+        payout.setStatus(RiderPayoutStatus.PAID);
+        payout.setPaidAt(LocalDateTime.now());
+        payout.setPaidByAuthUserId(authUserId);
+
+        if (payout.getId() == null) {
+            riderPayoutJpaDao.create(payout);
+        } else {
+            riderPayoutJpaDao.merge(payout);
+        }
+        RiderPayout saved = riderPayoutJpaDao.findByLiquidationIdAndRiderId(liquidationId, riderId)
+            .orElseThrow(NotFoundException::new);
+        return RiderPayoutDTO.from(saved, line.riderName());
+    }
+
+    @Transactional(readOnly = true)
+    public CashCompensationProofStorage.StoredProof downloadRiderPayoutProof(long liquidationId, long riderId) {
+        RiderPayout payout = riderPayoutJpaDao.findByLiquidationIdAndRiderId(liquidationId, riderId)
+            .orElseThrow(NotFoundException::new);
+        if (!payout.hasProof()) {
+            throw new NotFoundException();
+        }
+        return proofStorage.read(payout.getProofStorageKey()).orElseThrow(NotFoundException::new);
     }
 
     public LiquidationDTO close(long id) {

@@ -13,5 +13,6 @@ services:
       - ../.env
     environment:
       SPRING_JPA_HIBERNATE_DDL_AUTO: ${SPRING_JPA_HIBERNATE_DDL_AUTO:-update}
+      CASH_COMPENSATION_STORAGE: ${CASH_COMPENSATION_STORAGE:-local}
     ports:
       - "8080:8080"

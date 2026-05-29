@@ -7,6 +7,8 @@ import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
+import DailyCompensationCalendar from "@/components/DailyCompensationCalendar"
+import { cycleDayKey, cycleDayLabel, isPaymentActionRequired, paymentStatusLabel } from "@/lib/payment-flow"
 import { Copy, Upload } from "lucide-react"
 
 type TransferRow = {
@@ -51,23 +53,6 @@ type Props = {
 
 function formatMoney(value: number) {
   return new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS" }).format(value)
-}
-
-function statusLabel(status: string) {
-  switch (status) {
-    case "PENDING":
-      return "Pendiente"
-    case "PROOF_SUBMITTED":
-      return "En revisión"
-    case "APPROVED":
-      return "Aprobado"
-    case "REJECTED":
-      return "Rechazado"
-    case "PAID":
-      return "Pagado"
-    default:
-      return status
-  }
 }
 
 export default function PoolDailyCashCompensationSection({ poolId, authFetch, onMessage }: Props) {
@@ -130,6 +115,32 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
       outbound: `${matrix.outbound_paid_count}/${matrix.outbound_total_count}`,
     }
   }, [matrix])
+
+  const cyclePendingIds = useMemo(() => {
+    const ids = new Set<number>()
+    for (const cycle of cycles) {
+      const needsAction = cycle.transfers.some(
+        (t) =>
+          t.direction === "BUSINESS_TO_ADMIN" &&
+          (t.status === "PENDING" || t.status === "PROOF_SUBMITTED" || t.status === "REJECTED"),
+      )
+      if (needsAction) ids.add(cycle.id)
+    }
+    return ids
+  }, [cycles])
+
+  const paymentDueDayKeys = useMemo(() => {
+    const keys = new Set<string>()
+    for (const cycle of cycles) {
+      const needsAction = cycle.transfers.some(
+        (t) =>
+          t.direction === "BUSINESS_TO_ADMIN" &&
+          (t.status === "PENDING" || t.status === "PROOF_SUBMITTED" || t.status === "REJECTED"),
+      )
+      if (needsAction) keys.add(cycleDayKey(cycle.period_start))
+    }
+    return keys
+  }, [cycles])
 
   const viewProof = async (transferId: number) => {
     try {
@@ -224,14 +235,24 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
 
   return (
     <Card className="p-4" data-testid="daily-cash-compensation-section">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <DailyCompensationCalendar
+        cycles={cycles}
+        selectedCycleId={selectedCycleId}
+        paymentDueDayKeys={paymentDueDayKeys}
+        onSelectCycle={(id) => {
+          setSelectedCycleId(id)
+          void loadMatrix(id).then(setMatrix)
+        }}
+      />
+
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-sm font-bold">Compensación diaria</p>
           <p className="text-xs text-muted-foreground">Matriz de transferencias con comprobantes</p>
         </div>
         <div className="flex items-center gap-2">
-          <Label htmlFor="cycle-select" className="sr-only">
-            Ciclo
+          <Label htmlFor="cycle-select" className="text-xs">
+            Día
           </Label>
           <select
             id="cycle-select"
@@ -245,7 +266,9 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
           >
             {cycles.map((c) => (
               <option key={c.id} value={c.id}>
-                {new Date(c.period_end).toLocaleString("es-AR")} — {c.status}
+                {cyclePendingIds.has(c.id) ? "● " : ""}
+                {cycleDayLabel(c)}
+                {cyclePendingIds.has(c.id) ? " · pendiente" : ""}
               </option>
             ))}
           </select>
@@ -308,7 +331,7 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
                       {t.direction === "BUSINESS_TO_ADMIN" ? "→ Admin" : "Admin →"}
                     </td>
                     <td className="py-2 pr-2">
-                      <Badge variant="outline">{statusLabel(t.status)}</Badge>
+                      <Badge variant="outline">{paymentStatusLabel(t.status)}</Badge>
                       {t.rejection_reason ? (
                         <p className="mt-1 text-xs text-destructive">{t.rejection_reason}</p>
                       ) : null}
@@ -325,7 +348,8 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
                             Ver
                           </Button>
                         ) : null}
-                        {t.direction === "BUSINESS_TO_ADMIN" && t.status === "PROOF_SUBMITTED" ? (
+                        {t.direction === "BUSINESS_TO_ADMIN" &&
+                        (t.status === "PENDING" || t.status === "PROOF_SUBMITTED") ? (
                           <>
                             <Button
                               type="button"
@@ -333,17 +357,19 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
                               disabled={busyId === t.id}
                               onClick={() => void review(t.id, true)}
                             >
-                              Aprobar
+                              Confirmar recibido
                             </Button>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="destructive"
-                              disabled={busyId === t.id}
-                              onClick={() => setRejectTarget(t.id)}
-                            >
-                              Rechazar
-                            </Button>
+                            {t.status === "PROOF_SUBMITTED" ? (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="destructive"
+                                disabled={busyId === t.id}
+                                onClick={() => setRejectTarget(t.id)}
+                              >
+                                Rechazar
+                              </Button>
+                            ) : null}
                           </>
                         ) : null}
                         {t.direction === "ADMIN_TO_BUSINESS" && t.status === "PENDING" ? (
