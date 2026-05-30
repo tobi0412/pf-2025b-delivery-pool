@@ -18,6 +18,9 @@ public class PaymentJpaDao {
     private static final String SETTLED_CONFIRMED_FILTER =
         " AND (p.type <> ar.edu.itba.backend.model.PaymentType.CASH_SETTLED OR p.status = :confirmedStatus)";
 
+    private static final String PENDING_CASH_SETTLEMENT_PREDICATE =
+        " p.type = :t AND p.status = :st";
+
     @PersistenceContext
     private EntityManager em;
 
@@ -81,7 +84,7 @@ public class PaymentJpaDao {
 
     public Optional<Payment> findPendingCashSettlementByRiderId(long riderId) {
         List<Payment> list = em.createQuery(
-                "SELECT p FROM Payment p WHERE p.rider.id = :rid AND p.type = :t AND p.status = :st",
+                "SELECT p FROM Payment p WHERE p.rider.id = :rid AND " + PENDING_CASH_SETTLEMENT_PREDICATE,
                 Payment.class
             )
             .setParameter("rid", riderId)
@@ -96,8 +99,7 @@ public class PaymentJpaDao {
         BigDecimal v = em.createQuery(
                 """
                 SELECT COALESCE(SUM(p.amount), 0) FROM Payment p
-                WHERE p.rider.id = :rid AND p.type = :t AND p.status = :st
-                """,
+                WHERE p.rider.id = :rid AND """ + PENDING_CASH_SETTLEMENT_PREDICATE,
                 BigDecimal.class
             )
             .setParameter("rid", riderId)
@@ -111,7 +113,7 @@ public class PaymentJpaDao {
         return em.createQuery(
                 """
                 SELECT p FROM Payment p
-                WHERE p.business.id = :bid AND p.type = :t AND p.status = :st
+                WHERE p.business.id = :bid AND """ + PENDING_CASH_SETTLEMENT_PREDICATE + """
                 ORDER BY p.createdAt ASC
                 """,
                 Payment.class
@@ -126,7 +128,7 @@ public class PaymentJpaDao {
         return em.createQuery(
                 """
                 SELECT p FROM Payment p JOIN p.business b
-                WHERE b.pool.id = :pid AND p.type = :t AND p.status = :st
+                WHERE b.pool.id = :pid AND """ + PENDING_CASH_SETTLEMENT_PREDICATE + """
                 ORDER BY p.createdAt ASC
                 """,
                 Payment.class

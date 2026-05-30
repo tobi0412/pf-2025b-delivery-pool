@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { API_CONFIG } from '../config/api.config';
 import { supabase } from '../lib/supabaseClient';
-import { uniqueBookingRequests } from '../utils/shift-format';
+import { isWithinCheckInWindow, uniqueBookingRequests } from '../utils/shift-format';
 import { cachedQuery, invalidateQuery, type CachedQueryOptions } from './query-cache';
 
 const SHIFT_RESERVATIONS_KEY = 'shift-reservations';
@@ -201,6 +201,12 @@ export const shiftApi = {
       service_date: serviceDate,
     });
     shiftApi.invalidateReservationsCache();
+    if (
+      !data.checked_in &&
+      isWithinCheckInWindow(data.service_date, data.start_time, data.end_time)
+    ) {
+      return shiftApi.checkIn(data.id);
+    }
     return data;
   },
 

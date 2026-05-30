@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
 import { useRouter } from 'expo-router';
 import { shiftApi, ShiftReservation } from '../services/shift.service';
 import { getCachedQuery } from '../services/query-cache';
@@ -62,9 +63,11 @@ export default function MisTurnosScreen({ onBack }: Props) {
     }
   }, []);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  useFocusEffect(
+    useCallback(() => {
+      void load({ force: true });
+    }, [load])
+  );
 
   useDeliverySync({
     onShiftBookingsChange: () => {

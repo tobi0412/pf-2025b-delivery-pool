@@ -17,12 +17,11 @@ import ar.edu.itba.backend.persistence.BusinessJpaDao;
 import ar.edu.itba.backend.persistence.PoolJoinRequestJpaDao;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
-import ar.edu.itba.backend.event.PoolPlanningTriggerEvent;
 import ar.edu.itba.backend.security.AuthUserIds;
 import ar.edu.itba.backend.security.PoolAuthorization;
 import ar.edu.itba.backend.service.PoolDiscoveryService.RequesterContext;
+import ar.edu.itba.backend.util.DisplayNames;
 import ar.edu.itba.backend.util.GeoUtils;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
@@ -43,7 +42,7 @@ public class PoolJoinRequestService {
     private final PoolService poolService;
     private final PoolAuthorization poolAuthorization;
     private final ShiftReservationService shiftReservationService;
-    private final ApplicationEventPublisher eventPublisher;
+    private final PoolPlanningTriggerPublisher planningTriggerPublisher;
     private final NotificationService notificationService;
     private final EmailService emailService;
     private final BusinessJpaDao businessJpaDao;
@@ -57,7 +56,7 @@ public class PoolJoinRequestService {
         PoolService poolService,
         PoolAuthorization poolAuthorization,
         ShiftReservationService shiftReservationService,
-        ApplicationEventPublisher eventPublisher,
+        PoolPlanningTriggerPublisher planningTriggerPublisher,
         NotificationService notificationService,
         EmailService emailService,
         BusinessJpaDao businessJpaDao,
@@ -70,7 +69,7 @@ public class PoolJoinRequestService {
         this.poolService = poolService;
         this.poolAuthorization = poolAuthorization;
         this.shiftReservationService = shiftReservationService;
-        this.eventPublisher = eventPublisher;
+        this.planningTriggerPublisher = planningTriggerPublisher;
         this.notificationService = notificationService;
         this.emailService = emailService;
         this.businessJpaDao = businessJpaDao;
@@ -228,7 +227,7 @@ public class PoolJoinRequestService {
         }
         request.setStatus(PoolJoinRequestStatus.APPROVED);
         request.setResolvedAt(LocalDateTime.now());
-        eventPublisher.publishEvent(new PoolPlanningTriggerEvent(pool.getId()));
+        planningTriggerPublisher.triggerForPool(pool.getId());
         notificationService.notifyJoinRequestApproved(rider, pool);
         return toDto(request, new RequesterContext(PoolJoinRequesterType.RIDER, rider, null));
     }
@@ -323,7 +322,7 @@ public class PoolJoinRequestService {
             return;
         }
         String requesterName = ctx.type() == PoolJoinRequesterType.RIDER
-            ? ctx.rider().getFirstName() + " " + ctx.rider().getSurname()
+            ? DisplayNames.rider(ctx.rider())
             : ctx.business().getName();
         emailService.sendJoinRequestAdminAlert(admin.getEmail(), pool.getName(), requesterName, ctx.type().name());
     }
@@ -349,7 +348,7 @@ public class PoolJoinRequestService {
         if (request.getRequesterType() == PoolJoinRequesterType.RIDER && request.getRider() != null) {
             Rider r = request.getRider();
             requesterId = r.getId();
-            requesterName = r.getFirstName() + " " + r.getSurname();
+            requesterName = DisplayNames.rider(r);
             distance = distanceToPool(request.getPool(), r.getLatitude(), r.getLongitude());
         } else if (request.getBusiness() != null) {
             Business b = request.getBusiness();

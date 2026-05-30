@@ -17,6 +17,8 @@ import ar.edu.itba.backend.dto.PoolPayoutInfoDTO;
 import ar.edu.itba.backend.dto.PoolPayoutRiderLineDTO;
 import ar.edu.itba.backend.dto.PoolRosterRiderDTO;
 import ar.edu.itba.backend.exception.NotFoundException;
+import ar.edu.itba.backend.util.CashDefaults;
+import ar.edu.itba.backend.util.DisplayNames;
 import ar.edu.itba.backend.model.Business;
 import ar.edu.itba.backend.model.Order;
 import ar.edu.itba.backend.model.OrderStatus;
@@ -33,7 +35,6 @@ import ar.edu.itba.backend.persistence.PoolJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
 import ar.edu.itba.backend.security.AuthUserIds;
 import ar.edu.itba.backend.security.PoolAuthorization;
-import ar.edu.itba.backend.util.GeoUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
@@ -55,19 +56,19 @@ public class PoolService {
 
     private static final int INVITE_VALID_DAYS = 7;
 
-    private record GeoAnchor(double lat, double lon) {}
-
     private final PoolJpaDao poolJpaDao;
     private final BusinessJpaDao businessJpaDao;
     private final RiderJpaDao riderJpaDao;
     private final OrderJpaDao orderJpaDao;
     private final PoolInvitationJpaDao poolInvitationJpaDao;
     private final PoolAuthorization poolAuthorization;
-    private final GeoapifyGeocodeService geoapifyGeocodeService;
+    private final PoolGeoService poolGeoService;
+    private final PoolHonorarioConfigValidator honorarioConfigValidator;
     private final EmailService emailService;
     private final NotificationService notificationService;
     private final RiderComplianceService complianceService;
     private final ShiftReservationService shiftReservationService;
+    private final PoolInvitationService poolInvitationService;
 
     public PoolService(
         PoolJpaDao poolJpaDao,
@@ -76,11 +77,13 @@ public class PoolService {
         OrderJpaDao orderJpaDao,
         PoolInvitationJpaDao poolInvitationJpaDao,
         PoolAuthorization poolAuthorization,
-        GeoapifyGeocodeService geoapifyGeocodeService,
+        PoolGeoService poolGeoService,
+        PoolHonorarioConfigValidator honorarioConfigValidator,
         EmailService emailService,
         NotificationService notificationService,
         RiderComplianceService complianceService,
-        ShiftReservationService shiftReservationService
+        ShiftReservationService shiftReservationService,
+        PoolInvitationService poolInvitationService
     ) {
         this.poolJpaDao = poolJpaDao;
         this.businessJpaDao = businessJpaDao;
@@ -88,17 +91,21 @@ public class PoolService {
         this.orderJpaDao = orderJpaDao;
         this.poolInvitationJpaDao = poolInvitationJpaDao;
         this.poolAuthorization = poolAuthorization;
-        this.geoapifyGeocodeService = geoapifyGeocodeService;
+        this.poolGeoService = poolGeoService;
+        this.honorarioConfigValidator = honorarioConfigValidator;
         this.emailService = emailService;
         this.notificationService = notificationService;
         this.complianceService = complianceService;
         this.shiftReservationService = shiftReservationService;
+        this.poolInvitationService = poolInvitationService;
     }
 
+    @Transactional(readOnly = true)
     public List<Pool> listPools() {
         return poolJpaDao.findAll(0, 500);
     }
 
+    @Transactional(readOnly = true)
     public Pool getPool(long id) {
         return poolJpaDao.findById(id).orElseThrow(NotFoundException::new);
     }
@@ -111,131 +118,31 @@ public class PoolService {
 
     @Transactional(readOnly = true)
     public PoolJoinPreviewDTO joinPreview(String token) {
-        PoolInvitation inv = poolInvitationJpaDao.findByToken(token.trim()).orElseThrow(NotFoundException::new);
-        if (inv.getConsumedAt() != null) {
-            throw new IllegalArgumentException("Esta invitación ya fue usada");
-        }
-        if (inv.getExpiresAt().isBefore(LocalDateTime.now())) {
-            throw new IllegalArgumentException("La invitación venció");
-        }
-        Pool pool = inv.getPool();
-        return new PoolJoinPreviewDTO(
-            pool.getId(),
-            pool.getName(),
-            inv.getInviteeType().name(),
-            pool.getTermsVersion(),
-            pool.getTermsText()
-        );
+        return poolInvitationService.preview(token);
     }
 
-    /**
-     * Centro efectivo del pool: persistido → comercio administrador → cualquier miembro con coords.
-     * La ubicación del <em>creador</em> del pool solo coincide con la del admin si quien crea es ese comercio;
-     * en dominio cooperativo la ancla debe ser el pool/administrador, no la cuenta que ejecutó el POST.
-     */
+    @Transactional(readOnly = true)
     public Optional<PoolGeoDTO> getPublicGeoForPool(long poolId) {
-        Pool pool;
-        try {
-            pool = getPool(poolId);
-        } catch (NotFoundException e) {
-            return Optional.empty();
-        }
-        if (!Boolean.TRUE.equals(pool.getActive())) {
-            return Optional.empty();
-        }
-        return resolveGeoAnchor(pool)
-            .map(a -> new PoolGeoDTO(a.lat(), a.lon(), pool.getOperationRadiusMeters()));
+        return poolGeoService.getPublicGeoForPool(poolId);
     }
 
+    @Transactional(readOnly = true)
     public Optional<double[]> resolveCenterCoordinates(Pool pool) {
-        return resolveGeoAnchor(pool).map(a -> new double[] { a.lat(), a.lon() });
+        return poolGeoService.resolveCenterCoordinates(pool);
     }
 
+    @Transactional(readOnly = true)
     public long countRidersInPool(long poolId) {
         return riderJpaDao.countByPoolId(poolId);
     }
 
+    @Transactional(readOnly = true)
     public long countBusinessesInPool(long poolId) {
         return businessJpaDao.countByPoolId(poolId);
     }
 
-    /**
-     * Exige punto dentro del disco operativo del pool (radio desde el centro del pool).
-     */
     public void assertCoordinatesInsidePoolGeofence(Pool pool, Double latitude, Double longitude) {
-        if (pool == null) {
-            return;
-        }
-        if (latitude == null || longitude == null) {
-            throw new IllegalArgumentException(
-                "Para operar dentro de una cooperativa necesitás una dirección ubicada en el mapa (elegila del autocompletado)."
-            );
-        }
-        GeoAnchor anchor = resolveGeoAnchor(pool)
-            .orElseThrow(() -> new IllegalArgumentException(
-                "El pool no tiene centro geográfico: cargá coordenadas en el comercio administrador "
-                    + "o en cualquier local del pool, o definí centro/radio del pool. Si sos admin, completá la ubicación del local en el mapa."
-            ));
-        Integer radius = pool.getOperationRadiusMeters();
-        if (radius == null || radius <= 0) {
-            return;
-        }
-        double meters = GeoUtils.distanceMeters(latitude, longitude, anchor.lat(), anchor.lon());
-        if (meters > radius) {
-            throw new IllegalArgumentException(
-                "La ubicación queda fuera del radio operativo del pool (" + radius + " m desde el centro de la zona)."
-            );
-        }
-    }
-
-    /**
-     * Si el comercio admin tiene dirección pero no coords, geocodifica (Geoapify) y persiste en {@link Business}
-     * y completa centro del pool si faltaba — así las siguientes validaciones usan ese ancla.
-     */
-    private void persistAdminCoordsFromGeocodeIfNeeded(Pool pool) {
-        if (!geoapifyGeocodeService.isConfigured()) {
-            return;
-        }
-        Long adminId = pool.getAdminBusinessId();
-        if (adminId == null) {
-            return;
-        }
-        Business admin = businessJpaDao.findById(adminId).orElse(null);
-        if (admin == null || (admin.getLatitude() != null && admin.getLongitude() != null)) {
-            return;
-        }
-        String address = admin.getAddress();
-        if (address == null || address.isBlank()) {
-            return;
-        }
-        geoapifyGeocodeService.geocodeFirstLatLon(address).ifPresent(latLon -> {
-            admin.setLatitude(latLon[0]);
-            admin.setLongitude(latLon[1]);
-            if (pool.getCenterLatitude() == null || pool.getCenterLongitude() == null) {
-                pool.setCenterLatitude(latLon[0]);
-                pool.setCenterLongitude(latLon[1]);
-            }
-        });
-    }
-
-    private Optional<GeoAnchor> resolveGeoAnchor(Pool pool) {
-        persistAdminCoordsFromGeocodeIfNeeded(pool);
-        if (pool.getCenterLatitude() != null && pool.getCenterLongitude() != null) {
-            return Optional.of(new GeoAnchor(pool.getCenterLatitude(), pool.getCenterLongitude()));
-        }
-        Long adminId = pool.getAdminBusinessId();
-        if (adminId != null) {
-            Business admin = businessJpaDao.findById(adminId).orElse(null);
-            if (admin != null && admin.getLatitude() != null && admin.getLongitude() != null) {
-                return Optional.of(new GeoAnchor(admin.getLatitude(), admin.getLongitude()));
-            }
-        }
-        for (Business b : businessJpaDao.findByPoolIdOrdered(pool.getId())) {
-            if (b.getLatitude() != null && b.getLongitude() != null) {
-                return Optional.of(new GeoAnchor(b.getLatitude(), b.getLongitude()));
-            }
-        }
-        return Optional.empty();
+        poolGeoService.assertCoordinatesInsidePoolGeofence(pool, latitude, longitude);
     }
 
     public PoolRosterDTO getPoolRoster(long poolId) {
@@ -255,7 +162,7 @@ public class PoolService {
                 riderDisplayName(r),
                 r.getPhone(),
                 r.getCurrentCashAmount() != null ? r.getCurrentCashAmount() : BigDecimal.ZERO,
-                r.getCashLimit() != null ? r.getCashLimit() : new BigDecimal("500000"),
+                CashDefaults.effectiveRiderCashLimit(r.getCashLimit()),
                 Boolean.TRUE.equals(r.getCashSettlementBlocked()),
                 RiderCashBalanceHelper.isSettlementRequired(r),
                 r.getSettlementDueBusinessId(),
@@ -400,10 +307,7 @@ public class PoolService {
     }
 
     private static String riderDisplayName(Rider r) {
-        String fn = r.getFirstName() != null ? r.getFirstName() : "";
-        String sn = r.getSurname() != null ? r.getSurname() : "";
-        String s = (fn + " " + sn).trim();
-        return s.isEmpty() ? ("Repartidor #" + r.getId()) : s;
+        return DisplayNames.rider(r);
     }
 
     private String resolveDueBusinessName(Long businessId) {
@@ -489,16 +393,7 @@ public class PoolService {
 
     public void joinPool(PoolJoinDTO dto, Authentication authentication) {
         String sub = AuthUserIds.jwtSubject(authentication).orElseThrow();
-        PoolInvitation inv = poolInvitationJpaDao.findByToken(dto.token().trim()).orElseThrow(NotFoundException::new);
-        if (inv.getInviteeType() == PoolInviteeType.RIDER) {
-            throw new IllegalArgumentException("Esta invitación es para repartidores; usá la app móvil.");
-        }
-        if (inv.getConsumedAt() != null) {
-            throw new IllegalArgumentException("Esta invitación ya fue usada");
-        }
-        if (inv.getExpiresAt().isBefore(LocalDateTime.now())) {
-            throw new IllegalArgumentException("La invitación venció");
-        }
+        PoolInvitation inv = poolInvitationService.loadValidForBusinessJoin(dto.token());
         Business b = resolveBusinessForUser(sub, dto.businessId());
         if (Boolean.TRUE.equals(b.getPoolJoinBlocked())) {
             throw new IllegalArgumentException("No podés unirte a pools por una sanción previa.");
@@ -516,8 +411,7 @@ public class PoolService {
         assertCoordinatesInsidePoolGeofence(target, b.getLatitude(), b.getLongitude());
         PoolTermsAcceptance.requireAndRecordBusiness(target, b, dto.termsVersion(), dto.termsAccepted());
         b.setPool(target);
-        inv.setConsumedAt(LocalDateTime.now());
-        poolInvitationJpaDao.merge(inv);
+        poolInvitationService.consume(inv);
     }
 
     private Business resolveBusinessForUser(String authSub, Long businessId) {
@@ -541,17 +435,10 @@ public class PoolService {
     public Pool patchHonorarioConfig(long id, PoolHonorarioPatchDTO dto) {
         Pool pool = getPool(id);
         if (dto.hourlyRate() != null) {
-            if (dto.hourlyRate().compareTo(BigDecimal.ZERO) < 0) {
-                throw new IllegalArgumentException("hourly_rate debe ser >= 0");
-            }
-            pool.setHourlyRate(dto.hourlyRate());
+            honorarioConfigValidator.applyHourlyRate(pool, dto.hourlyRate());
         }
         if (dto.costEqualShareRatio() != null) {
-            BigDecimal alpha = dto.costEqualShareRatio();
-            if (alpha.compareTo(BigDecimal.ZERO) < 0 || alpha.compareTo(BigDecimal.ONE) > 0) {
-                throw new IllegalArgumentException("cost_equal_share_ratio debe estar entre 0 y 1");
-            }
-            pool.setCostEqualShareRatio(alpha);
+            honorarioConfigValidator.applyCostEqualShareRatio(pool, dto.costEqualShareRatio());
         }
         return pool;
     }
@@ -575,17 +462,10 @@ public class PoolService {
             pool.setActive(dto.active());
         }
         if (dto.hourlyRate() != null) {
-            if (dto.hourlyRate().signum() < 0) {
-                throw new IllegalArgumentException("hourly_rate debe ser >= 0");
-            }
-            pool.setHourlyRate(dto.hourlyRate());
+            honorarioConfigValidator.applyHourlyRate(pool, dto.hourlyRate());
         }
         if (dto.costEqualShareRatio() != null) {
-            BigDecimal alpha = dto.costEqualShareRatio();
-            if (alpha.compareTo(BigDecimal.ZERO) < 0 || alpha.compareTo(BigDecimal.ONE) > 0) {
-                throw new IllegalArgumentException("cost_equal_share_ratio debe estar en [0, 1]");
-            }
-            pool.setCostEqualShareRatio(alpha);
+            honorarioConfigValidator.applyCostEqualShareRatio(pool, dto.costEqualShareRatio());
         }
         if (dto.settlementGraceHours() != null) {
             if (dto.settlementGraceHours() < 1) {

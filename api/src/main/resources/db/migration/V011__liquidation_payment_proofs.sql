@@ -18,7 +18,6 @@ CREATE TABLE IF NOT EXISTS business_service_payments (
 
 CREATE INDEX IF NOT EXISTS idx_business_service_payments_liquidation ON business_service_payments(liquidation_id);
 
-ALTER TABLE rider_payouts
-    ADD COLUMN IF NOT EXISTS proof_storage_key VARCHAR(512),
-    ADD COLUMN IF NOT EXISTS proof_content_type VARCHAR(128),
-    ADD COLUMN IF NOT EXISTS proof_uploaded_at TIMESTAMP;
+ALTER TABLE rider_payouts ADD COLUMN IF NOT EXISTS proof_storage_key VARCHAR(512);
+ALTER TABLE rider_payouts ADD COLUMN IF NOT EXISTS proof_content_type VARCHAR(128);
+ALTER TABLE rider_payouts ADD COLUMN IF NOT EXISTS proof_uploaded_at TIMESTAMP;

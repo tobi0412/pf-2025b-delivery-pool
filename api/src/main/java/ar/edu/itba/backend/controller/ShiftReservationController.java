@@ -31,7 +31,7 @@ public class ShiftReservationController {
         @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
         @RequestParam(name = "invitation_token", required = false) String invitationToken
     ) {
-        return ResponseEntity.ok(shiftReservationService.availability(poolId, from, to, invitationToken));
+        return ResponseEntity.ok(shiftReservationService.availability(poolId, from, to));
     }
 
     @GetMapping("/api/pools/{poolId}/shift-reservations")

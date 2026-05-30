@@ -3,6 +3,7 @@ package ar.edu.itba.backend.service;
 import ar.edu.itba.backend.dto.BusinessCreateDTO;
 import ar.edu.itba.backend.dto.PayoutDetailsPatchDTO;
 import ar.edu.itba.backend.util.PayoutCbuValidator;
+import ar.edu.itba.backend.util.PayoutDetailsNormalizer;
 import ar.edu.itba.backend.exception.NotFoundException;
 import ar.edu.itba.backend.model.Business;
 import ar.edu.itba.backend.model.Pool;
@@ -17,7 +18,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
-import jakarta.transaction.Transactional;
+import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.Optional;
 
@@ -38,10 +39,12 @@ public class BusinessService {
         this.poolService = poolService;
     }
 
+    @Transactional(readOnly = true)
     public List<Business> getAll() {
         return businessDao.getAll(0, 100);
     }
 
+    @Transactional(readOnly = true)
     public List<Business> listForAuthUser(Optional<String> authUserId) {
         if (authUserId.isEmpty()) {
             return businessDao.getAll(0, 100);
@@ -99,11 +102,13 @@ public class BusinessService {
         return rider.getPool().getId().equals(b.getPool().getId());
     }
 
+    @Transactional(readOnly = true)
     public Business getById(long id) {
         return businessDao.findById(id)
             .orElseThrow(NotFoundException::new);
     }
 
+    @Transactional(readOnly = true)
     public Business getByIdForAuthUser(long id, Optional<String> authUserId) {
         Business b = getById(id);
         if (authUserId.isPresent()) {
@@ -132,7 +137,7 @@ public class BusinessService {
             businessDTO.phone(),
             businessDTO.address()
         );
-        business.setPayoutCbu(requirePayoutCbu(businessDTO.payoutCbu()));
+        business.setPayoutCbu(PayoutDetailsNormalizer.requirePayoutCbu(businessDTO.payoutCbu()));
         business.setPayoutAlias(PayoutCbuValidator.normalizeAlias(businessDTO.payoutAlias()));
         if (businessDTO.active() != null) {
             business.setActive(businessDTO.active());
@@ -163,7 +168,7 @@ public class BusinessService {
             poolService.assertCoordinatesInsidePoolGeofence(pool, latCheck, lonCheck);
         }
         if (business.payoutCbu() != null) {
-            existing.setPayoutCbu(requirePayoutCbu(business.payoutCbu()));
+            existing.setPayoutCbu(PayoutDetailsNormalizer.requirePayoutCbu(business.payoutCbu()));
         } else if (existing.getPayoutCbu() == null || existing.getPayoutCbu().isBlank()) {
             throw new IllegalArgumentException("El CBU es obligatorio");
         }
@@ -216,18 +221,7 @@ public class BusinessService {
 
     public void updatePayoutDetails(String authSub, PayoutDetailsPatchDTO dto) {
         Business business = resolveOwnedBusiness(authSub, null);
-        business.setPayoutCbu(requirePayoutCbu(dto.payoutCbu()));
-        if (dto.payoutAlias() != null) {
-            business.setPayoutAlias(PayoutCbuValidator.normalizeAlias(dto.payoutAlias()));
-        }
-    }
-
-    private static String requirePayoutCbu(String raw) {
-        String normalized = PayoutCbuValidator.normalizeCbu(raw);
-        if (normalized == null) {
-            throw new IllegalArgumentException("El CBU es obligatorio");
-        }
-        return normalized;
+        PayoutDetailsNormalizer.applyPatch(dto, business::setPayoutCbu, business::setPayoutAlias);
     }
 
     private Business resolveOwnedBusiness(String authSub, Long businessIdOpt) {

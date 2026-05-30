@@ -1,12 +1,11 @@
 package ar.edu.itba.backend.scheduling;
 
-import ar.edu.itba.backend.event.PoolPlanningTriggerEvent;
 import ar.edu.itba.backend.model.Order;
 import ar.edu.itba.backend.persistence.OrderJpaDao;
 import ar.edu.itba.backend.service.OrderService;
+import ar.edu.itba.backend.service.PoolPlanningTriggerPublisher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.ApplicationEventPublisher;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -25,16 +24,16 @@ public class OrderReadyPromotionScheduler {
 
     private final OrderJpaDao orderDao;
     private final OrderService orderService;
-    private final ApplicationEventPublisher eventPublisher;
+    private final PoolPlanningTriggerPublisher planningTriggerPublisher;
 
     public OrderReadyPromotionScheduler(
         OrderJpaDao orderDao,
         OrderService orderService,
-        ApplicationEventPublisher eventPublisher
+        PoolPlanningTriggerPublisher planningTriggerPublisher
     ) {
         this.orderDao = orderDao;
         this.orderService = orderService;
-        this.eventPublisher = eventPublisher;
+        this.planningTriggerPublisher = planningTriggerPublisher;
     }
 
     @Scheduled(fixedDelayString = "${app.orders.ready-promotion.interval-ms:60000}")
@@ -54,9 +53,7 @@ public class OrderReadyPromotionScheduler {
                 }
             }
         }
-        for (Long poolId : poolIds) {
-            eventPublisher.publishEvent(new PoolPlanningTriggerEvent(poolId));
-        }
+        planningTriggerPublisher.triggerForPools(poolIds);
         if (promoted > 0) {
             log.info("order_ready_promotion promoted={} pools={}", promoted, poolIds.size());
         }

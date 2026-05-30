@@ -11,6 +11,33 @@ export function formatLocalDate(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
+/** Fecha calendario local (no UTC) para comparar con service_date del API. */
+export function todayLocalIso(): string {
+  return formatLocalDate(new Date());
+}
+
+const CHECK_IN_WINDOW_MINUTES = 15;
+
+function slotDateTime(serviceDate: string, time: string): Date {
+  const [h, m, s] = time.split(':').map((x) => parseInt(x, 10));
+  const d = new Date(serviceDate + 'T12:00:00');
+  d.setHours(h || 0, m || 0, s || 0, 0);
+  return d;
+}
+
+/** Alineado con app.shifts.check-in-window-minutes-before-start del backend. */
+export function isWithinCheckInWindow(
+  serviceDate: string,
+  startTime: string,
+  endTime: string,
+  now = new Date()
+): boolean {
+  const start = slotDateTime(serviceDate, startTime);
+  const end = slotDateTime(serviceDate, endTime);
+  const earliest = new Date(start.getTime() - CHECK_IN_WINDOW_MINUTES * 60_000);
+  return now >= earliest && now < end;
+}
+
 export function shiftSlotKey(s: Pick<ShiftSlotAvailability, 'slot_id' | 'service_date'>): string {
   return `${s.slot_id}-${s.service_date}`;
 }

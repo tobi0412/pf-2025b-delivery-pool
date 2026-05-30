@@ -1,5 +1,6 @@
 package ar.edu.itba.backend.model;
 
+import ar.edu.itba.backend.util.CashDefaults;
 import jakarta.persistence.*;
 
 import java.math.BigDecimal;
@@ -107,7 +108,7 @@ public class Pool {
             active = true;
         }
         if (cashLimitDefault == null) {
-            cashLimitDefault = new BigDecimal("500000.00");
+            cashLimitDefault = CashDefaults.DEFAULT_POOL_CASH_LIMIT;
         }
         if (operationRadiusMeters == null) {
             operationRadiusMeters = 50_000;
@@ -137,10 +138,10 @@ public class Pool {
             dailyCashCompensationEnabled = true;
         }
         if (dailyCashCompensationTime == null) {
-            dailyCashCompensationTime = LocalTime.of(23, 0);
+            dailyCashCompensationTime = CashDefaults.DEFAULT_DAILY_COMPENSATION_CUT_TIME;
         }
         if (dailyCashCompensationTimezone == null) {
-            dailyCashCompensationTimezone = "America/Argentina/Buenos_Aires";
+            dailyCashCompensationTimezone = CashDefaults.DEFAULT_DAILY_COMPENSATION_TIMEZONE;
         }
         if (dailyCompensationGraceHours == null) {
             dailyCompensationGraceHours = 24;

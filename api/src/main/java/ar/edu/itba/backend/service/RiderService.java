@@ -7,22 +7,19 @@ import ar.edu.itba.backend.exception.ConflictException;
 import ar.edu.itba.backend.exception.NotFoundException;
 import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.model.PoolInvitation;
-import ar.edu.itba.backend.model.PoolInviteeType;
 import ar.edu.itba.backend.model.Rider;
-import ar.edu.itba.backend.persistence.PoolInvitationJpaDao;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
 import ar.edu.itba.backend.security.AuthUserIds;
 import ar.edu.itba.backend.util.PayoutCbuValidator;
-import ar.edu.itba.backend.event.PoolPlanningTriggerEvent;
+import ar.edu.itba.backend.util.PayoutDetailsNormalizer;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
-import jakarta.transaction.Transactional;
+import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -33,48 +30,53 @@ public class RiderService {
 
     private final RiderJpaDao riderDao;
     private final PoolJpaDao poolJpaDao;
-    private final PoolInvitationJpaDao poolInvitationJpaDao;
     private final ShiftReservationService shiftReservationService;
     private final RiderComplianceService complianceService;
-    private final ApplicationEventPublisher eventPublisher;
+    private final PoolInvitationService poolInvitationService;
+    private final PoolPlanningTriggerPublisher planningTriggerPublisher;
     private final RiderAssignmentEligibilityService riderEligibilityService;
 
     @Autowired
     public RiderService(
         RiderJpaDao riderDao,
         PoolJpaDao poolJpaDao,
-        PoolInvitationJpaDao poolInvitationJpaDao,
         ShiftReservationService shiftReservationService,
         RiderComplianceService complianceService,
-        ApplicationEventPublisher eventPublisher,
+        PoolInvitationService poolInvitationService,
+        PoolPlanningTriggerPublisher planningTriggerPublisher,
         RiderAssignmentEligibilityService riderEligibilityService
     ) {
         this.riderDao = riderDao;
         this.poolJpaDao = poolJpaDao;
-        this.poolInvitationJpaDao = poolInvitationJpaDao;
         this.shiftReservationService = shiftReservationService;
         this.complianceService = complianceService;
-        this.eventPublisher = eventPublisher;
+        this.poolInvitationService = poolInvitationService;
+        this.planningTriggerPublisher = planningTriggerPublisher;
         this.riderEligibilityService = riderEligibilityService;
     }
 
+    @Transactional(readOnly = true)
     public List<RiderComplianceEventDTO> listMyComplianceEvents(long riderId, int limit) {
         return complianceService.listForRider(riderId, limit);
     }
 
+    @Transactional(readOnly = true)
     public List<Rider> getAll() {
         return riderDao.getAll(0, 100);
     }
 
+    @Transactional(readOnly = true)
     public List<Rider> getOnShiftRiders() {
         return riderEligibilityService.findAllOnShift(LocalDateTime.now());
     }
 
+    @Transactional(readOnly = true)
     public Rider getById(long id) {
         return riderDao.findById(id)
             .orElseThrow(NotFoundException::new);
     }
 
+    @Transactional(readOnly = true)
     public Rider getByAuthUserId(String authUserId) {
         return riderDao.findByAuthUserId(authUserId)
             .orElseThrow(NotFoundException::new);
@@ -103,7 +105,7 @@ public class RiderService {
             riderDTO.latitude(),
             riderDTO.longitude()
         );
-        rider.setPayoutCbu(requirePayoutCbu(riderDTO.payoutCbu()));
+        rider.setPayoutCbu(PayoutDetailsNormalizer.requirePayoutCbu(riderDTO.payoutCbu()));
         rider.setPayoutAlias(PayoutCbuValidator.normalizeAlias(riderDTO.payoutAlias()));
         if (riderDTO.poolId() != null) {
             Pool pool = poolJpaDao.findById(riderDTO.poolId())
@@ -130,7 +132,7 @@ public class RiderService {
         BigDecimal cash = riderDTO.currentCashAmount() != null ? riderDTO.currentCashAmount() : rider.getCurrentCashAmount();
         BigDecimal limit = riderDTO.cashLimit() != null ? riderDTO.cashLimit() : rider.getCashLimit();
         if (riderDTO.payoutCbu() != null) {
-            rider.setPayoutCbu(requirePayoutCbu(riderDTO.payoutCbu()));
+            rider.setPayoutCbu(PayoutDetailsNormalizer.requirePayoutCbu(riderDTO.payoutCbu()));
         } else if (rider.getPayoutCbu() == null || rider.getPayoutCbu().isBlank()) {
             throw new IllegalArgumentException("El CBU es obligatorio");
         }
@@ -163,7 +165,7 @@ public class RiderService {
         rider.setLongitude(longitude);
         rider.setLocationUpdatedAt(LocalDateTime.now());
         if (rider.getPool() != null) {
-            eventPublisher.publishEvent(new PoolPlanningTriggerEvent(rider.getPool().getId()));
+            planningTriggerPublisher.triggerForPool(rider.getPool().getId());
         }
     }
 
@@ -186,17 +188,7 @@ public class RiderService {
     public void joinPool(RiderJoinPoolDTO dto, Authentication authentication) {
         String sub = AuthUserIds.jwtSubject(authentication).orElseThrow();
         Rider rider = riderDao.findByAuthUserId(sub).orElseThrow(NotFoundException::new);
-        PoolInvitation inv = poolInvitationJpaDao.findByToken(dto.invitationToken().trim())
-            .orElseThrow(NotFoundException::new);
-        if (inv.getInviteeType() != PoolInviteeType.RIDER) {
-            throw new IllegalArgumentException("Esta invitación es para comercios; usá el panel web.");
-        }
-        if (inv.getConsumedAt() != null) {
-            throw new IllegalArgumentException("Esta invitación ya fue usada");
-        }
-        if (inv.getExpiresAt().isBefore(LocalDateTime.now())) {
-            throw new IllegalArgumentException("La invitación venció");
-        }
+        PoolInvitation inv = poolInvitationService.loadValidForRiderJoin(dto.invitationToken());
         Pool target = inv.getPool();
         if (rider.getPool() != null && rider.getPool().getId().equals(target.getId())) {
             throw new IllegalArgumentException("Ya estás en este pool");
@@ -213,9 +205,8 @@ public class RiderService {
         if (target.getCashLimitDefault() != null) {
             rider.setCashLimit(target.getCashLimitDefault());
         }
-        inv.setConsumedAt(LocalDateTime.now());
-        poolInvitationJpaDao.merge(inv);
-        eventPublisher.publishEvent(new PoolPlanningTriggerEvent(target.getId()));
+        poolInvitationService.consume(inv);
+        planningTriggerPublisher.triggerForPool(target.getId());
     }
 
     public void updatePushToken(String authUserId, String expoPushToken) {
@@ -225,18 +216,7 @@ public class RiderService {
 
     public void updatePayoutDetails(String authUserId, ar.edu.itba.backend.dto.PayoutDetailsPatchDTO dto) {
         Rider rider = riderDao.findByAuthUserId(authUserId).orElseThrow(NotFoundException::new);
-        rider.setPayoutCbu(requirePayoutCbu(dto.payoutCbu()));
-        if (dto.payoutAlias() != null) {
-            rider.setPayoutAlias(PayoutCbuValidator.normalizeAlias(dto.payoutAlias()));
-        }
-    }
-
-    private static String requirePayoutCbu(String raw) {
-        String normalized = PayoutCbuValidator.normalizeCbu(raw);
-        if (normalized == null) {
-            throw new IllegalArgumentException("El CBU es obligatorio");
-        }
-        return normalized;
+        PayoutDetailsNormalizer.applyPatch(dto, rider::setPayoutCbu, rider::setPayoutAlias);
     }
 
 

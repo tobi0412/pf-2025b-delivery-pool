@@ -2,6 +2,7 @@ package ar.edu.itba.backend.service;
 
 import ar.edu.itba.backend.dto.RiderCashBalanceDTO;
 import ar.edu.itba.backend.model.Rider;
+import ar.edu.itba.backend.util.CashDefaults;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -13,7 +14,7 @@ public final class RiderCashBalanceHelper {
 
     public static RiderCashBalanceDTO toDto(Rider rider) {
         BigDecimal current = rider.getCurrentCashAmount() != null ? rider.getCurrentCashAmount() : BigDecimal.ZERO;
-        BigDecimal limit = rider.getCashLimit() != null ? rider.getCashLimit() : new BigDecimal("500000");
+        BigDecimal limit = CashDefaults.effectiveRiderCashLimit(rider.getCashLimit());
         boolean blocked = Boolean.TRUE.equals(rider.getCashSettlementBlocked());
         boolean settlementRequired = current.compareTo(limit) >= 0 && current.compareTo(BigDecimal.ZERO) > 0;
         return new RiderCashBalanceDTO(current, limit, blocked, settlementRequired);
@@ -21,7 +22,7 @@ public final class RiderCashBalanceHelper {
 
     public static boolean isSettlementRequired(Rider rider) {
         BigDecimal current = rider.getCurrentCashAmount() != null ? rider.getCurrentCashAmount() : BigDecimal.ZERO;
-        BigDecimal limit = rider.getCashLimit() != null ? rider.getCashLimit() : new BigDecimal("500000");
+        BigDecimal limit = CashDefaults.effectiveRiderCashLimit(rider.getCashLimit());
         return current.compareTo(limit) >= 0 && current.compareTo(BigDecimal.ZERO) > 0;
     }
 

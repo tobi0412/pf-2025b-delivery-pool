@@ -4,6 +4,7 @@ import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.model.PoolInviteeType;
 import ar.edu.itba.backend.model.Rider;
 import ar.edu.itba.backend.notifications.config.EmailProperties;
+import ar.edu.itba.backend.util.DisplayNames;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.mail.SimpleMailMessage;
@@ -88,9 +89,7 @@ public class EmailService {
         if (toEmail == null || toEmail.isBlank()) {
             return;
         }
-        String riderLabel = rider != null
-            ? rider.getFirstName() + " " + rider.getSurname()
-            : "repartidor";
+        String riderLabel = rider != null ? DisplayNames.rider(rider) : "repartidor";
         String subject = "Rendición de efectivo pendiente — " + (businessName != null ? businessName : "comercio");
         String body =
             "El repartidor " + riderLabel + " solicitó rendir $" + amount + " en tu local.\n\n"

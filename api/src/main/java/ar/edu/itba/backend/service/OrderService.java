@@ -11,89 +11,83 @@ import ar.edu.itba.backend.model.Business;
 import ar.edu.itba.backend.model.Order;
 import ar.edu.itba.backend.model.OrderStatus;
 import ar.edu.itba.backend.model.Rider;
-import ar.edu.itba.backend.event.PoolPlanningTriggerEvent;
 import ar.edu.itba.backend.time.EstimatedReadyTimeUtc;
 import ar.edu.itba.backend.persistence.BusinessJpaDao;
 import ar.edu.itba.backend.persistence.OrderJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
 import ar.edu.itba.backend.security.AuthUserIds;
-import ar.edu.itba.backend.util.GeoUtils;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
-import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.EnumSet;
-import java.util.HashSet;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
 @Transactional
 @Service
 public class OrderService {
 
+    private static final int MAX_PAGE_SIZE = 50;
+
     private final OrderJpaDao orderDao;
     private final BusinessJpaDao businessJpaDao;
     private final RiderJpaDao riderJpaDao;
     private final PaymentService paymentService;
-    private final PoolService poolService;
-    private final ApplicationEventPublisher eventPublisher;
+    private final PoolGeoService poolGeoService;
+    private final PoolPlanningTriggerPublisher planningTriggerPublisher;
     private final PlanningProperties planningProperties;
-    private final GeoapifyGeocodeService geoapifyGeocodeService;
     private final NotificationService notificationService;
     private final SettlementGraceService settlementGraceService;
     private final RiderAssignmentEligibilityService riderEligibilityService;
+    private final OrderAccessPolicy accessPolicy;
+    private final OrderGeocodingService geocodingService;
+    private final OrderStatusTransitionPolicy statusTransitionPolicy;
+    private final OrderAssignmentValidator assignmentValidator;
+    private final OrderQuerySupport querySupport;
 
     public OrderService(
         OrderJpaDao orderDao,
         BusinessJpaDao businessJpaDao,
         RiderJpaDao riderJpaDao,
         PaymentService paymentService,
-        PoolService poolService,
-        ApplicationEventPublisher eventPublisher,
+        PoolGeoService poolGeoService,
+        PoolPlanningTriggerPublisher planningTriggerPublisher,
         PlanningProperties planningProperties,
-        GeoapifyGeocodeService geoapifyGeocodeService,
         NotificationService notificationService,
         SettlementGraceService settlementGraceService,
-        RiderAssignmentEligibilityService riderEligibilityService
+        RiderAssignmentEligibilityService riderEligibilityService,
+        OrderAccessPolicy accessPolicy,
+        OrderGeocodingService geocodingService,
+        OrderStatusTransitionPolicy statusTransitionPolicy,
+        OrderAssignmentValidator assignmentValidator,
+        OrderQuerySupport querySupport
     ) {
         this.orderDao = orderDao;
         this.businessJpaDao = businessJpaDao;
         this.riderJpaDao = riderJpaDao;
         this.paymentService = paymentService;
-        this.poolService = poolService;
-        this.eventPublisher = eventPublisher;
+        this.poolGeoService = poolGeoService;
+        this.planningTriggerPublisher = planningTriggerPublisher;
         this.planningProperties = planningProperties;
-        this.geoapifyGeocodeService = geoapifyGeocodeService;
         this.notificationService = notificationService;
         this.settlementGraceService = settlementGraceService;
         this.riderEligibilityService = riderEligibilityService;
+        this.accessPolicy = accessPolicy;
+        this.geocodingService = geocodingService;
+        this.statusTransitionPolicy = statusTransitionPolicy;
+        this.assignmentValidator = assignmentValidator;
+        this.querySupport = querySupport;
     }
 
+    @Transactional(readOnly = true)
     public List<Order> getOrders(OrderStatus status, Long businessId, Long riderId, AuthUserIds.OrderAccessFilter filter) {
-        if (filter.actingRiderId() != null) {
-            if (filter.actingRiderId() == -1L) {
-                return List.of();
-            }
-            return orderDao.findForRiderScope(status, filter.actingRiderId(), filter.actingRiderPoolId(), 0, 100);
-        }
-        List<Long> restrict = filter.restrictBusinessIds();
-        if (restrict != null) {
-            if (restrict.isEmpty()) {
-                return List.of();
-            }
-            return orderDao.findAll(status, null, null, riderId, restrict, 0, 100);
-        }
-        return orderDao.findAll(status, null, businessId, riderId, null, 0, 100);
+        return querySupport.queryList(status, businessId, riderId, filter);
     }
 
-    private static final int MAX_PAGE_SIZE = 50;
-
-    @Transactional
+    @Transactional(readOnly = true)
     public OrderPageDTO getOrdersPage(
         OrderStatus status,
         List<OrderStatus> statuses,
@@ -109,30 +103,16 @@ public class OrderService {
         int pageSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         int offset = page * pageSize;
 
-        long total;
-        List<Order> orders;
-        if (filter.actingRiderId() != null) {
-            if (filter.actingRiderId() == -1L) {
-                return emptyPage(page, pageSize);
-            }
-            total = 0;
-            orders = orderDao.findForRiderScope(status, filter.actingRiderId(), filter.actingRiderPoolId(), offset, pageSize);
-        } else {
-            List<Long> restrict = filter.restrictBusinessIds();
-            if (restrict != null) {
-                if (restrict.isEmpty()) {
-                    return emptyPage(page, pageSize);
-                }
-                total = orderDao.countOrders(status, statuses, null, riderId, restrict);
-                orders = orderDao.findAll(status, statuses, null, riderId, restrict, offset, pageSize);
-            } else {
-                total = orderDao.countOrders(status, statuses, businessId, riderId, null);
-                orders = orderDao.findAll(status, statuses, businessId, riderId, null, offset, pageSize);
-            }
+        OrderQuerySupport.QueryResult result = querySupport.query(
+            status, statuses, businessId, riderId, filter, offset, pageSize, true
+        );
+        if (result.orders().isEmpty() && result.total() != null && result.total() == 0L) {
+            return emptyPage(page, pageSize);
         }
 
+        long total = result.total() != null ? result.total() : 0L;
         int totalPages = total == 0 ? 0 : (int) Math.ceil((double) total / pageSize);
-        List<OrderDTO> content = orders.stream().map(OrderDTOMapper::map).toList();
+        List<OrderDTO> content = result.orders().stream().map(OrderDTOMapper::map).toList();
         return new OrderPageDTO(content, total, page, pageSize, totalPages);
     }
 
@@ -155,7 +135,6 @@ public class OrderService {
         return parsed.isEmpty() ? null : parsed;
     }
 
-    @Transactional
     public Order createOrder(OrderCreateDTO orderDTO, Authentication authentication) {
         if (authentication != null && AuthUserIds.hasAuthority(authentication, "ROLE_RIDER")) {
             throw new NotFoundException();
@@ -178,7 +157,7 @@ public class OrderService {
         if (orderDTO.destinationLatitude() != null
             && orderDTO.destinationLongitude() != null
             && business.getPool() != null) {
-            poolService.assertCoordinatesInsidePoolGeofence(
+            poolGeoService.assertCoordinatesInsidePoolGeofence(
                 business.getPool(),
                 orderDTO.destinationLatitude(),
                 orderDTO.destinationLongitude()
@@ -203,166 +182,54 @@ public class OrderService {
         order.setPaymentMethod(orderDTO.paymentMethod());
         order.setGeocodeFailed(false);
 
-        geocodeDestinationIfNeeded(order, business);
+        geocodingService.geocodeDestinationIfNeeded(order, business);
 
         Order saved = orderDao.create(order);
-        maybePromoteToReadyOnCreate(saved);
+        statusTransitionPolicy.maybePromoteToReadyOnCreate(saved);
         return saved;
     }
 
-    /**
-     * Marca el pedido listo para asignación (comercio/admin). PENDING → READY.
-     */
     public Order markReady(long orderId, Authentication authentication) {
         Order order = orderDao.findById(orderId).orElseThrow(NotFoundException::new);
-        assertCanReadOrder(order, authentication);
-        assertBusinessCanMarkReady(order, authentication);
+        accessPolicy.assertCanReadOrder(order, authentication);
+        accessPolicy.assertBusinessCanMarkReady(order, authentication);
         if (order.getStatus() != OrderStatus.PENDING) {
             throw new IllegalArgumentException("Solo se puede marcar listo un pedido en estado PENDING");
         }
-        if (!isEligibleForPlanning(order)) {
+        if (!OrderStatusTransitionPolicy.isEligibleForPlanning(order)) {
             throw new IllegalArgumentException(
                 "El pedido necesita dirección geocodificada antes de marcarlo listo"
             );
         }
-        promoteToReady(order);
+        statusTransitionPolicy.promoteToReady(order);
         return order;
     }
 
-    /**
-     * Usado por el scheduler de promoción automática.
-     *
-     * @return true si pasó a READY
-     */
     public boolean promoteToReady(long orderId) {
         Order order = orderDao.findById(orderId).orElse(null);
         if (order == null || order.getStatus() != OrderStatus.PENDING) {
             return false;
         }
-        if (!isEligibleForPlanning(order)) {
+        if (!OrderStatusTransitionPolicy.isEligibleForPlanning(order)) {
             return false;
         }
-        promoteToReady(order);
+        statusTransitionPolicy.promoteToReady(order);
         return true;
     }
 
-    private void maybePromoteToReadyOnCreate(Order order) {
-        if (EstimatedReadyTimeUtc.isDue(order.getEstimatedReadyTime()) && isEligibleForPlanning(order)) {
-            promoteToReady(order);
-        }
-    }
-
-    private void promoteToReady(Order order) {
-        order.setStatus(OrderStatus.READY);
-        Business business = order.getBusiness();
-        if (business != null && business.getPool() != null && isEligibleForPlanning(order)) {
-            eventPublisher.publishEvent(new PoolPlanningTriggerEvent(business.getPool().getId()));
-        }
-    }
-
-    private void assertBusinessCanMarkReady(Order order, Authentication authentication) {
-        if (authentication == null || !authentication.isAuthenticated()) {
-            return;
-        }
-        if (AuthUserIds.hasAuthority(authentication, "ROLE_ADMIN")) {
-            return;
-        }
-        if (AuthUserIds.hasAuthority(authentication, "ROLE_RIDER")) {
-            throw new IllegalArgumentException("El repartidor no puede marcar pedidos como listos");
-        }
-        Optional<String> sub = AuthUserIds.jwtSubject(authentication);
-        Business b = order.getBusiness();
-        if (sub.isEmpty() || b == null || b.getAuthUserId() == null || !sub.get().equals(b.getAuthUserId())) {
-            throw new NotFoundException();
-        }
-    }
-
-    /**
-     * Reintento manual de geocode (spec 005) — soporte vía API, no expuesto en UI.
-     */
     public Order retryGeocode(long orderId, Authentication authentication) {
         Order order = orderDao.findById(orderId).orElseThrow(NotFoundException::new);
-        assertCanReadOrder(order, authentication);
-        retryGeocodeInternal(order);
-        if (order.getStatus() == OrderStatus.READY
-            && order.getBusiness() != null
-            && order.getBusiness().getPool() != null
-            && isEligibleForPlanning(order)) {
-            eventPublisher.publishEvent(new PoolPlanningTriggerEvent(order.getBusiness().getPool().getId()));
-        } else if (order.getStatus() == OrderStatus.PENDING) {
-            maybePromoteToReadyOnCreate(order);
-        }
+        accessPolicy.assertCanReadOrder(order, authentication);
+        geocodingService.retryGeocodeInternal(order);
+        geocodingService.afterManualRetry(order);
         return order;
     }
 
-    /**
-     * Reintenta geocode de pedidos PENDING con coords pendientes (job de respaldo spec 005).
-     */
     public int retryPendingGeocodeCandidates() {
-        List<Order> candidates = orderDao.findPendingGeocodeRetryCandidates(50);
-        Set<Long> poolIds = new HashSet<>();
-        int resolved = 0;
-        for (Order order : candidates) {
-            if (retryGeocodeInternal(order)) {
-                resolved++;
-                if (order.getBusiness() != null && order.getBusiness().getPool() != null) {
-                    poolIds.add(order.getBusiness().getPool().getId());
-                }
-            }
-        }
-        for (Long poolId : poolIds) {
-            eventPublisher.publishEvent(new PoolPlanningTriggerEvent(poolId));
-        }
-        return resolved;
+        return geocodingService.retryPendingGeocodeCandidates();
     }
 
-    private boolean retryGeocodeInternal(Order order) {
-        if (order.getDestinationLatitude() != null && order.getDestinationLongitude() != null
-            && !Boolean.TRUE.equals(order.getGeocodeFailed())) {
-            return false;
-        }
-        order.setGeocodeFailed(false);
-        geocodeDestinationIfNeeded(order, order.getBusiness());
-        return isEligibleForPlanning(order);
-    }
-
-    private void geocodeDestinationIfNeeded(Order order, Business business) {
-        if (order.getDestinationLatitude() != null && order.getDestinationLongitude() != null) {
-            return;
-        }
-        String address = order.getDestinationAddress();
-        if (address == null || address.isBlank()) {
-            return;
-        }
-        if (!geoapifyGeocodeService.isConfigured()) {
-            order.setGeocodeFailed(true);
-            return;
-        }
-        var resolved = geoapifyGeocodeService.geocodeFirstLatLon(address);
-        if (resolved.isEmpty()) {
-            order.setGeocodeFailed(true);
-            return;
-        }
-        double[] ll = resolved.get();
-        if (business.getPool() != null) {
-            try {
-                poolService.assertCoordinatesInsidePoolGeofence(business.getPool(), ll[0], ll[1]);
-            } catch (IllegalArgumentException ex) {
-                order.setGeocodeFailed(true);
-                return;
-            }
-        }
-        order.setDestinationLatitude(ll[0]);
-        order.setDestinationLongitude(ll[1]);
-        order.setGeocodeFailed(false);
-    }
-
-    private static boolean isEligibleForPlanning(Order order) {
-        return order.getDestinationLatitude() != null
-            && order.getDestinationLongitude() != null
-            && !Boolean.TRUE.equals(order.getGeocodeFailed());
-    }
-
+    @Transactional(readOnly = true)
     public List<Order> getPendingOrders(AuthUserIds.OrderAccessFilter filter) {
         if (filter.actingRiderId() != null) {
             if (filter.actingRiderId() == -1L) {
@@ -380,14 +247,14 @@ public class OrderService {
         return orderDao.findByStatus(OrderStatus.READY);
     }
 
+    @Transactional(readOnly = true)
     public Order getOrder(long id, Authentication authentication) {
         Order order = orderDao.findById(id)
             .orElseThrow(NotFoundException::new);
-        assertCanReadOrder(order, authentication);
+        accessPolicy.assertCanReadOrder(order, authentication);
         return order;
     }
 
-    /** Completa destino lat/lon si faltaban. Requiere usuario autenticado con mismo acceso que ver el pedido. */
     public Order persistDestinationCoordinatesIfMissing(
         long orderId,
         double latitude,
@@ -398,13 +265,13 @@ public class OrderService {
             throw new NotFoundException();
         }
         Order order = orderDao.findById(orderId).orElseThrow(NotFoundException::new);
-        assertCanReadOrder(order, authentication);
+        accessPolicy.assertCanReadOrder(order, authentication);
         if (order.getDestinationLatitude() != null && order.getDestinationLongitude() != null) {
             return order;
         }
         Business business = order.getBusiness();
         if (business != null && business.getPool() != null) {
-            poolService.assertCoordinatesInsidePoolGeofence(
+            poolGeoService.assertCoordinatesInsidePoolGeofence(
                 business.getPool(),
                 latitude,
                 longitude
@@ -415,61 +282,24 @@ public class OrderService {
         return order;
     }
 
-    private void assertCanReadOrder(Order order, Authentication authentication) {
-        if (authentication == null || !authentication.isAuthenticated()) {
-            return;
-        }
-        if (AuthUserIds.hasAuthority(authentication, "ROLE_ADMIN")) {
-            return;
-        }
-        Optional<String> sub = AuthUserIds.jwtSubject(authentication);
-        if (sub.isEmpty()) {
-            return;
-        }
-        if (AuthUserIds.hasAuthority(authentication, "ROLE_RIDER")) {
-            Rider rider = riderJpaDao.findByAuthUserId(sub.get()).orElseThrow(NotFoundException::new);
-            if (order.getRider() != null && order.getRider().getId().equals(rider.getId())) {
-                return;
-            }
-            if ((order.getStatus() == OrderStatus.PENDING || order.getStatus() == OrderStatus.READY)
-                && samePool(rider, order)) {
-                return;
-            }
-            throw new NotFoundException();
-        }
-        Business b = order.getBusiness();
-        if (b != null && sub.get().equals(b.getAuthUserId())) {
-            return;
-        }
-        throw new NotFoundException();
-    }
-
-    private boolean samePool(Rider rider, Order order) {
-        if (rider.getPool() == null || order.getBusiness() == null || order.getBusiness().getPool() == null) {
-            return false;
-        }
-        return rider.getPool().getId().equals(order.getBusiness().getPool().getId());
-    }
-
-    @Transactional
     public Order setStatus(long id, OrderStatus newStatus, Authentication authentication) {
         Order order = orderDao.findById(id).orElseThrow(NotFoundException::new);
-        assertCanReadOrder(order, authentication);
+        accessPolicy.assertCanReadOrder(order, authentication);
         OrderStatus current = order.getStatus();
-        assertTransition(current, newStatus);
-        assertRoleAllowsStatusChange(order, newStatus, authentication);
+        accessPolicy.assertTransition(current, newStatus);
+        accessPolicy.assertRoleAllowsStatusChange(order, newStatus, authentication);
 
         if (newStatus == OrderStatus.ASSIGNED && (current == OrderStatus.PENDING || current == OrderStatus.READY)) {
             throw new IllegalArgumentException("Use POST /api/orders/{id}/assign/{riderId} para asignar");
         }
 
         if (newStatus == OrderStatus.READY && current == OrderStatus.PENDING) {
-            if (!isEligibleForPlanning(order)) {
+            if (!OrderStatusTransitionPolicy.isEligibleForPlanning(order)) {
                 throw new IllegalArgumentException(
                     "El pedido necesita dirección geocodificada antes de marcarlo listo"
                 );
             }
-            promoteToReady(order);
+            statusTransitionPolicy.promoteToReady(order);
             return order;
         }
 
@@ -499,73 +329,20 @@ public class OrderService {
         if (newStatus == OrderStatus.DELIVERED) {
             Business b = order.getBusiness();
             if (b != null && b.getPool() != null) {
-                eventPublisher.publishEvent(new PoolPlanningTriggerEvent(b.getPool().getId()));
+                planningTriggerPublisher.triggerForPool(b.getPool().getId());
             }
         }
 
         if (newStatus == OrderStatus.CANCELLED) {
             Business b = order.getBusiness();
             if (b != null && b.getPool() != null) {
-                eventPublisher.publishEvent(new PoolPlanningTriggerEvent(b.getPool().getId()));
+                planningTriggerPublisher.triggerForPool(b.getPool().getId());
             }
         }
 
         return order;
     }
 
-    private void assertRoleAllowsStatusChange(Order order, OrderStatus to, Authentication authentication) {
-        if (authentication == null || !authentication.isAuthenticated()) {
-            return;
-        }
-        if (AuthUserIds.hasAuthority(authentication, "ROLE_ADMIN")) {
-            return;
-        }
-        Optional<String> sub = AuthUserIds.jwtSubject(authentication);
-        if (sub.isPresent()) {
-            var linkedRider = riderJpaDao.findByAuthUserId(sub.get());
-            if (linkedRider.isPresent()) {
-                Rider rider = linkedRider.get();
-                if (order.getRider() == null || !order.getRider().getId().equals(rider.getId())) {
-                    throw new NotFoundException();
-                }
-                if (to == OrderStatus.CANCELLED) {
-                    throw new IllegalArgumentException("El repartidor no puede cancelar el pedido");
-                }
-                if (to == OrderStatus.IN_TRAVEL || to == OrderStatus.DELIVERED) {
-                    return;
-                }
-                throw new IllegalArgumentException("Transición no permitida para el repartidor");
-            }
-        }
-        Business b = order.getBusiness();
-        if (sub.isEmpty() || b == null || !sub.get().equals(b.getAuthUserId())) {
-            throw new NotFoundException();
-        }
-        if (to == OrderStatus.READY) {
-            return;
-        }
-        if (to == OrderStatus.IN_TRAVEL || to == OrderStatus.DELIVERED) {
-            throw new IllegalArgumentException("Solo el repartidor asignado puede iniciar viaje o marcar entregado");
-        }
-    }
-
-    private void assertTransition(OrderStatus from, OrderStatus to) {
-        if (from == to) {
-            return;
-        }
-        Set<OrderStatus> allowed = switch (from) {
-            case PENDING -> EnumSet.of(OrderStatus.READY, OrderStatus.CANCELLED);
-            case READY -> EnumSet.of(OrderStatus.CANCELLED);
-            case ASSIGNED -> EnumSet.of(OrderStatus.IN_TRAVEL, OrderStatus.CANCELLED);
-            case IN_TRAVEL -> EnumSet.of(OrderStatus.DELIVERED);
-            default -> EnumSet.noneOf(OrderStatus.class);
-        };
-        if (!allowed.contains(to)) {
-            throw new IllegalArgumentException("Transición de estado no permitida: " + from + " -> " + to);
-        }
-    }
-
-    @Transactional
     public Order assignRider(long orderId, long riderId, Authentication authentication) {
         Order order = orderDao.findById(orderId).orElseThrow(NotFoundException::new);
         assertManualAssignPermitted(order, authentication);
@@ -593,7 +370,7 @@ public class OrderService {
             if (rider.getPool() == null || !rider.getPool().getId().equals(business.getPool().getId())) {
                 throw new IllegalArgumentException("El rider debe pertenecer al mismo pool que el negocio");
             }
-            enforceOperationRadius(business, rider);
+            assignmentValidator.enforceOperationRadius(business, rider);
         }
 
         if (Boolean.TRUE.equals(rider.getCashSettlementBlocked())) {
@@ -626,31 +403,6 @@ public class OrderService {
         return order;
     }
 
-    private void enforceOperationRadius(Business business, Rider rider) {
-        var pool = business.getPool();
-        if (pool == null || pool.getOperationRadiusMeters() == null) {
-            return;
-        }
-        if (business.getLatitude() == null || business.getLongitude() == null
-            || rider.getLatitude() == null || rider.getLongitude() == null) {
-            return;
-        }
-        double d = GeoUtils.distanceMeters(
-            business.getLatitude(),
-            business.getLongitude(),
-            rider.getLatitude(),
-            rider.getLongitude()
-        );
-        if (d > pool.getOperationRadiusMeters()) {
-            throw new IllegalArgumentException(
-                "El rider está fuera del radio operativo del pool (" + pool.getOperationRadiusMeters() + " m)"
-            );
-        }
-    }
-
-    /**
-     * Pools con auto-assign: sin asignación manual por comercio ni rider (spec 001 / pool-operativa.md).
-     */
     private void assertManualAssignPermitted(Order order, Authentication authentication) {
         if (authentication == null || !authentication.isAuthenticated()) {
             return;

@@ -16,6 +16,14 @@ import java.util.Optional;
 @Repository
 public class ShiftReservationJpaDao {
 
+    private static final String CHECKED_IN_ACTIVE_SLOT_PREDICATE = """
+          AND r.checkedInAt IS NOT NULL
+          AND r.checkedOutAt IS NULL
+          AND r.serviceDate = :today
+          AND s.startTime <= :currentTime
+          AND s.endTime > :currentTime
+        """;
+
     @PersistenceContext
     private EntityManager em;
 
@@ -197,11 +205,7 @@ public class ShiftReservationJpaDao {
                 JOIN FETCH r.slot s
                 JOIN FETCH s.pool p
                 WHERE p.id = :poolId
-                  AND r.checkedInAt IS NOT NULL
-                  AND r.checkedOutAt IS NULL
-                  AND r.serviceDate = :today
-                  AND s.startTime <= :currentTime
-                  AND s.endTime > :currentTime
+                """ + CHECKED_IN_ACTIVE_SLOT_PREDICATE + """
                 """,
                 ShiftReservation.class
             )
@@ -219,11 +223,8 @@ public class ShiftReservationJpaDao {
                 JOIN FETCH r.rider rider
                 JOIN FETCH r.slot s
                 JOIN FETCH s.pool p
-                WHERE r.checkedInAt IS NOT NULL
-                  AND r.checkedOutAt IS NULL
-                  AND r.serviceDate = :today
-                  AND s.startTime <= :currentTime
-                  AND s.endTime > :currentTime
+                WHERE 1=1
+                """ + CHECKED_IN_ACTIVE_SLOT_PREDICATE + """
                 """,
                 ShiftReservation.class
             )
@@ -239,11 +240,7 @@ public class ShiftReservationJpaDao {
                 SELECT COUNT(r) FROM ShiftReservation r
                 JOIN r.slot s
                 WHERE r.rider.id = :riderId
-                  AND r.checkedInAt IS NOT NULL
-                  AND r.checkedOutAt IS NULL
-                  AND r.serviceDate = :today
-                  AND s.startTime <= :currentTime
-                  AND s.endTime > :currentTime
+                """ + CHECKED_IN_ACTIVE_SLOT_PREDICATE + """
                 """,
                 Long.class
             )

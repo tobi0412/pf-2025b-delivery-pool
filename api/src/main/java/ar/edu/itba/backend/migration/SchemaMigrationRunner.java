@@ -5,13 +5,10 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -39,9 +36,11 @@ public class SchemaMigrationRunner {
     );
 
     private final JdbcTemplate jdbcTemplate;
+    private final SqlMigrationExecutor sqlMigrationExecutor;
 
-    public SchemaMigrationRunner(JdbcTemplate jdbcTemplate) {
+    public SchemaMigrationRunner(JdbcTemplate jdbcTemplate, SqlMigrationExecutor sqlMigrationExecutor) {
         this.jdbcTemplate = jdbcTemplate;
+        this.sqlMigrationExecutor = sqlMigrationExecutor;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -54,7 +53,10 @@ public class SchemaMigrationRunner {
                 continue;
             }
             log.info("schema_migration: applying {}", file);
-            applySql(loadSql(file));
+            sqlMigrationExecutor.executeClasspathScript(
+                "db/migration/" + file,
+                SqlMigrationExecutor.CommentMode.STRIP_LINE_COMMENTS
+            );
             markApplied(version);
             log.info("schema_migration: {} done", version);
         }
@@ -88,29 +90,4 @@ public class SchemaMigrationRunner {
         );
     }
 
-    private void applySql(String sql) {
-        StringBuilder cleaned = new StringBuilder();
-        for (String line : sql.split("\n")) {
-            String trimmed = line.trim();
-            if (trimmed.isEmpty() || trimmed.startsWith("--")) {
-                continue;
-            }
-            cleaned.append(line).append('\n');
-        }
-        for (String statement : cleaned.toString().split(";")) {
-            String trimmed = statement.trim();
-            if (!trimmed.isEmpty()) {
-                jdbcTemplate.execute(trimmed);
-            }
-        }
-    }
-
-    private static String loadSql(String filename) {
-        try {
-            return new ClassPathResource("db/migration/" + filename)
-                .getContentAsString(StandardCharsets.UTF_8);
-        } catch (IOException e) {
-            throw new IllegalStateException("Failed to load migration " + filename, e);
-        }
-    }
 }

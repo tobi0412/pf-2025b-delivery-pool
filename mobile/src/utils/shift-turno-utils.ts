@@ -1,19 +1,6 @@
 import type { ShiftReservation } from '../services/shift.service';
-import { formatShiftTime } from './shift-format';
+import { formatShiftTime, isWithinCheckInWindow, todayLocalIso } from './shift-format';
 import { formatBookingSlot } from './shift-summary';
-
-const CHECKIN_GRACE_MINUTES = 30;
-
-function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function dateTime(serviceDate: string, time: string): Date {
-  const [h, m, s] = time.split(':').map((x) => parseInt(x, 10));
-  const d = new Date(serviceDate + 'T12:00:00');
-  d.setHours(h || 0, m || 0, s || 0, 0);
-  return d;
-}
 
 export type ShiftTurnoAction = 'check_in' | 'check_out' | 'none';
 
@@ -40,14 +27,14 @@ export function resolveShiftTurnoCard(bookings: ShiftReservation[]): ShiftTurnoC
     };
   }
 
-  const today = todayIso();
+  const today = todayLocalIso();
   const todayBooking = bookings.find((b) => b.service_date === today && !b.checked_in);
   if (todayBooking) {
-    const start = dateTime(todayBooking.service_date, todayBooking.start_time);
-    const end = dateTime(todayBooking.service_date, todayBooking.end_time);
-    const now = new Date();
-    const windowStart = new Date(start.getTime() - CHECKIN_GRACE_MINUTES * 60_000);
-    const inWindow = now >= windowStart && now <= end;
+    const inWindow = isWithinCheckInWindow(
+      todayBooking.service_date,
+      todayBooking.start_time,
+      todayBooking.end_time
+    );
 
     return {
       booking: todayBooking,
@@ -55,7 +42,7 @@ export function resolveShiftTurnoCard(bookings: ShiftReservation[]): ShiftTurnoC
       title: inWindow ? 'Tu turno de hoy' : 'Turno reservado hoy',
       subtitle: inWindow
         ? 'Iniciá check-in para recibir pedidos del pool.'
-        : `Podés iniciar desde ${formatShiftTime(todayBooking.start_time)} (hasta ${CHECKIN_GRACE_MINUTES} min antes).`,
+        : `Podés iniciar desde ${formatShiftTime(todayBooking.start_time)} (hasta 15 min antes).`,
       slotLabel: formatBookingSlot(todayBooking),
       inWindow,
       windowHint: inWindow

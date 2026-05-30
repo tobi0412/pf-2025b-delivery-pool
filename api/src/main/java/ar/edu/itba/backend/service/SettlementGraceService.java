@@ -9,6 +9,7 @@ import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.model.Rider;
 import ar.edu.itba.backend.persistence.BusinessJpaDao;
 import ar.edu.itba.backend.persistence.PaymentJpaDao;
+import ar.edu.itba.backend.util.CashDefaults;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -116,7 +117,7 @@ public class SettlementGraceService {
         }
         BigDecimal amount = orderAmount != null ? orderAmount : BigDecimal.ZERO;
         BigDecimal current = safeCash(rider.getCurrentCashAmount());
-        BigDecimal limit = rider.getCashLimit() != null ? rider.getCashLimit() : new BigDecimal("500000");
+        BigDecimal limit = CashDefaults.effectiveRiderCashLimit(rider.getCashLimit());
 
         if (isInSettlementDue(rider)) {
             Long dueBusinessId = rider.getSettlementDueBusinessId();

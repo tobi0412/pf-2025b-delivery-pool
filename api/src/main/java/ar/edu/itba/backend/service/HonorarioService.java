@@ -18,6 +18,7 @@ import ar.edu.itba.backend.persistence.PoolJpaDao;
 import ar.edu.itba.backend.persistence.RiderHonorarioAdjustmentJpaDao;
 import ar.edu.itba.backend.persistence.ShiftReservationEventJpaDao;
 import ar.edu.itba.backend.persistence.ShiftReservationJpaDao;
+import ar.edu.itba.backend.util.DisplayNames;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -236,7 +237,7 @@ public class HonorarioService {
 
             lines.add(new HonorarioSnapshot.RiderHonorarioLine(
                 rider.getId(),
-                rider.getFirstName() + " " + rider.getSurname(),
+                DisplayNames.rider(rider),
                 rider.getType() != null ? rider.getType().name() : null,
                 hours.setScale(HOUR_SCALE, RoundingMode.HALF_UP),
                 hourlyRate,

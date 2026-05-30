@@ -21,6 +21,12 @@ import java.util.Optional;
 @Repository
 public class OrderJpaDao {
 
+    private static final String READY_GEOCODED_PREDICATE = """
+          AND (o.geocodeFailed IS NULL OR o.geocodeFailed = false)
+          AND o.destinationLatitude IS NOT NULL
+          AND o.destinationLongitude IS NOT NULL
+        """;
+
     @PersistenceContext
     private EntityManager em;
 
@@ -167,9 +173,7 @@ public class OrderJpaDao {
                 LEFT JOIN FETCH o.rider r
                 LEFT JOIN FETCH r.pool
                 WHERE o.status = :st AND b.pool.id = :pid
-                  AND (o.geocodeFailed IS NULL OR o.geocodeFailed = false)
-                  AND o.destinationLatitude IS NOT NULL
-                  AND o.destinationLongitude IS NOT NULL
+                """ + READY_GEOCODED_PREDICATE + """
                 ORDER BY o.creationDate ASC
                 """, Order.class)
             .setParameter("st", OrderStatus.READY)
@@ -183,10 +187,8 @@ public class OrderJpaDao {
                 SELECT COUNT(DISTINCT o.id) FROM Order o
                 JOIN o.business b
                 WHERE o.status = :st AND b.pool.id = :pid
-                  AND (o.geocodeFailed IS NULL OR o.geocodeFailed = false)
-                  AND o.destinationLatitude IS NOT NULL
-                  AND o.destinationLongitude IS NOT NULL
-                """, Long.class)
+                """ + READY_GEOCODED_PREDICATE,
+                Long.class)
             .setParameter("st", OrderStatus.READY)
             .setParameter("pid", poolId)
             .getSingleResult();
@@ -202,9 +204,7 @@ public class OrderJpaDao {
                 WHERE o.status = :st
                   AND o.estimatedReadyTime IS NOT NULL
                   AND o.estimatedReadyTime <= :nowUtc
-                  AND (o.geocodeFailed IS NULL OR o.geocodeFailed = false)
-                  AND o.destinationLatitude IS NOT NULL
-                  AND o.destinationLongitude IS NOT NULL
+                """ + READY_GEOCODED_PREDICATE + """
                 ORDER BY o.creationDate ASC
                 """, Order.class)
             .setParameter("st", OrderStatus.PENDING)

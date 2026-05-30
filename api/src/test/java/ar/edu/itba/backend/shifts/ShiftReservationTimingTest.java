@@ -41,6 +41,23 @@ class ShiftReservationTimingTest {
     }
 
     @Test
+    void checkInWindowOpensBeforeSlotStart() {
+        LocalDate date = LocalDate.of(2026, 5, 21);
+        PoolShiftSlot slot = slot(date, LocalTime.of(10, 0), LocalTime.of(14, 0));
+        LocalDateTime nineFortyFive = LocalDateTime.of(date, LocalTime.of(9, 45));
+        assertTrue(ShiftReservationTiming.isWithinCheckInWindow(slot, date, nineFortyFive, 15));
+        assertFalse(ShiftReservationTiming.isSlotInProgress(slot, date, nineFortyFive));
+    }
+
+    @Test
+    void checkInWindowClosesAtSlotEnd() {
+        LocalDate date = LocalDate.of(2026, 5, 21);
+        PoolShiftSlot slot = slot(date, LocalTime.of(10, 0), LocalTime.of(14, 0));
+        assertFalse(ShiftReservationTiming.isWithinCheckInWindow(
+            slot, date, LocalDateTime.of(date, LocalTime.of(14, 0)), 15));
+    }
+
+    @Test
     void onTimeBookingUsesGraceFromSlotStart() {
         LocalDate date = LocalDate.of(2026, 5, 21);
         LocalDateTime slotStart = LocalDateTime.of(date, LocalTime.of(9, 0));
@@ -52,11 +69,16 @@ class ShiftReservationTimingTest {
         assertEqualsTime(slotStart.plusMinutes(10), graceEnd);
     }
 
-    private static ShiftReservation reservation(LocalDate date, LocalTime start, LocalDateTime createdAt) {
+    private static PoolShiftSlot slot(LocalDate date, LocalTime start, LocalTime end) {
         PoolShiftSlot slot = new PoolShiftSlot();
-        slot.setDayOfWeek(DayOfWeek.THURSDAY);
+        slot.setDayOfWeek(date.getDayOfWeek());
         slot.setStartTime(start);
-        slot.setEndTime(start.plusHours(2));
+        slot.setEndTime(end);
+        return slot;
+    }
+
+    private static ShiftReservation reservation(LocalDate date, LocalTime start, LocalDateTime createdAt) {
+        PoolShiftSlot slot = slot(date, start, start.plusHours(2));
 
         ShiftReservation reservation = new ShiftReservation();
         reservation.setServiceDate(date);

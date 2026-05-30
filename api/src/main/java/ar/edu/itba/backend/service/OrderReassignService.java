@@ -1,6 +1,5 @@
 package ar.edu.itba.backend.service;
 
-import ar.edu.itba.backend.event.PoolPlanningTriggerEvent;
 import ar.edu.itba.backend.exception.NotFoundException;
 import ar.edu.itba.backend.model.Order;
 import ar.edu.itba.backend.model.OrderStatus;
@@ -13,7 +12,6 @@ import ar.edu.itba.backend.security.AuthUserIds;
 import ar.edu.itba.backend.security.PoolAuthorization;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,7 +33,7 @@ public class OrderReassignService {
     private final OrderIncidentJpaDao incidentDao;
     private final PlanningProperties planningProperties;
     private final PoolAuthorization poolAuthorization;
-    private final ApplicationEventPublisher eventPublisher;
+    private final PoolPlanningTriggerPublisher planningTriggerPublisher;
     private final HonorarioAdjustmentService honorarioAdjustmentService;
     private final RiderComplianceService complianceService;
 
@@ -44,7 +42,7 @@ public class OrderReassignService {
         OrderIncidentJpaDao incidentDao,
         PlanningProperties planningProperties,
         PoolAuthorization poolAuthorization,
-        ApplicationEventPublisher eventPublisher,
+        PoolPlanningTriggerPublisher planningTriggerPublisher,
         HonorarioAdjustmentService honorarioAdjustmentService,
         RiderComplianceService complianceService
     ) {
@@ -52,7 +50,7 @@ public class OrderReassignService {
         this.incidentDao = incidentDao;
         this.planningProperties = planningProperties;
         this.poolAuthorization = poolAuthorization;
-        this.eventPublisher = eventPublisher;
+        this.planningTriggerPublisher = planningTriggerPublisher;
         this.honorarioAdjustmentService = honorarioAdjustmentService;
         this.complianceService = complianceService;
     }
@@ -71,9 +69,7 @@ public class OrderReassignService {
                 }
             }
         }
-        for (Long poolId : poolIds) {
-            eventPublisher.publishEvent(new PoolPlanningTriggerEvent(poolId));
-        }
+        planningTriggerPublisher.triggerForPools(poolIds);
         return count;
     }
 
@@ -84,11 +80,7 @@ public class OrderReassignService {
             throw new IllegalArgumentException("Solo se puede reasignar pedidos en estado ASSIGNED");
         }
         reassignToPending(order, REASSIGN_REASON_ASSIGNED_STALE);
-        if (order.getBusiness() != null && order.getBusiness().getPool() != null) {
-            eventPublisher.publishEvent(
-                new PoolPlanningTriggerEvent(order.getBusiness().getPool().getId())
-            );
-        }
+        planningTriggerPublisher.triggerForOrder(order);
         return order;
     }
 
@@ -107,9 +99,7 @@ public class OrderReassignService {
                 }
             }
         }
-        for (Long poolId : poolIds) {
-            eventPublisher.publishEvent(new PoolPlanningTriggerEvent(poolId));
-        }
+        planningTriggerPublisher.triggerForPools(poolIds);
         return count;
     }
 

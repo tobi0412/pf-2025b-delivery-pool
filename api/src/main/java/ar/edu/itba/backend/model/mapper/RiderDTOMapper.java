@@ -3,6 +3,7 @@ package ar.edu.itba.backend.model.mapper;
 import ar.edu.itba.backend.dto.RiderDTO;
 import ar.edu.itba.backend.model.Rider;
 import ar.edu.itba.backend.service.RiderCashBalanceHelper;
+import ar.edu.itba.backend.util.CashDefaults;
 
 import java.math.BigDecimal;
 
@@ -26,7 +27,7 @@ public class RiderDTOMapper {
             rider.getLocationUpdatedAt(),
             poolId,
             rider.getCurrentCashAmount() != null ? rider.getCurrentCashAmount() : BigDecimal.ZERO,
-            rider.getCashLimit() != null ? rider.getCashLimit() : new BigDecimal("500000"),
+            CashDefaults.effectiveRiderCashLimit(rider.getCashLimit()),
             rider.getCashSettlementBlocked() != null ? rider.getCashSettlementBlocked() : false,
             RiderCashBalanceHelper.isSettlementRequired(rider),
             null,

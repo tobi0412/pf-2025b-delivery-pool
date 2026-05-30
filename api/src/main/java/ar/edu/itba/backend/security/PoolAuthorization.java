@@ -2,15 +2,13 @@ package ar.edu.itba.backend.security;
 
 import ar.edu.itba.backend.model.Business;
 import ar.edu.itba.backend.model.Pool;
-import ar.edu.itba.backend.model.PoolInviteeType;
 import ar.edu.itba.backend.model.Rider;
 import ar.edu.itba.backend.persistence.BusinessJpaDao;
-import ar.edu.itba.backend.persistence.PoolInvitationJpaDao;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
+import ar.edu.itba.backend.service.PoolInvitationService;
 import ar.edu.itba.backend.persistence.PoolShiftSlotJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
 
-import java.time.LocalDateTime;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -24,20 +22,20 @@ public class PoolAuthorization {
     private final PoolJpaDao poolJpaDao;
     private final BusinessJpaDao businessJpaDao;
     private final PoolShiftSlotJpaDao poolShiftSlotJpaDao;
-    private final PoolInvitationJpaDao poolInvitationJpaDao;
+    private final PoolInvitationService poolInvitationService;
     private final RiderJpaDao riderJpaDao;
 
     public PoolAuthorization(
         PoolJpaDao poolJpaDao,
         BusinessJpaDao businessJpaDao,
         PoolShiftSlotJpaDao poolShiftSlotJpaDao,
-        PoolInvitationJpaDao poolInvitationJpaDao,
+        PoolInvitationService poolInvitationService,
         RiderJpaDao riderJpaDao
     ) {
         this.poolJpaDao = poolJpaDao;
         this.businessJpaDao = businessJpaDao;
         this.poolShiftSlotJpaDao = poolShiftSlotJpaDao;
-        this.poolInvitationJpaDao = poolInvitationJpaDao;
+        this.poolInvitationService = poolInvitationService;
         this.riderJpaDao = riderJpaDao;
     }
 
@@ -77,11 +75,7 @@ public class PoolAuthorization {
         if (invitationToken == null || invitationToken.isBlank()) {
             return false;
         }
-        return poolInvitationJpaDao.findByToken(invitationToken.trim())
-            .filter(inv -> inv.getPool().getId().equals(poolId))
-            .filter(inv -> inv.getConsumedAt() == null)
-            .filter(inv -> inv.getExpiresAt().isAfter(LocalDateTime.now()))
-            .isPresent();
+        return poolInvitationService.isActiveInvitationForPool(poolId, invitationToken, false);
     }
 
     public boolean canViewShiftAvailability(Authentication authentication, long poolId, String invitationToken) {
@@ -91,15 +85,7 @@ public class PoolAuthorization {
         if (isRiderInPool(authentication, poolId)) {
             return true;
         }
-        if (invitationToken == null || invitationToken.isBlank()) {
-            return false;
-        }
-        return poolInvitationJpaDao.findByToken(invitationToken.trim())
-            .filter(inv -> inv.getPool().getId().equals(poolId))
-            .filter(inv -> inv.getInviteeType() == PoolInviteeType.RIDER)
-            .filter(inv -> inv.getConsumedAt() == null)
-            .filter(inv -> inv.getExpiresAt().isAfter(LocalDateTime.now()))
-            .isPresent();
+        return poolInvitationService.isActiveInvitationForPool(poolId, invitationToken, true);
     }
 
     public boolean isRiderInPool(Authentication authentication, long poolId) {

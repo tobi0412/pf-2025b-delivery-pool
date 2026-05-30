@@ -93,7 +93,7 @@ export default function MiPoolScreen({ onBack }: Props) {
   const blocked = repartidor?.cash_settlement_blocked === true;
   const cashAmount = riderCashAmount(repartidor);
   const canLeavePool = cashAmount === 0;
-  const activeBooking = bookings.find((b) => b.checked_in_at && !b.checked_out_at);
+  const activeBooking = bookings.find((b) => b.checked_in && !b.checked_out_at);
   const poolDisplayName = pool?.name ?? (poolId ? `Pool #${poolId}` : 'Mi pool');
 
   const load = useCallback(async (opts?: { force?: boolean }) => {

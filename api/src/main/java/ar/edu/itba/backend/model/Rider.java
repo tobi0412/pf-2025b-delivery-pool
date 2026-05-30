@@ -1,6 +1,6 @@
 package ar.edu.itba.backend.model;
 
-
+import ar.edu.itba.backend.util.CashDefaults;
 import jakarta.persistence.*;
 
 import java.math.BigDecimal;
@@ -101,7 +101,7 @@ public class Rider {
             currentCashAmount = BigDecimal.ZERO;
         }
         if (cashLimit == null) {
-            cashLimit = new BigDecimal("500000.00");
+            cashLimit = CashDefaults.DEFAULT_POOL_CASH_LIMIT;
         }
         if (cashSettlementBlocked == null) {
             cashSettlementBlocked = false;
@@ -128,7 +128,7 @@ public class Rider {
         this.latitude = latitude;
         this.longitude = longitude;
         this.currentCashAmount = BigDecimal.ZERO;
-        this.cashLimit = new BigDecimal("500000.00");
+        this.cashLimit = CashDefaults.DEFAULT_POOL_CASH_LIMIT;
         this.cashSettlementBlocked = false;
     }
 

@@ -26,6 +26,19 @@ public final class ShiftReservationTiming {
         return !now.isBefore(start) && now.isBefore(end);
     }
 
+    /** Misma ventana que el check-in manual: desde N min antes del inicio hasta el fin del slot. */
+    public static boolean isWithinCheckInWindow(
+        PoolShiftSlot slot,
+        LocalDate serviceDate,
+        LocalDateTime now,
+        int minutesBeforeStart
+    ) {
+        LocalDateTime start = slotStart(slot, serviceDate);
+        LocalDateTime end = slotEnd(slot, serviceDate);
+        LocalDateTime earliest = start.minusMinutes(minutesBeforeStart);
+        return !now.isBefore(earliest) && now.isBefore(end);
+    }
+
     /**
      * Fin de la ventana antes de marcar no-show.
      * max(inicio + graceAfterStart, reserva + graceAfterBooking) cubre reservas tardías.

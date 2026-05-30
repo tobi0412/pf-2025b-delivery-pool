@@ -2,7 +2,6 @@ package ar.edu.itba.backend.service;
 
 import ar.edu.itba.backend.dto.OrderIncidentCreateDTO;
 import ar.edu.itba.backend.dto.OrderIncidentDTO;
-import ar.edu.itba.backend.event.PoolPlanningTriggerEvent;
 import ar.edu.itba.backend.exception.NotFoundException;
 import ar.edu.itba.backend.model.Order;
 import ar.edu.itba.backend.model.OrderIncident;
@@ -14,7 +13,6 @@ import ar.edu.itba.backend.persistence.OrderJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
 import ar.edu.itba.backend.security.AuthUserIds;
 import ar.edu.itba.backend.security.PoolAuthorization;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,20 +34,20 @@ public class OrderIncidentService {
     private final RiderJpaDao riderDao;
     private final OrderIncidentJpaDao incidentDao;
     private final PoolAuthorization poolAuthorization;
-    private final ApplicationEventPublisher eventPublisher;
+    private final PoolPlanningTriggerPublisher planningTriggerPublisher;
 
     public OrderIncidentService(
         OrderJpaDao orderDao,
         RiderJpaDao riderDao,
         OrderIncidentJpaDao incidentDao,
         PoolAuthorization poolAuthorization,
-        ApplicationEventPublisher eventPublisher
+        PoolPlanningTriggerPublisher planningTriggerPublisher
     ) {
         this.orderDao = orderDao;
         this.riderDao = riderDao;
         this.incidentDao = incidentDao;
         this.poolAuthorization = poolAuthorization;
-        this.eventPublisher = eventPublisher;
+        this.planningTriggerPublisher = planningTriggerPublisher;
     }
 
     public OrderIncidentDTO reportIncident(long orderId, OrderIncidentCreateDTO body, Authentication authentication) {
@@ -80,11 +78,7 @@ public class OrderIncidentService {
         order.setCancelledDate(now);
         order.setRider(null);
 
-        if (order.getBusiness() != null && order.getBusiness().getPool() != null) {
-            eventPublisher.publishEvent(
-                new PoolPlanningTriggerEvent(order.getBusiness().getPool().getId())
-            );
-        }
+        planningTriggerPublisher.triggerForOrder(order);
 
         return OrderIncidentDTOMapper.map(incident);
     }

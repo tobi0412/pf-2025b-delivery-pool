@@ -137,8 +137,7 @@ class ShiftBookingIntegrationTest {
         var availability = shiftReservationService.availability(
             scenario.poolId(),
             farFriday,
-            farFriday,
-            null
+            farFriday
         );
         assertTrue(availability.stream().anyMatch(a -> a.slotId() == slot.id() && a.spotsRemaining() > 0));
     }
@@ -209,8 +208,7 @@ class ShiftBookingIntegrationTest {
         var availability = shiftReservationService.availability(
             scenario.poolId(),
             tuesday,
-            tuesday,
-            null
+            tuesday
         );
         assertTrue(availability.stream().noneMatch(a -> a.slotId() == slot.id()));
     }

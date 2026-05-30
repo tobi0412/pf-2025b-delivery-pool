@@ -1,9 +1,5 @@
 import { ShiftReservation } from '../services/shift.service';
-import { formatShiftTime } from './shift-format';
-
-function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
-}
+import { formatShiftTime, todayLocalIso } from './shift-format';
 
 function formatBookingDate(serviceDate: string): string {
   return new Date(serviceDate + 'T12:00:00').toLocaleDateString('es-AR', {
@@ -23,7 +19,7 @@ export function upcomingShiftBookings(
   bookings: ShiftReservation[],
   limit = 5
 ): ShiftReservation[] {
-  const today = todayIso();
+  const today = todayLocalIso();
   return bookings
    .filter((b) => b.service_date >= today)
     .sort((a, b) => a.service_date.localeCompare(b.service_date))
@@ -37,7 +33,7 @@ export function summarizeShiftBookings(bookings: ShiftReservation[]): string {
     return `En turno · ${formatShiftTime(active.start_time)}–${formatShiftTime(active.end_time)}`;
   }
 
-  const today = todayIso();
+  const today = todayLocalIso();
   const checkInToday = bookings.find((b) => b.service_date === today && !b.checked_in);
   if (checkInToday) {
     return `Hoy ${formatShiftTime(checkInToday.start_time)}–${formatShiftTime(checkInToday.end_time)} · iniciá check-in`;

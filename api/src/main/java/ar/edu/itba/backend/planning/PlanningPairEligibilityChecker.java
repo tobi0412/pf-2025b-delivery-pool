@@ -1,6 +1,7 @@
 package ar.edu.itba.backend.planning;
 
 import ar.edu.itba.backend.config.CashSettlementProperties;
+import ar.edu.itba.backend.util.CashDefaults;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -68,7 +69,7 @@ public class PlanningPairEligibilityChecker {
         }
         BigDecimal amount = shipment.amount() != null ? shipment.amount() : BigDecimal.ZERO;
         BigDecimal current = agent.currentCashAmount() != null ? agent.currentCashAmount() : BigDecimal.ZERO;
-        BigDecimal limit = agent.cashLimit() != null ? agent.cashLimit() : new BigDecimal("500000");
+        BigDecimal limit = CashDefaults.effectiveRiderCashLimit(agent.cashLimit());
 
         if (cashSettlementProperties.isGraceEnabled() && agent.settlementDueBusinessId() != null) {
             if (agent.settlementDueBusinessId().equals(shipment.businessId())) {

@@ -5,13 +5,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 
 /**
  * One-shot migration from rider_shift_bookings to shift_reservations/events.
@@ -24,9 +20,11 @@ public class ShiftReservationMigrationRunner {
     private static final Logger log = LoggerFactory.getLogger(ShiftReservationMigrationRunner.class);
 
     private final JdbcTemplate jdbcTemplate;
+    private final SqlMigrationExecutor sqlMigrationExecutor;
 
-    public ShiftReservationMigrationRunner(JdbcTemplate jdbcTemplate) {
+    public ShiftReservationMigrationRunner(JdbcTemplate jdbcTemplate, SqlMigrationExecutor sqlMigrationExecutor) {
         this.jdbcTemplate = jdbcTemplate;
+        this.sqlMigrationExecutor = sqlMigrationExecutor;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -37,13 +35,10 @@ public class ShiftReservationMigrationRunner {
             return;
         }
         log.warn("shift_reservation_migration: running V001__split_shift_reservations.sql");
-        String sql = loadSql();
-        for (String statement : sql.split(";")) {
-            String trimmed = statement.trim();
-            if (!trimmed.isEmpty() && !trimmed.startsWith("--")) {
-                jdbcTemplate.execute(trimmed);
-            }
-        }
+        sqlMigrationExecutor.executeClasspathScript(
+            "db/migration/V001__split_shift_reservations.sql",
+            SqlMigrationExecutor.CommentMode.SKIP_STATEMENT_IF_STARTS_WITH_DASH
+        );
         log.warn("shift_reservation_migration: completed");
     }
 
@@ -58,12 +53,4 @@ public class ShiftReservationMigrationRunner {
         return count != null && count > 0;
     }
 
-    private static String loadSql() {
-        try {
-            return new ClassPathResource("db/migration/V001__split_shift_reservations.sql")
-                .getContentAsString(StandardCharsets.UTF_8);
-        } catch (IOException e) {
-            throw new IllegalStateException("Failed to load migration SQL", e);
-        }
-    }
 }

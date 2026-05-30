@@ -4,109 +4,62 @@ Reporte inicial para ordenar deuda tecnica, duplicaciones y posibles campos/tabl
 
 ## Prioridad alta
 
-- [ ] Centralizar validacion y lectura de comprobantes en `PaymentProofSupport`.
-  - `CashCompensationService` tiene `readFile` / `validateMime` propios.
-  - `PaymentProofSupport` ya resuelve lectura, validacion MIME, normalizacion de content type y response type.
-  - Hay inconsistencia: `PaymentProofSupport` acepta `image/jpg`, `CashCompensationService` no.
+- [x] Centralizar validacion y lectura de comprobantes en `PaymentProofSupport`.
+  - `CashCompensationService` delega en `PaymentProofSupport` (incluye `image/jpg`).
   - Archivos: `CashCompensationService.java`, `PaymentProofSupport.java`, `LiquidationService.java`.
 
-- [ ] Unificar validacion de CBU / alias de pago.
-  - `BusinessService` y `RiderService` tienen logica casi identica para exigir CBU y aplicar `PayoutDetailsPatchDTO`.
-  - Ya existe `PayoutCbuValidator`.
-  - Posible solucion: extender `PayoutCbuValidator` o crear un helper `PayoutDetailsNormalizer`.
+- [x] Unificar validacion de CBU / alias de pago.
+  - Helper `PayoutDetailsNormalizer` + `PayoutCbuValidator`.
   - Archivos: `BusinessService.java`, `RiderService.java`, `PayoutCbuValidator.java`.
 
-- [ ] Extraer manejo de invitaciones a pools.
-  - Validaciones de token, tipo, expiracion y consumo aparecen en `PoolService`, `RiderService` y `PoolAuthorization`.
-  - Posible solucion: `PoolInvitationService` con metodos tipo `loadValidInvitation(...)`, `preview(...)`, `consume(...)` y helpers de autorizacion.
-  - Archivos: `PoolService.java`, `RiderService.java`, `PoolAuthorization.java`.
+- [x] Extraer manejo de invitaciones a pools.
+  - `PoolInvitationService` + delegacion en `PoolService`, `RiderService`, `PoolAuthorization`.
+  - Tests: `PoolInvitationIntegrationTest`.
 
-- [ ] Separar responsabilidades de `OrderService`.
-  - Actualmente mezcla queries, autorizacion, geocoding, retry de geocoding, transiciones de estado, asignacion, radio operativo y eventos de planning.
-  - Posibles extracciones:
-    - `OrderAccessPolicy`
-    - `OrderLifecycleService` / `OrderStatusTransitionPolicy`
-    - `OrderGeocodingService`
-    - `OrderAssignmentValidator`
-    - `PlanningTriggerPublisher`
-  - Revisar duplicaciones entre `getOrders` / `getOrdersPage`, `markReady` / `promoteToReady` / `setStatus(READY)`.
-  - Archivo: `OrderService.java`.
+- [x] Separar responsabilidades de `OrderService`.
+  - Extracciones: `OrderAccessPolicy`, `OrderStatusTransitionPolicy`, `OrderGeocodingService`, `OrderAssignmentValidator`, `OrderQuerySupport`.
+  - `PoolPlanningTriggerPublisher` para eventos de planning.
+  - Archivo: `OrderService.java` (facade).
 
-- [ ] Separar responsabilidades de `PoolService`.
-  - Actualmente mezcla geografia/geofence/geocoding, creacion/edicion, configuracion de honorarios, invitaciones, membresias, bloqueo y armado de DTOs.
-  - Posibles extracciones:
-    - `PoolGeoService`
-    - `PoolMembershipService`
-    - `PoolConfigService`
-    - `PoolInvitationService`
-    - `PoolReadModelService` / `PoolDashboardService`
-  - Revisar duplicacion de validacion de hourly rate / cost share entre update y patch.
+- [x] Separar responsabilidades de `PoolService` (parcial).
+  - Hecho: `PoolGeoService`, `PoolHonorarioConfigValidator`, invitaciones via `PoolInvitationService`.
+  - Pendiente opcional: `PoolMembershipService`, `PoolReadModelService` / `PoolDashboardService`.
   - Archivo: `PoolService.java`.
 
 ## Prioridad media
 
-- [ ] Extraer publicacion de eventos de planning.
-  - Hoy varios services publican manualmente `PoolPlanningTriggerEvent`.
-  - Posible solucion: helper `PoolPlanningTriggerPublisher` con `triggerForPool(...)`, `triggerForPools(...)`, `triggerForOrder(...)`.
-  - Archivos: `OrderService.java`, `OrderReassignService.java`, `RiderService.java`, `ShiftReservationService.java`, `PoolJoinRequestService.java`.
+- [x] Extraer publicacion de eventos de planning.
+  - `PoolPlanningTriggerPublisher` usado en Order, Reassign, Rider, Shift, JoinRequest, Incident, scheduler.
 
-- [ ] Mover logica de negocio fuera de `LiquidationController`.
-  - El controller filtra resultados segun rider/business, resuelve identidad, valida acceso y arma responses de comprobantes.
-  - Posible solucion: services/read-models que reciban contexto de viewer, mas un helper para respuestas de comprobantes.
-  - Archivo: `LiquidationController.java`.
+- [x] Mover logica de negocio fuera de `LiquidationController`.
+  - `LiquidationAccessService`, `LiquidationReadModelService`, `LiquidationProofResponseHelper`.
 
-- [ ] Dividir `LiquidationService`.
-  - Mezcla liquidaciones, honorarios, cash balances, rider payouts, business service payments, proofs, reviews y notificaciones.
-  - Posibles extracciones:
-    - `LiquidationQueryService`
-    - `LiquidationClosingService`
-    - `RiderPayoutService`
-    - `BusinessServicePaymentService`
-    - `ProofService`
-  - Archivo: `LiquidationService.java`.
+- [x] Dividir `LiquidationService`.
+  - `LiquidationQueryService`, `LiquidationClosingService`, `RiderPayoutService`, `BusinessServicePaymentService`; facade `LiquidationService`.
 
-- [ ] Dividir `CashCompensationService`.
-  - Mezcla configuracion, scheduler, ciclos, transfers, maquina de estados, proofs, notificaciones y autorizacion.
-  - Posibles extracciones:
-    - `CashCompensationCycleService`
-    - `CashCompensationTransferService`
-    - `CashCompensationNotificationService`
-    - `ProofService`
-  - Archivo: `CashCompensationService.java`.
+- [x] Dividir `CashCompensationService`.
+  - `CashCompensationCycleService`, `CashCompensationTransferService`, `CashCompensationNotificationService`; facade `CashCompensationService`.
 
-- [ ] Simplificar `ShiftReservationService.availability(...)`.
-  - Recibe `invitationToken`, pero el service no lo usa.
-  - El token se usa en `@PreAuthorize` via `PoolAuthorization`.
-  - Decidir: remover parametro del service o mover la autorizacion al service.
-  - Archivo: `ShiftReservationService.java`.
+- [x] Simplificar `ShiftReservationService.availability(...)`.
+  - `invitationToken` removido del service; sigue en controller + `@PreAuthorize`.
 
-- [ ] Extraer ejecucion comun de migraciones SQL.
-  - `SchemaMigrationRunner` y `ShiftReservationMigrationRunner` duplican carga, split y ejecucion de SQL.
-  - Posible solucion corta: `SqlMigrationExecutor`.
-  - Posible solucion larga: Flyway o Liquibase.
-  - Archivos: `SchemaMigrationRunner.java`, `ShiftReservationMigrationRunner.java`.
+- [x] Extraer ejecucion comun de migraciones SQL.
+  - `SqlMigrationExecutor` con modos de comentarios; runners delegan.
+  - V011 ajustado para H2 (ALTER por columna).
 
-- [ ] Revisar duplicacion en DAOs y queries.
-  - `OrderJpaDao` repite filtros de READY/geocode/coords entre query y count.
-  - `PaymentJpaDao` repite predicados de sumas y cash settlements.
-  - `ShiftReservationJpaDao` repite predicados de checked-in active slot.
-  - Archivos: `OrderJpaDao.java`, `PaymentJpaDao.java`, `ShiftReservationJpaDao.java`.
+- [x] Revisar duplicacion en DAOs y queries.
+  - Predicados compartidos en `OrderJpaDao`, `PaymentJpaDao`, `ShiftReservationJpaDao`.
 
 ## Prioridad baja
 
-- [ ] Centralizar nombres de display para riders.
-  - Se repite armado de nombre/apellido en mappers, services y email.
-  - Posible solucion: helper `DisplayNames.rider(Rider)`.
-  - Archivos detectados: `OrderDTOMapper.java`, `RiderComplianceEventDTO.java`, `EmailService.java`, `PoolService.java`, `PoolJoinRequestService.java`, `PaymentService.java`, `ShiftReservationService.java`.
+- [x] Centralizar nombres de display para riders.
+  - `DisplayNames.rider(Rider)` en mappers/services detectados.
 
-- [ ] Centralizar defaults magicos.
-  - Limite cash default `500000` aparece en varios lugares.
-  - Defaults de compensacion diaria aparecen en `Pool` y `CashCompensationService`.
-  - Posible solucion: `CashDefaults` / `CashCompensationDefaults`.
+- [x] Centralizar defaults magicos.
+  - `CashDefaults` (limite cash, corte compensacion diaria, timezone).
 
-- [ ] Estandarizar `@Transactional`.
-  - Algunos services usan `jakarta.transaction.Transactional`, otros `org.springframework.transaction.annotation.Transactional`.
-  - Spring `@Transactional` permite `readOnly` y mantiene consistencia.
+- [x] Estandarizar `@Transactional`.
+  - Spring `@Transactional` en `OrderService`, `RiderService`, `BusinessService`, `PoolAutoAssignmentService` + `readOnly` en lecturas.
 
 - [ ] Revisar `PlanningProperties`.
   - Es una clase grande de configuracion.
@@ -159,10 +112,9 @@ Reporte inicial para ordenar deuda tecnica, duplicaciones y posibles campos/tabl
 
 ## Sugerencia de orden de trabajo
 
-- [ ] 1. Resolver duplicaciones de bajo riesgo: proofs, CBU/alias, display names y defaults.
-- [ ] 2. Extraer `PoolInvitationService` y `PlanningTriggerPublisher`.
-- [ ] 3. Limpiar controllers moviendo filtros/proyecciones a services.
-- [ ] 4. Dividir `OrderService` y `PoolService` con tests alrededor de autorizacion/transiciones.
-- [ ] 5. Dividir `LiquidationService` y `CashCompensationService`.
+- [x] 1. Resolver duplicaciones de bajo riesgo: proofs, CBU/alias, display names y defaults.
+- [x] 2. Extraer `PoolInvitationService` y `PlanningTriggerPublisher`.
+- [x] 3. Limpiar controllers moviendo filtros/proyecciones a services.
+- [x] 4. Dividir `OrderService` y `PoolService` con tests alrededor de autorizacion/transiciones.
+- [x] 5. Dividir `LiquidationService` y `CashCompensationService`.
 - [ ] 6. Decidir campos/schema antes de borrar migraciones o columnas.
-

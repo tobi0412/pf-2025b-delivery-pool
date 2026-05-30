@@ -2,6 +2,7 @@ package ar.edu.itba.backend.dto;
 
 import ar.edu.itba.backend.model.ComplianceEventCode;
 import ar.edu.itba.backend.model.RiderComplianceEvent;
+import ar.edu.itba.backend.util.DisplayNames;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.time.LocalDateTime;
@@ -20,7 +21,7 @@ public record RiderComplianceEventDTO(
         return new RiderComplianceEventDTO(
             e.getId(),
             e.getRider().getId(),
-            e.getRider().getFirstName() + " " + e.getRider().getSurname(),
+            DisplayNames.rider(e.getRider()),
             e.getPool() != null ? e.getPool().getId() : null,
             e.getCode(),
             e.getOccurredAt(),

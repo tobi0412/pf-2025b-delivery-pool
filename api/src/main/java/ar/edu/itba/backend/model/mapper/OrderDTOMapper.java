@@ -4,6 +4,7 @@ import ar.edu.itba.backend.dto.BusinessDTO;
 import ar.edu.itba.backend.dto.OrderDTO;
 import ar.edu.itba.backend.model.Order;
 import ar.edu.itba.backend.time.EstimatedReadyTimeUtc;
+import ar.edu.itba.backend.util.DisplayNames;
 
 public class OrderDTOMapper {
 
@@ -14,7 +15,7 @@ public class OrderDTOMapper {
         // Mapear Rider (puede ser null)
         OrderDTO.RiderDTO riderDTO = null;
         if (order.getRider() != null) {
-            String riderName = order.getRider().getFirstName() + " " + order.getRider().getSurname();
+            String riderName = DisplayNames.rider(order.getRider());
             riderDTO = new OrderDTO.RiderDTO(
                 order.getRider().getId(),
                 riderName,

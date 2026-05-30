@@ -3,6 +3,7 @@ package ar.edu.itba.backend.dto;
 import ar.edu.itba.backend.model.HonorarioAdjustmentCode;
 import ar.edu.itba.backend.model.HonorarioAdjustmentType;
 import ar.edu.itba.backend.model.RiderHonorarioAdjustment;
+import ar.edu.itba.backend.util.DisplayNames;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.math.BigDecimal;
@@ -25,7 +26,7 @@ public record HonorarioAdjustmentDTO(
         return new HonorarioAdjustmentDTO(
             a.getId(),
             a.getRider().getId(),
-            a.getRider().getFirstName() + " " + a.getRider().getSurname(),
+            DisplayNames.rider(a.getRider()),
             a.getLiquidation() != null ? a.getLiquidation().getId() : null,
             a.getOrder() != null ? a.getOrder().getId() : null,
             a.getType(),

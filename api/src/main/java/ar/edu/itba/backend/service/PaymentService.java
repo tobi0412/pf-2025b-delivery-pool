@@ -18,6 +18,7 @@ import ar.edu.itba.backend.persistence.OrderJpaDao;
 import ar.edu.itba.backend.persistence.PaymentJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
 import ar.edu.itba.backend.security.AuthUserIds;
+import ar.edu.itba.backend.util.DisplayNames;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
@@ -335,7 +336,7 @@ public class PaymentService {
     private CashSettlementResponse toSettlementResponse(Payment p) {
         Rider rider = p.getRider();
         Business business = p.getBusiness();
-        String riderName = rider != null ? rider.getFirstName() + " " + rider.getSurname() : null;
+        String riderName = rider != null ? DisplayNames.rider(rider) : null;
         String businessName = business != null ? business.getName() : null;
         return new CashSettlementResponse(
             p.getId(),

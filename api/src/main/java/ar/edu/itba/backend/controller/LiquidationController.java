@@ -9,12 +9,11 @@ import ar.edu.itba.backend.dto.LiquidationCreateDTO;
 import ar.edu.itba.backend.dto.LiquidationDTO;
 import ar.edu.itba.backend.dto.LiquidationSummaryDTO;
 import ar.edu.itba.backend.dto.RiderPayoutDTO;
-import ar.edu.itba.backend.persistence.BusinessJpaDao;
-import ar.edu.itba.backend.persistence.RiderJpaDao;
 import ar.edu.itba.backend.security.AuthUserIds;
-import ar.edu.itba.backend.security.PoolAuthorization;
+import ar.edu.itba.backend.service.LiquidationAccessService;
+import ar.edu.itba.backend.service.LiquidationProofResponseHelper;
+import ar.edu.itba.backend.service.LiquidationReadModelService;
 import ar.edu.itba.backend.service.LiquidationService;
-import ar.edu.itba.backend.service.PaymentProofSupport;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -24,8 +23,6 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
-import ar.edu.itba.backend.service.storage.CashCompensationProofStorage;
-import org.springframework.http.HttpHeaders;
 
 import java.util.List;
 
@@ -34,35 +31,17 @@ import java.util.List;
 public class LiquidationController {
 
     private final LiquidationService liquidationService;
-    private final PoolAuthorization poolAuthorization;
-    private final BusinessJpaDao businessJpaDao;
-    private final RiderJpaDao riderJpaDao;
+    private final LiquidationAccessService liquidationAccessService;
+    private final LiquidationReadModelService liquidationReadModelService;
 
     public LiquidationController(
         LiquidationService liquidationService,
-        PoolAuthorization poolAuthorization,
-        BusinessJpaDao businessJpaDao,
-        RiderJpaDao riderJpaDao
+        LiquidationAccessService liquidationAccessService,
+        LiquidationReadModelService liquidationReadModelService
     ) {
         this.liquidationService = liquidationService;
-        this.poolAuthorization = poolAuthorization;
-        this.businessJpaDao = businessJpaDao;
-        this.riderJpaDao = riderJpaDao;
-    }
-
-    private void assertPoolAccess(Authentication auth, long poolId) {
-        if (!AuthUserIds.hasAuthority(auth, "ROLE_ADMIN")
-            && !poolAuthorization.canViewPoolRoster(auth, poolId)
-            && !poolAuthorization.isRiderInPool(auth, poolId)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-        }
-    }
-
-    private void assertPoolManage(Authentication auth, long poolId) {
-        if (!AuthUserIds.hasAuthority(auth, "ROLE_ADMIN")
-            && !poolAuthorization.canManagePoolMembership(auth, poolId)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-        }
+        this.liquidationAccessService = liquidationAccessService;
+        this.liquidationReadModelService = liquidationReadModelService;
     }
 
     @GetMapping("/pool/{poolId}")
@@ -70,55 +49,38 @@ public class LiquidationController {
         @PathVariable long poolId,
         Authentication authentication
     ) {
-        assertPoolAccess(authentication, poolId);
+        liquidationAccessService.assertPoolAccess(authentication, poolId);
         return ResponseEntity.ok(liquidationService.listByPool(poolId));
     }
 
     @GetMapping("/{id}")
     public ResponseEntity<LiquidationDTO> get(@PathVariable long id, Authentication authentication) {
         LiquidationDTO dto = liquidationService.get(id);
-        assertPoolAccess(authentication, dto.poolId());
+        liquidationAccessService.assertPoolAccess(authentication, dto.poolId());
         return ResponseEntity.ok(dto);
     }
 
     @GetMapping("/{id}/summary")
     public ResponseEntity<LiquidationSummaryDTO> summary(@PathVariable long id, Authentication authentication) {
         LiquidationDTO dto = liquidationService.get(id);
-        assertPoolAccess(authentication, dto.poolId());
+        liquidationAccessService.assertPoolAccess(authentication, dto.poolId());
         return ResponseEntity.ok(liquidationService.summary(id));
     }
 
     @GetMapping("/{id}/honorarios")
     public ResponseEntity<HonorarioPreviewDTO> honorarios(@PathVariable long id, Authentication authentication) {
         LiquidationDTO dto = liquidationService.get(id);
-        assertPoolAccess(authentication, dto.poolId());
+        liquidationAccessService.assertPoolAccess(authentication, dto.poolId());
         HonorarioPreviewDTO full = liquidationService.honorarios(id);
-        if (poolAuthorization.isRiderInPool(authentication, dto.poolId())
-            && !poolAuthorization.canViewPoolRoster(authentication, dto.poolId())) {
-            long riderId = resolveMyRiderId(authentication);
-            return ResponseEntity.ok(new HonorarioPreviewDTO(
-                full.poolId(),
-                full.liquidationId(),
-                full.periodStart(),
-                full.periodEnd(),
-                full.costoTotalPool(),
-                full.equalShareRatio(),
-                full.reconciliationOk(),
-                full.hourPolicy(),
-                full.dynamicFallback(),
-                full.preview(),
-                full.riders().stream().filter(line -> line.riderId() != null && line.riderId() == riderId).toList(),
-                List.of(),
-                full.adjustments().stream().filter(line -> line.riderId() != null && line.riderId() == riderId).toList()
-            ));
-        }
-        return ResponseEntity.ok(full);
+        return ResponseEntity.ok(
+            liquidationReadModelService.honorariosForViewer(dto.poolId(), full, authentication)
+        );
     }
 
     @GetMapping("/{id}/costos-comercio")
     public ResponseEntity<BusinessCostosDTO> costosComercio(@PathVariable long id, Authentication authentication) {
         LiquidationDTO dto = liquidationService.get(id);
-        assertPoolAccess(authentication, dto.poolId());
+        liquidationAccessService.assertPoolAccess(authentication, dto.poolId());
         return ResponseEntity.ok(liquidationService.costosComercio(id));
     }
 
@@ -128,14 +90,14 @@ public class LiquidationController {
         Authentication authentication
     ) {
         LiquidationDTO dto = liquidationService.get(id);
-        assertPoolAccess(authentication, dto.poolId());
-        List<RiderPayoutDTO> full = liquidationService.riderPayouts(id);
-        if (poolAuthorization.isRiderInPool(authentication, dto.poolId())
-            && !poolAuthorization.canViewPoolRoster(authentication, dto.poolId())) {
-            long riderId = resolveMyRiderId(authentication);
-            return ResponseEntity.ok(full.stream().filter(p -> p.riderId() == riderId).toList());
-        }
-        return ResponseEntity.ok(full);
+        liquidationAccessService.assertPoolAccess(authentication, dto.poolId());
+        return ResponseEntity.ok(
+            liquidationReadModelService.riderPayoutsForViewer(
+                dto.poolId(),
+                liquidationService.riderPayouts(id),
+                authentication
+            )
+        );
     }
 
     @PostMapping("/{id}/rider-payouts/{riderId}/mark-paid")
@@ -145,7 +107,7 @@ public class LiquidationController {
         Authentication authentication
     ) {
         LiquidationDTO dto = liquidationService.get(id);
-        assertPoolManage(authentication, dto.poolId());
+        liquidationAccessService.assertPoolManage(authentication, dto.poolId());
         String authSub = AuthUserIds.jwtSubject(authentication).orElse(null);
         return ResponseEntity.ok(liquidationService.markRiderPaid(id, riderId, authSub));
     }
@@ -156,13 +118,14 @@ public class LiquidationController {
         Authentication authentication
     ) {
         LiquidationDTO dto = liquidationService.get(id);
-        assertPoolAccess(authentication, dto.poolId());
-        List<BusinessServicePaymentDTO> full = liquidationService.businessServicePayments(id);
-        if (poolAuthorization.isPoolAdmin(authentication, dto.poolId())) {
-            return ResponseEntity.ok(full);
-        }
-        List<Long> myBusinessIds = resolveMyBusinessIds(authentication, dto.poolId());
-        return ResponseEntity.ok(full.stream().filter(p -> myBusinessIds.contains(p.businessId())).toList());
+        liquidationAccessService.assertPoolAccess(authentication, dto.poolId());
+        return ResponseEntity.ok(
+            liquidationReadModelService.businessServicePaymentsForViewer(
+                dto.poolId(),
+                liquidationService.businessServicePayments(id),
+                authentication
+            )
+        );
     }
 
     @PostMapping("/{id}/business-service-payments/{businessId}/submit")
@@ -172,8 +135,8 @@ public class LiquidationController {
         Authentication authentication
     ) {
         LiquidationDTO dto = liquidationService.get(id);
-        assertPoolAccess(authentication, dto.poolId());
-        if (!resolveMyBusinessIds(authentication, dto.poolId()).contains(businessId)) {
+        liquidationAccessService.assertPoolAccess(authentication, dto.poolId());
+        if (!liquidationAccessService.resolveMyBusinessIds(authentication, dto.poolId()).contains(businessId)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
         String authSub = AuthUserIds.jwtSubject(authentication).orElse(null);
@@ -188,8 +151,8 @@ public class LiquidationController {
         Authentication authentication
     ) {
         LiquidationDTO dto = liquidationService.get(id);
-        assertPoolAccess(authentication, dto.poolId());
-        if (!resolveMyBusinessIds(authentication, dto.poolId()).contains(businessId)) {
+        liquidationAccessService.assertPoolAccess(authentication, dto.poolId());
+        if (!liquidationAccessService.resolveMyBusinessIds(authentication, dto.poolId()).contains(businessId)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
         String authSub = AuthUserIds.jwtSubject(authentication).orElse(null);
@@ -204,7 +167,7 @@ public class LiquidationController {
         Authentication authentication
     ) {
         LiquidationDTO dto = liquidationService.get(id);
-        if (!poolAuthorization.isPoolAdmin(authentication, dto.poolId())) {
+        if (!liquidationAccessService.poolAuthorization().isPoolAdmin(authentication, dto.poolId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
         String authSub = AuthUserIds.jwtSubject(authentication).orElse(null);
@@ -218,16 +181,14 @@ public class LiquidationController {
         Authentication authentication
     ) {
         LiquidationDTO dto = liquidationService.get(id);
-        assertPoolAccess(authentication, dto.poolId());
-        if (!poolAuthorization.isPoolAdmin(authentication, dto.poolId())
-            && !resolveMyBusinessIds(authentication, dto.poolId()).contains(businessId)) {
+        liquidationAccessService.assertPoolAccess(authentication, dto.poolId());
+        if (!liquidationAccessService.poolAuthorization().isPoolAdmin(authentication, dto.poolId())
+            && !liquidationAccessService.resolveMyBusinessIds(authentication, dto.poolId()).contains(businessId)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
-        CashCompensationProofStorage.StoredProof proof = liquidationService.downloadBusinessServiceProof(id, businessId);
-        return ResponseEntity.ok()
-            .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"comprobante\"")
-            .contentType(PaymentProofSupport.responseMediaType(proof.contentType()))
-            .body(proof.content());
+        return LiquidationProofResponseHelper.inlineProof(
+            liquidationService.downloadBusinessServiceProof(id, businessId)
+        );
     }
 
     @PostMapping(value = "/{id}/rider-payouts/{riderId}/proof", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -238,7 +199,7 @@ public class LiquidationController {
         Authentication authentication
     ) {
         LiquidationDTO dto = liquidationService.get(id);
-        assertPoolManage(authentication, dto.poolId());
+        liquidationAccessService.assertPoolManage(authentication, dto.poolId());
         String authSub = AuthUserIds.jwtSubject(authentication).orElse(null);
         return ResponseEntity.ok(liquidationService.uploadRiderPayoutProof(id, riderId, file, authSub));
     }
@@ -250,12 +211,10 @@ public class LiquidationController {
         Authentication authentication
     ) {
         LiquidationDTO dto = liquidationService.get(id);
-        assertPoolAccess(authentication, dto.poolId());
-        CashCompensationProofStorage.StoredProof proof = liquidationService.downloadRiderPayoutProof(id, riderId);
-        return ResponseEntity.ok()
-            .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"comprobante\"")
-            .contentType(PaymentProofSupport.responseMediaType(proof.contentType()))
-            .body(proof.content());
+        liquidationAccessService.assertPoolAccess(authentication, dto.poolId());
+        return LiquidationProofResponseHelper.inlineProof(
+            liquidationService.downloadRiderPayoutProof(id, riderId)
+        );
     }
 
     @GetMapping("/{id}/cash-balances")
@@ -264,26 +223,14 @@ public class LiquidationController {
         Authentication authentication
     ) {
         LiquidationDTO dto = liquidationService.get(id);
-        assertPoolAccess(authentication, dto.poolId());
-        CashBalancePreviewDTO full = liquidationService.cashBalances(id);
-        if (poolAuthorization.isPoolAdmin(authentication, dto.poolId())) {
-            return ResponseEntity.ok(full);
-        }
-        List<Long> myBusinessIds = resolveMyBusinessIds(authentication, dto.poolId());
-        var filtered = full.lines().stream()
-            .filter(line -> myBusinessIds.contains(line.businessId()))
-            .toList();
-        return ResponseEntity.ok(new CashBalancePreviewDTO(
-            full.poolId(),
-            full.liquidationId(),
-            full.periodStart(),
-            full.periodEnd(),
-            full.preview(),
-            filtered,
-            full.poolCashCollectedTotal(),
-            full.poolCashSettledConfirmedTotal(),
-            full.reconciliationOk()
-        ));
+        liquidationAccessService.assertPoolAccess(authentication, dto.poolId());
+        return ResponseEntity.ok(
+            liquidationReadModelService.cashBalancesForViewer(
+                dto.poolId(),
+                liquidationService.cashBalances(id),
+                authentication
+            )
+        );
     }
 
     @GetMapping("/{id}/cash-balances/matrix")
@@ -292,27 +239,10 @@ public class LiquidationController {
         Authentication authentication
     ) {
         LiquidationDTO dto = liquidationService.get(id);
-        if (!poolAuthorization.isPoolAdmin(authentication, dto.poolId())) {
+        if (!liquidationAccessService.poolAuthorization().isPoolAdmin(authentication, dto.poolId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
         return ResponseEntity.ok(liquidationService.cashBalanceMatrix(id));
-    }
-
-    private List<Long> resolveMyBusinessIds(Authentication authentication, long poolId) {
-        String sub = AuthUserIds.jwtSubject(authentication)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
-        return businessJpaDao.findByAuthUserId(sub).stream()
-            .filter(b -> b.getPool() != null && b.getPool().getId().equals(poolId))
-            .map(b -> b.getId())
-            .toList();
-    }
-
-    private long resolveMyRiderId(Authentication authentication) {
-        String sub = AuthUserIds.jwtSubject(authentication)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
-        return riderJpaDao.findByAuthUserId(sub)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN))
-            .getId();
     }
 
     @PostMapping
@@ -324,7 +254,7 @@ public class LiquidationController {
     @PostMapping("/{id}/close")
     public ResponseEntity<LiquidationDTO> close(@PathVariable long id, Authentication authentication) {
         LiquidationDTO existing = liquidationService.get(id);
-        assertPoolManage(authentication, existing.poolId());
+        liquidationAccessService.assertPoolManage(authentication, existing.poolId());
         return ResponseEntity.ok(liquidationService.close(id));
     }
 }

@@ -19,12 +19,12 @@ import ar.edu.itba.backend.persistence.PoolShiftSlotJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
 import ar.edu.itba.backend.persistence.ShiftReservationEventJpaDao;
 import ar.edu.itba.backend.persistence.ShiftReservationJpaDao;
+import ar.edu.itba.backend.shifts.PoolLocalClock;
 import ar.edu.itba.backend.shifts.ShiftReservationTiming;
 import ar.edu.itba.backend.security.AuthUserIds;
 import ar.edu.itba.backend.security.PoolAuthorization;
-import ar.edu.itba.backend.event.PoolPlanningTriggerEvent;
+import ar.edu.itba.backend.util.DisplayNames;
 import ar.edu.itba.backend.shifts.config.ShiftsProperties;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -46,7 +46,7 @@ public class ShiftReservationService {
     private final ShiftsProperties shiftsProperties;
     private final HonorarioAdjustmentService honorarioAdjustmentService;
     private final RiderComplianceService complianceService;
-    private final ApplicationEventPublisher eventPublisher;
+    private final PoolPlanningTriggerPublisher planningTriggerPublisher;
 
     public ShiftReservationService(
         ShiftReservationJpaDao reservationDao,
@@ -58,7 +58,7 @@ public class ShiftReservationService {
         ShiftsProperties shiftsProperties,
         HonorarioAdjustmentService honorarioAdjustmentService,
         RiderComplianceService complianceService,
-        ApplicationEventPublisher eventPublisher
+        PoolPlanningTriggerPublisher planningTriggerPublisher
     ) {
         this.reservationDao = reservationDao;
         this.eventDao = eventDao;
@@ -69,15 +69,14 @@ public class ShiftReservationService {
         this.shiftsProperties = shiftsProperties;
         this.honorarioAdjustmentService = honorarioAdjustmentService;
         this.complianceService = complianceService;
-        this.eventPublisher = eventPublisher;
+        this.planningTriggerPublisher = planningTriggerPublisher;
     }
 
     @Transactional(readOnly = true)
     public List<ShiftSlotAvailabilityDTO> availability(
         long poolId,
         LocalDate from,
-        LocalDate to,
-        String invitationToken
+        LocalDate to
     ) {
         poolDao.findById(poolId).orElseThrow(NotFoundException::new);
         validateDateRange(from, to);
@@ -124,7 +123,9 @@ public class ShiftReservationService {
 
     @Transactional(readOnly = true)
     public List<ShiftReservationDTO> listUpcomingForRider(long riderId) {
-        return reservationDao.findUpcomingByRiderId(riderId, LocalDate.now()).stream()
+        Rider rider = riderDao.findById(riderId).orElseThrow(NotFoundException::new);
+        LocalDate from = PoolLocalClock.today(rider.getPool());
+        return reservationDao.findUpcomingByRiderId(riderId, from).stream()
             .map(ShiftReservationService::toDto)
             .toList();
     }
@@ -201,17 +202,20 @@ public class ShiftReservationService {
             throw new ConflictException("Ya registraste check-in en este turno.");
         }
 
-        LocalDateTime now = LocalDateTime.now();
-        LocalDateTime slotStart = slotStartAt(reservation.getSlot(), reservation.getServiceDate());
-        LocalDateTime earliestCheckIn = slotStart.minusMinutes(shiftsProperties.getCheckInWindowMinutesBeforeStart());
-        LocalDateTime slotEnd = LocalDateTime.of(reservation.getServiceDate(), reservation.getSlot().getEndTime());
-
-        if (now.isBefore(earliestCheckIn)) {
-            throw new ConflictException("Check-in disponible desde "
-                + shiftsProperties.getCheckInWindowMinutesBeforeStart()
-                + " min antes del inicio del turno.");
-        }
-        if (!now.isBefore(slotEnd)) {
+        Pool pool = reservation.getSlot().getPool();
+        LocalDateTime now = PoolLocalClock.now(pool);
+        if (!ShiftReservationTiming.isWithinCheckInWindow(
+            reservation.getSlot(),
+            reservation.getServiceDate(),
+            now,
+            shiftsProperties.getCheckInWindowMinutesBeforeStart()
+        )) {
+            LocalDateTime slotStart = slotStartAt(reservation.getSlot(), reservation.getServiceDate());
+            if (now.isBefore(slotStart.minusMinutes(shiftsProperties.getCheckInWindowMinutesBeforeStart()))) {
+                throw new ConflictException("Check-in disponible desde "
+                    + shiftsProperties.getCheckInWindowMinutesBeforeStart()
+                    + " min antes del inicio del turno.");
+            }
             throw new ConflictException("El turno ya finalizó.");
         }
 
@@ -277,11 +281,17 @@ public class ShiftReservationService {
         reservation.setSlot(slot);
         reservation.setServiceDate(serviceDate);
         reservationDao.save(reservation);
-        LocalDateTime now = LocalDateTime.now();
+        Pool pool = slot.getPool();
+        LocalDateTime now = PoolLocalClock.now(pool);
         recordEvent(reservation, ShiftReservationEventType.BOOKED, now, null);
 
         if (shiftsProperties.isAutoCheckInOnLateJoin()
-            && ShiftReservationTiming.isSlotInProgress(slot, serviceDate, now)) {
+            && ShiftReservationTiming.isWithinCheckInWindow(
+                slot,
+                serviceDate,
+                now,
+                shiftsProperties.getCheckInWindowMinutesBeforeStart()
+            )) {
             applyCheckIn(reservation, rider, now);
         }
         return reservation;
@@ -293,7 +303,7 @@ public class ShiftReservationService {
         recordEvent(reservation, ShiftReservationEventType.CHECK_IN, at, null);
         Pool pool = reservation.getSlot().getPool();
         if (pool != null) {
-            eventPublisher.publishEvent(new PoolPlanningTriggerEvent(pool.getId()));
+            planningTriggerPublisher.triggerForPool(pool.getId());
         }
     }
 
@@ -431,7 +441,7 @@ public class ShiftReservationService {
     static ShiftReservationDTO toDto(ShiftReservation reservation) {
         Rider rider = reservation.getRider();
         PoolShiftSlot slot = reservation.getSlot();
-        String riderName = rider.getFirstName() + " " + rider.getSurname();
+        String riderName = DisplayNames.rider(rider);
         return new ShiftReservationDTO(
             reservation.getId(),
             rider.getId(),
@@ -451,7 +461,7 @@ public class ShiftReservationService {
     static ShiftReservationEventDTO toEventDto(ShiftReservationEvent event) {
         Rider rider = event.getRider();
         PoolShiftSlot slot = event.getSlot();
-        String riderName = rider.getFirstName() + " " + rider.getSurname();
+        String riderName = DisplayNames.rider(rider);
         return new ShiftReservationEventDTO(
             event.getId(),
             event.getReservationId(),

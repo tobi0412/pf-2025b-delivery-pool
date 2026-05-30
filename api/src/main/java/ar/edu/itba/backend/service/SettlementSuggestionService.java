@@ -11,6 +11,7 @@ import ar.edu.itba.backend.persistence.BusinessJpaDao;
 import ar.edu.itba.backend.persistence.OrderJpaDao;
 import ar.edu.itba.backend.persistence.PaymentJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
+import ar.edu.itba.backend.util.CashDefaults;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -52,7 +53,7 @@ public class SettlementSuggestionService {
 
     public SettlementSuggestionDTO suggestForRiderInPool(Rider rider, Pool pool) {
         BigDecimal currentCash = safeCash(rider.getCurrentCashAmount());
-        BigDecimal cashLimit = rider.getCashLimit() != null ? rider.getCashLimit() : new BigDecimal("500000");
+        BigDecimal cashLimit = CashDefaults.effectiveRiderCashLimit(rider.getCashLimit());
         BigDecimal amountSuggested = currentCash.min(cashLimit);
 
         List<Order> activeOrders = orderJpaDao.findActiveOrdersForRider(rider.getId());
