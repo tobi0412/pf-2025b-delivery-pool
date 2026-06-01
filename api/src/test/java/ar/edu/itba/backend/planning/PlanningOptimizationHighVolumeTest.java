@@ -1,6 +1,7 @@
 package ar.edu.itba.backend.planning;
 
 import ar.edu.itba.backend.config.CashSettlementProperties;
+import ar.edu.itba.backend.persistence.PlanningRunSnapshotJpaDao;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -9,6 +10,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
 
 /**
  * Smoke de rendimiento y estabilidad con muchos pedidos/riders (sin red).
@@ -23,7 +25,7 @@ class PlanningOptimizationHighVolumeTest {
         var ranker = new PlanningBatchRanker();
         var refill = new RefillGateEvaluator();
         var post = new PlanningProposalPostProcessor(refill);
-        var metrics = new PlanningMetricsService();
+        var metrics = new PlanningMetricsService(mock(PlanningRunSnapshotJpaDao.class));
         var pairCheck = new PlanningPairEligibilityChecker(new CashSettlementProperties());
         var matrix = new PlanningReducedCostMatrix(pairCheck, metrics);
         var matching = new LocalBatchMatchingOptimizer(

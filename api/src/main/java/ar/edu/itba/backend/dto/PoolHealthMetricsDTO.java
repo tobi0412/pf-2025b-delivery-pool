@@ -17,5 +17,6 @@ public record PoolHealthMetricsDTO(
     @JsonProperty("penalties_total") BigDecimal penaltiesTotal,
     @JsonProperty("planning_wait_p50_minutes") Double planningWaitP50Minutes,
     @JsonProperty("planning_wait_p95_minutes") Double planningWaitP95Minutes,
-    @JsonProperty("planning_snapshot_at") LocalDateTime planningSnapshotAt
+    @JsonProperty("planning_snapshot_at") LocalDateTime planningSnapshotAt,
+    @JsonProperty("planning_runs_in_period") long planningRunsInPeriod
 ) {}

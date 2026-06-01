@@ -15,6 +15,7 @@ import ar.edu.itba.backend.model.ComplianceEventCode;
 import ar.edu.itba.backend.model.Liquidation;
 import ar.edu.itba.backend.model.ShiftReservationEventType;
 import ar.edu.itba.backend.persistence.LiquidationJpaDao;
+import ar.edu.itba.backend.persistence.PlanningRunSnapshotJpaDao;
 import ar.edu.itba.backend.persistence.PoolMetricsJpaDao;
 import ar.edu.itba.backend.planning.PlanningMetricsService;
 import ar.edu.itba.backend.security.AuthUserIds;
@@ -56,17 +57,20 @@ public class PoolMetricsService {
     private final PoolMetricsJpaDao metricsDao;
     private final LiquidationJpaDao liquidationJpaDao;
     private final PlanningMetricsService planningMetricsService;
+    private final PlanningRunSnapshotJpaDao planningSnapshotDao;
 
     public PoolMetricsService(
         BusinessService businessService,
         PoolMetricsJpaDao metricsDao,
         LiquidationJpaDao liquidationJpaDao,
-        PlanningMetricsService planningMetricsService
+        PlanningMetricsService planningMetricsService,
+        PlanningRunSnapshotJpaDao planningSnapshotDao
     ) {
         this.businessService = businessService;
         this.metricsDao = metricsDao;
         this.liquidationJpaDao = liquidationJpaDao;
         this.planningMetricsService = planningMetricsService;
+        this.planningSnapshotDao = planningSnapshotDao;
     }
 
     @Transactional(readOnly = true)
@@ -214,11 +218,22 @@ public class PoolMetricsService {
         Double planningP50 = null;
         Double planningP95 = null;
         LocalDateTime planningAt = null;
-        var planningRun = planningMetricsService.getLastRun(poolId);
-        if (planningRun.isPresent()) {
-            planningP50 = planningRun.get().pendingWaitP50Minutes();
-            planningP95 = planningRun.get().pendingWaitP95Minutes();
-            planningAt = planningRun.get().completedAt();
+        long planningRunsInPeriod = 0L;
+
+        var periodAggregate = planningSnapshotDao.aggregateBetween(poolId, window.start(), window.end());
+        if (periodAggregate.isPresent()) {
+            var aggregate = periodAggregate.get();
+            planningP50 = roundOneDecimal(aggregate.avgP50Minutes());
+            planningP95 = roundOneDecimal(aggregate.avgP95Minutes());
+            planningAt = aggregate.latestCompletedAt();
+            planningRunsInPeriod = aggregate.runsCount();
+        } else {
+            var planningRun = planningMetricsService.getLastRun(poolId);
+            if (planningRun.isPresent()) {
+                planningP50 = planningRun.get().pendingWaitP50Minutes();
+                planningP95 = planningRun.get().pendingWaitP95Minutes();
+                planningAt = planningRun.get().completedAt();
+            }
         }
 
         return new PoolHealthMetricsDTO(
@@ -233,7 +248,8 @@ public class PoolMetricsService {
             metricsDao.sumPenaltiesInPoolBetween(poolId, window.start(), window.end()),
             planningP50,
             planningP95,
-            planningAt
+            planningAt,
+            planningRunsInPeriod
         );
     }
 
@@ -445,6 +461,10 @@ public class PoolMetricsService {
             sum += value;
         }
         return BigDecimal.valueOf(sum / values.size()).setScale(1, RoundingMode.HALF_UP).doubleValue();
+    }
+
+    private static Double roundOneDecimal(double value) {
+        return BigDecimal.valueOf(value).setScale(1, RoundingMode.HALF_UP).doubleValue();
     }
 
     private static Double median(List<Double> values) {

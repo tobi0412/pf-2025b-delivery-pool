@@ -1,5 +1,6 @@
 package ar.edu.itba.backend.planning;
 
+import ar.edu.itba.backend.persistence.PlanningRunSnapshotJpaDao;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDateTime;
@@ -8,10 +9,12 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
 
 class PlanningMetricsServiceTest {
 
-    private final PlanningMetricsService service = new PlanningMetricsService();
+    private final PlanningRunSnapshotJpaDao snapshotDao = mock(PlanningRunSnapshotJpaDao.class);
+    private final PlanningMetricsService service = new PlanningMetricsService(snapshotDao);
 
     @Test
     void recordsAndRetrievesLastRunPerPool() {

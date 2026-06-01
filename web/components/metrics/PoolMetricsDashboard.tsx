@@ -38,6 +38,7 @@ import {
   formatMinutes,
   formatMoney,
   formatPct,
+  formatPeriodRange,
 } from "@/lib/metrics-api"
 import { cn } from "@/lib/utils"
 
@@ -83,7 +84,7 @@ export function PoolMetricsDashboard({
         }
       />
 
-      <div className="flex flex-wrap gap-2 rounded-lg border bg-muted/20 p-1">
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/20 p-1">
         {PERIOD_OPTIONS.map((option) => (
           <Button
             key={option.id}
@@ -95,6 +96,11 @@ export function PoolMetricsDashboard({
             {option.label}
           </Button>
         ))}
+        {metrics?.period ? (
+          <span className="ml-auto px-2 text-xs text-muted-foreground">
+            {formatPeriodRange(metrics.period.start, metrics.period.end)}
+          </span>
+        ) : null}
       </div>
 
       {error ? (
@@ -193,12 +199,14 @@ export function PoolMetricsDashboard({
               <BucketBarChart
                 data={business.delivery_minutes_histogram}
                 emptyMessage="Sin datos de tiempos en el período"
+                variant="duration"
               />
             </MetricsPanel>
             <MetricsPanel title="Distancia desde el local" icon={MapPin}>
               <BucketBarChart
                 data={business.distance_buckets}
                 emptyMessage="Sin coordenadas de destino en el período"
+                variant="distance"
               />
             </MetricsPanel>
           </div>
@@ -243,10 +251,20 @@ export function PoolMetricsDashboard({
                 value={`p50 ${formatMinutes(pool.planning_wait_p50_minutes)} · p95 ${formatMinutes(pool.planning_wait_p95_minutes)}`}
               />
             </div>
-            {pool.planning_snapshot_at ? (
+            {pool.planning_runs_in_period > 0 ? (
+              <p className="border-t border-border/60 px-5 pb-4 text-xs text-muted-foreground sm:px-6">
+                Promedio de {pool.planning_runs_in_period}{" "}
+                {pool.planning_runs_in_period === 1 ? "corrida" : "corridas"} del optimizador en el período
+                {pool.planning_snapshot_at
+                  ? ` (última ${new Date(pool.planning_snapshot_at).toLocaleString("es-AR")})`
+                  : ""}
+                .
+              </p>
+            ) : pool.planning_snapshot_at ? (
               <p className="border-t border-border/60 px-5 pb-4 text-xs text-muted-foreground sm:px-6">
                 Espera READY según última corrida del optimizador (
-                {new Date(pool.planning_snapshot_at).toLocaleString("es-AR")}).
+                {new Date(pool.planning_snapshot_at).toLocaleString("es-AR")}). El histórico del período se
+                acumula a partir de las próximas corridas.
               </p>
             ) : null}
           </section>

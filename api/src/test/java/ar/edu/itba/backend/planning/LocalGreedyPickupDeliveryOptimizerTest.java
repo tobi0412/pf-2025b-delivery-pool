@@ -1,6 +1,7 @@
 package ar.edu.itba.backend.planning;
 
 import ar.edu.itba.backend.config.CashSettlementProperties;
+import ar.edu.itba.backend.persistence.PlanningRunSnapshotJpaDao;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -9,6 +10,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
 
 class LocalGreedyPickupDeliveryOptimizerTest {
 
@@ -18,7 +20,7 @@ class LocalGreedyPickupDeliveryOptimizerTest {
     void setUp() {
         var ranker = new PlanningBatchRanker();
         var refill = new RefillGateEvaluator();
-        var metrics = new PlanningMetricsService();
+        var metrics = new PlanningMetricsService(mock(PlanningRunSnapshotJpaDao.class));
         var post = new PlanningProposalPostProcessor(refill);
         var pairCheck = new PlanningPairEligibilityChecker(new CashSettlementProperties());
         var matrix = new PlanningReducedCostMatrix(pairCheck, metrics);

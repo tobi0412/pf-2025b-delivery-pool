@@ -1,6 +1,7 @@
 package ar.edu.itba.backend.planning;
 
 import ar.edu.itba.backend.config.CashSettlementProperties;
+import ar.edu.itba.backend.persistence.PlanningRunSnapshotJpaDao;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -10,6 +11,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
 
 class PlanningReducedCostMatrixTest {
 
@@ -19,7 +21,7 @@ class PlanningReducedCostMatrixTest {
 
     @BeforeEach
     void setUp() {
-        metrics = new PlanningMetricsService();
+        metrics = new PlanningMetricsService(mock(PlanningRunSnapshotJpaDao.class));
         matrixBuilder = new PlanningReducedCostMatrix(new PlanningPairEligibilityChecker(new CashSettlementProperties()), metrics);
         refill = new RefillGateEvaluator();
     }

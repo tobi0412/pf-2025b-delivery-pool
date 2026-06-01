@@ -59,6 +59,7 @@ export type PoolHealthMetrics = {
   planning_wait_p50_minutes: number | null
   planning_wait_p95_minutes: number | null
   planning_snapshot_at: string | null
+  planning_runs_in_period: number
 }
 
 export type PoolMetricsResponse = {
@@ -122,3 +123,10 @@ export function formatDelta(
 }
 
 export const WEEKDAY_LABELS = ["Lu", "Ma", "Mi", "Ju", "Vi", "Sa", "Do"]
+
+export function formatPeriodRange(start: string, end: string): string {
+  const from = new Date(start)
+  const to = new Date(end)
+  const opts: Intl.DateTimeFormatOptions = { day: "2-digit", month: "short" }
+  return `${from.toLocaleDateString("es-AR", opts)} – ${to.toLocaleDateString("es-AR", { ...opts, year: "numeric" })}`
+}

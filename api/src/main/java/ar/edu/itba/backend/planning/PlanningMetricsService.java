@@ -1,9 +1,12 @@
 package ar.edu.itba.backend.planning;
 
 import ar.edu.itba.backend.dto.PlanningRunReportDTO;
+import ar.edu.itba.backend.model.PlanningRunSnapshot;
+import ar.edu.itba.backend.persistence.PlanningRunSnapshotJpaDao;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -25,6 +28,11 @@ public class PlanningMetricsService {
 
     private final ConcurrentHashMap<Long, PlanningRunReport> lastRunByPool = new ConcurrentHashMap<>();
     private final ThreadLocal<AtomicReference<Map<String, Integer>>> matrixReasons = new ThreadLocal<>();
+    private final PlanningRunSnapshotJpaDao snapshotDao;
+
+    public PlanningMetricsService(PlanningRunSnapshotJpaDao snapshotDao) {
+        this.snapshotDao = snapshotDao;
+    }
 
     public void beginMatrixTracking() {
         matrixReasons.set(new AtomicReference<>(new ConcurrentHashMap<>()));
@@ -76,8 +84,18 @@ public class PlanningMetricsService {
         );
     }
 
+    @Transactional
     public void recordRun(PlanningRunReport report) {
         lastRunByPool.put(report.poolId(), report);
+        snapshotDao.save(
+            new PlanningRunSnapshot(
+                report.poolId(),
+                report.completedAt(),
+                report.pendingWaitP50Minutes(),
+                report.pendingWaitP95Minutes(),
+                (int) Math.min(Integer.MAX_VALUE, report.readyTotalInPool())
+            )
+        );
         logRun(report);
     }
 
