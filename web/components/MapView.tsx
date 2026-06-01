@@ -303,6 +303,7 @@ export function MapView({
 
         const riderLocations: MapLocation[] = ridersData
           .filter((rider) => {
+            if (!rider.on_shift) return false
             if (rider.latitude == null || rider.longitude == null) return false
             if (effectivePoolId != null && effectivePoolId > 0) {
               return rider.pool_id === effectivePoolId
