@@ -506,13 +506,13 @@ export default function DeliveryPoolPanel() {
             <AlertDialogCancel disabled={cancellingOrder}>Volver</AlertDialogCancel>
             <AlertDialogAction
               disabled={cancellingOrder}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              className="bg-destructive text-white hover:bg-destructive/90"
               onClick={(e) => {
                 e.preventDefault()
                 void handleConfirmCancelOrder()
               }}
             >
-              {cancellingOrder ? "Cancelando…" : "Sí, cancelar pedido"}
+              {cancellingOrder ? "Cancelando…" : "Cancelar pedido"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

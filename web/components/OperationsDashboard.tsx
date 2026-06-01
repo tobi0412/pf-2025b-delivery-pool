@@ -65,7 +65,7 @@ function MapPanel({
     <div
       className={cn(
         commercePanelClass,
-        "flex flex-col",
+        "relative isolate z-0 flex flex-col",
         fillHeight && "h-full min-h-0",
         className,
       )}
