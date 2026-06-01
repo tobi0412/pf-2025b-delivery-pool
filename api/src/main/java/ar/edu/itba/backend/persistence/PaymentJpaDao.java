@@ -19,7 +19,7 @@ public class PaymentJpaDao {
         " AND (p.type <> ar.edu.itba.backend.model.PaymentType.CASH_SETTLED OR p.status = :confirmedStatus)";
 
     private static final String PENDING_CASH_SETTLEMENT_PREDICATE =
-        " p.type = :t AND p.status = :st";
+        "p.type = :t AND p.status = :st";
 
     @PersistenceContext
     private EntityManager em;
@@ -97,9 +97,8 @@ public class PaymentJpaDao {
 
     public BigDecimal sumPendingCashSettlementByRiderId(long riderId) {
         BigDecimal v = em.createQuery(
-                """
-                SELECT COALESCE(SUM(p.amount), 0) FROM Payment p
-                WHERE p.rider.id = :rid AND """ + PENDING_CASH_SETTLEMENT_PREDICATE,
+                "SELECT COALESCE(SUM(p.amount), 0) FROM Payment p WHERE p.rider.id = :rid AND "
+                    + PENDING_CASH_SETTLEMENT_PREDICATE,
                 BigDecimal.class
             )
             .setParameter("rid", riderId)
@@ -111,11 +110,9 @@ public class PaymentJpaDao {
 
     public List<Payment> findPendingCashSettlementsByBusinessId(long businessId) {
         return em.createQuery(
-                """
-                SELECT p FROM Payment p
-                WHERE p.business.id = :bid AND """ + PENDING_CASH_SETTLEMENT_PREDICATE + """
-                ORDER BY p.createdAt ASC
-                """,
+                "SELECT p FROM Payment p WHERE p.business.id = :bid AND "
+                    + PENDING_CASH_SETTLEMENT_PREDICATE
+                    + " ORDER BY p.createdAt ASC",
                 Payment.class
             )
             .setParameter("bid", businessId)
@@ -126,11 +123,9 @@ public class PaymentJpaDao {
 
     public List<Payment> findPendingCashSettlementsByPoolId(long poolId) {
         return em.createQuery(
-                """
-                SELECT p FROM Payment p JOIN p.business b
-                WHERE b.pool.id = :pid AND """ + PENDING_CASH_SETTLEMENT_PREDICATE + """
-                ORDER BY p.createdAt ASC
-                """,
+                "SELECT p FROM Payment p JOIN p.business b WHERE b.pool.id = :pid AND "
+                    + PENDING_CASH_SETTLEMENT_PREDICATE
+                    + " ORDER BY p.createdAt ASC",
                 Payment.class
             )
             .setParameter("pid", poolId)
