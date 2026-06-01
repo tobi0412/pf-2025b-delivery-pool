@@ -252,13 +252,17 @@ public class PoolController {
 
     @GetMapping("/{id}/incidents")
     @PreAuthorize("@poolAuthz.canViewPoolRoster(authentication, #id)")
-    public ResponseEntity<List<ar.edu.itba.backend.dto.OrderIncidentDTO>> listIncidents(
+    public ResponseEntity<ar.edu.itba.backend.dto.CursorPageDTO<ar.edu.itba.backend.dto.OrderIncidentDTO>> listIncidents(
         @PathVariable long id,
         @RequestParam(name = "period_start") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime periodStart,
         @RequestParam(name = "period_end") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime periodEnd,
+        @RequestParam(defaultValue = "20") int limit,
+        @RequestParam(name = "before_id", required = false) Long beforeId,
         Authentication authentication
     ) {
-        return ResponseEntity.ok(orderIncidentService.listByPool(id, periodStart, periodEnd, authentication));
+        return ResponseEntity.ok(
+            orderIncidentService.listByPoolPage(id, periodStart, periodEnd, beforeId, limit, authentication)
+        );
     }
 
     @GetMapping("/{id}/cash-settlements/pending")

@@ -29,8 +29,14 @@ public class OrderIncidentJpaDao {
         return count != null && count > 0;
     }
 
-    public List<OrderIncident> findByPoolId(long poolId, LocalDateTime from, LocalDateTime to) {
-        return em.createQuery(
+    public List<OrderIncident> findByPoolId(
+        long poolId,
+        LocalDateTime from,
+        LocalDateTime to,
+        Long beforeId,
+        int limit
+    ) {
+        var query = em.createQuery(
                 """
                 SELECT i FROM OrderIncident i
                 JOIN FETCH i.order o
@@ -39,13 +45,23 @@ public class OrderIncidentJpaDao {
                 WHERE b.pool.id = :poolId
                   AND i.createdAt >= :from
                   AND i.createdAt < :to
-                ORDER BY i.createdAt DESC
+                """ + (beforeId != null ? " AND i.id < :beforeId" : "") + """
+                 ORDER BY i.createdAt DESC, i.id DESC
                 """,
                 OrderIncident.class
             )
             .setParameter("poolId", poolId)
             .setParameter("from", from)
             .setParameter("to", to)
-            .getResultList();
+            .setMaxResults(limit);
+        if (beforeId != null) {
+            query.setParameter("beforeId", beforeId);
+        }
+        return query.getResultList();
+    }
+
+    /** @deprecated use {@link #findByPoolId(long, LocalDateTime, LocalDateTime, Long, int)} */
+    public List<OrderIncident> findByPoolId(long poolId, LocalDateTime from, LocalDateTime to) {
+        return findByPoolId(poolId, from, to, null, 500);
     }
 }

@@ -63,12 +63,13 @@ public class HonorarioAdjustmentController {
     }
 
     @GetMapping("/{id}/compliance-events")
-    public ResponseEntity<List<RiderComplianceEventDTO>> complianceEvents(
+    public ResponseEntity<ar.edu.itba.backend.dto.CursorPageDTO<RiderComplianceEventDTO>> complianceEvents(
         @PathVariable long id,
-        @RequestParam(defaultValue = "50") int limit,
+        @RequestParam(defaultValue = "20") int limit,
+        @RequestParam(name = "before_id", required = false) Long beforeId,
         Authentication authentication
     ) {
         assertManagePool(authentication, id);
-        return ResponseEntity.ok(complianceService.listByPool(id, Math.min(limit, 200)));
+        return ResponseEntity.ok(complianceService.listByPoolPage(id, beforeId, limit));
     }
 }

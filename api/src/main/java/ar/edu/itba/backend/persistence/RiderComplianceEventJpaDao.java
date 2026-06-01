@@ -18,19 +18,28 @@ public class RiderComplianceEventJpaDao {
         return event;
     }
 
-    public List<RiderComplianceEvent> findByPoolId(long poolId, int limit) {
-        return em.createQuery(
+    public List<RiderComplianceEvent> findByPoolId(long poolId, Long beforeId, int limit) {
+        var query = em.createQuery(
                 """
                 SELECT e FROM RiderComplianceEvent e
                 JOIN FETCH e.rider r
                 WHERE e.pool.id = :poolId
-                ORDER BY e.occurredAt DESC, e.id DESC
+                """ + (beforeId != null ? " AND e.id < :beforeId" : "") + """
+                 ORDER BY e.occurredAt DESC, e.id DESC
                 """,
                 RiderComplianceEvent.class
             )
             .setParameter("poolId", poolId)
-            .setMaxResults(limit)
-            .getResultList();
+            .setMaxResults(limit);
+        if (beforeId != null) {
+            query.setParameter("beforeId", beforeId);
+        }
+        return query.getResultList();
+    }
+
+    /** @deprecated use {@link #findByPoolId(long, Long, int)} with cursor pagination */
+    public List<RiderComplianceEvent> findByPoolId(long poolId, int limit) {
+        return findByPoolId(poolId, null, limit);
     }
 
     public List<RiderComplianceEvent> findByRiderId(long riderId, int limit) {

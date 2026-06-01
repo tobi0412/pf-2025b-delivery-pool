@@ -1,5 +1,7 @@
 package ar.edu.itba.backend.service;
 
+import ar.edu.itba.backend.dto.CursorPageDTO;
+import ar.edu.itba.backend.dto.CursorPages;
 import ar.edu.itba.backend.dto.RiderComplianceEventDTO;
 import ar.edu.itba.backend.model.ComplianceEventCode;
 import ar.edu.itba.backend.model.Order;
@@ -108,10 +110,20 @@ public class RiderComplianceService {
     }
 
     @Transactional(readOnly = true)
+    public CursorPageDTO<RiderComplianceEventDTO> listByPoolPage(long poolId, Long beforeId, int limit) {
+        int pageSize = Math.max(1, Math.min(limit, 50));
+        var fetched = eventDao.findByPoolId(poolId, beforeId, pageSize + 1);
+        return CursorPages.fromList(
+            fetched,
+            pageSize,
+            e -> e.getId(),
+            RiderComplianceEventDTO::from
+        );
+    }
+
+    @Transactional(readOnly = true)
     public List<RiderComplianceEventDTO> listByPool(long poolId, int limit) {
-        return eventDao.findByPoolId(poolId, limit).stream()
-            .map(RiderComplianceEventDTO::from)
-            .toList();
+        return listByPoolPage(poolId, null, limit).items();
     }
 
     @Transactional(readOnly = true)

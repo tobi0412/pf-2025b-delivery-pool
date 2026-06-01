@@ -1,5 +1,7 @@
 package ar.edu.itba.backend.service;
 
+import ar.edu.itba.backend.dto.CursorPageDTO;
+import ar.edu.itba.backend.dto.CursorPages;
 import ar.edu.itba.backend.dto.OrderIncidentCreateDTO;
 import ar.edu.itba.backend.dto.OrderIncidentDTO;
 import ar.edu.itba.backend.exception.NotFoundException;
@@ -84,13 +86,30 @@ public class OrderIncidentService {
     }
 
     @Transactional(readOnly = true)
-    public List<OrderIncidentDTO> listByPool(long poolId, LocalDateTime from, LocalDateTime to, Authentication authentication) {
+    public CursorPageDTO<OrderIncidentDTO> listByPoolPage(
+        long poolId,
+        LocalDateTime from,
+        LocalDateTime to,
+        Long beforeId,
+        int limit,
+        Authentication authentication
+    ) {
         if (!poolAuthorization.canViewPoolRoster(authentication, poolId)) {
             throw new NotFoundException();
         }
-        return incidentDao.findByPoolId(poolId, from, to).stream()
-            .map(OrderIncidentDTOMapper::map)
-            .toList();
+        int pageSize = Math.max(1, Math.min(limit, 50));
+        var fetched = incidentDao.findByPoolId(poolId, from, to, beforeId, pageSize + 1);
+        return CursorPages.fromList(
+            fetched,
+            pageSize,
+            i -> i.getId(),
+            OrderIncidentDTOMapper::map
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public List<OrderIncidentDTO> listByPool(long poolId, LocalDateTime from, LocalDateTime to, Authentication authentication) {
+        return listByPoolPage(poolId, from, to, null, 50, authentication).items();
     }
 
     private void assertCanReportIncident(Order order, Authentication authentication) {
