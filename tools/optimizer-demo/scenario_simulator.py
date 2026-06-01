@@ -10,6 +10,7 @@ from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 from baselines.eligibility import OrderState, PoolContext, RiderState
 from baselines.random_assigner import Assignment
 from delivery_timeline import LatLon, position_on_path
+from geo_utils import distance_meters
 from geoapify_routing import RouteProvider
 from scenario_builder import ScenarioDef
 from snapshot import ScenarioSnapshot
@@ -32,6 +33,15 @@ class MotionParams:
             pickup_stop_min=float(scenario.pickup_stop_seconds) / 60.0,
             delivery_stop_min=float(scenario.delivery_stop_seconds) / 60.0,
         )
+
+
+def _path_from(start: LatLon, end: LatLon, routed: List[LatLon]) -> List[LatLon]:
+    """Asegura que la polilínea arranque en `start` (evita saltos al interpolar p=0)."""
+    if not routed:
+        return [start, end]
+    if distance_meters(start[0], start[1], routed[0][0], routed[0][1]) > 80.0:
+        return [start] + routed
+    return routed
 
 
 def _travel_minutes(distance_m: float, speed_kmh: float) -> float:
@@ -66,6 +76,22 @@ class SimTrip:
     pickup_travel_min: float = 0.0
     delivery_travel_min: float = 0.0
 
+    def refresh_paths_from(self, start: LatLon, router: RouteProvider) -> None:
+        """Recalcula rutas desde la posición actual (p. ej. al sacar un viaje de la cola)."""
+        self.pickup_path = _path_from(start, self.pickup, router.route(start, self.pickup))
+        self.delivery_path = _path_from(
+            self.pickup, self.dest, router.route(self.pickup, self.dest)
+        )
+        self.phase = TripPhase.TO_PICKUP
+        self.phase_elapsed_min = 0.0
+
+    def activate_from(
+        self, start: LatLon, router: RouteProvider, motion: MotionParams
+    ) -> None:
+        """Calcula rutas y tiempos al volver activo un viaje (nunca usar rutas de la cola tal cual)."""
+        self.refresh_paths_from(start, router)
+        self.recompute_durations(motion, router)
+
     def recompute_durations(self, motion: MotionParams, router: RouteProvider) -> None:
         pickup_m = router.path_length_m(self.pickup_path)
         delivery_m = router.path_length_m(self.delivery_path)
@@ -90,18 +116,18 @@ class SimTrip:
             p = (
                 self.phase_elapsed_min / self.phase_duration_min
                 if self.phase_duration_min > 0
-                else 1.0
+                else 0.0
             )
-            return position_on_path(self.pickup_path, min(1.0, p))
+            return position_on_path(self.pickup_path, min(1.0, max(0.0, p)))
         if self.phase == TripPhase.PICKUP_STOP:
             return self.pickup
         if self.phase == TripPhase.TO_DEST:
             p = (
                 self.phase_elapsed_min / self.phase_duration_min
                 if self.phase_duration_min > 0
-                else 1.0
+                else 0.0
             )
-            return position_on_path(self.delivery_path, min(1.0, p))
+            return position_on_path(self.delivery_path, min(1.0, max(0.0, p)))
         if self.phase in (TripPhase.DELIVERY_STOP, TripPhase.DONE):
             return self.dest
         return self.pickup
@@ -279,13 +305,20 @@ class SimWorld:
     def _tick(self, delta_min: float) -> None:
         for rider in self.riders.values():
             self._advance_rider(rider, delta_min)
+        self.sim_min += delta_min
+        rec = getattr(self, "_position_recorder", None)
+        if rec is not None:
+            rec.on_tick(self)
 
     def _advance_rider(self, rider: SimRider, delta_min: float) -> None:
         while delta_min > 1e-9:
             if rider.current_trip is None:
                 if rider.trip_queue:
-                    rider.current_trip = rider.trip_queue.pop(0)
-                    rider.current_trip.recompute_durations(self.motion, self.router)
+                    next_trip = rider.trip_queue.pop(0)
+                    next_trip.activate_from(rider.position(), self.router, self.motion)
+                    rider.current_trip = next_trip
+                    pos = next_trip.position()
+                    rider.lat, rider.lon = pos
                 else:
                     return
             trip = rider.current_trip
@@ -316,6 +349,9 @@ class SimWorld:
             self._emit_status(trip, "IN_TRAVEL")
             trip.phase = TripPhase.TO_DEST
             trip.phase_elapsed_min = 0.0
+            trip.delivery_path = _path_from(
+                trip.pickup, trip.dest, trip.delivery_path
+            )
             trip._set_phase_duration(self.motion)
         elif trip.phase == TripPhase.TO_DEST:
             trip.phase = TripPhase.DELIVERY_STOP
@@ -367,7 +403,6 @@ class SimWorld:
     def _start_trip(self, spec_key: str, rider_id: int) -> None:
         order = self.orders[spec_key]
         rider = self.riders[rider_id]
-        start = rider.position()
         pickup = (order.pickup_lat, order.pickup_lon)
         dest = (order.dest_lat, order.dest_lon)
         trip = SimTrip(
@@ -376,12 +411,14 @@ class SimWorld:
             rider_id=rider_id,
             pickup=pickup,
             dest=dest,
-            pickup_path=self.router.route(start, pickup),
-            delivery_path=self.router.route(pickup, dest),
+            pickup_path=[],
+            delivery_path=[],
         )
-        trip.recompute_durations(self.motion, self.router)
         if rider.current_trip is None:
+            trip.activate_from(rider.position(), self.router, self.motion)
             rider.current_trip = trip
+            pos = trip.position()
+            rider.lat, rider.lon = pos
         else:
             rider.trip_queue.append(trip)
 

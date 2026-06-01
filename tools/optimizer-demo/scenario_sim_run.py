@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass, field
 from time import perf_counter
+from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 from api_client import ApiClient
@@ -83,6 +84,11 @@ def _log_step(log: SimRunLog, **row: Any) -> None:
     log.steps.append(row)
 
 
+def _note_recorder(recorder, kind: str, **fields: Any) -> None:
+    if recorder is not None:
+        recorder.note_event(kind, **fields)
+
+
 def run_simulated_timeline(
     api: ApiClient,
     snapshot: ScenarioSnapshot,
@@ -94,6 +100,8 @@ def run_simulated_timeline(
     emit: EmitFn = None,
     sleep_fn: Optional[Callable[[float], None]] = None,
     sync_order_status: bool = True,
+    positions_dir: Optional[Path] = None,
+    strategy: str = "sim",
 ) -> tuple[ScenarioSnapshot, SimWorld, SimRunLog]:
     """
     Reset limpio, avance instantáneo del mundo simulado y mark-ready por schedule.
@@ -104,6 +112,19 @@ def run_simulated_timeline(
     _, snap = reset_from_snapshot(api, snapshot, scenario, run_timeline=False)
     world = build_sim_world(snap, scenario, router)
     clock = scenario_clock_from(scenario)
+    recorder = None
+    if positions_dir is not None:
+        from position_recorder import PositionRecorder
+
+        positions_dir.mkdir(parents=True, exist_ok=True)
+        recorder = PositionRecorder(
+            positions_dir,
+            strategy=strategy,
+            scenario=scenario,
+            snapshot=snap,
+            clock=clock,
+        )
+        recorder.attach(world)
     use_sleep = scenario.ready_advance_mode == "sleep"
     if sleep_fn is None:
         sleep_fn = time.sleep if use_sleep else lambda _: None
@@ -141,6 +162,12 @@ def run_simulated_timeline(
         api.mark_ready(step.order_id)
         world.mark_ready(step.spec_key)
         sim_iso = _simulation_now_iso(clock, step.ready_at_minutes)
+        _note_recorder(
+            recorder,
+            "order_ready",
+            spec_key=step.spec_key,
+            sim_min=step.ready_at_minutes,
+        )
         _log_step(
             log,
             event="order_ready",
@@ -171,6 +198,8 @@ def run_simulated_timeline(
             "scenario_span_sim_min": round(world.sim_min, 2),
         }
     )
+    if recorder is not None:
+        recorder.close(world)
     return snap, world, log
 
 
@@ -187,6 +216,7 @@ def run_simulated_backend(
     policy_overrides: Optional[dict] = None,
     run_id: Optional[str] = None,
     emit: EmitFn = None,
+    positions_dir: Optional[Path] = None,
 ) -> tuple[StrategyResult, SimRunLog, ScenarioSnapshot]:
     clock = scenario_clock_from(scenario)
 
@@ -207,10 +237,25 @@ def run_simulated_backend(
         _flush_events_to_api(api, world)
         n = trigger_planning(world, sim_iso)
         if n:
+            rec = getattr(world, "_position_recorder", None)
+            _note_recorder(
+                rec,
+                "planning_drain",
+                new_assignments=n,
+                sim_min=world.sim_min,
+            )
             _log_step(log, event="planning_drain", new_assignments=n, simulation_now=sim_iso)
 
     def after_ready(step: ReadyStep, world: SimWorld, log: SimRunLog, sim_iso: str) -> None:
         n = trigger_planning(world, sim_iso)
+        rec = getattr(world, "_position_recorder", None)
+        _note_recorder(
+            rec,
+            "planning",
+            spec_key=step.spec_key,
+            new_assignments=n,
+            sim_min=world.sim_min,
+        )
         _log_step(
             log,
             event="planning",
@@ -227,6 +272,8 @@ def run_simulated_backend(
         on_after_ready=after_ready,
         on_drain=drain,
         emit=emit,
+        positions_dir=positions_dir,
+        strategy=strategy,
     )
     last_sim = _simulation_now_iso(clock, world.sim_min)
     run_planning_once(
@@ -286,6 +333,7 @@ def run_simulated_baseline(
     *,
     seed: int,
     emit: EmitFn = None,
+    positions_dir: Optional[Path] = None,
 ) -> tuple[StrategyResult, SimRunLog, ScenarioSnapshot]:
     def drain(world: SimWorld, log: SimRunLog) -> None:
         run_incremental_assign(world, strategy, seed=seed)
@@ -294,6 +342,14 @@ def run_simulated_baseline(
     def after_ready(step: ReadyStep, world: SimWorld, log: SimRunLog, sim_iso: str) -> None:
         run_incremental_assign(world, strategy, seed=seed + hash(step.spec_key) % 10_000)
         _flush_events_to_api(api, world, sync_order_status=False)
+        rec = getattr(world, "_position_recorder", None)
+        _note_recorder(
+            rec,
+            "baseline_assign",
+            spec_key=step.spec_key,
+            strategy=strategy,
+            sim_min=world.sim_min,
+        )
         _log_step(log, event="baseline_assign", spec_key=step.spec_key, strategy=strategy, simulation_now=sim_iso)
 
     snap, world, log = run_simulated_timeline(
@@ -305,6 +361,8 @@ def run_simulated_baseline(
         on_drain=drain,
         emit=emit,
         sync_order_status=False,
+        positions_dir=positions_dir,
+        strategy=strategy,
     )
     from baselines.random_assigner import RandomAssignResult
 

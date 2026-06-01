@@ -3,13 +3,18 @@
 from __future__ import annotations
 
 import io
+import json
 import logging
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+
+import click
 
 import imageio.v2 as imageio
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.lines import Line2D
 from pyproj import Transformer
 
 from delivery_timeline import (
@@ -42,6 +47,8 @@ RIDER_COLORS = ["#27ae60", "#2980b9", "#d35400", "#8e44ad", "#16a085", "#c0392b"
 # Misma capa base que web/components/Map.tsx (Geoapify osm-bright)
 GEOAPIFY_TILE_STYLE = "osm-bright"
 GIF_PLAYBACK_SPEED = 2.0
+MAP_PADDING_RATIO = 0.22
+MIN_GEO_SPAN_DEG = 0.014
 
 
 @dataclass
@@ -77,6 +84,421 @@ def gif_cache_key(
     fps: int = DEFAULT_FPS,
 ) -> str:
     return f"{snapshot.snapshot_id}:{strategy}:auto:{fps}:x{GIF_PLAYBACK_SPEED}:{GEOAPIFY_TILE_STYLE}"
+
+
+def load_position_frames(positions_dir: Path) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
+    positions_dir = Path(positions_dir)
+    meta_path = positions_dir / "meta.json"
+    frames_path = positions_dir / "frames.jsonl"
+    if not meta_path.is_file():
+        raise FileNotFoundError(f"Falta {meta_path}")
+    if not frames_path.is_file():
+        raise FileNotFoundError(f"Falta {frames_path}")
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    frames: List[Dict[str, Any]] = []
+    for line in frames_path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line:
+            frames.append(json.loads(line))
+    if not frames:
+        raise ValueError(f"Sin frames en {frames_path}")
+    return meta, frames
+
+
+def _lerp(a: float, b: float, t: float) -> float:
+    return a + (b - a) * t
+
+
+def _interp_riders(a: List[Dict], b: List[Dict], t: float) -> List[Dict]:
+    by_id = {r["rider_id"]: r for r in b}
+    out = []
+    for ra in a:
+        rid = ra["rider_id"]
+        rb = by_id.get(rid, ra)
+        out.append(
+            {
+                **ra,
+                "lat": _lerp(float(ra["lat"]), float(rb["lat"]), t),
+                "lon": _lerp(float(ra["lon"]), float(rb["lon"]), t),
+                "phase": rb.get("phase", ra.get("phase")),
+                "active_load": rb.get("active_load", ra.get("active_load")),
+            }
+        )
+    return out
+
+
+def _frame_at_sim(frames: List[Dict[str, Any]], sim_min: float) -> Dict[str, Any]:
+    if sim_min <= frames[0]["sim_min"]:
+        return frames[0]
+    for i in range(len(frames) - 1):
+        left, right = frames[i], frames[i + 1]
+        if sim_min <= right["sim_min"]:
+            span = right["sim_min"] - left["sim_min"]
+            t = 0.0 if span <= 1e-9 else (sim_min - left["sim_min"]) / span
+            return {
+                "sim_min": sim_min,
+                "riders": _interp_riders(left["riders"], right["riders"], t),
+                "orders": right["orders"],
+            }
+    return frames[-1]
+
+
+def interpolate_frames(
+    meta: Dict[str, Any],
+    frames: List[Dict[str, Any]],
+    *,
+    fps: int = DEFAULT_FPS,
+    watch_sec: float = DEFAULT_GIF_DURATION_SEC,
+) -> List[Dict[str, Any]]:
+    sim_start = float(frames[0]["sim_min"])
+    sim_end = float(frames[-1]["sim_min"])
+    span = max(sim_end - sim_start, 1e-6)
+    n_out = max(2, int(watch_sec * fps))
+    return [
+        _frame_at_sim(frames, sim_start + (i / max(n_out - 1, 1)) * span)
+        for i in range(n_out)
+    ]
+
+
+def _geo_bounds_from_run(meta: Dict[str, Any], frames: List[Dict[str, Any]]) -> Dict[str, float]:
+    """Unión de todos los puntos del escenario (estable para todo el GIF)."""
+    center = meta.get("pool_center") or {}
+    lats = [float(center.get("lat", -34.6037))]
+    lons = [float(center.get("lon", -58.3816))]
+    stored = meta.get("bounds") or {}
+    for fr in frames:
+        for r in fr.get("riders", []):
+            lats.append(float(r["lat"]))
+            lons.append(float(r["lon"]))
+        for o in fr.get("orders", []):
+            lats.extend([float(o["pickup_lat"]), float(o["dest_lat"])])
+            lons.extend([float(o["pickup_lon"]), float(o["dest_lon"])])
+    if len(lats) < 2:
+        return stored or {
+            "min_lat": lats[0] - MIN_GEO_SPAN_DEG,
+            "max_lat": lats[0] + MIN_GEO_SPAN_DEG,
+            "min_lon": lons[0] - MIN_GEO_SPAN_DEG,
+            "max_lon": lons[0] + MIN_GEO_SPAN_DEG,
+        }
+    return {
+        "min_lat": min(lats),
+        "max_lat": max(lats),
+        "min_lon": min(lons),
+        "max_lon": max(lons),
+    }
+
+
+def _padded_mercator_limits(bounds: Dict[str, float]) -> Tuple[float, float, float, float]:
+    min_lat = float(bounds["min_lat"])
+    max_lat = float(bounds["max_lat"])
+    min_lon = float(bounds["min_lon"])
+    max_lon = float(bounds["max_lon"])
+    lat_span = max(max_lat - min_lat, MIN_GEO_SPAN_DEG)
+    lon_span = max(max_lon - min_lon, MIN_GEO_SPAN_DEG)
+    lat_mid = (max_lat + min_lat) / 2.0
+    lon_mid = (max_lon + min_lon) / 2.0
+    half_lat = lat_span / 2.0 * (1.0 + MAP_PADDING_RATIO)
+    half_lon = lon_span / 2.0 * (1.0 + MAP_PADDING_RATIO)
+    min_lat = lat_mid - half_lat
+    max_lat = lat_mid + half_lat
+    min_lon = lon_mid - half_lon
+    max_lon = lon_mid + half_lon
+    min_x, min_y = TRANSFORMER.transform(min_lon, min_lat)
+    max_x, max_y = TRANSFORMER.transform(max_lon, max_lat)
+    return min_x, min_y, max_x, max_y
+
+
+def _rider_spec_keys(frames: List[Dict[str, Any]]) -> Dict[int, str]:
+    labels: Dict[int, str] = {}
+    for fr in frames:
+        for r in fr.get("riders", []):
+            labels[int(r["rider_id"])] = str(r.get("spec_key") or f"R{r['rider_id']}")
+    return labels
+
+
+def _legend_handles(rider_ids: List[int], rider_labels: Dict[int, str]) -> List[Line2D]:
+    handles = [
+        Line2D(
+            [0],
+            [0],
+            marker="s",
+            color="w",
+            markerfacecolor="#e67e22",
+            markeredgecolor="#d35400",
+            markeredgewidth=0.6,
+            markersize=9,
+            linestyle="None",
+            label="Retiro (comercio)",
+        ),
+        Line2D(
+            [0],
+            [0],
+            marker="o",
+            color="w",
+            markerfacecolor="#c0392b",
+            markeredgecolor="#922b21",
+            markeredgewidth=0.6,
+            markersize=8,
+            linestyle="None",
+            label="Cliente (en reparto)",
+        ),
+        Line2D(
+            [0],
+            [0],
+            marker="o",
+            color="w",
+            markerfacecolor="#95a5a6",
+            markeredgecolor="#7f8c8d",
+            markeredgewidth=0.6,
+            markersize=8,
+            linestyle="None",
+            label="Cliente (pendiente)",
+        ),
+        Line2D(
+            [0],
+            [0],
+            marker="*",
+            color="w",
+            markerfacecolor="#2c3e50",
+            markeredgecolor="white",
+            markeredgewidth=0.5,
+            markersize=11,
+            linestyle="None",
+            label="Centro del pool",
+        ),
+    ]
+    for j, rid in enumerate(rider_ids):
+        color = RIDER_COLORS[j % len(RIDER_COLORS)]
+        label = rider_labels.get(rid, f"R{rid}")
+        handles.append(
+            Line2D(
+                [0],
+                [0],
+                marker="o",
+                color="w",
+                markerfacecolor=color,
+                markeredgecolor="white",
+                markeredgewidth=0.7,
+                markersize=10,
+                linestyle="None",
+                label=f"Repartidor {label}",
+            )
+        )
+    return handles
+
+
+def build_gif_from_positions(
+    positions_dir: Path,
+    *,
+    fps: int = DEFAULT_FPS,
+    watch_sec: float = DEFAULT_GIF_DURATION_SEC,
+) -> GifBuildResult:
+    if cx is None:
+        raise RuntimeError("Falta contextily: pip install contextily")
+    meta, frames = load_position_frames(positions_dir)
+    dense = interpolate_frames(meta, frames, fps=fps, watch_sec=watch_sec)
+    title = strategy_heading(str(meta.get("strategy", "sim")))
+    rendered = _render_position_frames(meta, dense, title)
+    frame_duration_sec = (1.0 / fps) / GIF_PLAYBACK_SPEED
+    buf = io.BytesIO()
+    imageio.mimsave(buf, rendered, format="GIF", duration=frame_duration_sec, loop=0)
+    return GifBuildResult(
+        data=buf.getvalue(),
+        warnings=[],
+        duration_sec=float(watch_sec),
+        fps=fps,
+        frame_count=len(rendered),
+    )
+
+
+def _render_position_frames(
+    meta: Dict[str, Any],
+    frames: List[Dict[str, Any]],
+    title: str,
+) -> List[np.ndarray]:
+    geo = _geo_bounds_from_run(meta, frames)
+    min_x, min_y, max_x, max_y = _padded_mercator_limits(geo)
+    rider_ids = sorted({int(r["rider_id"]) for fr in frames for r in fr.get("riders", [])})
+    rider_labels = _rider_spec_keys(frames)
+
+    fig, ax = plt.subplots(figsize=(10.5, 8.8), dpi=72)
+    fig.subplots_adjust(bottom=0.16, top=0.92)
+    ax.set_xlim(min_x, max_x)
+    ax.set_ylim(min_y, max_y)
+    ax.set_aspect("equal")
+    ax.axis("off")
+    ax.set_title(title, fontsize=12, pad=6, fontweight="bold")
+    ncol = min(4, max(1, len(rider_ids) + 2))
+    fig.legend(
+        handles=_legend_handles(rider_ids, rider_labels),
+        loc="lower center",
+        bbox_to_anchor=(0.5, 0.02),
+        ncol=ncol,
+        fontsize=7,
+        framealpha=0.95,
+        title="Qué es cada marca",
+        title_fontsize=8,
+        borderaxespad=0.0,
+    )
+    try:
+        cx.add_basemap(
+            ax,
+            source=geoapify_web_basemap(),
+            crs="EPSG:3857",
+            attribution_size=7,
+        )
+    except Exception as exc:
+        logger.warning("Basemap Geoapify falló: %s", exc)
+        ax.set_facecolor("#e8e4df")
+
+    center = meta.get("pool_center") or {}
+    if center.get("lat") is not None:
+        cx_pt, cy_pt = _merc_point((float(center["lat"]), float(center["lon"])))
+        ax.scatter(
+            [cx_pt],
+            [cy_pt],
+            c="#2c3e50",
+            s=70,
+            marker="*",
+            zorder=3,
+            edgecolors="white",
+            linewidths=0.6,
+        )
+
+    dynamic: List[Any] = []
+    out: List[np.ndarray] = []
+    for fr in frames:
+        _clear_artists(dynamic)
+        _draw_positions_frame(ax, fr, rider_ids, rider_labels, dynamic)
+        out.append(_capture_fig_rgb(fig))
+    plt.close(fig)
+    return out
+
+
+def _draw_positions_frame(
+    ax,
+    frame: Dict[str, Any],
+    rider_ids: List[int],
+    rider_labels: Dict[int, str],
+    dynamic: List[Any],
+) -> None:
+    all_orders = frame.get("orders", [])
+    assigned = {
+        o["spec_key"]
+        for o in all_orders
+        if o.get("assigned_rider_id") is not None and o.get("visible")
+    }
+    pickup_lats, pickup_lons = [], []
+    seen_pickup: set[tuple[float, float]] = set()
+    for o in all_orders:
+        pk = (float(o["pickup_lat"]), float(o["pickup_lon"]))
+        if pk in seen_pickup:
+            continue
+        seen_pickup.add(pk)
+        pickup_lats.append(pk[0])
+        pickup_lons.append(pk[1])
+
+    dest_a_lats, dest_a_lons = [], []
+    dest_p_lats, dest_p_lons = [], []
+    for o in all_orders:
+        if not o.get("visible"):
+            continue
+        if o["spec_key"] in assigned and o.get("status") in (
+            "ASSIGNED",
+            "IN_TRAVEL",
+            "DELIVERED",
+        ):
+            dest_a_lats.append(o["dest_lat"])
+            dest_a_lons.append(o["dest_lon"])
+        else:
+            dest_p_lats.append(o["dest_lat"])
+            dest_p_lons.append(o["dest_lon"])
+    if pickup_lats:
+        px, py = _merc_coords(list(zip(pickup_lats, pickup_lons)))
+        sc = ax.scatter(
+            px,
+            py,
+            c="#e67e22",
+            s=65,
+            marker="s",
+            zorder=4,
+            edgecolors="#d35400",
+            linewidths=0.5,
+        )
+        dynamic.append(sc)
+    if dest_a_lats:
+        dx, dy = _merc_coords(list(zip(dest_a_lats, dest_a_lons)))
+        sc = ax.scatter(
+            dx,
+            dy,
+            c="#c0392b",
+            s=58,
+            marker="o",
+            zorder=4,
+            edgecolors="#922b21",
+            linewidths=0.5,
+        )
+        dynamic.append(sc)
+    if dest_p_lats:
+        dx, dy = _merc_coords(list(zip(dest_p_lats, dest_p_lons)))
+        sc = ax.scatter(
+            dx,
+            dy,
+            c="#95a5a6",
+            s=52,
+            marker="o",
+            zorder=3,
+            edgecolors="#7f8c8d",
+            linewidths=0.5,
+        )
+        dynamic.append(sc)
+
+    riders_by_id = {r["rider_id"]: r for r in frame.get("riders", [])}
+    for j, rid in enumerate(rider_ids):
+        r = riders_by_id.get(rid)
+        if not r:
+            continue
+        color = RIDER_COLORS[j % len(RIDER_COLORS)]
+        mx, my = _merc_point((float(r["lat"]), float(r["lon"])))
+        sc = ax.scatter(
+            [mx],
+            [my],
+            c=[color],
+            s=95,
+            zorder=6,
+            edgecolors="white",
+            linewidths=1.0,
+        )
+        dynamic.append(sc)
+        label = rider_labels.get(rid, f"R{rid}")
+        ann = ax.annotate(
+            label,
+            (mx, my),
+            textcoords="offset points",
+            xytext=(0, 7),
+            ha="center",
+            fontsize=7,
+            fontweight="bold",
+            color=color,
+            bbox=dict(boxstyle="round,pad=0.2", facecolor="white", alpha=0.85, edgecolor=color),
+            zorder=7,
+        )
+        dynamic.append(ann)
+
+    sim_min = float(frame.get("sim_min", 0))
+    time_txt = ax.text(
+        0.99,
+        0.02,
+        f"t = {sim_min:.1f} min (simulado)",
+        transform=ax.transAxes,
+        ha="right",
+        va="bottom",
+        fontsize=8,
+        color="#2c3e50",
+        bbox=dict(boxstyle="round,pad=0.35", facecolor="white", alpha=0.9),
+        zorder=8,
+    )
+    dynamic.append(time_txt)
 
 
 def build_delivery_gif(
@@ -256,3 +678,20 @@ def _merc_coords(points: List[LatLon]) -> Tuple[List[float], List[float]]:
     lats = [p[0] for p in points]
     xs, ys = TRANSFORMER.transform(lons, lats)
     return list(xs), list(ys)
+
+
+@click.command()
+@click.argument("positions_dir", type=click.Path(exists=True, file_okay=False, path_type=Path))
+@click.option("-o", "--output", "output_path", type=click.Path(path_type=Path), default=None)
+@click.option("--fps", default=DEFAULT_FPS, show_default=True)
+@click.option("--watch-sec", default=DEFAULT_GIF_DURATION_SEC, show_default=True)
+def main(positions_dir: Path, output_path: Optional[Path], fps: int, watch_sec: float) -> None:
+    """Genera GIF desde meta.json + frames.jsonl de una corrida."""
+    out = output_path or (positions_dir / "delivery.gif")
+    result = build_gif_from_positions(positions_dir, fps=fps, watch_sec=watch_sec)
+    out.write_bytes(result.data)
+    click.echo(f"GIF {out} ({result.frame_count} frames, {result.duration_sec}s sim → {watch_sec}s watch)")
+
+
+if __name__ == "__main__":
+    main()

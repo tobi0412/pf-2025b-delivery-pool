@@ -53,7 +53,9 @@ def test_all_assigned_legs_finish_before_gif_end():
             {"order_id": "o1", "rider_id": 1, "rider_name": "r0"},
         ],
     )
-    tl = build_delivery_timeline(snap, result, mock_geoapify_router())
+    tl = build_delivery_timeline(
+        snap, result, mock_geoapify_router(), duration_sec=480.0
+    )
     assert len(tl.legs) == 2
     for leg in tl.legs:
         assert leg.end_sec <= tl.duration_sec

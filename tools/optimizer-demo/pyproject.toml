@@ -1,0 +1,62 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "optimizer-demo"
+version = "0.2.0"
+description = "CLI demo del optimizador con simulación realista y grabación de posiciones"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "click>=8.1",
+  "httpx>=0.27",
+  "PyYAML>=6.0",
+  "python-dotenv>=1.0",
+  "matplotlib>=3.8",
+  "contextily>=1.5",
+  "pillow>=10.0",
+  "imageio>=2.34",
+  "pyproj>=3.6",
+  "xyzservices",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+optimizer-demo = "optimizer_demo.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["optimizer_demo*"]
+
+[tool.setuptools]
+py-modules = [
+  "api_client",
+  "delivery_timeline",
+  "geo_utils",
+  "geoapify_routing",
+  "metrics",
+  "pipeline",
+  "planning_runner",
+  "pool_orders",
+  "position_recorder",
+  "result_io",
+  "routing_config",
+  "scenario_builder",
+  "scenario_delivery_timing",
+  "scenario_reset",
+  "scenario_seed",
+  "scenario_sim_run",
+  "scenario_simulator",
+  "scenario_timeline",
+  "snapshot",
+  "viz_animation",
+  "viz_gif",
+  "viz_labels",
+  "viz_maps",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

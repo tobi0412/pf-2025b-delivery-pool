@@ -75,6 +75,8 @@ class ScenarioDef:
     rider_speed_kmh: float = 28.0
     pickup_stop_seconds: float = 40.0
     delivery_stop_seconds: float = 20.0
+    position_sample_interval_sim_min: float = 0.25
+    """Intervalo de muestreo para frames de animación (minutos sim)."""
 
 
 def _offset_km(km: float, angle_rad: float, lat: float = POOL_LAT) -> tuple[float, float]:
@@ -259,4 +261,7 @@ def _from_dict(raw: Dict[str, Any]) -> ScenarioDef:
         rider_speed_kmh=float(raw.get("rider_speed_kmh", 28.0)),
         pickup_stop_seconds=float(raw.get("pickup_stop_seconds", 40.0)),
         delivery_stop_seconds=float(raw.get("delivery_stop_seconds", 20.0)),
+        position_sample_interval_sim_min=float(
+            raw.get("position_sample_interval_sim_min", 0.25)
+        ),
     )
