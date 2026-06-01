@@ -19,6 +19,7 @@ import { poolApi } from '../services/pool.service';
 import { locationService } from '../services/location.service';
 import { isWithinPoolRadius } from '../utils/geofence';
 import { formatShiftTime, formatShiftWeekday } from '../utils/shift-format';
+import { checkoutShiftReservation } from '../utils/shift-checkout';
 import { useAuth } from '../contexts/AuthContext';
 import { useDeliverySync } from '../contexts/DeliverySyncContext';
 import ShiftDayTabs, { buildDayTabsFromWeekdays } from '../components/ShiftDayTabs';
@@ -199,9 +200,19 @@ export default function MisTurnosScreen({ onBack }: Props) {
             onPress={() => {
               void (async () => {
                 try {
-                  await shiftApi.checkOut(item.id);
-                  await recargarRepartidor();
-                  await load();
+                  const result = await checkoutShiftReservation(item.id);
+                  if (result.ok) {
+                    setBookings(result.bookings);
+                    await recargarRepartidor();
+                    Alert.alert('Turno finalizado', 'Cerraste tu franja correctamente.');
+                    return;
+                  }
+                  if (result.reason === 'already_closed') {
+                    setBookings(result.bookings);
+                    Alert.alert('Turno ya cerrado', result.message);
+                    return;
+                  }
+                  Alert.alert('No se pudo finalizar el turno', result.message);
                 } catch (e) {
                   Alert.alert('Error', e instanceof Error ? e.message : 'No se pudo finalizar el turno');
                 }

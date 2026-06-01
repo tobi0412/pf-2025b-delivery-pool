@@ -2,6 +2,8 @@ package ar.edu.itba.backend.controller.advice;
 
 import ar.edu.itba.backend.exception.ConflictException;
 import ar.edu.itba.backend.exception.NotFoundException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -17,6 +19,8 @@ import java.util.stream.Collectors;
 @RestControllerAdvice
 public class GenericControllerAdvice {
 
+    private static final Logger log = LoggerFactory.getLogger(GenericControllerAdvice.class);
+
     @ExceptionHandler(NotFoundException.class)
     public ResponseEntity<ErrorResponse> handleNotFound(NotFoundException ex){
         ErrorResponse error = new ErrorResponse(
@@ -30,13 +34,37 @@ public class GenericControllerAdvice {
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ErrorResponse> handleDataIntegrity(DataIntegrityViolationException ex) {
+        log.warn("Data integrity violation", ex);
         ErrorResponse error = new ErrorResponse(
             LocalDateTime.now(),
             HttpStatus.CONFLICT.value(),
             "Conflict",
-            "Registro duplicado o referencia inválida"
+            humanizeIntegrityViolation(ex)
         );
         return ResponseEntity.status(HttpStatus.CONFLICT).body(error);
+    }
+
+    private static String humanizeIntegrityViolation(DataIntegrityViolationException ex) {
+        String detail = rootCauseMessage(ex);
+        if (detail == null || detail.isBlank()) {
+            return "No se pudo guardar el cambio por un conflicto en la base de datos.";
+        }
+        String lower = detail.toLowerCase();
+        if (lower.contains("uk_shift_reservation") || lower.contains("shift_reservations")) {
+            return "Ya tenés una suscripción activa a ese turno semanal.";
+        }
+        if (lower.contains("scheduled_start_time") || lower.contains("scheduled_end_time")) {
+            return "Faltan datos del horario del turno. Contactá al admin del pool.";
+        }
+        return "No se pudo completar la operación por un conflicto en la base de datos.";
+    }
+
+    private static String rootCauseMessage(Throwable ex) {
+        Throwable current = ex;
+        while (current.getCause() != null && current.getCause() != current) {
+            current = current.getCause();
+        }
+        return current.getMessage();
     }
 
     @ExceptionHandler(ConflictException.class)

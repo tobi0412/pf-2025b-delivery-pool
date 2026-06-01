@@ -63,6 +63,7 @@ export default function DeliveryPoolPanel() {
   const [cancellingOrder, setCancellingOrder] = useState(false)
   const [settlementNotice, setSettlementNotice] = useState<string | null>(null)
   const [settlementsRefreshKey, setSettlementsRefreshKey] = useState(0)
+  const [markingReadyOrderId, setMarkingReadyOrderId] = useState<number | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -239,6 +240,16 @@ export default function DeliveryPoolPanel() {
 
   useDeliveryRealtime(refetchActiveOrders)
 
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible") {
+        setSettlementsRefreshKey((k) => k + 1)
+      }
+    }
+    document.addEventListener("visibilitychange", onVisible)
+    return () => document.removeEventListener("visibilitychange", onVisible)
+  }, [])
+
   const handleBusinessChange = (id: number) => {
     setSelectedBusinessId(id)
   }
@@ -250,6 +261,8 @@ export default function DeliveryPoolPanel() {
   }
 
   const handleMarkReady = async (orderId: number) => {
+    if (markingReadyOrderId != null) return
+    setMarkingReadyOrderId(orderId)
     setError(null)
     try {
       const res = await authApiFetch(`/api/orders/${orderId}/mark-ready`, { method: "POST" })
@@ -263,6 +276,8 @@ export default function DeliveryPoolPanel() {
       await refetchActiveOrders()
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo marcar como listo")
+    } finally {
+      setMarkingReadyOrderId(null)
     }
   }
 
@@ -448,6 +463,7 @@ export default function DeliveryPoolPanel() {
             poolId={selectedPoolId}
             apiBaseUrl={API_CONFIG.baseUrl}
             mapRefreshKey={mapRefreshKey}
+            markingReadyOrderId={markingReadyOrderId}
             onMarkReady={(id) => void handleMarkReady(id)}
             onCancelOrder={setOrderToCancel}
             onCreateOrder={() => setCreateOrderOpen(true)}

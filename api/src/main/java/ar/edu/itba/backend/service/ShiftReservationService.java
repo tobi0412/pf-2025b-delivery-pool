@@ -28,6 +28,8 @@ import ar.edu.itba.backend.shifts.PoolLocalClock;
 import ar.edu.itba.backend.shifts.ShiftReservationTiming;
 import ar.edu.itba.backend.shifts.config.ShiftsProperties;
 import ar.edu.itba.backend.util.DisplayNames;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,6 +51,8 @@ import java.util.Optional;
  */
 @Service
 public class ShiftReservationService {
+
+    private static final Logger log = LoggerFactory.getLogger(ShiftReservationService.class);
 
     private final ShiftReservationJpaDao reservationDao;
     private final ShiftReservationEventJpaDao eventDao;
@@ -354,6 +358,7 @@ public class ShiftReservationService {
         boolean applyEarlyPenalty,
         boolean keepWeeklySubscription
     ) {
+        snapshotSchedule(reservation, reservation.getSlot());
         reservation.setCheckedOutAt(at);
         recordEvent(reservation, ShiftReservationEventType.CHECK_OUT, PoolLocalClock.toInstant(at), null);
         recordEvent(reservation, ShiftReservationEventType.COMPLETED, PoolLocalClock.toInstant(at), null);
@@ -435,6 +440,7 @@ public class ShiftReservationService {
         event.setReservationId(reservation.getId());
         event.setEventType(type);
         event.setOccurredAt(occurredAt);
+        ensureScheduledSnapshot(reservation);
         event.setScheduledStartTime(reservation.getScheduledStartTime());
         event.setScheduledEndTime(reservation.getScheduledEndTime());
         event.setScheduledLabel(reservation.getScheduledLabel());
@@ -469,9 +475,20 @@ public class ShiftReservationService {
         reservation.setScheduledLabel(exception.map(e -> e.getLabel() != null ? e.getLabel() : slot.getLabel()).orElse(slot.getLabel()));
     }
 
+    private void ensureScheduledSnapshot(ShiftReservation reservation) {
+        if (reservation.getScheduledStartTime() != null && reservation.getScheduledEndTime() != null) {
+            return;
+        }
+        snapshotSchedule(reservation, reservation.getSlot());
+    }
+
     private void assertNoActiveOrders(ShiftReservation reservation) {
-        if (orderDao.countActiveOrdersForRider(reservation.getRider().getId()) > 0) {
-            throw new ConflictException("Finalizá tus pedidos activos antes de cerrar el turno.");
+        long riderId = reservation.getRider().getId();
+        long active = orderDao.countActiveOrdersForRider(riderId);
+        if (active > 0) {
+            throw new ConflictException(active == 1
+                ? "Tenés 1 pedido asignado o en camino. Finalizalo antes de cerrar el turno."
+                : "Tenés " + active + " pedidos asignados o en camino. Finalizalos antes de cerrar el turno.");
         }
     }
 

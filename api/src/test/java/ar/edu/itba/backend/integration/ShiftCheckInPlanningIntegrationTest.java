@@ -2,10 +2,13 @@ package ar.edu.itba.backend.integration;
 
 import ar.edu.itba.backend.dto.PoolShiftSlotCreateDTO;
 import ar.edu.itba.backend.dto.ShiftReservationCreateDTO;
+import ar.edu.itba.backend.model.HonorarioAdjustmentCode;
 import ar.edu.itba.backend.model.OrderStatus;
 import ar.edu.itba.backend.model.ShiftReservation;
 import ar.edu.itba.backend.model.ShiftReservationEventType;
 import ar.edu.itba.backend.persistence.OrderJpaDao;
+import ar.edu.itba.backend.persistence.PoolJpaDao;
+import ar.edu.itba.backend.persistence.RiderHonorarioAdjustmentJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
 import ar.edu.itba.backend.persistence.ShiftReservationEventJpaDao;
 import ar.edu.itba.backend.persistence.ShiftReservationJpaDao;
@@ -24,6 +27,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -80,6 +84,9 @@ class ShiftCheckInPlanningIntegrationTest {
     private OrderJpaDao orderDao;
 
     @Autowired
+    private PoolJpaDao poolDao;
+
+    @Autowired
     private ShiftReservationJpaDao reservationDao;
 
     @Autowired
@@ -87,6 +94,9 @@ class ShiftCheckInPlanningIntegrationTest {
 
     @Autowired
     private RiderJpaDao riderDao;
+
+    @Autowired
+    private RiderHonorarioAdjustmentJpaDao honorarioAdjustmentDao;
 
     @Autowired
     private ShiftNoShowScheduler shiftNoShowScheduler;
@@ -151,6 +161,52 @@ class ShiftCheckInPlanningIntegrationTest {
         assertEquals(OrderStatus.ASSIGNED, order.getStatus());
         assertEquals(scenario.riderId(), order.getRider().getId());
         assertNotNull(order.getAssignedDate());
+    }
+
+    @Test
+    void weeklyEarlyCheckoutAdvancesSubscriptionAndRecordsPenalty() {
+        var scenario = fixture.seedPoolWithRiderAndBusinessWithoutCheckIn();
+        var pool = poolDao.findById(scenario.poolId()).orElseThrow();
+        pool.setHourlyRate(new BigDecimal("10000"));
+        entityManager.merge(pool);
+
+        LocalDate today = PoolLocalClock.today(null);
+        var slot = poolShiftSlotService.create(
+            scenario.poolId(),
+            new PoolShiftSlotCreateDTO(
+                today.getDayOfWeek(),
+                null,
+                activeSlotStart(),
+                activeSlotEnd(),
+                "DAY",
+                5,
+                true
+            )
+        );
+        var adminAuth = auth("admin-sub", "ROLE_ADMIN");
+        var created = shiftReservationService.create(
+            scenario.poolId(),
+            new ShiftReservationCreateDTO(scenario.riderId(), slot.id()),
+            adminAuth
+        );
+        if (!created.checkedIn()) {
+            shiftReservationService.checkIn(created.id(), adminAuth);
+        }
+        entityManager.flush();
+        entityManager.clear();
+
+        shiftReservationService.checkOut(created.id(), adminAuth);
+        entityManager.flush();
+        entityManager.clear();
+
+        var stored = reservationDao.findById(created.id()).orElseThrow();
+        assertNull(stored.getCheckedInAt());
+        assertTrue(stored.getServiceDate().isAfter(today));
+        assertTrue(honorarioAdjustmentDao.existsByRiderCodeAndBookingReference(
+            scenario.riderId(),
+            HonorarioAdjustmentCode.SHIFT_EARLY_CHECKOUT,
+            "reservation_id=" + created.id()
+        ));
     }
 
     @Test

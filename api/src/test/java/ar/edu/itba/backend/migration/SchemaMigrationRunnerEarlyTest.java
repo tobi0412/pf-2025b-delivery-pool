@@ -24,6 +24,8 @@ class SchemaMigrationRunnerEarlyTest {
         jdbc.execute("CREATE TABLE pools (id BIGINT PRIMARY KEY)");
         jdbc.execute("CREATE TABLE riders (id BIGINT PRIMARY KEY)");
         jdbc.execute("CREATE TABLE pool_shift_slots (id BIGINT PRIMARY KEY)");
+        jdbc.execute("CREATE TABLE liquidations (id BIGINT PRIMARY KEY)");
+        jdbc.execute("CREATE TABLE orders (id BIGINT PRIMARY KEY)");
         jdbc.execute("""
                 CREATE TABLE schema_migrations (
                     version VARCHAR(32) PRIMARY KEY,
@@ -52,6 +54,11 @@ class SchemaMigrationRunnerEarlyTest {
         assertEquals(1, tableCount(jdbc, "shift_reservations"));
         assertEquals(1, tableCount(jdbc, "shift_reservation_events"));
         assertEquals(1, tableCount(jdbc, "pool_shift_slot_exceptions"));
+        assertEquals(1, tableCount(jdbc, "rider_honorario_adjustments"));
+        assertEquals(1, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM schema_migrations WHERE version = 'V016'",
+                Integer.class
+        ));
     }
 
     @Test

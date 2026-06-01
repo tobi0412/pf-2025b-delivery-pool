@@ -349,13 +349,22 @@ export default function PedidosScreen() {
     void cargarPedidos();
   }, [riderId, cargarPedidos]);
 
+  const refrescarEfectivoYPerfil = useCallback(() => {
+    void recargarRepartidorRef.current().catch((err) =>
+      console.error('Error recargando repartidor:', err)
+    );
+    void cargarRendiciones();
+  }, [cargarRendiciones]);
+
   useDeliverySync({
     onOrdersChange: () => {
       void cargarPedidos({ silent: true });
     },
-    onRiderProfileChange: () => {
+    onRiderProfileChange: refrescarEfectivoYPerfil,
+    onCashSettlementsChange: () => {
+      void cargarRendiciones();
       void recargarRepartidorRef.current().catch((err) =>
-        console.error('Error recargando repartidor tras realtime:', err)
+        console.error('Error recargando repartidor tras rendición:', err)
       );
     },
     onShiftBookingsChange: () => {
@@ -370,8 +379,9 @@ export default function PedidosScreen() {
       void cargarResumenTurnos({ force: true });
       if (riderId != null) {
         void cargarPedidos({ silent: true });
+        refrescarEfectivoYPerfil();
       }
-    }, [enPool, riderId, cargarResumenTurnos, cargarPedidos])
+    }, [enPool, riderId, cargarResumenTurnos, cargarPedidos, refrescarEfectivoYPerfil])
   );
 
   useEffect(() => {
@@ -944,7 +954,10 @@ export default function PedidosScreen() {
                     pedidosActivos={pedidosActivos}
                     renderPedido={(item) => renderPedido({ item })}
                     listExtras={listHeaderExtras}
-                    onRefresh={() => void cargarPedidos({ refresh: true })}
+                    onRefresh={() => {
+            void cargarPedidos({ refresh: true });
+            refrescarEfectivoYPerfil();
+          }}
                   />
                 )
               }
@@ -962,7 +975,10 @@ export default function PedidosScreen() {
           activityPanel={idleActivityPanel}
           header={<View style={styles.idleHeaderWrap}>{renderHeaderTop()}</View>}
           refreshing={refreshing}
-          onRefresh={() => void cargarPedidos({ refresh: true })}
+          onRefresh={() => {
+            void cargarPedidos({ refresh: true });
+            refrescarEfectivoYPerfil();
+          }}
         />
       )}
 

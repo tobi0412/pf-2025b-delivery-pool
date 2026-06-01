@@ -37,7 +37,10 @@ public class SchemaMigrationRunner implements InitializingBean {
         "V010__rider_payouts.sql",
         "V011__liquidation_payment_proofs.sql",
         "V012__daily_cash_compensation_always_on.sql",
-        "V013__weekly_shift_subscriptions.sql"
+        "V013__weekly_shift_subscriptions.sql",
+        "V014__shift_checkout_hardening.sql",
+        "V015__rider_honorario_adjustments_id.sql",
+        "V016__rider_honorario_adjustments_clean.sql"
     );
 
     private final JdbcTemplate jdbcTemplate;

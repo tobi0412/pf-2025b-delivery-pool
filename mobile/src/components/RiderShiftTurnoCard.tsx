@@ -16,6 +16,7 @@ import { locationService } from '../services/location.service';
 import { isWithinPoolRadius } from '../utils/geofence';
 import { getCachedQuery } from '../services/query-cache';
 import { resolveShiftTurnoCard } from '../utils/shift-turno-utils';
+import { checkoutShiftReservation } from '../utils/shift-checkout';
 import { useDeliverySync } from '../contexts/DeliverySyncContext';
 import { riderUi } from '../theme/rider-ui';
 
@@ -147,12 +148,23 @@ export default function RiderShiftTurnoCard({ poolId, onShiftChanged }: Props) {
   const doCheckOut = async (b: ShiftReservation) => {
     setBusy(true);
     try {
-      await shiftApi.checkOut(b.id);
-      await load({ force: true });
-      onShiftChanged?.();
-      Alert.alert('Turno finalizado', 'Cerraste tu franja correctamente.');
-    } catch (e) {
-      Alert.alert('Error', e instanceof Error ? e.message : 'No se pudo finalizar el turno');
+      const result = await checkoutShiftReservation(b.id);
+      if (result.ok) {
+        setBookings(result.bookings);
+        onShiftChanged?.();
+        Alert.alert('Turno finalizado', 'Cerraste tu franja correctamente.');
+        return;
+      }
+      if (result.reason === 'already_closed') {
+        setBookings(result.bookings);
+        onShiftChanged?.();
+        Alert.alert('Turno ya cerrado', result.message);
+        return;
+      }
+      if (result.reason === 'blocked') {
+        onShiftChanged?.();
+      }
+      Alert.alert('No se pudo finalizar el turno', result.message);
     } finally {
       setBusy(false);
     }

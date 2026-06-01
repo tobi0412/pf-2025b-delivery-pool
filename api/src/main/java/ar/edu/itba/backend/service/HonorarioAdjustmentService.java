@@ -226,12 +226,15 @@ public class HonorarioAdjustmentService {
         Order order,
         String notes
     ) {
+        Rider managedRider = riderDao.findById(rider.getId()).orElseThrow(NotFoundException::new);
         RiderHonorarioAdjustment adjustment = new RiderHonorarioAdjustment();
-        adjustment.setRider(rider);
+        adjustment.setRider(managedRider);
         adjustment.setType(HonorarioAdjustmentType.PENALTY);
         adjustment.setCode(code);
         adjustment.setAmount(amount);
-        adjustment.setOrder(order);
+        if (order != null) {
+            adjustment.setOrder(orderDao.findById(order.getId()).orElseThrow(NotFoundException::new));
+        }
         adjustment.setNotes(notes);
         adjustmentDao.save(adjustment);
     }
