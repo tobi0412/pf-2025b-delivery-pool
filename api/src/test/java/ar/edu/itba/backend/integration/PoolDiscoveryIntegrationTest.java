@@ -4,6 +4,7 @@ import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.model.Rider;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
+import ar.edu.itba.backend.security.PoolAuthorization;
 import ar.edu.itba.backend.service.PoolDiscoveryService;
 import ar.edu.itba.backend.service.PoolService;
 import jakarta.persistence.EntityManager;
@@ -45,6 +46,30 @@ class PoolDiscoveryIntegrationTest {
 
     @Autowired
     private EntityManager entityManager;
+
+    @Autowired
+    private PoolAuthorization poolAuthorization;
+
+    @Test
+    void eligibleRiderCanViewPoolTermsForDiscovery() {
+        var scenario = fixture.seedLoneRiderNearPool();
+        linkRiderAuth(scenario.riderId());
+        entityManager.flush();
+
+        assertTrue(poolAuthorization.canViewPoolTerms(riderAuth(), scenario.poolId(), null));
+    }
+
+    @Test
+    void eligibleRiderCannotViewTermsWhenPoolClosedForRequests() {
+        var scenario = fixture.seedLoneRiderNearPool();
+        Pool pool = poolDao.findById(scenario.poolId()).orElseThrow();
+        pool.setOpenForRequests(false);
+        poolDao.merge(pool);
+        linkRiderAuth(scenario.riderId());
+        entityManager.flush();
+
+        assertFalse(poolAuthorization.canViewPoolTerms(riderAuth(), scenario.poolId(), null));
+    }
 
     @Test
     void discoverReturnsNearbyPoolForEligibleRider() {

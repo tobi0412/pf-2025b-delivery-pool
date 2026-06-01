@@ -11,6 +11,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import type { PedidoResponse } from '../types/pedido';
 import type { RepartidorResponse } from '../types/repartidor';
+import type { PoolJoinRequest } from '../types/pool-discovery';
 import { riderUi } from '../theme/rider-ui';
 
 type Props = {
@@ -19,6 +20,7 @@ type Props = {
   connected: boolean;
   turnosHint: string;
   pendientes: PedidoResponse[];
+  activeJoinRequest?: PoolJoinRequest | null;
   homeBlocks: React.ReactNode;
   activityPanel: React.ReactNode;
   header: React.ReactNode;
@@ -90,6 +92,7 @@ export default function RiderIdleHome({
   connected,
   turnosHint,
   pendientes,
+  activeJoinRequest,
   homeBlocks,
   activityPanel,
   header,
@@ -147,6 +150,21 @@ export default function RiderIdleHome({
       ];
 
   const noPoolSteps: StepItem[] = [
+    ...(activeJoinRequest?.status === 'ACCEPTED'
+      ? [
+          {
+            key: 'complete-join',
+            icon: 'calendar-check' as const,
+            title: 'Elegí tus turnos',
+            subtitle: `Tu ingreso a ${activeJoinRequest.pool_name} fue aprobado. Completá el alta eligiendo franjas horarias.`,
+            actionLabel: 'Completar',
+            onPress: () =>
+              router.push(
+                `/completar-ingreso-pool?poolId=${activeJoinRequest.pool_id}&requestId=${activeJoinRequest.id}`
+              ),
+          },
+        ]
+      : []),
     {
       key: 'explore',
       icon: 'map-search',
@@ -174,7 +192,11 @@ export default function RiderIdleHome({
         ? enTurno
           ? 'Tu turno está activo. Los pedidos aparecerán acá en cuanto te asignen uno.'
           : 'Reservá un turno e iniciá check-in para empezar a recibir asignaciones.'
-        : 'Unite a un pool para operar y recibir pedidos de entrega.';
+        : activeJoinRequest?.status === 'ACCEPTED'
+          ? `Te aprobaron en ${activeJoinRequest.pool_name}. Elegí tus turnos para terminar de unirte al pool.`
+          : activeJoinRequest?.status === 'PENDING'
+            ? `Tu solicitud a ${activeJoinRequest.pool_name} está pendiente de aprobación.`
+            : 'Unite a un pool para operar y recibir pedidos de entrega.';
 
   return (
     <ScrollView
@@ -249,7 +271,7 @@ export default function RiderIdleHome({
 
       <View style={styles.stepsCard}>
         <Text style={styles.stepsTitle}>
-          {enPool ? 'Qué hacer ahora' : 'Cómo empezar'}
+          {enPool ? 'Qué hacer ahora' : activeJoinRequest?.status === 'ACCEPTED' ? 'Completá tu ingreso' : 'Cómo empezar'}
         </Text>
         {(enPool ? poolSteps : noPoolSteps).map((step, i) => (
           <StepRow key={step.key} step={step} index={i} />

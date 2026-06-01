@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { poolApi } from '../services/pool.service';
 import { riderUi } from '../theme/rider-ui';
@@ -8,15 +9,22 @@ import type { PoolJoinRequest } from '../types/pool-discovery';
 type Props = {
   onComplete: (poolId: number, requestId: number) => void;
   onViewRequests?: () => void;
+  onRequestChange?: (request: PoolJoinRequest | null) => void;
+  compact?: boolean;
 };
 
-function activeRequest(requests: PoolJoinRequest[]): PoolJoinRequest | null {
+export function pickActiveJoinRequest(requests: PoolJoinRequest[]): PoolJoinRequest | null {
   return (
     requests.find((r) => r.status === 'PENDING' || r.status === 'ACCEPTED') ?? null
   );
 }
 
-export default function JoinRequestBanner({ onComplete, onViewRequests }: Props) {
+export default function JoinRequestBanner({
+  onComplete,
+  onViewRequests,
+  onRequestChange,
+  compact,
+}: Props) {
   const [loading, setLoading] = useState(true);
   const [request, setRequest] = useState<PoolJoinRequest | null>(null);
 
@@ -24,19 +32,29 @@ export default function JoinRequestBanner({ onComplete, onViewRequests }: Props)
     setLoading(true);
     try {
       const list = await poolApi.myJoinRequests({ force: true });
-      setRequest(activeRequest(list));
+      const active = pickActiveJoinRequest(list);
+      setRequest(active);
+      onRequestChange?.(active);
     } catch {
       setRequest(null);
+      onRequestChange?.(null);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [onRequestChange]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  if (loading) {
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load])
+  );
+
+  if (loading && !request) {
+    if (compact) return null;
     return (
       <View style={styles.card}>
         <ActivityIndicator color={riderUi.accent} />
@@ -49,7 +67,7 @@ export default function JoinRequestBanner({ onComplete, onViewRequests }: Props)
   if (request.status === 'ACCEPTED') {
     return (
       <TouchableOpacity
-        style={[styles.card, styles.accepted]}
+        style={[styles.card, styles.accepted, compact && styles.compact]}
         onPress={() => onComplete(request.pool_id, request.id)}
       >
         <MaterialCommunityIcons name="check-circle-outline" size={22} color={riderUi.accent} />
@@ -63,7 +81,10 @@ export default function JoinRequestBanner({ onComplete, onViewRequests }: Props)
   }
 
   return (
-    <TouchableOpacity style={[styles.card, styles.pending]} onPress={onViewRequests}>
+    <TouchableOpacity
+      style={[styles.card, styles.pending, compact && styles.compact]}
+      onPress={onViewRequests}
+    >
       <MaterialCommunityIcons name="clock-outline" size={22} color="#d97706" />
       <View style={styles.bannerText}>
         <Text style={styles.title}>Solicitud pendiente — {request.pool_name}</Text>
@@ -91,6 +112,11 @@ const styles = StyleSheet.create({
   accepted: {
     backgroundColor: riderUi.accentSoft,
     borderColor: riderUi.accentBorder,
+  },
+  compact: {
+    marginBottom: 0,
+    marginHorizontal: 16,
+    marginTop: 8,
   },
   bannerText: { flex: 1 },
   title: { fontSize: 15, fontWeight: '800', color: riderUi.ink },

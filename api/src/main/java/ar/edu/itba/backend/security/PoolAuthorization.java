@@ -2,9 +2,11 @@ package ar.edu.itba.backend.security;
 
 import ar.edu.itba.backend.model.Business;
 import ar.edu.itba.backend.model.Pool;
+import ar.edu.itba.backend.model.PoolJoinRequestStatus;
 import ar.edu.itba.backend.model.Rider;
 import ar.edu.itba.backend.persistence.BusinessJpaDao;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
+import ar.edu.itba.backend.persistence.PoolJoinRequestJpaDao;
 import ar.edu.itba.backend.service.PoolInvitationService;
 import ar.edu.itba.backend.persistence.PoolShiftSlotJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
@@ -24,19 +26,22 @@ public class PoolAuthorization {
     private final PoolShiftSlotJpaDao poolShiftSlotJpaDao;
     private final PoolInvitationService poolInvitationService;
     private final RiderJpaDao riderJpaDao;
+    private final PoolJoinRequestJpaDao joinRequestJpaDao;
 
     public PoolAuthorization(
         PoolJpaDao poolJpaDao,
         BusinessJpaDao businessJpaDao,
         PoolShiftSlotJpaDao poolShiftSlotJpaDao,
         PoolInvitationService poolInvitationService,
-        RiderJpaDao riderJpaDao
+        RiderJpaDao riderJpaDao,
+        PoolJoinRequestJpaDao joinRequestJpaDao
     ) {
         this.poolJpaDao = poolJpaDao;
         this.businessJpaDao = businessJpaDao;
         this.poolShiftSlotJpaDao = poolShiftSlotJpaDao;
         this.poolInvitationService = poolInvitationService;
         this.riderJpaDao = riderJpaDao;
+        this.joinRequestJpaDao = joinRequestJpaDao;
     }
 
     public boolean isAdmin(Authentication auth) {
@@ -64,7 +69,7 @@ public class PoolAuthorization {
             .orElse(false);
     }
 
-    /** Términos del pool: miembros, invitación vigente o admin. */
+    /** Términos del pool: miembros, invitación vigente, discovery o admin. */
     public boolean canViewPoolTerms(Authentication authentication, long poolId, String invitationToken) {
         if (canViewPoolRoster(authentication, poolId)) {
             return true;
@@ -72,10 +77,10 @@ public class PoolAuthorization {
         if (isRiderInPool(authentication, poolId)) {
             return true;
         }
-        if (invitationToken == null || invitationToken.isBlank()) {
-            return false;
+        if (invitationToken != null && !invitationToken.isBlank()) {
+            return poolInvitationService.isActiveInvitationForPool(poolId, invitationToken, false);
         }
-        return poolInvitationService.isActiveInvitationForPool(poolId, invitationToken, false);
+        return isEligibleForPublicJoinFlow(authentication, poolId);
     }
 
     public boolean canViewShiftAvailability(Authentication authentication, long poolId, String invitationToken) {
@@ -85,7 +90,13 @@ public class PoolAuthorization {
         if (isRiderInPool(authentication, poolId)) {
             return true;
         }
-        return poolInvitationService.isActiveInvitationForPool(poolId, invitationToken, true);
+        if (invitationToken != null && !invitationToken.isBlank()) {
+            return poolInvitationService.isActiveInvitationForPool(poolId, invitationToken, true);
+        }
+        if (hasAcceptedJoinRequestForPool(authentication, poolId)) {
+            return true;
+        }
+        return isEligibleForPublicJoinFlow(authentication, poolId);
     }
 
     public boolean isRiderInPool(Authentication authentication, long poolId) {
@@ -143,5 +154,50 @@ public class PoolAuthorization {
         }
         Business b = businessJpaDao.findById(pool.getAdminBusinessId()).orElse(null);
         return b != null && sub.get().equals(b.getAuthUserId());
+    }
+
+    /** Repartidor/comercio sin pool puede leer términos y cupos si el pool acepta solicitudes públicas. */
+    private boolean isEligibleForPublicJoinFlow(Authentication authentication, long poolId) {
+        Pool pool = poolJpaDao.findById(poolId).orElse(null);
+        if (pool == null || !Boolean.TRUE.equals(pool.getActive())) {
+            return false;
+        }
+        if (!Boolean.TRUE.equals(pool.getOpenForRequests())) {
+            return false;
+        }
+        Optional<String> sub = AuthUserIds.jwtSubject(authentication);
+        if (sub.isEmpty()) {
+            return false;
+        }
+        Optional<Rider> riderOpt = riderJpaDao.findByAuthUserId(sub.get());
+        if (riderOpt.isPresent()) {
+            Rider rider = riderOpt.get();
+            if (rider.getPool() != null) {
+                return false;
+            }
+            return !Boolean.TRUE.equals(rider.getPoolJoinBlocked());
+        }
+        List<Business> businesses = businessJpaDao.findByAuthUserId(sub.get());
+        for (Business business : businesses) {
+            if (business.getPool() != null) {
+                continue;
+            }
+            if (Boolean.TRUE.equals(business.getPoolJoinBlocked())) {
+                continue;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private boolean hasAcceptedJoinRequestForPool(Authentication authentication, long poolId) {
+        Optional<String> sub = AuthUserIds.jwtSubject(authentication);
+        if (sub.isEmpty()) {
+            return false;
+        }
+        return riderJpaDao.findByAuthUserId(sub.get())
+            .flatMap(rider -> joinRequestJpaDao.findActiveForRider(poolId, rider.getId()))
+            .filter(request -> request.getStatus() == PoolJoinRequestStatus.ACCEPTED)
+            .isPresent();
     }
 }
