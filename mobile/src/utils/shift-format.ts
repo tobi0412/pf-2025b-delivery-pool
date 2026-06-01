@@ -34,6 +34,31 @@ function slotDateTime(serviceDate: string, time: string): Date {
   return new Date(`${serviceDate}T${time.length === 5 ? `${time}:00` : time}-03:00`);
 }
 
+function slotEndDateTime(serviceDate: string, startTime: string, endTime: string): Date {
+  const end = slotDateTime(serviceDate, endTime);
+  const start = slotDateTime(serviceDate, startTime);
+  if (end <= start) end.setDate(end.getDate() + 1);
+  return end;
+}
+
+function earliestCheckInDateTime(serviceDate: string, startTime: string): Date {
+  return new Date(
+    slotDateTime(serviceDate, startTime).getTime() - CHECK_IN_WINDOW_MINUTES * 60_000
+  );
+}
+
+function formatPoolLocalTime(date: Date): string {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'America/Argentina/Buenos_Aires',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(date);
+  const hour = parts.find((part) => part.type === 'hour')?.value ?? '00';
+  const minute = parts.find((part) => part.type === 'minute')?.value ?? '00';
+  return `${hour}:${minute}`;
+}
+
 /** Alineado con app.shifts.check-in-window-minutes-before-start del backend. */
 export function isWithinCheckInWindow(
   serviceDate: string,
@@ -41,11 +66,67 @@ export function isWithinCheckInWindow(
   endTime: string,
   now = new Date()
 ): boolean {
-  const start = slotDateTime(serviceDate, startTime);
-  const end = slotDateTime(serviceDate, endTime);
-  if (end <= start) end.setDate(end.getDate() + 1);
-  const earliest = new Date(start.getTime() - CHECK_IN_WINDOW_MINUTES * 60_000);
+  const end = slotEndDateTime(serviceDate, startTime, endTime);
+  const earliest = earliestCheckInDateTime(serviceDate, startTime);
   return now >= earliest && now < end;
+}
+
+export type ShiftCheckInAvailability = {
+  canCheckIn: boolean;
+  statusHint: string | null;
+};
+
+/** Estado de check-in manual alineado con las reglas del backend. */
+export function getShiftCheckInAvailability(
+  booking: {
+    service_date: string;
+    start_time: string;
+    end_time: string;
+    checked_in?: boolean;
+    checked_in_at?: string | null;
+    checked_out_at?: string | null;
+  },
+  now = new Date()
+): ShiftCheckInAvailability {
+  if (isActiveShiftReservation(booking)) {
+    return { canCheckIn: false, statusHint: null };
+  }
+
+  if (
+    isWithinCheckInWindow(booking.service_date, booking.start_time, booking.end_time, now)
+  ) {
+    return { canCheckIn: true, statusHint: null };
+  }
+
+  const today = todayLocalIso();
+  const earliestLabel = formatPoolLocalTime(
+    earliestCheckInDateTime(booking.service_date, booking.start_time)
+  );
+
+  if (booking.service_date > today) {
+    const dateLabel = new Date(booking.service_date + 'T12:00:00').toLocaleDateString('es-AR', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'short',
+    });
+    return {
+      canCheckIn: false,
+      statusHint: `Check-in disponible el ${dateLabel} desde las ${earliestLabel}.`,
+    };
+  }
+
+  const slotEnd = slotEndDateTime(booking.service_date, booking.start_time, booking.end_time);
+  if (now >= slotEnd) {
+    return {
+      canCheckIn: false,
+      statusHint: 'El turno de hoy ya finalizó. Podés iniciar de nuevo en la próxima ocurrencia.',
+    };
+  }
+
+  return {
+    canCheckIn: false,
+    statusHint: `Check-in disponible desde las ${earliestLabel} (15 min antes del inicio).`,
+  };
 }
 
 export function shiftSlotKey(s: { slot_id: number }): string {

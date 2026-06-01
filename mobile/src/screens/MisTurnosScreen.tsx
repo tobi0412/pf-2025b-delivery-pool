@@ -18,7 +18,11 @@ import { getCachedQuery } from '../services/query-cache';
 import { poolApi } from '../services/pool.service';
 import { locationService } from '../services/location.service';
 import { isWithinPoolRadius } from '../utils/geofence';
-import { formatShiftTime, formatShiftWeekday } from '../utils/shift-format';
+import {
+  formatShiftTime,
+  formatShiftWeekday,
+  getShiftCheckInAvailability,
+} from '../utils/shift-format';
 import { checkoutShiftReservation } from '../utils/shift-checkout';
 import { useAuth } from '../contexts/AuthContext';
 import { useDeliverySync } from '../contexts/DeliverySyncContext';
@@ -113,6 +117,7 @@ export default function MisTurnosScreen({ onBack }: Props) {
 
   const renderCard = (item: ShiftReservation) => {
     const status = statusLabel(item);
+    const checkInAvailability = getShiftCheckInAvailability(item);
     return (
       <View style={styles.card}>
         <View style={styles.cardTop}>
@@ -147,8 +152,11 @@ export default function MisTurnosScreen({ onBack }: Props) {
           Próxima ocurrencia: {new Date(item.service_date + 'T12:00:00').toLocaleDateString('es-AR')}
         </Text>
         {item.slot_label ? <Text style={styles.slotLabel}>{item.slot_label}</Text> : null}
+        {checkInAvailability.statusHint ? (
+          <Text style={styles.checkInHint}>{checkInAvailability.statusHint}</Text>
+        ) : null}
 
-        {!item.checked_in_at && (
+        {checkInAvailability.canCheckIn && (
           <TouchableOpacity
             style={styles.checkInBtn}
             onPress={() => {
@@ -352,6 +360,13 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   slotLabel: { fontSize: 13, color: riderUi.accent, marginTop: 4, fontWeight: '600' },
+  checkInHint: {
+    fontSize: 13,
+    color: riderUi.inkMuted,
+    marginTop: 10,
+    lineHeight: 18,
+    fontWeight: '500',
+  },
   checkInBtn: {
     marginTop: 14,
     flexDirection: 'row',
