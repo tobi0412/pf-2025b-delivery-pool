@@ -11,6 +11,7 @@ import ar.edu.itba.backend.planning.PlanningAgentSnapshot;
 import ar.edu.itba.backend.planning.PlanningShipmentSnapshot;
 import ar.edu.itba.backend.planning.RiderPlanningCoordinates;
 import ar.edu.itba.backend.planning.config.PlanningProperties;
+import ar.edu.itba.backend.shifts.PoolLocalClock;
 import ar.edu.itba.backend.shifts.config.ShiftsProperties;
 import ar.edu.itba.backend.config.CashSettlementProperties;
 import org.springframework.stereotype.Component;
@@ -58,11 +59,12 @@ public class PoolPlanningContextBuilder {
         hydrateBusinesses(pendingOrders);
         hydrateOrderDestinations(pendingOrders);
 
-        LocalDateTime now = LocalDateTime.now();
         java.util.Map<Long, java.time.LocalDateTime> slotEndByRider = java.util.Map.of();
         if (!riders.isEmpty()) {
-            Long poolId = riders.getFirst().getPool() != null ? riders.getFirst().getPool().getId() : null;
+            var riderPool = riders.getFirst().getPool();
+            Long poolId = riderPool != null ? riderPool.getId() : null;
             if (poolId != null) {
+                LocalDateTime now = PoolLocalClock.now(riderPool);
                 slotEndByRider = new java.util.HashMap<>();
                 for (var reservation : reservationJpaDao.findCheckedInActiveForPool(poolId, now)) {
                     var slot = reservation.getSlot();

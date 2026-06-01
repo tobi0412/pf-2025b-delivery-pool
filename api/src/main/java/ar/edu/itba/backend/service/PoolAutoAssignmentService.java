@@ -1,7 +1,9 @@
 package ar.edu.itba.backend.service;
 
 import ar.edu.itba.backend.model.Order;
+import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.model.Rider;
+import ar.edu.itba.backend.shifts.PoolLocalClock;
 import ar.edu.itba.backend.persistence.OrderJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
 import ar.edu.itba.backend.planning.PickupDeliveryOptimizer;
@@ -45,6 +47,7 @@ public class PoolAutoAssignmentService {
     private final RiderAssignmentEligibilityService riderEligibilityService;
     private final PlanningPrefetchSelector prefetchSelector;
     private final PlanningPoolContextFactory poolContextFactory;
+    private final PoolService poolService;
 
     public PoolAutoAssignmentService(
         PlanningProperties props,
@@ -59,7 +62,8 @@ public class PoolAutoAssignmentService {
         PlanningMetricsService planningMetricsService,
         RiderAssignmentEligibilityService riderEligibilityService,
         PlanningPrefetchSelector prefetchSelector,
-        PlanningPoolContextFactory poolContextFactory
+        PlanningPoolContextFactory poolContextFactory,
+        PoolService poolService
     ) {
         this.props = props;
         this.shiftsProperties = shiftsProperties;
@@ -74,6 +78,7 @@ public class PoolAutoAssignmentService {
         this.riderEligibilityService = riderEligibilityService;
         this.prefetchSelector = prefetchSelector;
         this.poolContextFactory = poolContextFactory;
+        this.poolService = poolService;
     }
 
     /**
@@ -90,7 +95,8 @@ public class PoolAutoAssignmentService {
                 return;
             }
             int fetchLimit = resolveReadyFetchLimit(poolId, readyTotal);
-            LocalDateTime now = LocalDateTime.now();
+            Pool pool = poolService.getPool(poolId);
+            LocalDateTime now = PoolLocalClock.now(pool);
             List<Order> pendingOrders = prefetchSelector.selectReadyOrders(poolId, fetchLimit, now);
             if (pendingOrders.isEmpty()) {
                 return;

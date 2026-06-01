@@ -233,6 +233,22 @@ public class ShiftReservationJpaDao {
             .getResultList();
     }
 
+    /** Check-in abierto sin filtrar por fecha/hora (filtrar con reloj del pool en servicio). */
+    public List<ShiftReservation> findAllWithOpenCheckIn() {
+        return em.createQuery(
+                """
+                SELECT r FROM ShiftReservation r
+                JOIN FETCH r.rider rider
+                JOIN FETCH r.slot s
+                JOIN FETCH s.pool p
+                WHERE r.checkedInAt IS NOT NULL
+                  AND r.checkedOutAt IS NULL
+                """,
+                ShiftReservation.class
+            )
+            .getResultList();
+    }
+
     public boolean hasCheckedInActiveForRider(long riderId, LocalDateTime now) {
         LocalDate today = now.toLocalDate();
         Long count = em.createQuery(
