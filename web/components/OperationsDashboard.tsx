@@ -26,6 +26,7 @@ type OperationsDashboardProps = {
   poolId: number | null
   apiBaseUrl: string
   mapRefreshKey: number
+  markingReadyOrderId?: number | null
   onMarkReady: (orderId: number) => void
   onCancelOrder: (order: ActiveOrder) => void
   onCreateOrder: () => void
@@ -114,6 +115,7 @@ export function OperationsDashboard({
   poolId,
   apiBaseUrl,
   mapRefreshKey,
+  markingReadyOrderId = null,
   onMarkReady,
   onCancelOrder,
   onCreateOrder,
@@ -272,6 +274,7 @@ export function OperationsDashboard({
                 <ActiveOrdersList
                   orders={sorted}
                   showBusiness={hasMultipleBusinesses}
+                  markingReadyOrderId={markingReadyOrderId}
                   onMarkReady={onMarkReady}
                   onCancelOrder={onCancelOrder}
                 />

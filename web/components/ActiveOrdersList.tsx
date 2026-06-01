@@ -7,6 +7,7 @@ import {
   MapPin,
   Phone,
   Truck,
+  Loader2,
   XCircle,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -53,14 +54,17 @@ function OrderMeta({
 function OrderCard({
   order,
   showBusiness,
+  markingReadyOrderId,
   onMarkReady,
   onCancelOrder,
 }: {
   order: ActiveOrder
   showBusiness: boolean
+  markingReadyOrderId?: number | null
   onMarkReady: (id: number) => void
   onCancelOrder: (order: ActiveOrder) => void
 }) {
+  const markingReady = markingReadyOrderId === order.id
   return (
     <article className="rounded-xl border border-border/60 bg-card p-4 shadow-sm transition-colors hover:border-primary/25 hover:shadow-md">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
@@ -123,8 +127,20 @@ function OrderCard({
           </p>
           <div className="flex flex-wrap gap-2 sm:justify-end">
             {order.status === "PENDING" ? (
-              <Button type="button" size="sm" onClick={() => onMarkReady(order.id)}>
-                Marcar listo
+              <Button
+                type="button"
+                size="sm"
+                disabled={markingReady}
+                onClick={() => onMarkReady(order.id)}
+              >
+                {markingReady ? (
+                  <>
+                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                    Marcando…
+                  </>
+                ) : (
+                  "Marcar listo"
+                )}
               </Button>
             ) : null}
             {canCancelOrder(order.status) ? (
@@ -149,6 +165,7 @@ function OrderCard({
 type ActiveOrdersListProps = {
   orders: ActiveOrder[]
   showBusiness?: boolean
+  markingReadyOrderId?: number | null
   onMarkReady: (orderId: number) => void
   onCancelOrder: (order: ActiveOrder) => void
 }
@@ -156,6 +173,7 @@ type ActiveOrdersListProps = {
 export function ActiveOrdersList({
   orders,
   showBusiness = false,
+  markingReadyOrderId = null,
   onMarkReady,
   onCancelOrder,
 }: ActiveOrdersListProps) {
@@ -187,6 +205,7 @@ export function ActiveOrdersList({
                 key={order.id}
                 order={order}
                 showBusiness={showBusiness}
+                markingReadyOrderId={markingReadyOrderId}
                 onMarkReady={onMarkReady}
                 onCancelOrder={onCancelOrder}
               />

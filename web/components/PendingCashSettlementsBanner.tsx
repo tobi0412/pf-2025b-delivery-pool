@@ -47,7 +47,7 @@ export function PendingCashSettlementsBanner({
 
   useEffect(() => {
     if (selectedBusinessId <= 0) return
-    const timer = setInterval(() => void load(), 30_000)
+    const timer = setInterval(() => void load(), 15_000)
     return () => clearInterval(timer)
   }, [load, selectedBusinessId])
 

@@ -24,6 +24,7 @@ export function subscribeDeliveryRealtime(options: {
   onOrdersChange: () => void;
   onRiderProfileChange: () => void;
   onShiftBookingsChange?: () => void;
+  onCashSettlementsChange?: () => void;
   onConnectionStatus?: (status: RealtimeConnectionStatus) => void;
 }): DeliveryRealtimeSubscription {
   const {
@@ -32,6 +33,7 @@ export function subscribeDeliveryRealtime(options: {
     onOrdersChange,
     onRiderProfileChange,
     onShiftBookingsChange,
+    onCashSettlementsChange,
     onConnectionStatus,
   } = options;
 
@@ -46,6 +48,9 @@ export function subscribeDeliveryRealtime(options: {
   const emitRiderProfile = debounceTrailing(onRiderProfileChange, 5000);
   const emitShiftBookings = onShiftBookingsChange
     ? debounceTrailing(onShiftBookingsChange, 2000)
+    : () => {};
+  const emitCashSettlements = onCashSettlementsChange
+    ? debounceTrailing(onCashSettlementsChange, 2000)
     : () => {};
 
   const shouldHandleOrderEvent = (payload: PostgresChangePayload) => {
@@ -87,6 +92,16 @@ export function subscribeDeliveryRealtime(options: {
         filter: `rider_id=eq.${riderId}`,
       },
       () => emitShiftBookings()
+    )
+    .on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'payments',
+        filter: `rider_id=eq.${riderId}`,
+      },
+      () => emitCashSettlements()
     )
     .subscribe((status) => {
       if (status === 'SUBSCRIBED') {

@@ -49,9 +49,11 @@ export default function CashSettlementsPendingSection({
   const [rejectTarget, setRejectTarget] = useState<CashSettlementRow | null>(null)
   const [rejectReason, setRejectReason] = useState("")
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    setError(null)
+  const load = useCallback(async (opts?: { silent?: boolean }) => {
+    if (!opts?.silent) {
+      setLoading(true)
+      setError(null)
+    }
     try {
       const path =
         poolId != null
@@ -62,15 +64,23 @@ export default function CashSettlementsPendingSection({
         throw new Error(`Error ${res.status}`)
       }
       setItems(await res.json())
+      if (opts?.silent) setError(null)
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudieron cargar rendiciones")
+      if (!opts?.silent) {
+        setError(e instanceof Error ? e.message : "No se pudieron cargar rendiciones")
+      }
     } finally {
-      setLoading(false)
+      if (!opts?.silent) setLoading(false)
     }
   }, [authFetch, poolId])
 
   useEffect(() => {
     void load()
+  }, [load])
+
+  useEffect(() => {
+    const timer = setInterval(() => void load({ silent: true }), 15_000)
+    return () => clearInterval(timer)
   }, [load])
 
   const confirmOne = async (id: number) => {
