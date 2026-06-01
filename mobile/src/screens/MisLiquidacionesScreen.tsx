@@ -56,8 +56,12 @@ function periodLabel(row: LiquidationRow): string {
 function DetailRow({ label, value }: { label: string; value: string }) {
   return (
     <View style={styles.detailRow}>
-      <Text style={styles.detailLabel}>{label}</Text>
-      <Text style={styles.detailValue}>{value}</Text>
+      <Text style={styles.detailLabel} numberOfLines={2}>
+        {label}
+      </Text>
+      <Text style={styles.detailValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
+        {value}
+      </Text>
     </View>
   );
 }
@@ -233,11 +237,22 @@ export default function MisLiquidacionesScreen({ onBack }: Props) {
                     <Text style={styles.cardTitle}>Ajustes</Text>
                     {honorarios.adjustments.map((adj) => (
                       <View key={adj.id} style={styles.adjustmentRow}>
-                        <View>
-                          <Text style={styles.adjustmentCode}>{adj.code}</Text>
-                          <Text style={styles.adjustmentNotes}>{adj.notes ?? 'Sin notas'}</Text>
+                        <View style={styles.adjustmentMain}>
+                          <Text style={styles.adjustmentCode} numberOfLines={1}>
+                            {adj.code}
+                          </Text>
+                          <Text style={styles.adjustmentNotes} numberOfLines={2}>
+                            {adj.notes ?? 'Sin notas'}
+                          </Text>
                         </View>
-                        <Text style={styles.adjustmentAmount}>{formatMoney(adj.amount)}</Text>
+                        <Text
+                          style={styles.adjustmentAmount}
+                          numberOfLines={1}
+                          adjustsFontSizeToFit
+                          minimumFontScale={0.85}
+                        >
+                          {formatMoney(adj.amount)}
+                        </Text>
                       </View>
                     ))}
                   </View>
@@ -339,19 +354,33 @@ const styles = StyleSheet.create({
     borderTopColor: '#eef2f7',
     paddingVertical: 11,
   },
-  detailLabel: { flex: 1, color: riderUi.inkMuted, fontWeight: '700' },
-  detailValue: { color: riderUi.ink, fontWeight: '900' },
+  detailLabel: { flex: 1, minWidth: 0, color: riderUi.inkMuted, fontWeight: '700' },
+  detailValue: {
+    flexShrink: 0,
+    maxWidth: '48%',
+    color: riderUi.ink,
+    fontWeight: '900',
+    textAlign: 'right',
+  },
   adjustmentRow: {
     flexDirection: 'row',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
     gap: 12,
     borderTopWidth: 1,
     borderTopColor: '#eef2f7',
     paddingVertical: 12,
   },
+  adjustmentMain: { flex: 1, minWidth: 0 },
   adjustmentCode: { color: riderUi.ink, fontWeight: '900' },
   adjustmentNotes: { marginTop: 3, color: riderUi.inkMuted, fontSize: 12 },
-  adjustmentAmount: { color: riderUi.ink, fontWeight: '900' },
+  adjustmentAmount: {
+    flexShrink: 0,
+    maxWidth: '42%',
+    color: riderUi.ink,
+    fontWeight: '900',
+    textAlign: 'right',
+  },
   emptyCard: {
     marginTop: 22,
     alignItems: 'center',
