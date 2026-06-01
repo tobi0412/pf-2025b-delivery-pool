@@ -1,5 +1,6 @@
 package ar.edu.itba.backend.service;
 
+import ar.edu.itba.backend.dto.CursorPageDTO;
 import ar.edu.itba.backend.dto.RiderComplianceEventDTO;
 import ar.edu.itba.backend.dto.RiderCreateDTO;
 import ar.edu.itba.backend.dto.RiderJoinPoolDTO;
@@ -56,8 +57,17 @@ public class RiderService {
     }
 
     @Transactional(readOnly = true)
+    public CursorPageDTO<RiderComplianceEventDTO> listMyComplianceEventsPage(
+        long riderId,
+        Long beforeId,
+        int limit
+    ) {
+        return complianceService.listForRiderPage(riderId, beforeId, limit);
+    }
+
+    @Transactional(readOnly = true)
     public List<RiderComplianceEventDTO> listMyComplianceEvents(long riderId, int limit) {
-        return complianceService.listForRider(riderId, limit);
+        return listMyComplianceEventsPage(riderId, null, limit).items();
     }
 
     @Transactional(readOnly = true)

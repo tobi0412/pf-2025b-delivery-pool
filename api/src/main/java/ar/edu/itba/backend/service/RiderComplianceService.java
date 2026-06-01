@@ -127,10 +127,20 @@ public class RiderComplianceService {
     }
 
     @Transactional(readOnly = true)
+    public CursorPageDTO<RiderComplianceEventDTO> listForRiderPage(long riderId, Long beforeId, int limit) {
+        int pageSize = Math.max(1, Math.min(limit, 50));
+        var fetched = eventDao.findByRiderId(riderId, beforeId, pageSize + 1);
+        return CursorPages.fromList(
+            fetched,
+            pageSize,
+            e -> e.getId(),
+            RiderComplianceEventDTO::from
+        );
+    }
+
+    @Transactional(readOnly = true)
     public List<RiderComplianceEventDTO> listForRider(long riderId, int limit) {
-        return eventDao.findByRiderId(riderId, limit).stream()
-            .map(RiderComplianceEventDTO::from)
-            .toList();
+        return listForRiderPage(riderId, null, limit).items();
     }
 
     private void record(Rider rider, Pool pool, ComplianceEventCode code, String metadataJson) {

@@ -60,6 +60,7 @@ import { extractApiErrorMessage } from '../utils/api-error';
 import IncidentReportModal from '../components/IncidentReportModal';
 import PoolJoinEntryCard from '../components/PoolJoinEntryCard';
 import JoinRequestBanner from '../components/JoinRequestBanner';
+import type { PoolJoinRequest } from '../types/pool-discovery';
 import RiderPedidoCard from '../components/RiderPedidoCard';
 import RiderMapPendingSection from '../components/RiderMapPendingSection';
 import RiderQuickLinkGrid from '../components/RiderQuickLinkGrid';
@@ -96,6 +97,7 @@ export default function PedidosScreen() {
   const [turnosHint, setTurnosHint] = useState('');
   const [menuVisible, setMenuVisible] = useState(false);
   const [inviteInput, setInviteInput] = useState('');
+  const [activeJoinRequest, setActiveJoinRequest] = useState<PoolJoinRequest | null>(null);
   const locationSubscriptionRef = useRef<any>(null);
 
   const blockedSettlement = repartidor?.cash_settlement_blocked === true;
@@ -777,14 +779,7 @@ export default function PedidosScreen() {
           </TouchableOpacity>
         </View>
 
-        {!enPool && (
-          <>
-            <JoinRequestBanner
-              onComplete={(poolId, requestId) =>
-                router.push(`/completar-ingreso-pool?poolId=${poolId}&requestId=${requestId}`)
-              }
-              onViewRequests={() => router.push('/explorar-pools')}
-            />
+        {!enPool && !activeJoinRequest && (
             <PoolJoinEntryCard
               inviteInput={inviteInput}
               onInviteInputChange={setInviteInput}
@@ -792,8 +787,7 @@ export default function PedidosScreen() {
               onJoinInvite={handleUnirsePool}
               blocked={repartidor?.pool_join_blocked === true}
             />
-          </>
-        )}
+          )}
 
         {enPool && repartidor?.cash_settlement_blocked && (
           <TouchableOpacity
@@ -885,6 +879,16 @@ export default function PedidosScreen() {
           </Text>
         </TouchableOpacity>
       ) : null}
+      {!enPool ? (
+        <JoinRequestBanner
+          compact
+          onRequestChange={setActiveJoinRequest}
+          onComplete={(poolId, requestId) =>
+            router.push(`/completar-ingreso-pool?poolId=${poolId}&requestId=${requestId}`)
+          }
+          onViewRequests={() => router.push('/explorar-pools')}
+        />
+      ) : null}
       <OfflineConflictModal onRefreshOrders={() => void cargarPedidos({ silent: true })} />
       {tieneActivos ? (
         <View style={styles.mapModeRoot}>
@@ -971,6 +975,7 @@ export default function PedidosScreen() {
           connected={connected}
           turnosHint={turnosHint}
           pendientes={pendientes}
+          activeJoinRequest={activeJoinRequest}
           homeBlocks={renderHomeBlocks()}
           activityPanel={idleActivityPanel}
           header={<View style={styles.idleHeaderWrap}>{renderHeaderTop()}</View>}

@@ -167,15 +167,20 @@ public class RiderController {
     }
 
     @GetMapping("/me/compliance-events")
-    public ResponseEntity<List<RiderComplianceEventDTO>> myComplianceEvents(
+    public ResponseEntity<ar.edu.itba.backend.dto.CursorPageDTO<RiderComplianceEventDTO>> myComplianceEvents(
         @RequestParam(defaultValue = "20") int limit,
+        @RequestParam(name = "before_id", required = false) Long beforeId,
         Authentication authentication
     ) {
         String sub = AuthUserIds.jwtSubject(authentication)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
         var rider = riderService.getByAuthUserId(sub);
         return ResponseEntity.ok(
-            riderService.listMyComplianceEvents(rider.getId(), Math.min(Math.max(limit, 1), 50))
+            riderService.listMyComplianceEventsPage(
+                rider.getId(),
+                beforeId,
+                Math.min(Math.max(limit, 1), 50)
+            )
         );
     }
 

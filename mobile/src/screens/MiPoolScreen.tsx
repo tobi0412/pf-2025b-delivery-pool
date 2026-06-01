@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -21,6 +21,7 @@ import { joinPoolRoute, parseJoinPoolUrl } from '../utils/join-pool-url';
 import PoolJoinEntryCard from '../components/PoolJoinEntryCard';
 import JoinRequestBanner from '../components/JoinRequestBanner';
 import { complianceEventLabel } from '../utils/compliance-labels';
+import { appendCursorPage, parseCursorPage } from '../utils/cursor-page';
 import { getCachedQuery } from '../services/query-cache';
 import { useRouter } from 'expo-router';
 import { riderUi } from '../theme/rider-ui';
@@ -29,6 +30,8 @@ import RiderFormSheet, {
   RiderFormSheetFooter,
   riderFormInputStyle,
 } from '../components/RiderFormSheet';
+
+const COMPLIANCE_PAGE_SIZE = 20;
 
 type Props = {
   onBack: () => void;
@@ -83,6 +86,9 @@ export default function MiPoolScreen({ onBack }: Props) {
   const [termsText, setTermsText] = useState<string | null>(null);
   const [termsVersion, setTermsVersion] = useState<string | null>(null);
   const [compliance, setCompliance] = useState<ComplianceEvent[]>([]);
+  const [complianceHasMore, setComplianceHasMore] = useState(false);
+  const [complianceLoadingMore, setComplianceLoadingMore] = useState(false);
+  const complianceCursorRef = useRef<number | null>(null);
   const [leavingPool, setLeavingPool] = useState(false);
   const [leaveConfirmModal, setLeaveConfirmModal] = useState(false);
   const [leaveConfirmText, setLeaveConfirmText] = useState('');
@@ -104,29 +110,38 @@ export default function MiPoolScreen({ onBack }: Props) {
     const poolCacheKey = `pool:${poolId}`;
     const cachedPool = getCachedQuery<PoolInfo>(poolCacheKey);
     const cachedShifts = getCachedQuery<ShiftReservation[]>('shift-reservations');
-    const cachedEvents = getCachedQuery<ComplianceEvent[]>('compliance-events');
+    const cachedEvents = getCachedQuery<unknown>('compliance-events');
     if (!opts?.force) {
       if (cachedPool) setPool(cachedPool);
       if (cachedShifts) setBookings(cachedShifts);
-      if (cachedEvents) setCompliance(cachedEvents);
+      if (cachedEvents) {
+        const page = parseCursorPage<ComplianceEvent>(cachedEvents);
+        setCompliance(page.items);
+        setComplianceHasMore(page.has_more);
+        complianceCursorRef.current = page.next_cursor;
+      }
       if (cachedPool || cachedShifts) setLoading(false);
       else setLoading(true);
     } else {
       setLoading(true);
     }
     try {
-      const [poolData, shifts, terms, events] = await Promise.all([
+      const [poolData, shifts, terms, eventsPage] = await Promise.all([
         poolApi.get(poolId, { force: opts?.force }),
         shiftApi.myReservations({ force: opts?.force }),
         poolApi.terms(poolId, { force: opts?.force }).catch(() => null),
-        poolApi.myComplianceEvents(20, { force: opts?.force }).catch(() => [] as ComplianceEvent[]),
+        poolApi
+          .myComplianceEventsPage(null, COMPLIANCE_PAGE_SIZE, { force: opts?.force })
+          .catch(() => ({ items: [] as ComplianceEvent[], has_more: false, next_cursor: null })),
       ]);
       setPool(poolData);
       if (terms) {
         setTermsVersion(terms.terms_version);
       }
       setBookings(shifts);
-      setCompliance(events);
+      setCompliance(eventsPage.items);
+      setComplianceHasMore(eventsPage.has_more);
+      complianceCursorRef.current = eventsPage.next_cursor;
     } catch (e) {
       if (!cachedPool && !cachedShifts) {
         Alert.alert('Error', e instanceof Error ? e.message : 'No se pudo cargar el pool');
@@ -135,6 +150,33 @@ export default function MiPoolScreen({ onBack }: Props) {
       setLoading(false);
     }
   }, [poolId, repartidor]);
+
+  const loadMoreCompliance = useCallback(async () => {
+    if (!complianceHasMore || complianceLoadingMore || complianceCursorRef.current == null) return;
+    setComplianceLoadingMore(true);
+    try {
+      const page = await poolApi.myComplianceEventsPage(
+        complianceCursorRef.current,
+        COMPLIANCE_PAGE_SIZE
+      );
+      setCompliance((current) => appendCursorPage(current, page));
+      setComplianceHasMore(page.has_more);
+      complianceCursorRef.current = page.next_cursor;
+    } catch {
+      // Mantener lo ya cargado si falla una página extra.
+    } finally {
+      setComplianceLoadingMore(false);
+    }
+  }, [complianceHasMore, complianceLoadingMore]);
+
+  const handleComplianceScroll = useCallback(
+    (offsetY: number, viewportHeight: number, contentHeight: number) => {
+      if (contentHeight <= viewportHeight) return;
+      const nearBottom = offsetY + viewportHeight >= contentHeight - 48;
+      if (nearBottom) void loadMoreCompliance();
+    },
+    [loadMoreCompliance]
+  );
 
   useEffect(() => {
     void load();
@@ -337,7 +379,10 @@ export default function MiPoolScreen({ onBack }: Props) {
                   <View style={styles.complianceHeader}>
                     <Text style={styles.sectionTitle}>Avisos de cumplimiento</Text>
                     <View style={styles.complianceCount}>
-                      <Text style={styles.complianceCountText}>{compliance.length}</Text>
+                      <Text style={styles.complianceCountText}>
+                        {compliance.length}
+                        {complianceHasMore ? '+' : ''}
+                      </Text>
                     </View>
                   </View>
                   <ScrollView
@@ -345,6 +390,20 @@ export default function MiPoolScreen({ onBack }: Props) {
                     contentContainerStyle={styles.complianceScrollContent}
                     nestedScrollEnabled
                     showsVerticalScrollIndicator
+                    scrollEventThrottle={16}
+                    onContentSizeChange={(_, contentHeight) => {
+                      if (contentHeight <= 220 && complianceHasMore && !complianceLoadingMore) {
+                        void loadMoreCompliance();
+                      }
+                    }}
+                    onScroll={(event) => {
+                      const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent;
+                      handleComplianceScroll(
+                        contentOffset.y,
+                        layoutMeasurement.height,
+                        contentSize.height
+                      );
+                    }}
                   >
                     {compliance.map((item) => (
                       <View key={item.id} style={styles.eventCard}>
@@ -361,6 +420,9 @@ export default function MiPoolScreen({ onBack }: Props) {
                         </View>
                       </View>
                     ))}
+                    {complianceLoadingMore ? (
+                      <ActivityIndicator size="small" color="#d97706" style={styles.complianceLoader} />
+                    ) : null}
                   </ScrollView>
                 </>
               ) : null}
@@ -596,6 +658,7 @@ const styles = StyleSheet.create({
   complianceCountText: { fontSize: 12, fontWeight: '800', color: '#b45309' },
   complianceScroll: { maxHeight: 220 },
   complianceScrollContent: { gap: 8, paddingBottom: 4 },
+  complianceLoader: { paddingVertical: 8 },
   eventCard: {
     flexDirection: 'row',
     alignItems: 'flex-start',

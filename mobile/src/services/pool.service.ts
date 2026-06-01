@@ -1,5 +1,6 @@
 import api from './api.service';
 import { cachedQuery, invalidateQueryPrefix, type CachedQueryOptions } from './query-cache';
+import { parseCursorPage, type CursorPage } from '../utils/cursor-page';
 import type {
   PoolDiscoveryCard,
   PoolJoinRequest,
@@ -73,20 +74,32 @@ export const poolApi = {
     );
   },
 
+  myComplianceEventsPage: async (
+    beforeId: number | null = null,
+    limit = 20,
+    options?: CachedQueryOptions
+  ): Promise<CursorPage<ComplianceEvent>> => {
+    const fetchPage = async (): Promise<CursorPage<ComplianceEvent>> => {
+      const params: Record<string, number> = { limit };
+      if (beforeId != null) params.before_id = beforeId;
+      const { data } = await api.get<CursorPage<ComplianceEvent> | ComplianceEvent[]>(
+        '/riders/me/compliance-events',
+        { params }
+      );
+      return parseCursorPage(data);
+    };
+    if (beforeId == null) {
+      return cachedQuery('compliance-events', fetchPage, options);
+    }
+    return fetchPage();
+  },
+
   myComplianceEvents: async (
     limit = 20,
     options?: CachedQueryOptions
   ): Promise<ComplianceEvent[]> => {
-    return cachedQuery(
-      'compliance-events',
-      async () => {
-        const { data } = await api.get<ComplianceEvent[]>('/riders/me/compliance-events', {
-          params: { limit },
-        });
-        return data;
-      },
-      options
-    );
+    const page = await poolApi.myComplianceEventsPage(null, limit, options);
+    return page.items;
   },
 
   invalidatePoolCache: (poolId: number): void => {
