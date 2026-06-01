@@ -10,8 +10,8 @@ Contraste entre lo que piden `documentacion/`, `specs/` y el código en `mobile/
 
 ## Críticas para operar
 
-1. **Marcar disponibilidad** — `PATCH /availability`; hoy check-in no activa `available`.
-2. **Flujo check-in → available** — documentado en `honorario.md`, no cableado.
+1. **Elegibilidad por turno** — resuelta con suscripción vigente + check-in activo.
+2. **Disponibilidad manual** — descartada para planning; check-out termina la elegibilidad.
 
 ## Parcialmente implementadas
 
@@ -22,7 +22,7 @@ Contraste entre lo que piden `documentacion/`, `specs/` y el código en `mobile/
 
 ## Realtime y notificaciones
 
-7. Realtime `rider_shift_bookings`  
+7. Realtime `shift_reservations`
 8. Push al restaurar sesión  
 9. Avisos compliance in-app (+ API rider)
 
@@ -54,5 +54,5 @@ A → B → C → D → E (alcance **D** aprobado).
 | Área | Ubicación |
 |------|-----------|
 | Código mobile | `mobile/src/screens/*`, `mobile/app/*` |
-| API rider | `RiderController`, `RiderShiftBookingController`, `OrderController` |
+| API rider | `RiderController`, `ShiftReservationController`, `OrderController` |
 | Specs | `specs/checklist.md` |

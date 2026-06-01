@@ -1,5 +1,6 @@
 package ar.edu.itba.backend.model;
 
+import ar.edu.itba.backend.shifts.PoolLocalClock;
 import jakarta.persistence.*;
 
 import java.time.LocalDate;
@@ -10,7 +11,7 @@ import java.time.LocalDateTime;
     name = "shift_reservations",
     uniqueConstraints = @UniqueConstraint(
         name = "uk_shift_reservation",
-        columnNames = { "rider_id", "slot_id", "service_date" }
+        columnNames = { "rider_id", "slot_id" }
     )
 )
 public class ShiftReservation {
@@ -30,6 +31,19 @@ public class ShiftReservation {
     @Column(name = "service_date", nullable = false)
     private LocalDate serviceDate;
 
+    @Column(name = "scheduled_start_time", nullable = false)
+    private java.time.LocalTime scheduledStartTime;
+
+    @Column(name = "scheduled_end_time", nullable = false)
+    private java.time.LocalTime scheduledEndTime;
+
+    @Column(name = "scheduled_label", length = 64)
+    private String scheduledLabel;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 16)
+    private ShiftReservationStatus status;
+
     @Column(name = "checked_in_at")
     private LocalDateTime checkedInAt;
 
@@ -39,6 +53,9 @@ public class ShiftReservation {
     @Column(name = "checked_out_at")
     private LocalDateTime checkedOutAt;
 
+    @Column(name = "end_overrun_penalty_applied", nullable = false)
+    private Boolean endOverrunPenaltyApplied;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 
@@ -47,14 +64,29 @@ public class ShiftReservation {
 
     @PrePersist
     void onCreate() {
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = PoolLocalClock.now(null);
         createdAt = now;
         updatedAt = now;
+        if (status == null) {
+            status = ShiftReservationStatus.RESERVED;
+        }
+        if (endOverrunPenaltyApplied == null) {
+            endOverrunPenaltyApplied = false;
+        }
+        if (scheduledStartTime == null && slot != null) {
+            scheduledStartTime = slot.getStartTime();
+        }
+        if (scheduledEndTime == null && slot != null) {
+            scheduledEndTime = slot.getEndTime();
+        }
+        if (scheduledLabel == null && slot != null) {
+            scheduledLabel = slot.getLabel();
+        }
     }
 
     @PreUpdate
     void onUpdate() {
-        updatedAt = LocalDateTime.now();
+        updatedAt = PoolLocalClock.now(null);
     }
 
     public Long getId() {
@@ -93,6 +125,38 @@ public class ShiftReservation {
         this.checkedInAt = checkedInAt;
     }
 
+    public java.time.LocalTime getScheduledStartTime() {
+        return scheduledStartTime;
+    }
+
+    public void setScheduledStartTime(java.time.LocalTime scheduledStartTime) {
+        this.scheduledStartTime = scheduledStartTime;
+    }
+
+    public java.time.LocalTime getScheduledEndTime() {
+        return scheduledEndTime;
+    }
+
+    public void setScheduledEndTime(java.time.LocalTime scheduledEndTime) {
+        this.scheduledEndTime = scheduledEndTime;
+    }
+
+    public String getScheduledLabel() {
+        return scheduledLabel;
+    }
+
+    public void setScheduledLabel(String scheduledLabel) {
+        this.scheduledLabel = scheduledLabel;
+    }
+
+    public ShiftReservationStatus getStatus() {
+        return status;
+    }
+
+    public void setStatus(ShiftReservationStatus status) {
+        this.status = status;
+    }
+
     public LocalDateTime getCheckInReminderSentAt() {
         return checkInReminderSentAt;
     }
@@ -119,5 +183,13 @@ public class ShiftReservation {
 
     public LocalDateTime getUpdatedAt() {
         return updatedAt;
+    }
+
+    public Boolean getEndOverrunPenaltyApplied() {
+        return endOverrunPenaltyApplied;
+    }
+
+    public void setEndOverrunPenaltyApplied(Boolean endOverrunPenaltyApplied) {
+        this.endOverrunPenaltyApplied = endOverrunPenaltyApplied;
     }
 }

@@ -18,7 +18,6 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.DayOfWeek;
-import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 
@@ -51,8 +50,8 @@ class PoolShiftSlotCleanupIntegrationTest {
     private EntityManager entityManager;
 
     @Test
-    void removesExactDuplicateSlotsAndBookings() {
-        var scenario = fixture.seedPoolWithRiderAndBusiness();
+    void deactivatesExactDuplicateSlotsAndBookings() {
+        var scenario = fixture.seedPoolWithRiderAndBusinessWithoutCheckIn();
         var first = poolShiftSlotService.create(
             scenario.poolId(),
             new PoolShiftSlotCreateDTO(
@@ -77,10 +76,6 @@ class PoolShiftSlotCleanupIntegrationTest {
         slotDao.save(duplicate);
         entityManager.flush();
 
-        LocalDate monday = LocalDate.now().plusDays(1);
-        while (monday.getDayOfWeek() != DayOfWeek.MONDAY) {
-            monday = monday.plusDays(1);
-        }
         var adminAuth = new UsernamePasswordAuthenticationToken(
             "admin-sub",
             null,
@@ -88,7 +83,7 @@ class PoolShiftSlotCleanupIntegrationTest {
         );
         shiftReservationService.create(
             scenario.poolId(),
-            new ShiftReservationCreateDTO(scenario.riderId(), duplicate.getId(), monday),
+            new ShiftReservationCreateDTO(scenario.riderId(), duplicate.getId()),
             adminAuth
         );
         entityManager.flush();
@@ -97,6 +92,6 @@ class PoolShiftSlotCleanupIntegrationTest {
         int removed = cleanupService.removeExactDuplicateSlots();
         assertEquals(1, removed);
         assertTrue(slotDao.findById(first.id()).isPresent());
-        assertTrue(slotDao.findById(duplicate.getId()).isEmpty());
+        assertFalse(slotDao.findById(duplicate.getId()).orElseThrow().getActive());
     }
 }

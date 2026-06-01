@@ -1,5 +1,6 @@
 package ar.edu.itba.backend.model;
 
+import ar.edu.itba.backend.shifts.PoolLocalClock;
 import jakarta.persistence.*;
 
 import java.math.BigDecimal;
@@ -45,7 +46,7 @@ public class RiderHonorarioAdjustment {
     @PrePersist
     void onCreate() {
         if (createdAt == null) {
-            createdAt = LocalDateTime.now();
+            createdAt = PoolLocalClock.now(null);
         }
     }
 

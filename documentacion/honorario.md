@@ -2,6 +2,10 @@
 
 Documento de diseño para implementación y defensa académica. Complementa `SPEC.md`, `TASK.md` y el informe del proyecto (*Plataforma Inteligente de Optimización de Delivery Cooperativo*, Grupo 04 — ITBA, 2025).
 
+> Para la operación vigente de turnos, recurrencia, horario y penalizaciones,
+> prevalece [`turnos-planificacion.md`](./turnos-planificacion.md). Este documento
+> conserva propuestas históricas donde se indica explícitamente que son opcionales.
+
 **Base normativa del informe:** el sistema de honorarios se divide en **tarifa base compartida** entre los comercios del pool y **parte variable según el uso** de los repartidores; además, los comercios abonan un **costo fijo mensual** por uso de la plataforma (limitado a cubrir costos operativos del servicio). Ver REQ 6 (liquidaciones), REQ 7 (costos del servicio) y casos de prueba 7.1–7.3 del informe.
 
 **Refinamiento acordado en el equipo** (ver también `guide.md`, `dinero-liquidacion.md`, `pool-operativa.md`):
@@ -9,7 +13,7 @@ Documento de diseño para implementación y defensa académica. Complementa `SPE
 - La **flota cobra por hora** (`tarifa × horas facturables` en slots cumplidos), **misma tarifa** para todos los tipos de vehículo, **con o sin pedidos** (§3).
 - El **monto total** que los comercios pagan por la flota en el período se reparte en **dos tramos** (§4): p. ej. **50 % en partes iguales** + **50 % proporcional al uso** (MVP: solo cantidad de pedidos \(n_b\)).
 - **Sin fee de plataforma** en el reparto.
-- Los **turnos son granulares** (bloques con cupo); el rider **reserva slots** al unirse; cambios con antelación (§5).
+- Los **turnos son granulares** (bloques con cupo); el rider se **suscribe semanalmente** a slots al unirse; cambios puntuales con antelación (§5).
 - Honorario **neto** = horas − penalizaciones + bonos − **compensación por faltante de efectivo** (descuenta del honorario).
 - **`cash_settlement_blocked`** bloquea asignaciones **y** pago de horas.
 - Liquidación semanal; la **liquidación es la vista de honorario** para comercios + efectivo del período.
@@ -42,7 +46,7 @@ El backend sigue siendo la **fuente de verdad** del cálculo; la web solo consul
 | **Cuota dinámica** | Tramo \((1-\alpha)\) repartido según **uso** del comercio \(b\) (§4.2). |
 | **Uso del comercio** | Métrica para el tramo dinámico: p. ej. pedidos `DELIVERED` \(n_b\) en el período. |
 | **Slot de turno** | Bloque granular ofrecido por el pool (ej. lun 12:00–14:00) con **cupo máximo** de motos. |
-| **Reserva de turno** | Compromiso del rider por un slot (`RiderShiftBooking`). |
+| **Reserva de turno** | Compromiso del rider por un slot (`ShiftReservation`). |
 | **Repartidor de flota** | Todos los `VehicleType` con la **misma tarifa horaria** del pool (ver §10). |
 | **Penalización** | Descuento al honorario por incumplimiento (§6); distinto de bloqueo operativo (`cash_settlement_blocked`). |
 | **Honorario bruto / neto** | Bruto = §3.1; neto = bruto − penalizaciones − compensaciones efectivo + bonificaciones. |
@@ -236,7 +240,7 @@ Plantilla recurrente que define el administrador del pool:
 | C1 | 19:00 – 21:00 | 2 |
 | C2 | 21:00 – 23:00 | 2 |
 
-Entre semana y fin de semana pueden existir plantillas distintas. La asignación automática solo considera riders con **reserva vigente** en el slot actual (`POOL_ENFORCE_SHIFT_ON_ASSIGN`).
+Entre semana y fin de semana pueden existir plantillas distintas. La asignación automática solo considera riders con **suscripción vigente y check-in activo** en el slot actual.
 
 ### 5.3 Alta al pool: elección de turnos por la moto
 
@@ -244,7 +248,7 @@ Al **unirse al pool** (invitación aceptada + términos §5.12):
 
 1. Se muestra la **grilla de slots** disponibles (con cupo libre).
 2. El rider marca los bloques que **se compromete a cubrir** (próximas 1–2 semanas o ventana rodante).
-3. El sistema crea `RiderShiftBooking` (`rider_id`, `slot_id`, `status=BOOKED`).
+3. El sistema crea `ShiftReservation` (`rider_id`, `slot_id`, `status=BOOKED`).
 
 Reglas:
 
@@ -268,7 +272,7 @@ No se espera que el rider cancele “en el momento del pedido”: al estar en el
 | Capa | Rol |
 |------|-----|
 | **`PoolShiftSlot`** | Oferta de franja + cupo (admin pool). |
-| **`RiderShiftBooking`** | Compromiso del rider por slot. |
+| **`ShiftReservation`** | Compromiso del rider por slot. |
 | **check-in activo** | Presencia real el día del slot → habilita horas facturables y asignación. |
 | **Auto-assign** | Solo riders con booking activo en el slot horario actual. |
 
@@ -287,7 +291,7 @@ No se espera que el rider cancele “en el momento del pedido”: al estar en el
 
 Prioridad de implementación:
 
-1. **Reserva + slot** (`RiderShiftBooking` + `PoolShiftSlot`): inicio/fin del bloque + `checked_in_at` / `checked_out_at`.
+1. **Reserva + slot** (`ShiftReservation` + `PoolShiftSlot`): inicio/fin del bloque + `checked_in_at` / `checked_out_at`.
 2. **Log de disponibilidad** (fase 1.5): tabla `rider_availability_log` (`rider_id`, `available`, `at`) para auditar intervalos.
 3. **GPS en geocerca** (opcional estricto): solo cuentan minutos con `location_updated_at` fresco y dentro del radio del pool — evita cobrar si el rider se fue de la zona.
 4. **Fallback sin turnos en BD:** si solo hay `PATCH availability` en el período, estimar bloques continuos con `available=true` (menos defendible ante disputas).
@@ -312,7 +316,7 @@ Prioridad de implementación:
 
 ### 5.9 Relación con asignación y optimizador
 
-- Solo riders con **`RiderShiftBooking` activo** en el slot horario corriente entran al pool de candidatos (`POOL_ENFORCE_SHIFT_ON_ASSIGN`).
+- Solo riders con **`ShiftReservation` vigente y check-in activo** en el slot horario corriente entran al pool de candidatos.
 - **Penalización operativa** (`LOAD_PENALTY_METERS`) ≠ penalización económica (§6).
 - Cupo por slot evita “infinitas motos” en el mismo bloque → la planificación y el costo total permanecen acotados.
 
@@ -349,7 +353,7 @@ El informe (REQ 4) menciona “aceptar o rechazar” en la app; para **miembros 
 
 | # | Situación | Cómo detectarla | Resolución operativa | Efecto honorario (§6) |
 |---|-----------|-----------------|----------------------|------------------------|
-| **N1** | **No hace check-in** al inicio del slot reservado | `RiderShiftBooking` `BOOKED` y pasaron > `SHIFT_CHECK_IN_GRACE_MINUTES` sin `checked_in_at` | Marcar `NO_SHOW`; no auto-assign; alerta admin | **0 horas**; `SHIFT_NO_SHOW` |
+| **N1** | **No hace check-in** al inicio del slot reservado | `ShiftReservation` `BOOKED` y pasaron > `SHIFT_CHECK_IN_GRACE_MINUTES` sin `checked_in_at` | Marcar `NO_SHOW`; no auto-assign; alerta admin | **0 horas**; `SHIFT_NO_SHOW` |
 | **N2** | Check-out antes de fin de slot | `checked_out_at` antes de `slot.end` | Deja de recibir asignaciones | Prorrateo H3 según presencia |
 | **N3** | Check-in activo pero **sin GPS** reciente | `location_updated_at` > `RIDER_LOCATION_MAX_STALE_SECONDS` | No asignar nuevos pedidos (planning ya degrada); pedir actualizar ubicación en app | No penalizar si no hubo asignación; si hubo asignación previa con GPS viejo → ver N5 |
 | **N4** | Asignado (`ASSIGNED`) y **no avanza** estado | Pasan > `ASSIGNED_STALE_MINUTES` sin `IN_TRAVEL` | Notificación → admin **reasigna** a otro rider con slot activo | `ORDER_NON_COMPLIANCE` / `ORDER_ABANDONED` opcional |
@@ -402,7 +406,7 @@ Esto sustenta penalizaciones ante disputas (“no sabía que no podía rechazar�
 | `SHIFT_CHECK_IN_GRACE_MINUTES` | 15 | Antes de N1 / `SHIFT_NO_SHOW` |
 | `ASSIGNED_STALE_MINUTES` | 20 | Antes de N4 / reassign |
 | `POOL_AUTO_REASSIGN_ENABLED` | true | Job que desasigna y reencola |
-| `POOL_ENFORCE_SHIFT_ON_ASSIGN` | true | Solo riders con booking activo en slot actual |
+| `OPERATIONAL_TIMEZONE` | `America/Argentina/Buenos_Aires` | Zona global para día operativo y recurrencia |
 | `SHIFT_ATTENDANCE_MIN_PCT` | 80 | Para facturar 100 % de horas del slot (H3) |
 | `SHIFT_CANCEL_NOTICE_HOURS` | 24 | Antelación para cancelar/modificar booking |
 | `DEFAULT_SLOT_DURATION_MINUTES` | 120 | Granularidad típica al crear plantilla |
@@ -426,9 +430,9 @@ Cada ítem genera un registro `RiderHonorarioAdjustment` (tipo `PENALTY`, monto,
 | Código | Descripción | Cálculo sugerido | Evidencia |
 |--------|-------------|------------------|-----------|
 | `CASH_SHORTAGE` | Efectivo no rendido / faltante comprobado | Monto faltante (informe: descuento en próxima liquidación) | `Payment`, rendición rechazada |
-| `SHIFT_NO_SHOW` | No se presentó al slot reservado | Monto fijo por slot (sin horas facturadas) | `RiderShiftBooking` sin check-in |
+| `SHIFT_NO_SHOW` | No se presentó al slot reservado | Monto fijo por slot (sin horas facturadas) | `ShiftReservation` sin check-in |
 | `SHIFT_LATE_START` | Check-in > N min después del inicio | Reduce `horas_facturables` o monto fijo | Timestamps turno |
-| `SHIFT_LATE_CANCEL` | Canceló reserva dentro de ventana de antelación (§5.4) | Monto fijo | `RiderShiftBooking` |
+| `SHIFT_LATE_CANCEL` | Canceló reserva dentro de ventana de antelación (§5.4) | Monto fijo | `ShiftReservation` |
 | `SLA_DELIVERY_LATE` | Entrega fuera de ventana vs `estimated_ready_time` + margen | Fijo por pedido | `delivered_at`, SLA pool |
 | `ORDER_REJECT_ABUSE` | *(Legacy)* Muchos rechazos | Fijo si rechazos > umbral | No aplica en pool cooperativo (§5.10) |
 | `ORDER_ABANDONED` | `ASSIGNED`/`IN_TRAVEL` sin avance; reasignado (§5.11 N4–N6) | Fijo por pedido | Timestamps + log reassign |
@@ -554,7 +558,7 @@ Si un repartidor no rinde efectivo, el faltante se descuenta en **liquidaciones 
 | Entidad | Campos clave |
 |---------|----------------|
 | `PoolShiftSlot` | `pool_id`, `day_of_week`, `start_time`, `end_time`, `max_motorcycles`, `label`, `active` |
-| `RiderShiftBooking` | `rider_id`, `slot_id`, `date` (instancia), `status` (`BOOKED`, `CANCELLED`, `COMPLETED`, `NO_SHOW`), `checked_in_at`, `checked_out_at` |
+| `ShiftReservation` | `rider_id`, `slot_id`, `date` (instancia), `status` (`BOOKED`, `CANCELLED`, `COMPLETED`, `NO_SHOW`), `checked_in_at`, `checked_out_at` |
 | `RiderHonorarioAdjustment` | `rider_id`, `liquidation_id` opcional, `type`, `code`, `amount`, `order_id`, `notes` |
 
 ### 8.3 Override por comercio (opcional)
@@ -813,7 +817,7 @@ Tabla de referencia para implementación y tests. Cada fila debe tener **comport
 | Modelo documentado (este archivo) | ✅ |
 | Entidad `Liquidation` + `summary` (efectivo) | ✅ parcial |
 | Cálculo honorario (solo horas) + reparto α comercios | ❌ |
-| Slots granulares (`PoolShiftSlot`, `RiderShiftBooking`, cupos) | ❌ |
+| Slots granulares (`PoolShiftSlot`, `ShiftReservation`, cupos) | ❌ |
 | Política pool sin rechazo / reassign automático | ❌ (reject UI legacy; sin reassign) |
 | Penalizaciones / ajustes honorario | ❌ (solo `cash_settlement_blocked` operativo) |
 | Log de disponibilidad para “tiempo de uso” | ❌ |
@@ -832,7 +836,7 @@ Tabla de referencia para implementación y tests. Cada fila debe tener **comport
 1. Agregar campos de configuración en `Pool` (+ migración / `ddl-auto`).
 2. Implementar `HonorarioService.compute` con política **H1** y honorario bruto/neto.
 3. Extender cierre de liquidación para persistir snapshot (§8.4).
-4. Fase 2: `PoolShiftSlot` + `RiderShiftBooking` + cupos + grilla en join-pool (§5.2–5.4).
+4. Fase 2: `PoolShiftSlot` + `ShiftReservation` + cupos + grilla en join-pool (§5.2–5.4).
 5. `PoolAutoAssignmentService`: filtrar por booking en slot actual.
 6. Mobile: elegir slots al unirse; check-in/out; quitar rechazo en flujo pool.
 7. API: `POST .../shift-bookings`, cancel con antelación; reassign pedidos (§5.11).

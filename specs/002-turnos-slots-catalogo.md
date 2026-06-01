@@ -33,7 +33,7 @@ Persistir la **grilla de franjas** del pool (horario + cupo de motos). Sin booki
 ## Criterios de aceptación
 
 1. Admin crea slot “Lun 12:00–14:00, cupo 2” → persiste y lista.
-2. Auto-assign **sin** filtro de slot sigue funcionando (flag `POOL_ENFORCE_SHIFT_ON_ASSIGN=false` por defecto en este spec).
+2. El catálogo persiste independientemente del filtro obligatorio por turno checked-in implementado en spec 004.
 3. Tests: CRUD slot + auth negativo.
 
 ## Verificación
@@ -44,7 +44,7 @@ cd api && mvn -q test -Dtest='*ShiftSlot*'
 
 ## Fuera de alcance
 
-- `RiderShiftBooking` (spec 003).
+- `ShiftReservation` (spec 003).
 - Check-in (spec 004).
 
 ## Commit sugerido

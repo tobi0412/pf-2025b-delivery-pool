@@ -93,12 +93,12 @@ Estado del código frente a cada `.md` en `documentacion/` (revisión **mayo 202
 | Ítem | Estado | Notas |
 |------|--------|--------|
 | `PoolShiftSlot` | ✅ | Spec 002 |
-| `RiderShiftBooking` | ✅ | Spec 003 |
+| `ShiftReservation` recurrente | ✅ | Spec 018 |
 | Grilla al join-pool rider | ✅ | `RiderJoinPoolIntegrationTest` |
-| `POOL_ENFORCE_SHIFT_ON_ASSIGN` | ✅ | Properties + spec 004 |
+| Filtro obligatorio por turno checked-in | ✅ | Spec 004 |
 | Check-in / check-out | ✅ | API + mobile Mis turnos |
 | Cancelación con antelación | ✅ | Reglas en booking service |
-| APIs `shift-slots` / `shift-bookings` | ✅ | |
+| APIs `shift-slots` / `shift-reservations` | ✅ | |
 
 ---
 

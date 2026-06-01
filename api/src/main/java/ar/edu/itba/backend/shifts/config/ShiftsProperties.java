@@ -15,9 +15,6 @@ public class ShiftsProperties {
     /** Antelación mínima para cancelar sin marcar late_cancel (horas). */
     private int cancelNoticeHours = 24;
 
-    /** Si true, permite cancelar dentro de la ventana registrando SHIFT_LATE_CANCEL. */
-    private boolean allowLateCancel = true;
-
     /** Minutos antes del inicio del slot en que se permite check-in (spec 004). */
     private int checkInWindowMinutesBeforeStart = 15;
 
@@ -27,8 +24,8 @@ public class ShiftsProperties {
     /** Gracia desde la reserva si el turno ya había empezado (reserva tardía). */
     private int lateJoinGraceMinutes = 5;
 
-    /** Check-in automático al reservar un turno ya en curso. */
-    private boolean autoCheckInOnLateJoin = true;
+    /** Mínimo remanente para entrar a cubrir un turno ya iniciado. */
+    private int lateJoinMinimumRemainingMinutes = 30;
 
     /** Slack al fin del slot para gates de planning (spec 013). */
     private int endSlackMinutes = 15;
@@ -50,14 +47,6 @@ public class ShiftsProperties {
 
     public void setCancelNoticeHours(int cancelNoticeHours) {
         this.cancelNoticeHours = cancelNoticeHours;
-    }
-
-    public boolean isAllowLateCancel() {
-        return allowLateCancel;
-    }
-
-    public void setAllowLateCancel(boolean allowLateCancel) {
-        this.allowLateCancel = allowLateCancel;
     }
 
     public int getCheckInWindowMinutesBeforeStart() {
@@ -84,12 +73,12 @@ public class ShiftsProperties {
         this.lateJoinGraceMinutes = lateJoinGraceMinutes;
     }
 
-    public boolean isAutoCheckInOnLateJoin() {
-        return autoCheckInOnLateJoin;
+    public int getLateJoinMinimumRemainingMinutes() {
+        return lateJoinMinimumRemainingMinutes;
     }
 
-    public void setAutoCheckInOnLateJoin(boolean autoCheckInOnLateJoin) {
-        this.autoCheckInOnLateJoin = autoCheckInOnLateJoin;
+    public void setLateJoinMinimumRemainingMinutes(int lateJoinMinimumRemainingMinutes) {
+        this.lateJoinMinimumRemainingMinutes = lateJoinMinimumRemainingMinutes;
     }
 
     public int getEndSlackMinutes() {

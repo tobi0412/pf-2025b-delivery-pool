@@ -4,7 +4,7 @@ import { useEffect } from "react"
 import { getSupabaseBrowserClient } from "@/lib/supabase/client"
 
 /**
- * Escucha cambios en `orders` y `riders` vía Supabase Realtime y dispara refetch.
+ * Escucha cambios operativos vía Supabase Realtime y dispara refetch.
  * Sin variables de entorno de Supabase, no hace nada (solo API REST).
  */
 export function useDeliveryRealtime(onDataChange: () => void) {
@@ -29,6 +29,21 @@ export function useDeliveryRealtime(onDataChange: () => void) {
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "payments" },
+        () => onDataChange()
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "shift_reservations" },
+        () => onDataChange()
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "shift_reservation_events" },
+        () => onDataChange()
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "pool_shift_slots" },
         () => onDataChange()
       )
       .subscribe()

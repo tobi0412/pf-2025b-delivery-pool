@@ -8,6 +8,7 @@ import ar.edu.itba.backend.service.EmailService;
 import ar.edu.itba.backend.service.NotificationService;
 import ar.edu.itba.backend.service.ShiftReservationService;
 import ar.edu.itba.backend.shifts.config.ShiftsProperties;
+import ar.edu.itba.backend.shifts.PoolLocalClock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -51,7 +52,7 @@ public class ShiftNoShowScheduler {
     @SchedulerLock(name = "shiftNoShow", lockAtMostFor = "2m")
     @Transactional
     public void markNoShows() {
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = PoolLocalClock.now(null);
         List<ShiftReservation> candidates = reservationDao.findWithoutCheckInPastGrace(
             now,
             shiftsProperties.getNoShowGraceMinutes(),
@@ -63,7 +64,7 @@ public class ShiftNoShowScheduler {
             var serviceDate = reservation.getServiceDate();
             var slotId = reservation.getSlot().getId();
             var pool = reservation.getSlot().getPool();
-            var slotStart = LocalDateTime.of(serviceDate, reservation.getSlot().getStartTime());
+            var slotStart = ar.edu.itba.backend.shifts.ShiftReservationTiming.slotStart(reservation);
             shiftReservationService.markNoShow(reservation);
             notificationService.notifyShiftNoShow(rider, reservationId, serviceDate);
             notifyPoolAdminNoShow(pool, rider, slotStart);

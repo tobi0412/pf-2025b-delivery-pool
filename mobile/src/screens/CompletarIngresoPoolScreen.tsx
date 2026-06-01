@@ -13,7 +13,7 @@ import { shiftApi, ShiftSlotAvailability } from '../services/shift.service';
 import { poolApi } from '../services/pool.service';
 import { useAuth } from '../contexts/AuthContext';
 import { formatAppError } from '../utils/errors';
-import { formatLocalDate, uniqueBookingRequests } from '../utils/shift-format';
+import { formatLocalDate, formatShiftWeekday, uniqueBookingRequests } from '../utils/shift-format';
 
 type Props = {
   poolId: number;
@@ -27,7 +27,7 @@ function formatTime(t: string): string {
 }
 
 function slotKey(s: ShiftSlotAvailability): string {
-  return `${s.slot_id}-${s.service_date}`;
+  return String(s.slot_id);
 }
 
 export default function CompletarIngresoPoolScreen({ poolId, requestId, onDone, onBack }: Props) {
@@ -48,7 +48,7 @@ export default function CompletarIngresoPoolScreen({ poolId, requestId, onDone, 
         formatLocalDate(from),
         formatLocalDate(to)
       );
-      setSlots(list);
+      setSlots(list.filter((slot) => slot.day_of_week != null));
     } catch (e) {
       Alert.alert('Error', formatAppError(e));
     } finally {
@@ -118,7 +118,7 @@ export default function CompletarIngresoPoolScreen({ poolId, requestId, onDone, 
                 onPress={() => toggle(s)}
               >
                 <Text style={styles.slotTitle}>
-                  {s.service_date} · {formatTime(s.start_time)}–{formatTime(s.end_time)}
+                  {formatShiftWeekday(s.day_of_week, s.service_date)} · {formatTime(s.start_time)}–{formatTime(s.end_time)}
                 </Text>
                 <Text style={styles.slotMeta}>
                   {s.label ?? 'Turno'} · cupo {s.spots_remaining}

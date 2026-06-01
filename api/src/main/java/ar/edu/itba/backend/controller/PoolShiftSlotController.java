@@ -3,6 +3,8 @@ package ar.edu.itba.backend.controller;
 import ar.edu.itba.backend.dto.PoolShiftSlotCreateDTO;
 import ar.edu.itba.backend.dto.PoolShiftSlotDTO;
 import ar.edu.itba.backend.dto.PoolShiftSlotPatchDTO;
+import ar.edu.itba.backend.dto.PoolShiftSlotExceptionCreateDTO;
+import ar.edu.itba.backend.dto.PoolShiftSlotExceptionDTO;
 import ar.edu.itba.backend.service.PoolShiftSlotService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
@@ -49,5 +51,20 @@ public class PoolShiftSlotController {
     public ResponseEntity<Void> delete(@PathVariable long id) {
         poolShiftSlotService.delete(id);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/api/shift-slots/{id}/exceptions")
+    @PreAuthorize("@poolAuthz.canManageShiftSlot(authentication, #id)")
+    public ResponseEntity<List<PoolShiftSlotExceptionDTO>> listExceptions(@PathVariable long id) {
+        return ResponseEntity.ok(poolShiftSlotService.listExceptions(id));
+    }
+
+    @PostMapping("/api/shift-slots/{id}/exceptions")
+    @PreAuthorize("@poolAuthz.canManageShiftSlot(authentication, #id)")
+    public ResponseEntity<PoolShiftSlotExceptionDTO> createException(
+        @PathVariable long id,
+        @Valid @RequestBody PoolShiftSlotExceptionCreateDTO dto
+    ) {
+        return ResponseEntity.ok(poolShiftSlotService.createException(id, dto));
     }
 }

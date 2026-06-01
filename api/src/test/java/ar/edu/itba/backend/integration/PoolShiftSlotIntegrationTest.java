@@ -17,6 +17,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.DayOfWeek;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 
@@ -73,7 +74,7 @@ class PoolShiftSlotIntegrationTest {
     }
 
     @Test
-    void deleteSlotWithoutBookings() {
+    void deleteSlotWithoutBookingsDeactivatesIt() {
         var scenario = fixture.seedPoolWithRiderAndBusinessWithoutCheckIn();
         var created = poolShiftSlotService.create(
             scenario.poolId(),
@@ -90,7 +91,9 @@ class PoolShiftSlotIntegrationTest {
 
         poolShiftSlotService.delete(created.id());
 
-        assertTrue(poolShiftSlotService.listByPool(scenario.poolId()).isEmpty());
+        var listed = poolShiftSlotService.listByPool(scenario.poolId());
+        assertEquals(1, listed.size());
+        assertFalse(listed.getFirst().active());
     }
 
     @Test
@@ -135,6 +138,48 @@ class PoolShiftSlotIntegrationTest {
                 )
             )
         );
+    }
+
+    @Test
+    void rejectsDateSpecificExtraWithout48HoursNotice() {
+        var scenario = fixture.seedPoolWithRiderAndBusinessWithoutCheckIn();
+
+        assertThrows(
+            ar.edu.itba.backend.exception.ConflictException.class,
+            () -> poolShiftSlotService.create(
+                scenario.poolId(),
+                new PoolShiftSlotCreateDTO(
+                    null,
+                    LocalDate.now().plusDays(1),
+                    LocalTime.of(9, 0),
+                    LocalTime.of(11, 0),
+                    "Refuerzo",
+                    1,
+                    true
+                )
+            )
+        );
+    }
+
+    @Test
+    void allowsOvernightWeeklySlot() {
+        var scenario = fixture.seedPoolWithRiderAndBusinessWithoutCheckIn();
+
+        var created = poolShiftSlotService.create(
+            scenario.poolId(),
+            new PoolShiftSlotCreateDTO(
+                DayOfWeek.TUESDAY,
+                null,
+                LocalTime.of(20, 0),
+                LocalTime.of(2, 0),
+                "Noche",
+                1,
+                true
+            )
+        );
+
+        assertEquals(DayOfWeek.TUESDAY, created.dayOfWeek());
+        assertEquals(LocalTime.of(2, 0), created.endTime());
     }
 
     @Test

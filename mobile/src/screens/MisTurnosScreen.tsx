@@ -18,10 +18,10 @@ import { getCachedQuery } from '../services/query-cache';
 import { poolApi } from '../services/pool.service';
 import { locationService } from '../services/location.service';
 import { isWithinPoolRadius } from '../utils/geofence';
-import { formatShiftTime } from '../utils/shift-format';
+import { formatShiftTime, formatShiftWeekday } from '../utils/shift-format';
 import { useAuth } from '../contexts/AuthContext';
 import { useDeliverySync } from '../contexts/DeliverySyncContext';
-import ShiftDayTabs, { buildDayTabsFromDates } from '../components/ShiftDayTabs';
+import ShiftDayTabs, { buildDayTabsFromWeekdays } from '../components/ShiftDayTabs';
 import { riderUi } from '../theme/rider-ui';
 
 type Props = {
@@ -77,19 +77,19 @@ export default function MisTurnosScreen({ onBack }: Props) {
   });
 
   const dayTabs = useMemo(
-    () => buildDayTabsFromDates(bookings.map((b) => b.service_date)),
+    () => buildDayTabsFromWeekdays(bookings.map((b) => b.day_of_week)),
     [bookings]
   );
 
   const filteredBookings = useMemo(() => {
     if (dayKey === '__all__' || dayTabs.length <= 1) return bookings;
-    return bookings.filter((b) => b.service_date === dayKey);
+    return bookings.filter((b) => b.day_of_week === dayKey);
   }, [bookings, dayKey, dayTabs.length]);
 
   const cancel = (b: ShiftReservation) => {
     Alert.alert(
       'Cancelar turno',
-      `¿Cancelar el turno del ${new Date(b.service_date + 'T12:00:00').toLocaleDateString('es-AR')}?`,
+      `¿Cancelar tu suscripción de los ${formatShiftWeekday(b.day_of_week, b.service_date)} de ${formatShiftTime(b.start_time)} a ${formatShiftTime(b.end_time)}? Perdés también las semanas futuras.`,
       [
         { text: 'No', style: 'cancel' },
         {
@@ -140,11 +140,10 @@ export default function MisTurnosScreen({ onBack }: Props) {
         </View>
 
         <Text style={styles.cardDate}>
-          {new Date(item.service_date + 'T12:00:00').toLocaleDateString('es-AR', {
-            weekday: 'long',
-            day: 'numeric',
-            month: 'long',
-          })}
+          Todos los {formatShiftWeekday(item.day_of_week, item.service_date)}
+        </Text>
+        <Text style={styles.slotLabel}>
+          Próxima ocurrencia: {new Date(item.service_date + 'T12:00:00').toLocaleDateString('es-AR')}
         </Text>
         {item.slot_label ? <Text style={styles.slotLabel}>{item.slot_label}</Text> : null}
 
@@ -155,11 +154,13 @@ export default function MisTurnosScreen({ onBack }: Props) {
               void (async () => {
                 try {
                   const poolId = repartidor?.pool_id;
+                  const loc = await locationService.getCurrentLocation();
+                  if (!loc) {
+                    Alert.alert('Ubicación requerida', 'Necesitamos tu ubicación actual para iniciar el turno.');
+                    return;
+                  }
                   if (poolId) {
-                    const [pool, loc] = await Promise.all([
-                      poolApi.get(poolId),
-                      locationService.getCurrentLocation(),
-                    ]);
+                    const pool = await poolApi.get(poolId);
                     if (
                       loc &&
                       pool.center_latitude != null &&
@@ -179,7 +180,7 @@ export default function MisTurnosScreen({ onBack }: Props) {
                       return;
                     }
                   }
-                  await shiftApi.checkIn(item.id);
+                  await shiftApi.checkIn(item.id, loc);
                   await recargarRepartidor();
                   await load();
                 } catch (e) {
@@ -213,7 +214,7 @@ export default function MisTurnosScreen({ onBack }: Props) {
         )}
         {!item.checked_in_at && (
           <TouchableOpacity style={styles.cancelBtn} onPress={() => cancel(item)}>
-            <Text style={styles.cancelText}>Cancelar reserva</Text>
+            <Text style={styles.cancelText}>Cancelar suscripción</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -228,7 +229,7 @@ export default function MisTurnosScreen({ onBack }: Props) {
           <Text style={styles.back}>Volver</Text>
         </TouchableOpacity>
         <Text style={styles.title}>Gestionar turnos</Text>
-        <Text style={styles.sub}>Reservá, iniciá o cancelá tus franjas horarias.</Text>
+        <Text style={styles.sub}>Administrá tus compromisos semanales e iniciá el turno cuando corresponda.</Text>
         <TouchableOpacity
           style={styles.reserveBtn}
           onPress={() => router.push('/reservar-turno')}
@@ -264,7 +265,7 @@ export default function MisTurnosScreen({ onBack }: Props) {
               <Text style={styles.empty}>
                 {dayKey !== '__all__' && dayTabs.length > 1
                   ? 'No hay turnos este día.'
-                  : 'No tenés turnos reservados próximos.'}
+                  : 'No tenés suscripciones semanales activas.'}
               </Text>
             </View>
           }

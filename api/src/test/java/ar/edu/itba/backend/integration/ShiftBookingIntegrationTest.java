@@ -60,7 +60,7 @@ class ShiftBookingIntegrationTest {
 
     @Test
     void twoRidersBookSameSlotThirdGetsSlotFull() {
-        var scenario = fixture.seedPoolWithRiderAndBusiness();
+        var scenario = fixture.seedPoolWithRiderAndBusinessWithoutCheckIn();
         var slot = poolShiftSlotService.create(
             scenario.poolId(),
             new PoolShiftSlotCreateDTO(
@@ -73,7 +73,11 @@ class ShiftBookingIntegrationTest {
                 true
             )
         );
-        Rider r2 = fixture.addSecondRider(scenario.poolId(), PlanningIntegrationFixture.POOL_LAT, PlanningIntegrationFixture.POOL_LON);
+        Rider r2 = fixture.addSecondRiderWithoutCheckIn(
+            scenario.poolId(),
+            PlanningIntegrationFixture.POOL_LAT,
+            PlanningIntegrationFixture.POOL_LON
+        );
         Rider r3 = addThirdRider(scenario.poolId());
         entityManager.flush();
 
@@ -82,12 +86,12 @@ class ShiftBookingIntegrationTest {
 
         shiftReservationService.create(
             scenario.poolId(),
-            new ShiftReservationCreateDTO(scenario.riderId(), slot.id(), monday),
+            new ShiftReservationCreateDTO(scenario.riderId(), slot.id()),
             adminAuth
         );
         shiftReservationService.create(
             scenario.poolId(),
-            new ShiftReservationCreateDTO(r2.getId(), slot.id(), monday),
+            new ShiftReservationCreateDTO(r2.getId(), slot.id()),
             adminAuth
         );
 
@@ -95,7 +99,7 @@ class ShiftBookingIntegrationTest {
             SlotFullException.class,
             () -> shiftReservationService.create(
                 scenario.poolId(),
-                new ShiftReservationCreateDTO(r3.getId(), slot.id(), monday),
+                new ShiftReservationCreateDTO(r3.getId(), slot.id()),
                 adminAuth
             )
         );
@@ -126,7 +130,7 @@ class ShiftBookingIntegrationTest {
         var adminAuth = auth("admin-sub", "ROLE_ADMIN");
         var created = shiftReservationService.create(
             scenario.poolId(),
-            new ShiftReservationCreateDTO(scenario.riderId(), slot.id(), farFriday),
+            new ShiftReservationCreateDTO(scenario.riderId(), slot.id()),
             adminAuth
         );
 
@@ -167,14 +171,14 @@ class ShiftBookingIntegrationTest {
         var adminAuth = auth("admin-sub", "ROLE_ADMIN");
         var first = shiftReservationService.create(
             scenario.poolId(),
-            new ShiftReservationCreateDTO(scenario.riderId(), slot.id(), wednesday),
+            new ShiftReservationCreateDTO(scenario.riderId(), slot.id()),
             adminAuth
         );
         shiftReservationService.cancel(first.id(), adminAuth);
 
         var second = shiftReservationService.create(
             scenario.poolId(),
-            new ShiftReservationCreateDTO(scenario.riderId(), slot.id(), wednesday),
+            new ShiftReservationCreateDTO(scenario.riderId(), slot.id()),
             adminAuth
         );
         assertNotEquals(first.id(), second.id());
@@ -201,7 +205,7 @@ class ShiftBookingIntegrationTest {
         var adminAuth = auth("admin-sub", "ROLE_ADMIN");
         shiftReservationService.create(
             scenario.poolId(),
-            new ShiftReservationCreateDTO(scenario.riderId(), slot.id(), tuesday),
+            new ShiftReservationCreateDTO(scenario.riderId(), slot.id()),
             adminAuth
         );
 

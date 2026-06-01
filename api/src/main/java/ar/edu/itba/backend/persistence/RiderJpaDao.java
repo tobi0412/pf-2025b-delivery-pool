@@ -8,6 +8,7 @@ import java.time.LocalDateTime;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.Query;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.TypedQuery;
 import org.springframework.stereotype.Repository;
 
@@ -31,6 +32,17 @@ public class RiderJpaDao {
             return Optional.empty();
         }
         return Optional.of(found.get(0));
+    }
+
+    public Optional<Rider> findByIdForUpdate(long id) {
+        List<Rider> found = em.createQuery(
+                "SELECT r FROM Rider r WHERE r.id = :id",
+                Rider.class
+            )
+            .setParameter("id", id)
+            .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+            .getResultList();
+        return found.isEmpty() ? Optional.empty() : Optional.of(found.getFirst());
     }
 
     public Optional<Rider> findByAuthUserId(String authUserId) {

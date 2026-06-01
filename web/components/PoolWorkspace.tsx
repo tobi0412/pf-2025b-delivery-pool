@@ -69,6 +69,7 @@ export type ShiftReservationRow = {
   pool_id: number
   slot_id: number
   service_date: string
+  day_of_week: string | null
   start_time: string
   end_time: string
   slot_label: string | null

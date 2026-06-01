@@ -8,8 +8,8 @@ import {
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { ShiftSlotAvailability } from '../services/shift.service';
-import { formatShiftTime, shiftSlotKey } from '../utils/shift-format';
-import ShiftDayTabs, { buildDayTabsFromDates } from './ShiftDayTabs';
+import { formatShiftTime, formatShiftWeekday, shiftSlotKey } from '../utils/shift-format';
+import ShiftDayTabs, { buildDayTabsFromWeekdays } from './ShiftDayTabs';
 import { riderUi } from '../theme/rider-ui';
 
 type Props = {
@@ -20,27 +20,23 @@ type Props = {
 
 export default function ShiftSlotList({ slots, selected, onToggle }: Props) {
   const dayTabs = useMemo(
-    () => buildDayTabsFromDates(slots.map((s) => s.service_date)),
+    () => buildDayTabsFromWeekdays(slots.map((s) => s.day_of_week)),
     [slots]
   );
   const [dayKey, setDayKey] = useState('__all__');
 
   const visibleSlots = useMemo(() => {
     if (dayKey === '__all__' || dayTabs.length <= 1) return slots;
-    return slots.filter((s) => s.service_date === dayKey);
+    return slots.filter((s) => s.day_of_week === dayKey);
   }, [slots, dayKey, dayTabs.length]);
 
   if (slots.length === 0) {
-    return <Text style={styles.empty}>No hay franjas con cupo en este período.</Text>;
+    return <Text style={styles.empty}>No hay franjas con cupo disponibles.</Text>;
   }
 
   const dayHeading =
     dayKey !== '__all__' && dayTabs.length > 1
-      ? new Date(dayKey + 'T12:00:00').toLocaleDateString('es-AR', {
-          weekday: 'long',
-          day: 'numeric',
-          month: 'long',
-        })
+      ? formatShiftWeekday(dayKey)
       : null;
 
   return (
@@ -74,7 +70,12 @@ export default function ShiftSlotList({ slots, selected, onToggle }: Props) {
                       {s.label?.trim() ? s.label.trim() : 'Turno'}
                     </Text>
                     <Text style={styles.cardSubtitle}>
-                      {formatShiftTime(s.start_time)} – {formatShiftTime(s.end_time)}
+                      {formatShiftWeekday(s.day_of_week, s.service_date)} · {formatShiftTime(s.start_time)} – {formatShiftTime(s.end_time)}
+                    </Text>
+                    <Text style={styles.recurring}>
+                      {s.day_of_week
+                        ? 'Se repite todas las semanas'
+                        : `Cobertura puntual · ${new Date(s.service_date + 'T12:00:00').toLocaleDateString('es-AR')}`}
                     </Text>
                   </View>
                 </View>
@@ -135,6 +136,7 @@ const styles = StyleSheet.create({
   cardMain: { flex: 1 },
   cardTitle: { fontSize: 16, fontWeight: '700', color: riderUi.ink },
   cardSubtitle: { fontSize: 14, color: riderUi.inkMuted, marginTop: 4 },
+  recurring: { fontSize: 12, color: riderUi.accent, marginTop: 4, fontWeight: '600' },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#e2e8f0' },
   cardMeta: { fontSize: 13, color: riderUi.inkMuted },
 });

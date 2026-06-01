@@ -39,5 +39,5 @@ export type PoolJoinRequestCreateBody = {
 };
 
 export type PoolJoinRequestCompleteBody = {
-  reservation_requests: { slot_id: number; service_date: string }[];
+  reservation_requests: { slot_id: number }[];
 };

@@ -10,16 +10,20 @@ import ar.edu.itba.backend.model.Order;
 import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.model.Rider;
 import ar.edu.itba.backend.model.RiderHonorarioAdjustment;
+import ar.edu.itba.backend.model.ShiftReservation;
 import ar.edu.itba.backend.persistence.LiquidationJpaDao;
 import ar.edu.itba.backend.persistence.OrderJpaDao;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
 import ar.edu.itba.backend.persistence.RiderHonorarioAdjustmentJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
+import ar.edu.itba.backend.persistence.ShiftReservationJpaDao;
+import ar.edu.itba.backend.shifts.ShiftReservationTiming;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.math.RoundingMode;
 import java.util.List;
 
 @Service
@@ -31,19 +35,22 @@ public class HonorarioAdjustmentService {
     private final RiderJpaDao riderDao;
     private final OrderJpaDao orderDao;
     private final LiquidationJpaDao liquidationDao;
+    private final ShiftReservationJpaDao shiftReservationDao;
 
     public HonorarioAdjustmentService(
         RiderHonorarioAdjustmentJpaDao adjustmentDao,
         PoolJpaDao poolDao,
         RiderJpaDao riderDao,
         OrderJpaDao orderDao,
-        LiquidationJpaDao liquidationDao
+        LiquidationJpaDao liquidationDao,
+        ShiftReservationJpaDao shiftReservationDao
     ) {
         this.adjustmentDao = adjustmentDao;
         this.poolDao = poolDao;
         this.riderDao = riderDao;
         this.orderDao = orderDao;
         this.liquidationDao = liquidationDao;
+        this.shiftReservationDao = shiftReservationDao;
     }
 
     public HonorarioAdjustmentDTO createManual(long poolId, HonorarioAdjustmentCreateDTO dto) {
@@ -83,58 +90,109 @@ public class HonorarioAdjustmentService {
             .toList();
     }
 
+    public void recordShiftNoShow(Rider rider, Pool pool, ShiftReservation reservation) {
+        recordHalfShiftPenalty(rider, pool, reservation, HonorarioAdjustmentCode.SHIFT_NO_SHOW, "No-show turno");
+    }
+
+    /** Compatibilidad para ajustes históricos/manuales sin snapshot de ocurrencia. */
     public void recordShiftNoShow(Rider rider, Pool pool, long reservationId) {
-        BigDecimal amount = pool.getShiftNoShowPenaltyAmount();
-        if (amount == null || amount.signum() <= 0) {
-            return;
-        }
-        String ref = "reservation_id=" + reservationId;
-        if (adjustmentDao.existsByRiderCodeAndBookingReference(
-            rider.getId(),
-            HonorarioAdjustmentCode.SHIFT_NO_SHOW,
-            ref
-        )) {
-            return;
-        }
-        createAutomatic(
+        recordLegacyShiftPenalty(
             rider,
             HonorarioAdjustmentCode.SHIFT_NO_SHOW,
-            amount,
-            null,
-            "No-show turno " + ref
+            pool.getShiftNoShowPenaltyAmount(),
+            reservationId,
+            "No-show turno"
         );
     }
 
+    public void recordShiftLateCancel(Rider rider, Pool pool, ShiftReservation reservation) {
+        recordHalfShiftPenalty(rider, pool, reservation, HonorarioAdjustmentCode.SHIFT_LATE_CANCEL, "Cancelación tardía");
+    }
+
     public void recordShiftLateCancel(Rider rider, Pool pool, long reservationId) {
-        BigDecimal amount = pool.getShiftLateCancelPenaltyAmount();
-        if (amount == null || amount.signum() <= 0) {
+        recordLegacyShiftPenalty(
+            rider,
+            HonorarioAdjustmentCode.SHIFT_LATE_CANCEL,
+            pool.getShiftLateCancelPenaltyAmount(),
+            reservationId,
+            "Cancelación tardía"
+        );
+    }
+
+    private void recordLegacyShiftPenalty(
+        Rider rider,
+        HonorarioAdjustmentCode code,
+        BigDecimal amount,
+        long reservationId,
+        String label
+    ) {
+        if (amount == null || amount.signum() <= 0) return;
+        String ref = "reservation_id=" + reservationId;
+        if (adjustmentDao.existsByRiderCodeAndBookingReference(rider.getId(), code, ref)) return;
+        createAutomatic(rider, code, amount, null, label + " " + ref);
+    }
+
+    public void recordShiftEarlyCheckout(Rider rider, Pool pool, ShiftReservation reservation) {
+        recordHalfShiftPenalty(rider, pool, reservation, HonorarioAdjustmentCode.SHIFT_EARLY_CHECKOUT, "Check-out anticipado");
+    }
+
+    public void recordShiftActiveOrdersAtEnd(Rider rider, Pool pool, ShiftReservation reservation) {
+        recordHalfShiftPenalty(
+            rider,
+            pool,
+            reservation,
+            HonorarioAdjustmentCode.SHIFT_ACTIVE_ORDERS_AT_END,
+            "Pedidos activos al cierre"
+        );
+    }
+
+    private void recordHalfShiftPenalty(
+        Rider rider,
+        Pool pool,
+        ShiftReservation reservation,
+        HonorarioAdjustmentCode code,
+        String label
+    ) {
+        BigDecimal hourlyRate = pool.getHourlyRate();
+        if (hourlyRate == null || hourlyRate.signum() <= 0) {
             return;
         }
-        String ref = "reservation_id=" + reservationId;
+        BigDecimal hours = BigDecimal.valueOf(ShiftReservationTiming.scheduledMinutes(reservation))
+            .divide(BigDecimal.valueOf(60), 6, RoundingMode.HALF_UP);
+        BigDecimal amount = hourlyRate.multiply(hours)
+            .divide(BigDecimal.valueOf(2), 2, RoundingMode.HALF_UP);
+        String ref = "reservation_id=" + reservation.getId() + ",service_date=" + reservation.getServiceDate();
         if (adjustmentDao.existsByRiderCodeAndBookingReference(
             rider.getId(),
-            HonorarioAdjustmentCode.SHIFT_LATE_CANCEL,
+            code,
             ref
         )) {
             return;
         }
         createAutomatic(
             rider,
-            HonorarioAdjustmentCode.SHIFT_LATE_CANCEL,
+            code,
             amount,
             null,
-            "Cancelación tardía " + ref
+            label + " " + ref
         );
     }
 
     public void recordOrderAbandoned(Rider rider, Pool pool, Order order) {
-        if (!Boolean.TRUE.equals(pool.getPenalizeOrderAbandoned())) {
+        var activeShift = shiftReservationDao.findOpenCheckInForRider(rider.getId());
+        if (activeShift.isPresent()) {
+            recordHalfShiftPenalty(
+                rider,
+                pool,
+                activeShift.get(),
+                HonorarioAdjustmentCode.ORDER_ABANDONED,
+                "Pedido abandonado durante turno"
+            );
             return;
         }
+        if (!Boolean.TRUE.equals(pool.getPenalizeOrderAbandoned())) return;
         BigDecimal amount = pool.getOrderAbandonedPenaltyAmount();
-        if (amount == null || amount.signum() <= 0) {
-            return;
-        }
+        if (amount == null || amount.signum() <= 0) return;
         String ref = "order_id=" + order.getId();
         if (adjustmentDao.existsByRiderCodeAndBookingReference(
             rider.getId(),

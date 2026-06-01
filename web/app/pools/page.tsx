@@ -55,6 +55,17 @@ function formatKm(meters: number | null | undefined): string {
   return `${meters} m`
 }
 
+function argentinaIsoDate(date: Date): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Argentina/Buenos_Aires",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date)
+  const byType = Object.fromEntries(parts.map((part) => [part.type, part.value]))
+  return `${byType.year}-${byType.month}-${byType.day}`
+}
+
 export default function PoolsPage() {
   return (
     <Suspense
@@ -172,8 +183,8 @@ function PoolsPageContent() {
     historyFrom.setDate(historyFrom.getDate() - 30)
     const historyTo = new Date()
     historyTo.setDate(historyTo.getDate() + 30)
-    const fromIso = historyFrom.toISOString().slice(0, 10)
-    const toIso = historyTo.toISOString().slice(0, 10)
+    const fromIso = argentinaIsoDate(historyFrom)
+    const toIso = argentinaIsoDate(historyTo)
     for (const b of list) {
       if (b.pool_id && !seen.has(b.pool_id)) {
         seen.add(b.pool_id)

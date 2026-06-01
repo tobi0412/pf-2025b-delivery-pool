@@ -48,6 +48,11 @@ export default function PoolShiftSlotsAdminSection({
 }: Props) {
   const [busy, setBusy] = useState(false)
   const [slotForm, setSlotForm] = useState<SlotFormState>(defaultSlotForm())
+  const [extraForm, setExtraForm] = useState<SlotFormState>({
+    ...defaultSlotForm(),
+    days: [],
+    localDate: "",
+  })
 
   const loadShiftSlots = useCallback(async () => {
     const sr = await authFetch(`/api/pools/${poolId}/shift-slots`)
@@ -98,6 +103,69 @@ export default function PoolShiftSlotsAdminSection({
       }
       setSlotForm({ ...defaultSlotForm(), days: [...slotForm.days] })
       await loadShiftSlots()
+    } catch (e) {
+      onError(e instanceof Error ? e.message : "Error")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleCreateExtra = async () => {
+    const validationError = validateSlotForm(extraForm, false)
+    if (validationError || !extraForm.localDate) {
+      onError(validationError ?? "La fecha es obligatoria.")
+      return
+    }
+    const { startTime, endTime, label, max } = normalizeTimes(extraForm)
+    setBusy(true)
+    onError("")
+    try {
+      const res = await authFetch(`/api/pools/${poolId}/shift-slots`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          local_date: extraForm.localDate,
+          start_time: startTime,
+          end_time: endTime,
+          label,
+          max_motorcycles: max,
+          active: true,
+        }),
+      })
+      if (!res.ok) {
+        onError(await parseApiError(res, "No se pudo crear la franja extraordinaria"))
+        return
+      }
+      setExtraForm({ ...defaultSlotForm(), days: [], localDate: "" })
+      await loadShiftSlots()
+    } catch (e) {
+      onError(e instanceof Error ? e.message : "Error")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleCancelOccurrence = async (group: WeeklySlotGroup) => {
+    const serviceDate = prompt("Fecha a cancelar (AAAA-MM-DD). Debe avisarse con 48 h de anticipación.")
+    if (!serviceDate) return
+    const date = new Date(`${serviceDate}T12:00:00`)
+    const days = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"]
+    const slot = group.slots.find((candidate) => candidate.day_of_week === days[date.getDay()])
+    if (!slot) {
+      onError("La fecha elegida no corresponde a esta franja semanal.")
+      return
+    }
+    setBusy(true)
+    onError("")
+    try {
+      const res = await authFetch(`/api/shift-slots/${slot.id}/exceptions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ service_date: serviceDate, cancelled: true }),
+      })
+      if (!res.ok) {
+        onError(await parseApiError(res, "No se pudo cancelar la ocurrencia"))
+      }
     } catch (e) {
       onError(e instanceof Error ? e.message : "Error")
     } finally {
@@ -264,7 +332,7 @@ export default function PoolShiftSlotsAdminSection({
       : dayLabel(slot.day_of_week)
     if (
       !confirm(
-        `¿Borrar la franja del ${label} (${formatTime(slot.start_time)}–${formatTime(slot.end_time)})? Se eliminan también las reservas asociadas.`,
+        `¿Desactivar la franja del ${label} (${formatTime(slot.start_time)}–${formatTime(slot.end_time)})? El historial se conserva.`,
       )
     ) {
       return
@@ -290,7 +358,7 @@ export default function PoolShiftSlotsAdminSection({
     const name = group.label?.trim() || "Sin nombre"
     if (
       !confirm(
-        `¿Borrar la franja "${name}" (${formatTime(group.start_time)}–${formatTime(group.end_time)}, ${days})? Se eliminan también las reservas asociadas.`,
+        `¿Desactivar la franja "${name}" (${formatTime(group.start_time)}–${formatTime(group.end_time)}, ${days})? El historial se conserva.`,
       )
     ) {
       return
@@ -314,6 +382,7 @@ export default function PoolShiftSlotsAdminSection({
   }
 
   return (
+    <div className="space-y-6">
     <Tabs defaultValue="ALL" className="gap-4">
       <PoolTabsList className="gap-0.5">
         <PoolTabsTrigger value="ALL" className="px-2.5 py-1.5 text-xs">
@@ -346,10 +415,24 @@ export default function PoolShiftSlotsAdminSection({
               onDeleteSlot={(s) => void handleDeleteSlot(s)}
               onUpdateGroup={(g, form) => void handleUpdateGroup(g, form)}
               onUpdateException={(s, form) => void handleUpdateException(s, form)}
+              onCancelOccurrence={(group) => void handleCancelOccurrence(group)}
             />
           </TabsContent>
         ),
       )}
     </Tabs>
+      <section className="space-y-3 rounded-lg border border-dashed p-4">
+        <p className="text-sm font-semibold">Franja extraordinaria por fecha</p>
+        <p className="text-xs text-muted-foreground">Se crea únicamente para ese día. Requiere 48 h de anticipación.</p>
+        <div className="grid gap-3 sm:grid-cols-4">
+          <input className="rounded-md border bg-background px-3 py-2 text-sm" type="date" value={extraForm.localDate} onChange={(e) => setExtraForm({ ...extraForm, localDate: e.target.value })} />
+          <input className="rounded-md border bg-background px-3 py-2 text-sm" type="time" value={extraForm.start} onChange={(e) => setExtraForm({ ...extraForm, start: e.target.value })} />
+          <input className="rounded-md border bg-background px-3 py-2 text-sm" type="time" value={extraForm.end} onChange={(e) => setExtraForm({ ...extraForm, end: e.target.value })} />
+          <button className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50" disabled={busy} onClick={() => void handleCreateExtra()}>
+            Crear extraordinaria
+          </button>
+        </div>
+      </section>
+    </div>
   )
 }

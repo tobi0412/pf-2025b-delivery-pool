@@ -1,93 +1,83 @@
 # Turnos y planificación
 
-Integración entre **slots de trabajo**, **asignación automática** y **optimizador**. Complementa `honorario.md` §5 y `optimizador.md`.
+Integración entre suscripciones semanales, presencia operativa, asignación
+automática y honorarios.
 
 ---
 
-## 1. Modelo
+## 1. Modelo semanal
 
 | Entidad | Rol |
 |---------|-----|
-| `PoolShiftSlot` | Franja ofrecida por el pool (ej. mar 12:00–14:00) + `max_motorcycles` |
-| `ShiftReservation` | Reserva **activa** de una moto por instancia de slot (sin `status`; se borra al cerrar) |
-| `ShiftReservationEvent` | Historial append-only (`BOOKED`, `CANCELLED`, `NO_SHOW`, `COMPLETED`, …) |
-| check-in activo | Presencia operativa el día del slot (`checked_in_at` + sin `checked_out_at` en slot vigente) |
+| `PoolShiftSlot` | Franja semanal ofrecida por el pool, por ejemplo martes 20:00-02:00, con cupo |
+| `ShiftReservation` | Suscripción recurrente activa de una moto a una franja |
+| `ShiftReservationEvent` | Historial append-only de cada ocurrencia y sus instantes reales |
+| `PoolShiftSlotException` | Cancelación o cambio puntual de una ocurrencia, con 48 h de anticipación |
 
-Al **entrar al pool**, la moto **elige** en qué slots va a trabajar (grilla con cupo libre). Cambios → antelación (`SHIFT_CANCEL_NOTICE_HOURS`).
+La moto elige uno o más slots semanales. No elige fechas calendario. El backend
+expone `service_date` como próxima ocurrencia calculada o como snapshot histórico.
+
+Un turno nocturno pertenece al día de inicio: martes 20:00-02:00 se muestra,
+reserva y controla como martes aunque termine el miércoles.
 
 ---
 
-## 2. Filtro de candidatos (obligatorio)
+## 2. Horario operativo
 
-La planificación y el auto-assign **solo** consideran riders que:
+Todos los pools usan `America/Argentina/Buenos_Aires`, configurado globalmente
+con `OPERATIONAL_TIMEZONE`. Las reglas de día operativo, recurrencia y ventanas
+se evalúan en esa zona. Los instantes de auditoría se guardan en UTC.
 
-```
-booking ACTIVO en slot actual (fila en shift_reservations)
-  AND checked_in_at NOT NULL
+---
+
+## 3. Filtro de candidatos
+
+Planning y auto-assign solo consideran riders con:
+
+```text
+suscripción vigente en el slot actual
+  AND checked_in_at IS NOT NULL
   AND checked_out_at IS NULL
   AND active = true
   AND mismo pool
   AND NOT cash_settlement_blocked
 ```
 
-**No** se asigna a motos fuera de turno aunque estén activos en otro horario.
-
-El DTO expone `on_shift: boolean` (calculado) para mapa/web.
-
----
-
-## 3. Planificación por pool
-
-- Cada corrida de planning es **por `pool_id`**.
-- No hay planificación global 8–21: solo importa si **ahora** cae dentro de un slot reservado y cumplido.
-- Pools sin riders elegibles o sin `PENDING` → no-op barato.
-
-Disparadores (ver `optimizador.md` §6.3): eventos de pedido/rider + scheduler backup.
+No se asignan pedidos fuera de turno. Si un rider llega al fin programado con
+pedidos activos, continúa hasta cerrarlos; ese tiempo extra se paga.
 
 ---
 
-## 4. Límite de fin de slot (mejora)
+## 4. Check-in, cobertura y pérdida de cupo
 
-**Objetivo:** no asignar pedidos cuyo tiempo estimado de pickup + entrega **prolongue materialmente** el trabajo más allá del `slot.end`.
+| Situación | Resultado |
+|-----------|-----------|
+| Check-in manual | Desde 15 min antes, con ubicación fresca y dentro del geofence |
+| No-show luego de 10 min | Pierde toda la suscripción y se penaliza 50% del honorario programado |
+| Cobertura durante un hueco activo | La nueva moto toma la suscripción recurrente y entra con auto check-in sin geofence |
+| Cobertura con menos de 30 min restantes | La suscripción empieza la semana siguiente |
+| Check-out anticipado | Pierde la suscripción, cobra presencia real y recibe penalización |
+| Check-out anticipado con pedidos | Se rechaza hasta cerrar los pedidos |
+| Fin programado sin pedidos | Checkout automático |
+| Fin programado con pedidos | Continúa hasta cerrarlos; penalización y pago de tiempo real |
 
-**MVP:** filtro duro de §2.  
-**Fase 2:** al evaluar refill o asignación:
-
-\[
-\text{ETA\_fin} \leq \text{slot.end} + \text{SHIFT_END_SLACK_MINUTES}
-\]
-
-Si no cumple → el pedido queda para otro rider en slot o para otra corrida / otro slot.
-
-Métrica barata: haversine + tiempo de servicio; opcional routing (Geoapify) en refill.
-
----
-
-## 5. Cupo operativo vs cupo de slot
-
-| Concepto | Significado |
-|----------|-------------|
-| `max_motorcycles` | Cuántas motos **pueden reservar** ese slot |
-| `MAX_ACTIVE_ORDERS_PER_RIDER` | Cuántos pedidos activos puede llevar **a la vez** un rider que ya está trabajando |
-
-Son independientes: 2 motos en slot pueden tener cada una hasta N pedidos activos (refill conservador — `optimizador.md` §6.8).
+Los slots normales pueden tomarse en cualquier momento. Las cancelaciones o
+modificaciones puntuales de una única fecha y los slots extra requieren 48 h.
 
 ---
 
-## 6. Check-in / no-show
+## 5. Honorarios
 
-| Evento | Efecto asignación | Efecto honorario |
-|--------|-------------------|------------------|
-| Check-in OK (sin check-out) | Elegible | Horas del slot (`honorario.md` §3) |
-| No-show | No elegible | 0 h + penalización opcional |
-| Check-out en slot | No elegible | Prorrateo según presencia |
-
-Ver matriz N1–N7 en `honorario.md` §5.11.
+Se pagan horas y fracciones efectivamente trabajadas entre check-in y check-out,
+incluido overtime. Estar checked-in sin pedidos también cuenta. Incumplimientos
+como no-show, cancelación tardía, checkout anticipado o pedidos abandonados
+generan ajustes monetarios separados.
 
 ---
 
-## 7. Referencias
+## 6. Referencias
 
-- `pool-operativa.md` — no self-assign, no manual.
-- `optimizador.md` — batch, refill complejo.
-- `notificaciones.md` — aviso de slot y asignación.
+- `honorario.md` - liquidación.
+- `optimizador.md` - batch y refill.
+- `pool-operativa.md` - elegibilidad y asignación.
+- `notificaciones.md` - avisos operativos.

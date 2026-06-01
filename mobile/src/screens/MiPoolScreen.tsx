@@ -183,7 +183,7 @@ export default function MiPoolScreen({ onBack }: Props) {
       try {
         await repartidorApi.leavePool();
         poolApi.invalidatePoolCache(poolId);
-        shiftApi.invalidateBookingsCache();
+        shiftApi.invalidateReservationsCache();
         cerrarModalAbandonar();
         await recargarRepartidor();
         Alert.alert('Listo', 'Ya no pertenecés a este pool.');

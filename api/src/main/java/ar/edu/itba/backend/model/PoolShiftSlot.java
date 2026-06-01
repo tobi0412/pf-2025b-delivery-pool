@@ -1,5 +1,6 @@
 package ar.edu.itba.backend.model;
 
+import ar.edu.itba.backend.shifts.PoolLocalClock;
 import jakarta.persistence.*;
 
 import java.time.DayOfWeek;
@@ -51,7 +52,7 @@ public class PoolShiftSlot {
 
     @PrePersist
     void onCreate() {
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = PoolLocalClock.now(null);
         createdAt = now;
         updatedAt = now;
         if (active == null) {
@@ -61,7 +62,7 @@ public class PoolShiftSlot {
 
     @PreUpdate
     void onUpdate() {
-        updatedAt = LocalDateTime.now();
+        updatedAt = PoolLocalClock.now(null);
     }
 
     public Long getId() {

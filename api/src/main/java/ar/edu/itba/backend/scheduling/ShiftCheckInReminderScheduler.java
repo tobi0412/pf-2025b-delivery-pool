@@ -4,6 +4,7 @@ import ar.edu.itba.backend.model.ShiftReservation;
 import ar.edu.itba.backend.persistence.ShiftReservationJpaDao;
 import ar.edu.itba.backend.service.NotificationService;
 import ar.edu.itba.backend.shifts.config.ShiftsProperties;
+import ar.edu.itba.backend.shifts.PoolLocalClock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -38,7 +39,7 @@ public class ShiftCheckInReminderScheduler {
     @Transactional
     public void sendReminders() {
         int minutesBefore = shiftsProperties.getCheckInWindowMinutesBeforeStart();
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = PoolLocalClock.now(null);
         List<ShiftReservation> due = reservationDao.findNeedingCheckInReminder(now, minutesBefore);
         for (ShiftReservation reservation : due) {
             notificationService.notifyShiftCheckInReminder(reservation.getRider(), reservation);

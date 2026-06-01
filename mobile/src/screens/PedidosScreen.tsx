@@ -358,7 +358,7 @@ export default function PedidosScreen() {
       );
     },
     onShiftBookingsChange: () => {
-      shiftApi.invalidateBookingsCache();
+      shiftApi.invalidateReservationsCache();
       void cargarResumenTurnos({ force: true });
     },
   });

@@ -3,6 +3,7 @@ package ar.edu.itba.backend.persistence;
 import ar.edu.itba.backend.model.PoolShiftSlot;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import jakarta.persistence.LockModeType;
 import org.springframework.stereotype.Repository;
 
 import java.time.DayOfWeek;
@@ -32,6 +33,18 @@ public class PoolShiftSlotJpaDao {
                 PoolShiftSlot.class
             )
             .setParameter("id", id)
+            .setMaxResults(1)
+            .getResultList();
+        return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getFirst());
+    }
+
+    public Optional<PoolShiftSlot> findByIdForUpdate(long id) {
+        List<PoolShiftSlot> rows = em.createQuery(
+                "SELECT s FROM PoolShiftSlot s JOIN FETCH s.pool WHERE s.id = :id",
+                PoolShiftSlot.class
+            )
+            .setParameter("id", id)
+            .setLockMode(LockModeType.PESSIMISTIC_WRITE)
             .setMaxResults(1)
             .getResultList();
         return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getFirst());

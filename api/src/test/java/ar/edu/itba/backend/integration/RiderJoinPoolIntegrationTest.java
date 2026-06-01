@@ -92,7 +92,7 @@ class RiderJoinPoolIntegrationTest {
         riderService.joinPool(
             new RiderJoinPoolDTO(
                 invite.token(),
-                List.of(new ShiftReservationRequestDTO(slot.id(), wednesday)),
+                List.of(new ShiftReservationRequestDTO(slot.id())),
                 "1",
                 true
             ),
@@ -147,7 +147,7 @@ class RiderJoinPoolIntegrationTest {
         var adminAuth = adminAuth();
         var cancelled = shiftReservationService.create(
             scenario.poolId(),
-            new ShiftReservationCreateDTO(scenario.riderId(), slot.id(), thursday),
+            new ShiftReservationCreateDTO(scenario.riderId(), slot.id()),
             adminAuth
         );
         shiftReservationService.cancel(cancelled.id(), adminAuth);
@@ -165,7 +165,7 @@ class RiderJoinPoolIntegrationTest {
         riderService.joinPool(
             new RiderJoinPoolDTO(
                 invite.token(),
-                List.of(new ShiftReservationRequestDTO(slot.id(), thursday)),
+                List.of(new ShiftReservationRequestDTO(slot.id())),
                 "1",
                 true
             ),

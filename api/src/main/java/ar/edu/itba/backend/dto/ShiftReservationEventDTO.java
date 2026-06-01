@@ -4,7 +4,7 @@ import ar.edu.itba.backend.model.ShiftReservationEventType;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.time.LocalDate;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.time.LocalTime;
 
 public record ShiftReservationEventDTO(
@@ -19,7 +19,7 @@ public record ShiftReservationEventDTO(
     @JsonProperty("end_time") LocalTime endTime,
     @JsonProperty("slot_label") String slotLabel,
     @JsonProperty("event_type") ShiftReservationEventType eventType,
-    @JsonProperty("occurred_at") LocalDateTime occurredAt,
+    @JsonProperty("occurred_at") Instant occurredAt,
     @JsonProperty("metadata_json") String metadataJson
 ) {
 }

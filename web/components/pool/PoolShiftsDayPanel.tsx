@@ -44,7 +44,7 @@ export default function PoolShiftsDayPanel({
 
       {DAY_TABS.map((day) => {
         const bookings = shiftBookings.filter((b) =>
-          serviceDateMatchesDayFilter(b.service_date, day.value),
+          day.value === "ALL" || b.day_of_week === day.value,
         )
         const history = shiftHistory.filter((e) =>
           serviceDateMatchesDayFilter(e.service_date, day.value),
@@ -55,7 +55,7 @@ export default function PoolShiftsDayPanel({
             <PoolShiftSlotsList slots={shiftSlots} dayFilter={day.value} />
 
             <div className={poolSectionClass}>
-              <PoolSectionTitle icon={Clock}>Reservas activas</PoolSectionTitle>
+              <PoolSectionTitle icon={Clock}>Suscripciones semanales</PoolSectionTitle>
               <Separator />
               {bookings.length === 0 ? (
                 <p className="text-sm text-muted-foreground">Sin reservas activas para este día.</p>
@@ -66,7 +66,7 @@ export default function PoolShiftsDayPanel({
                       <span>
                         <span className="font-semibold">{b.rider_name}</span>
                         {" · "}
-                        {new Date(`${b.service_date}T12:00:00`).toLocaleDateString("es-AR")}{" "}
+                        {b.day_of_week ? DAY_OPTIONS.find((option) => option.value === b.day_of_week)?.label : "Puntual"}{" "}
                         {formatTime(b.start_time)}–{formatTime(b.end_time)}
                       </span>
                       <span
@@ -76,7 +76,7 @@ export default function PoolShiftsDayPanel({
                             : "bg-muted text-foreground"
                         }`}
                       >
-                        {b.checked_in ? "En curso" : "Reservado"}
+                        {b.checked_in ? "En curso" : "Suscripto"}
                         {b.checked_in_at ? " · check-in ✓" : ""}
                       </span>
                     </li>

@@ -46,7 +46,7 @@
 
 - **Siempre automática** por backend; comercio **no** asigna manual.
 - Rider **puede ver** `PENDING` pero **no** “tomar” pedidos en pool.
-- Candidato = mismo pool + **booking en slot actual** + **available** + filtros (geo, efectivo, cupo activos).
+- Candidato = mismo pool + **suscripción vigente con check-in activo** + filtros (efectivo, cupo activos).
 
 ### Turnos
 

@@ -5,10 +5,14 @@ export function formatShiftTime(t: string): string {
 }
 
 export function formatLocalDate(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Argentina/Buenos_Aires',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(d);
+  const byType = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${byType.year}-${byType.month}-${byType.day}`;
 }
 
 /** Fecha calendario local (no UTC) para comparar con service_date del API. */
@@ -19,10 +23,7 @@ export function todayLocalIso(): string {
 const CHECK_IN_WINDOW_MINUTES = 15;
 
 function slotDateTime(serviceDate: string, time: string): Date {
-  const [h, m, s] = time.split(':').map((x) => parseInt(x, 10));
-  const d = new Date(serviceDate + 'T12:00:00');
-  d.setHours(h || 0, m || 0, s || 0, 0);
-  return d;
+  return new Date(`${serviceDate}T${time.length === 5 ? `${time}:00` : time}-03:00`);
 }
 
 /** Alineado con app.shifts.check-in-window-minutes-before-start del backend. */
@@ -34,26 +35,43 @@ export function isWithinCheckInWindow(
 ): boolean {
   const start = slotDateTime(serviceDate, startTime);
   const end = slotDateTime(serviceDate, endTime);
+  if (end <= start) end.setDate(end.getDate() + 1);
   const earliest = new Date(start.getTime() - CHECK_IN_WINDOW_MINUTES * 60_000);
   return now >= earliest && now < end;
 }
 
-export function shiftSlotKey(s: Pick<ShiftSlotAvailability, 'slot_id' | 'service_date'>): string {
-  return `${s.slot_id}-${s.service_date}`;
+export function shiftSlotKey(s: { slot_id: number }): string {
+  return String(s.slot_id);
 }
 
 export function uniqueBookingRequests(
-  requests: { slot_id: number; service_date: string }[]
-): { slot_id: number; service_date: string }[] {
+  requests: { slot_id: number }[]
+): { slot_id: number }[] {
   const seen = new Set<string>();
-  const unique: { slot_id: number; service_date: string }[] = [];
+  const unique: { slot_id: number }[] = [];
   for (const req of requests) {
-    const key = `${req.slot_id}|${req.service_date}`;
+    const key = String(req.slot_id);
     if (seen.has(key)) continue;
     seen.add(key);
-    unique.push(req);
+    unique.push({ slot_id: req.slot_id });
   }
   return unique;
+}
+
+const DAY_LABELS: Record<string, string> = {
+  MONDAY: 'Lunes',
+  TUESDAY: 'Martes',
+  WEDNESDAY: 'Miércoles',
+  THURSDAY: 'Jueves',
+  FRIDAY: 'Viernes',
+  SATURDAY: 'Sábado',
+  SUNDAY: 'Domingo',
+};
+
+export function formatShiftWeekday(dayOfWeek: string | null | undefined, serviceDate?: string): string {
+  if (dayOfWeek && DAY_LABELS[dayOfWeek]) return DAY_LABELS[dayOfWeek];
+  if (!serviceDate) return 'Turno puntual';
+  return new Date(serviceDate + 'T12:00:00').toLocaleDateString('es-AR', { weekday: 'long' });
 }
 
 export function defaultAvailabilityRange(): { from: string; to: string } {

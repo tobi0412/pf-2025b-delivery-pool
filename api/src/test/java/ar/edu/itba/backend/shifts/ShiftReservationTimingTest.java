@@ -69,6 +69,22 @@ class ShiftReservationTimingTest {
         assertEqualsTime(slotStart.plusMinutes(10), graceEnd);
     }
 
+    @Test
+    void overnightSlotBelongsToItsStartingBusinessDay() {
+        LocalDate tuesday = LocalDate.of(2026, 5, 19);
+        PoolShiftSlot slot = slot(tuesday, LocalTime.of(20, 0), LocalTime.of(2, 0));
+
+        assertTrue(ShiftReservationTiming.isSlotInProgress(
+            slot,
+            tuesday,
+            LocalDateTime.of(tuesday.plusDays(1), LocalTime.of(1, 30))
+        ));
+        org.junit.jupiter.api.Assertions.assertEquals(
+            LocalDateTime.of(tuesday.plusDays(1), LocalTime.of(2, 0)),
+            ShiftReservationTiming.slotEnd(slot, tuesday)
+        );
+    }
+
     private static PoolShiftSlot slot(LocalDate date, LocalTime start, LocalTime end) {
         PoolShiftSlot slot = new PoolShiftSlot();
         slot.setDayOfWeek(date.getDayOfWeek());

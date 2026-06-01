@@ -59,14 +59,14 @@ public class NotificationService {
         if (token == null || token.isBlank()) {
             return;
         }
-        String slotLabel = reservation.getSlot() != null && reservation.getSlot().getLabel() != null
-            ? reservation.getSlot().getLabel()
+        String slotLabel = reservation.getScheduledLabel() != null
+            ? reservation.getScheduledLabel()
             : "tu turno";
         expoPushClient.sendMessages(List.of(
             new ExpoPushMessage(
                 token.trim(),
                 "Recordatorio de turno",
-                "Check-in en 15 min para " + slotLabel + " (" + reservation.getServiceDate() + ")",
+                "Tu turno comienza pronto: " + slotLabel + " (" + reservation.getServiceDate() + ")",
                 pushData("SHIFT_CHECK_IN_REMINDER", reservation.getId())
             )
         ));

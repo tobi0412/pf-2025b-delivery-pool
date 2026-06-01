@@ -93,7 +93,7 @@ class PoolJoinRequestRiderCompleteIntegrationTest {
             scenario.poolId(),
             created.id(),
             new PoolJoinRequestCompleteDTO(
-                List.of(new ShiftReservationRequestDTO(slot.id(), wednesday))
+                List.of(new ShiftReservationRequestDTO(slot.id()))
             ),
             riderAuth()
         );

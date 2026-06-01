@@ -44,19 +44,18 @@ Un rider recibe pedidos **solo si** cumple **todas** (ver `turnos-planificacion.
 
 1. Pertenece al **mismo pool** que el pedido.
 2. `active = true`.
-3. `available = true` (conectado / dispuesto a trabajar).
-4. **`RiderShiftBooking` vigente** para el slot horario actual (check-in según política).
-5. Pasa filtros duros: geocerca, efectivo, `cash_settlement_blocked = false`, cupo `MAX_ACTIVE_ORDERS_PER_RIDER`, etc.
+3. **`ShiftReservation` vigente** para el slot horario actual y check-in activo.
+4. Pasa filtros duros: efectivo, `cash_settlement_blocked = false`, cupo `MAX_ACTIVE_ORDERS_PER_RIDER`, etc.
 
-Si la moto no está en turno o no está available → **no se le asigna nada** (no está trabajando).
+Si la moto no está checked-in en su turno → **no se le asigna nada**.
 
 ---
 
-## 5. Cupos de slot vs motos available
+## 5. Cupos de slot vs motos checked-in
 
 - Cada moto **reserva slots** al unirse al pool (o después, con antelación).
 - `max_motorcycles` por slot = cupo de reservas, no “motos encendidas a la vez” sin booking.
-- Si hay 2 cupos y 5 motos `available` sin booking en ese slot → solo las **2 con reserva** compiten por asignación en esa franja.
+- Si hay 2 cupos y 5 motos en el pool sin suscripción a ese slot → solo las **2 suscriptas y checked-in** compiten por asignación en esa franja.
 - Cambio de turno → **con antelación** para liberar cupo a otra moto (`honorario.md` §5.4).
 
 ---

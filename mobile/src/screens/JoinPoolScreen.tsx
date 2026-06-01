@@ -12,7 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { shiftApi, ShiftSlotAvailability } from '../services/shift.service';
 import { useAuth } from '../contexts/AuthContext';
 import { formatAppError } from '../utils/errors';
-import { formatLocalDate, shiftSlotKey, uniqueBookingRequests } from '../utils/shift-format';
+import { formatLocalDate, formatShiftWeekday, uniqueBookingRequests } from '../utils/shift-format';
 
 type Props = {
   poolId: number;
@@ -26,7 +26,7 @@ function formatTime(t: string): string {
 }
 
 function slotKey(s: ShiftSlotAvailability): string {
-  return `${s.slot_id}-${s.service_date}`;
+  return String(s.slot_id);
 }
 
 export default function JoinPoolScreen({ poolId, invitationToken, onDone, onBack }: Props) {
@@ -51,7 +51,7 @@ export default function JoinPoolScreen({ poolId, invitationToken, onDone, onBack
       const fromStr = formatLocalDate(from);
       const toStr = formatLocalDate(to);
       const list = await shiftApi.availability(poolId, fromStr, toStr, invitationToken);
-      setSlots(list);
+      setSlots(list.filter((slot) => slot.day_of_week != null));
     } catch (e) {
       Alert.alert('Error', formatAppError(e));
     } finally {
@@ -87,7 +87,7 @@ export default function JoinPoolScreen({ poolId, invitationToken, onDone, onBack
       const requests = uniqueBookingRequests(
         slots
           .filter((s) => selected.has(slotKey(s)))
-          .map((s) => ({ slot_id: s.slot_id, service_date: s.service_date }))
+          .map((s) => ({ slot_id: s.slot_id }))
       );
       await shiftApi.joinPool(
         invitationToken,
@@ -116,14 +116,14 @@ export default function JoinPoolScreen({ poolId, invitationToken, onDone, onBack
         ) : null}
         <Text style={styles.title}>Elegí tus turnos</Text>
         <Text style={styles.sub}>
-          Seleccioná los bloques en los que vas a trabajar en la cooperativa (próximas 2 semanas).
+          Seleccioná tus compromisos semanales. Se mantienen activos hasta que los canceles.
         </Text>
       </View>
 
       {loading ? (
         <ActivityIndicator style={styles.loader} size="large" color="#667eea" />
       ) : slots.length === 0 ? (
-        <Text style={styles.empty}>No hay franjas con cupo en este período.</Text>
+        <Text style={styles.empty}>No hay franjas semanales con cupo disponibles.</Text>
       ) : (
         <ScrollView contentContainerStyle={styles.list}>
           {slots.map((s) => {
@@ -139,11 +139,7 @@ export default function JoinPoolScreen({ poolId, invitationToken, onDone, onBack
                   {s.label?.trim() ? s.label.trim() : 'Turno'}
                 </Text>
                 <Text style={styles.cardSubtitle}>
-                  {new Date(s.service_date + 'T12:00:00').toLocaleDateString('es-AR', {
-                    weekday: 'short',
-                    day: 'numeric',
-                    month: 'short',
-                  })}{' '}
+                  {formatShiftWeekday(s.day_of_week, s.service_date)}{' '}
                   {formatTime(s.start_time)}–{formatTime(s.end_time)}
                 </Text>
                 <Text style={styles.cardMeta}>

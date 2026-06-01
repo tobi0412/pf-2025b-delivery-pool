@@ -6,8 +6,8 @@ describe('shift-format', () => {
     expect(formatShiftTime('9:05')).toBe('9:05');
   });
 
-  it('genera clave única por slot y fecha', () => {
-    expect(shiftSlotKey({ slot_id: 3, service_date: '2026-05-20' })).toBe('3-2026-05-20');
+  it('genera clave recurrente por slot semanal', () => {
+    expect(shiftSlotKey({ slot_id: 3 })).toBe('3');
   });
 
   it('rango de disponibilidad cubre 14 días', () => {
@@ -21,13 +21,13 @@ describe('shift-format', () => {
   it('elimina requests duplicados de reserva', () => {
     expect(
       uniqueBookingRequests([
-        { slot_id: 1, service_date: '2026-05-20' },
-        { slot_id: 1, service_date: '2026-05-20' },
-        { slot_id: 2, service_date: '2026-05-20' },
+        { slot_id: 1 },
+        { slot_id: 1 },
+        { slot_id: 2 },
       ])
     ).toEqual([
-      { slot_id: 1, service_date: '2026-05-20' },
-      { slot_id: 2, service_date: '2026-05-20' },
+      { slot_id: 1 },
+      { slot_id: 2 },
     ]);
   });
 });

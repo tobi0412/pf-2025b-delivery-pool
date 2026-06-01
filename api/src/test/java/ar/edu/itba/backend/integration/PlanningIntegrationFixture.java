@@ -14,6 +14,7 @@ import ar.edu.itba.backend.persistence.PoolJpaDao;
 import ar.edu.itba.backend.persistence.PoolShiftSlotJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
 import ar.edu.itba.backend.persistence.ShiftReservationJpaDao;
+import ar.edu.itba.backend.shifts.PoolLocalClock;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -186,6 +187,15 @@ public class PlanningIntegrationFixture {
 
     @Transactional
     public Rider addSecondRider(long poolId, double lat, double lon) {
+        return addSecondRider(poolId, lat, lon, true);
+    }
+
+    @Transactional
+    public Rider addSecondRiderWithoutCheckIn(long poolId, double lat, double lon) {
+        return addSecondRider(poolId, lat, lon, false);
+    }
+
+    private Rider addSecondRider(long poolId, double lat, double lon, boolean withCheckedInShift) {
         long n = SEQ.incrementAndGet();
         Pool pool = poolDao.findById(poolId).orElseThrow();
         Rider rider = new Rider();
@@ -202,14 +212,16 @@ public class PlanningIntegrationFixture {
         rider.setLocationUpdatedAt(LocalDateTime.now());
         rider.setPool(pool);
         riderDao.create(rider);
-        ensureRiderOnShift(poolId, rider.getId());
+        if (withCheckedInShift) {
+            ensureRiderOnShift(poolId, rider.getId());
+        }
         return rider;
     }
 
     /** Slot activo hoy + reserva con check-in para elegibilidad de planning. */
     @Transactional
     public void ensureRiderOnShift(long poolId, long riderId) {
-        LocalDate today = LocalDate.now();
+        LocalDate today = PoolLocalClock.today(null);
         Pool pool = poolDao.findById(poolId).orElseThrow();
         Rider rider = riderDao.findById(riderId).orElseThrow();
 
@@ -227,7 +239,7 @@ public class PlanningIntegrationFixture {
         reservation.setRider(rider);
         reservation.setSlot(slot);
         reservation.setServiceDate(today);
-        reservation.setCheckedInAt(LocalDateTime.now());
+        reservation.setCheckedInAt(PoolLocalClock.now(null));
         reservationDao.save(reservation);
     }
 

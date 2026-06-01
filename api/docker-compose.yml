@@ -13,6 +13,7 @@ services:
       - ../.env
     environment:
       SPRING_JPA_HIBERNATE_DDL_AUTO: ${SPRING_JPA_HIBERNATE_DDL_AUTO:-update}
+      OPERATIONAL_TIMEZONE: ${OPERATIONAL_TIMEZONE:-America/Argentina/Buenos_Aires}
       CASH_COMPENSATION_STORAGE: ${CASH_COMPENSATION_STORAGE:-local}
       CASH_COMPENSATION_LOCAL_STORAGE_PATH: /data/cash-compensation-proofs
     ports:

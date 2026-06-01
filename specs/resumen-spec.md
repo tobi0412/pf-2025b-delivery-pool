@@ -78,7 +78,7 @@ Alcance vs informe PDF: [`documentacion/informe-alcance.md`](../documentacion/in
 
 | Área | Ubicación |
 |------|-----------|
-| API turnos / check-in | `RiderShiftBookingService`, `ShiftNoShowScheduler` |
+| API turnos / check-in | `ShiftReservationService`, `ShiftNoShowScheduler`, `ShiftAutoCheckoutScheduler` |
 | Auto-assign | `PoolAutoAssignmentService`, `RiderAssignmentEligibilityService` |
 | Honorarios | `HonorarioService`, `LiquidationService.close` |
 | Mobile rider | `PedidosScreen`, `MisTurnosScreen`, `JoinPoolScreen`, `supabase-realtime.service.ts` |
@@ -90,7 +90,7 @@ Alcance vs informe PDF: [`documentacion/informe-alcance.md`](../documentacion/in
 
 ## Config relevante (`.env` / properties)
 
-- `POOL_ENFORCE_SHIFT_ON_ASSIGN=true` — exige turno + check-in para assign (prod).
+- El filtro de turno + check-in para assign es obligatorio.
 - `GEOAPIFY` / `app.geoapify.api-key` — geocode al crear pedido.
 - Supabase URL/anon key — auth + realtime en web/mobile.
 - Expo push — token en rider vía `PATCH /api/riders/me/push-token`.

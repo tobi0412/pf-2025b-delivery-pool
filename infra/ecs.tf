@@ -15,6 +15,7 @@ locals {
       { name = "SPRING_DATASOURCE_USERNAME", value = var.database_username },
       { name = "SPRING_DATASOURCE_PASSWORD", value = var.database_password },
       { name = "SPRING_JPA_HIBERNATE_DDL_AUTO", value = "validate" },
+      { name = "OPERATIONAL_TIMEZONE", value = "America/Argentina/Buenos_Aires" },
       { name = "SUPABASE_URL", value = local.supabase_url_effective },
       { name = "SUPABASE_ANON_KEY", value = local.supabase_anon_key_effective },
       { name = "SUPABASE_SERVICE_ROLE_KEY", value = local.supabase_service_role_key_effective },

@@ -20,7 +20,7 @@ import java.util.Map;
 
 /**
  * Elimina plantillas de franja duplicadas exactas (mismo pool, día/fecha, horario, etiqueta y cupo).
- * Conserva el registro de menor id y borra reservas asociadas a los duplicados descartados.
+ * Conserva el registro de menor id y desactiva duplicados sin destruir historial.
  */
 @Service
 public class PoolShiftSlotCleanupService {
@@ -61,6 +61,9 @@ public class PoolShiftSlotCleanupService {
         List<PoolShiftSlot> all = slotDao.findAllOrderedById();
         Map<String, List<PoolShiftSlot>> groups = new LinkedHashMap<>();
         for (PoolShiftSlot slot : all) {
+            if (!Boolean.TRUE.equals(slot.getActive())) {
+                continue;
+            }
             groups.computeIfAbsent(exactDuplicateKey(slot), k -> new ArrayList<>()).add(slot);
         }
 
@@ -73,8 +76,8 @@ public class PoolShiftSlotCleanupService {
             for (int i = 1; i < duplicates.size(); i++) {
                 PoolShiftSlot duplicate = duplicates.get(i);
                 reservationDao.deleteAllBySlotId(duplicate.getId());
-                eventDao.deleteAllBySlotId(duplicate.getId());
-                slotDao.deleteById(duplicate.getId());
+                duplicate.setActive(false);
+                slotDao.merge(duplicate);
                 removed++;
             }
         }

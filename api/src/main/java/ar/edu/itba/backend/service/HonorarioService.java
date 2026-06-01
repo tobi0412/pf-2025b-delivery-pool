@@ -19,12 +19,14 @@ import ar.edu.itba.backend.persistence.RiderHonorarioAdjustmentJpaDao;
 import ar.edu.itba.backend.persistence.ShiftReservationEventJpaDao;
 import ar.edu.itba.backend.persistence.ShiftReservationJpaDao;
 import ar.edu.itba.backend.util.DisplayNames;
+import ar.edu.itba.backend.shifts.PoolLocalClock;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -36,8 +38,8 @@ import java.util.Map;
 @Service
 public class HonorarioService {
 
-    /** Política H1: horas del slot cumplido. */
-    private static final String HOUR_POLICY = "H1";
+    /** Política H2: presencia real entre check-in y check-out, incluyendo fracciones de hora. */
+    private static final String HOUR_POLICY = "H2_REAL_PRESENCE";
 
     /** Fallback B2 cuando Σ n_b = 0: repartir tramo dinámico en partes iguales entre comercios activos. */
     public static final String DYNAMIC_FALLBACK_EQUAL = "EQUAL_SPLIT_WHEN_NO_DELIVERIES";
@@ -164,7 +166,12 @@ public class HonorarioService {
         Map<Long, RiderAccumulator> byRider = new LinkedHashMap<>();
         for (ShiftReservationEvent event : eventJpaDao.findBillableCompletedInPoolBetween(poolId, periodStart, periodEnd)) {
             Rider rider = event.getRider();
-            BigDecimal hours = slotHours(event.getSlot());
+            BigDecimal hours = presenceHours(
+                event.getPresenceStartedAt(),
+                event.getPresenceEndedAt(),
+                periodStart,
+                periodEnd
+            );
             RiderAccumulator acc = byRider.computeIfAbsent(rider.getId(), id -> new RiderAccumulator(rider));
             acc.addHours(hours);
             acc.incrementSlots();
@@ -174,7 +181,12 @@ public class HonorarioService {
                 continue;
             }
             Rider rider = reservation.getRider();
-            BigDecimal hours = slotHours(reservation.getSlot());
+            BigDecimal hours = presenceHours(
+                PoolLocalClock.toInstant(reservation.getCheckedInAt()),
+                PoolLocalClock.instant(),
+                periodStart,
+                periodEnd
+            );
             RiderAccumulator acc = byRider.computeIfAbsent(rider.getId(), id -> new RiderAccumulator(rider));
             acc.addHours(hours);
             acc.incrementSlots();
@@ -368,8 +380,30 @@ public class HonorarioService {
 
     static BigDecimal slotHours(PoolShiftSlot slot) {
         long minutes = Duration.between(slot.getStartTime(), slot.getEndTime()).toMinutes();
+        if (minutes <= 0) {
+            minutes += 24 * 60;
+        }
         return BigDecimal.valueOf(minutes)
             .divide(BigDecimal.valueOf(60), HOUR_SCALE, RoundingMode.HALF_UP);
+    }
+
+    static BigDecimal presenceHours(
+        Instant presenceStart,
+        Instant presenceEnd,
+        LocalDateTime periodStart,
+        LocalDateTime periodEnd
+    ) {
+        Instant from = presenceStart.isAfter(PoolLocalClock.toInstant(periodStart))
+            ? presenceStart
+            : PoolLocalClock.toInstant(periodStart);
+        Instant to = presenceEnd.isBefore(PoolLocalClock.toInstant(periodEnd))
+            ? presenceEnd
+            : PoolLocalClock.toInstant(periodEnd);
+        if (!from.isBefore(to)) {
+            return BigDecimal.ZERO.setScale(HOUR_SCALE, RoundingMode.HALF_UP);
+        }
+        return BigDecimal.valueOf(Duration.between(from, to).toSeconds())
+            .divide(BigDecimal.valueOf(3600), HOUR_SCALE, RoundingMode.HALF_UP);
     }
 
     private static BigDecimal money(BigDecimal value) {

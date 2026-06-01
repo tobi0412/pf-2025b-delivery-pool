@@ -96,6 +96,10 @@ export default function RiderShiftTurnoCard({ poolId, onShiftChanged }: Props) {
         poolApi.get(poolId),
         locationService.getCurrentLocation(),
       ]);
+      if (!loc) {
+        Alert.alert('Ubicación requerida', 'Necesitamos tu ubicación actual para iniciar el turno.');
+        return;
+      }
       if (
         loc &&
         pool.center_latitude != null &&
@@ -114,7 +118,7 @@ export default function RiderShiftTurnoCard({ poolId, onShiftChanged }: Props) {
         );
         return;
       }
-      await shiftApi.checkIn(b.id);
+      await shiftApi.checkIn(b.id, loc);
       await load({ force: true });
       onShiftChanged?.();
       Alert.alert('Turno iniciado', 'Ya podés recibir asignaciones del pool.');

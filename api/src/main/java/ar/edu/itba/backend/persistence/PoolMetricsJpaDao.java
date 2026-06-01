@@ -252,8 +252,7 @@ public class PoolMetricsJpaDao {
         Long n = em.createQuery(
                 """
                 SELECT COUNT(e) FROM ShiftReservationEvent e
-                JOIN e.slot s
-                WHERE s.pool.id = :pid
+                WHERE e.poolId = :pid
                   AND e.eventType = :eventType
                   AND e.serviceDate >= :from AND e.serviceDate <= :to
                 """,

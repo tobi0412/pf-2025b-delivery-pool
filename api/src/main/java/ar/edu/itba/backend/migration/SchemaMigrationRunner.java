@@ -6,9 +6,13 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.beans.factory.InitializingBean;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import javax.sql.DataSource;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -17,7 +21,7 @@ import java.util.List;
  */
 @Component
 @ConditionalOnProperty(name = "app.db.schema-migrations.enabled", havingValue = "true", matchIfMissing = true)
-public class SchemaMigrationRunner {
+public class SchemaMigrationRunner implements InitializingBean {
 
     private static final Logger log = LoggerFactory.getLogger(SchemaMigrationRunner.class);
 
@@ -32,20 +36,48 @@ public class SchemaMigrationRunner {
         "V009__shedlock.sql",
         "V010__rider_payouts.sql",
         "V011__liquidation_payment_proofs.sql",
-        "V012__daily_cash_compensation_always_on.sql"
+        "V012__daily_cash_compensation_always_on.sql",
+        "V013__weekly_shift_subscriptions.sql"
     );
 
     private final JdbcTemplate jdbcTemplate;
     private final SqlMigrationExecutor sqlMigrationExecutor;
+    private final TransactionTemplate transactionTemplate;
+    private final String ddlAuto;
 
-    public SchemaMigrationRunner(JdbcTemplate jdbcTemplate, SqlMigrationExecutor sqlMigrationExecutor) {
-        this.jdbcTemplate = jdbcTemplate;
-        this.sqlMigrationExecutor = sqlMigrationExecutor;
+    public SchemaMigrationRunner(
+        DataSource dataSource,
+        @Value("${spring.jpa.hibernate.ddl-auto:create}") String ddlAuto
+    ) {
+        this.jdbcTemplate = new JdbcTemplate(dataSource);
+        this.sqlMigrationExecutor = new SqlMigrationExecutor(jdbcTemplate);
+        this.transactionTemplate = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
+        this.ddlAuto = ddlAuto;
+    }
+
+    /**
+     * En producción Hibernate usa validate: las migraciones deben correr antes de construir JPA.
+     * Con create/update se mantienen en ApplicationReady para que exista el esquema base.
+     */
+    @Override
+    public void afterPropertiesSet() {
+        if (requiresPreJpaMigration()) {
+            migrate();
+        }
     }
 
     @EventListener(ApplicationReadyEvent.class)
-    @Transactional
+    public void migrateAfterStartup() {
+        if (!requiresPreJpaMigration()) {
+            migrate();
+        }
+    }
+
     public void migrate() {
+        transactionTemplate.executeWithoutResult(status -> migrateInTransaction());
+    }
+
+    private void migrateInTransaction() {
         ensureMigrationsTable();
         for (String file : MIGRATIONS) {
             String version = file.substring(0, file.indexOf("__"));
@@ -60,6 +92,10 @@ public class SchemaMigrationRunner {
             markApplied(version);
             log.info("schema_migration: {} done", version);
         }
+    }
+
+    private boolean requiresPreJpaMigration() {
+        return "validate".equalsIgnoreCase(ddlAuto);
     }
 
     private void ensureMigrationsTable() {

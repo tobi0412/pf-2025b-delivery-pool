@@ -4,7 +4,7 @@ Documento de diseño **y referencia del algoritmo implementado** en el backend (
 
 **Lectura recomendada:** §12 describe el flujo completo tal como corre en código; §4–§8 son políticas y parámetros; §6.8 refill; §7.1 puertos.
 
-**Decisiones de producto vinculadas:** asignación **siempre automática** (`pool-operativa.md`), candidatos solo con **booking en slot actual + available** (`turnos-planificacion.md`), **refill complejo** (`pedidos-y-ventanas.md`), geocode obligatorio (`geocoding.md`). Índice: `guide.md`.
+**Decisiones de producto vinculadas:** asignación **siempre automática** (`pool-operativa.md`), candidatos solo con **suscripción vigente + check-in activo** (`turnos-planificacion.md`), **refill complejo** (`pedidos-y-ventanas.md`), geocode obligatorio (`geocoding.md`). Índice: `guide.md`.
 
 ---
 
@@ -154,14 +154,14 @@ No hace falta que haya un solo pedido globalmente: basta **pool por pool**. Pool
 
 **Obligatorio (producto):**
 
-- `active == true`, `available == true` (conectado / trabajando).
-- **`RiderShiftBooking` vigente** para el slot horario actual + check-in según política (`POOL_ENFORCE_SHIFT_ON_ASSIGN`).
+- `active == true`.
+- **`ShiftReservation` vigente** para el slot horario actual + check-in activo.
 - `cashSettlementBlocked == false`.
 - Mismo `pool` que el pedido.
 - Pedido con **coords persistidas** (`geocoding.md`).
 - Geocerca, efectivo, etc. (`OrderService.assignRider`).
 
-Si la moto no está en turno o no está available → **no se le asigna** (no está trabajando).
+Si la moto no está checked-in en su turno → **no se le asigna**.
 
 **Capacidad:** **refill complejo** con `MAX_ACTIVE_ORDERS_PER_RIDER` > 1 y reglas §6.8 (`pedidos-y-ventanas.md`). No es política “un solo pedido” en MVP.
 
@@ -406,7 +406,7 @@ Por cada `poolId`:
 
 1. **Lock** exclusivo (`PoolAssignmentLock`) tras eventos (pedido READY, rider disponible, entrega) y **scheduler** de respaldo (~60 s).
 2. Si `AUTO_ASSIGN_ENABLED=false` → no-op.
-3. Condición: al menos un pedido **READY** con destino geocodificado y al menos un rider **elegible** (`RiderAssignmentEligibilityService`: `active`, `available`, mismo pool, sin bloqueo de efectivo; si `POOL_ENFORCE_SHIFT_ON_ASSIGN`, booking con check-in en slot actual).
+3. Condición: al menos un pedido **READY** con destino geocodificado y al menos un rider **elegible** (`RiderAssignmentEligibilityService`: `active`, mismo pool, sin bloqueo de efectivo, suscripción vigente y check-in activo).
 
 La web **no** dispara asignación masiva; opcional `POST /pools/{id}/planning/run` (ADMIN).
 

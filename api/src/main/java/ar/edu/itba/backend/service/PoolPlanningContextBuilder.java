@@ -67,10 +67,9 @@ public class PoolPlanningContextBuilder {
                 LocalDateTime now = PoolLocalClock.now(riderPool);
                 slotEndByRider = new java.util.HashMap<>();
                 for (var reservation : reservationJpaDao.findCheckedInActiveForPool(poolId, now)) {
-                    var slot = reservation.getSlot();
                     slotEndByRider.put(
                         reservation.getRider().getId(),
-                        LocalDateTime.of(reservation.getServiceDate(), slot.getEndTime())
+                        ar.edu.itba.backend.shifts.ShiftReservationTiming.slotEnd(reservation)
                     );
                 }
             }

@@ -27,6 +27,23 @@ export function buildDayTabsFromDates(dates: string[]): ShiftDayTab[] {
   });
 }
 
+const WEEKDAYS = [
+  ['MONDAY', 'Lun'],
+  ['TUESDAY', 'Mar'],
+  ['WEDNESDAY', 'Mié'],
+  ['THURSDAY', 'Jue'],
+  ['FRIDAY', 'Vie'],
+  ['SATURDAY', 'Sáb'],
+  ['SUNDAY', 'Dom'],
+] as const;
+
+export function buildDayTabsFromWeekdays(days: (string | null | undefined)[]): ShiftDayTab[] {
+  const present = new Set(days.filter((day): day is string => Boolean(day)));
+  return WEEKDAYS
+    .filter(([key]) => present.has(key))
+    .map(([key, label]) => ({ key, label }));
+}
+
 export default function ShiftDayTabs({
   tabs,
   selectedKey,

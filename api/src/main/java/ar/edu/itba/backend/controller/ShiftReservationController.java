@@ -4,6 +4,7 @@ import ar.edu.itba.backend.dto.ShiftReservationCreateDTO;
 import ar.edu.itba.backend.dto.ShiftReservationDTO;
 import ar.edu.itba.backend.dto.ShiftReservationEventDTO;
 import ar.edu.itba.backend.dto.ShiftSlotAvailabilityDTO;
+import ar.edu.itba.backend.dto.ShiftCheckInDTO;
 import ar.edu.itba.backend.service.ShiftReservationService;
 import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -61,6 +62,16 @@ public class ShiftReservationController {
         return ResponseEntity.ok(shiftReservationService.create(poolId, dto, authentication));
     }
 
+    @PostMapping("/api/pools/{poolId}/shift-reservations/bulk")
+    @PreAuthorize("hasRole('RIDER') or @poolAuthz.canUpdatePool(authentication, #poolId)")
+    public ResponseEntity<List<ShiftReservationDTO>> createAll(
+        @PathVariable long poolId,
+        @Valid @RequestBody List<ShiftReservationCreateDTO> requests,
+        org.springframework.security.core.Authentication authentication
+    ) {
+        return ResponseEntity.ok(shiftReservationService.createAll(poolId, requests, authentication));
+    }
+
     @DeleteMapping("/api/shift-reservations/{id}")
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<ShiftReservationEventDTO> cancel(
@@ -74,9 +85,15 @@ public class ShiftReservationController {
     @PreAuthorize("hasRole('RIDER') or isAuthenticated()")
     public ResponseEntity<ShiftReservationDTO> checkIn(
         @PathVariable long id,
+        @RequestBody(required = false) ShiftCheckInDTO dto,
         org.springframework.security.core.Authentication authentication
     ) {
-        return ResponseEntity.ok(shiftReservationService.checkIn(id, authentication));
+        return ResponseEntity.ok(shiftReservationService.checkIn(
+            id,
+            dto != null ? dto.latitude() : null,
+            dto != null ? dto.longitude() : null,
+            authentication
+        ));
     }
 
     @PostMapping("/api/shift-reservations/{id}/check-out")

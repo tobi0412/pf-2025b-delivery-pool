@@ -72,9 +72,9 @@ export default function ReservarTurnoScreen({ onBack, onDone }: Props) {
       const requests = uniqueBookingRequests(
         slots
           .filter((s) => selected.has(shiftSlotKey(s)))
-          .map((s) => ({ slot_id: s.slot_id, service_date: s.service_date }))
+          .map((s) => ({ slot_id: s.slot_id }))
       );
-      await shiftApi.createBookings(poolId, requests);
+      await shiftApi.createReservations(poolId, requests);
       Alert.alert('Listo', 'Turnos reservados correctamente.');
       onDone();
     } catch (e) {
@@ -108,7 +108,7 @@ export default function ReservarTurnoScreen({ onBack, onDone }: Props) {
         </TouchableOpacity>
         <Text style={styles.title}>Reservar turno</Text>
         <Text style={styles.sub}>
-          Elegí bloques en las próximas 2 semanas. Usá las pestañas por día para filtrar.
+          Elegí tus franjas semanales. La reserva se repite hasta que la canceles.
         </Text>
         {selected.size > 0 ? (
           <View style={styles.selectionPill}>

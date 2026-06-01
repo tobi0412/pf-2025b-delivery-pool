@@ -44,6 +44,7 @@ type Props = {
   onDeleteSlot?: (slot: ShiftSlotRow) => void
   onUpdateGroup?: (group: WeeklySlotGroup, form: SlotFormState) => void
   onUpdateException?: (slot: ShiftSlotRow, form: SlotFormState) => void
+  onCancelOccurrence?: (group: WeeklySlotGroup) => void
 }
 
 function SlotFormFields({
@@ -175,6 +176,7 @@ export default function PoolShiftSlotsList({
   onDeleteSlot,
   onUpdateGroup,
   onUpdateException,
+  onCancelOccurrence,
 }: Props) {
   const form = slotForm ?? defaultSlotForm()
   const [editingGroupId, setEditingGroupId] = useState<number | null>(null)
@@ -292,6 +294,9 @@ export default function PoolShiftSlotsList({
                           </Button>
                           <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => onToggleGroup?.(group.slots)}>
                             {paused ? "Reanudar" : "Pausar"}
+                          </Button>
+                          <Button type="button" size="sm" variant="ghost" className="h-8 px-2 text-xs" disabled={busy} onClick={() => onCancelOccurrence?.(group)}>
+                            Cancelar fecha
                           </Button>
                           <Button type="button" size="sm" variant="ghost" className="h-8 px-2 text-xs text-destructive hover:text-destructive" disabled={busy} onClick={() => onDeleteGroup?.(group)}>
                             Borrar

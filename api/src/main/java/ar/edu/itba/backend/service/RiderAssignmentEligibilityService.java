@@ -11,9 +11,7 @@ import ar.edu.itba.backend.persistence.ShiftReservationJpaDao;
 import ar.edu.itba.backend.shifts.PoolLocalClock;
 import org.springframework.stereotype.Service;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -88,13 +86,7 @@ public class RiderAssignmentEligibilityService {
         if (reservation.getCheckedInAt() == null || reservation.getCheckedOutAt() != null) {
             return false;
         }
-        PoolShiftSlot slot = reservation.getSlot();
-        LocalDate serviceDate = reservation.getServiceDate();
-        if (!serviceDate.equals(poolNow.toLocalDate())) {
-            return false;
-        }
-        LocalTime currentTime = poolNow.toLocalTime();
-        return !slot.getStartTime().isAfter(currentTime) && slot.getEndTime().isAfter(currentTime);
+        return ar.edu.itba.backend.shifts.ShiftReservationTiming.isInProgress(reservation, poolNow);
     }
 
     private boolean isReservationInActiveSlot(ShiftReservation reservation) {

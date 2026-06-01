@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { API_CONFIG } from '../config/api.config';
 import { supabase } from '../lib/supabaseClient';
-import { isWithinCheckInWindow, uniqueBookingRequests } from '../utils/shift-format';
+import { uniqueBookingRequests } from '../utils/shift-format';
 import { cachedQuery, invalidateQuery, type CachedQueryOptions } from './query-cache';
 
 const SHIFT_RESERVATIONS_KEY = 'shift-reservations';
@@ -9,7 +9,6 @@ const SHIFT_HISTORY_KEY = 'shift-history';
 
 const api = axios.create({
   baseURL: API_CONFIG.API_BASE_URL,
-  timeout: API_CONFIG.TIMEOUT,
   headers: { 'Content-Type': 'application/json' },
 });
 
@@ -28,7 +27,7 @@ export type ShiftSlotAvailability = {
   slot_id: number;
   pool_id: number;
   service_date: string;
-  day_of_week: string | null;
+  day_of_week?: string | null;
   start_time: string;
   end_time: string;
   label: string | null;
@@ -44,6 +43,7 @@ export type ShiftReservation = {
   pool_id: number;
   slot_id: number;
   service_date: string;
+  day_of_week?: string | null;
   start_time: string;
   end_time: string;
   slot_label: string | null;
@@ -67,9 +67,6 @@ export type ShiftHistoryEvent = {
   occurred_at: string;
   metadata_json?: string | null;
 };
-
-/** @deprecated use ShiftReservation */
-export type RiderShiftBooking = ShiftReservation;
 
 export type PoolJoinPreview = {
   pool_id: number;
@@ -106,7 +103,7 @@ export const shiftApi = {
 
   joinPool: async (
     invitationToken: string,
-    reservationRequests: { slot_id: number; service_date: string }[],
+    reservationRequests: { slot_id: number }[],
     terms?: { terms_version: string; terms_accepted: boolean }
   ): Promise<void> => {
     await api.post('/riders/me/join-pool', {
@@ -157,17 +154,8 @@ export const shiftApi = {
     );
   },
 
-  /** @deprecated use myReservations */
-  myBookings: async (options?: CachedQueryOptions): Promise<ShiftReservation[]> =>
-    shiftApi.myReservations(options),
-
   invalidateReservationsCache: (): void => {
     invalidateQuery(SHIFT_RESERVATIONS_KEY);
-  },
-
-  /** @deprecated use invalidateReservationsCache */
-  invalidateBookingsCache: (): void => {
-    shiftApi.invalidateReservationsCache();
   },
 
   cancelReservation: async (reservationId: number): Promise<void> => {
@@ -179,8 +167,14 @@ export const shiftApi = {
   cancelBooking: async (reservationId: number): Promise<void> =>
     shiftApi.cancelReservation(reservationId),
 
-  checkIn: async (reservationId: number): Promise<ShiftReservation> => {
-    const { data } = await api.post<ShiftReservation>(`/shift-reservations/${reservationId}/check-in`);
+  checkIn: async (
+    reservationId: number,
+    location: { latitude: number; longitude: number }
+  ): Promise<ShiftReservation> => {
+    const { data } = await api.post<ShiftReservation>(
+      `/shift-reservations/${reservationId}/check-in`,
+      location
+    );
     shiftApi.invalidateReservationsCache();
     return data;
   },
@@ -193,42 +187,21 @@ export const shiftApi = {
 
   createReservation: async (
     poolId: number,
-    slotId: number,
-    serviceDate: string
+    slotId: number
   ): Promise<ShiftReservation> => {
     const { data } = await api.post<ShiftReservation>(`/pools/${poolId}/shift-reservations`, {
       slot_id: slotId,
-      service_date: serviceDate,
     });
     shiftApi.invalidateReservationsCache();
-    if (
-      !data.checked_in &&
-      isWithinCheckInWindow(data.service_date, data.start_time, data.end_time)
-    ) {
-      return shiftApi.checkIn(data.id);
-    }
     return data;
   },
 
   createReservations: async (
     poolId: number,
-    requests: { slot_id: number; service_date: string }[]
+    requests: { slot_id: number }[]
   ): Promise<void> => {
-    for (const req of uniqueBookingRequests(requests)) {
-      await shiftApi.createReservation(poolId, req.slot_id, req.service_date);
-    }
+    await api.post(`/pools/${poolId}/shift-reservations/bulk`, uniqueBookingRequests(requests));
+    shiftApi.invalidateReservationsCache();
   },
 
-  /** @deprecated use createReservation */
-  createBooking: async (
-    poolId: number,
-    slotId: number,
-    serviceDate: string
-  ): Promise<ShiftReservation> => shiftApi.createReservation(poolId, slotId, serviceDate),
-
-  /** @deprecated use createReservations */
-  createBookings: async (
-    poolId: number,
-    requests: { slot_id: number; service_date: string }[]
-  ): Promise<void> => shiftApi.createReservations(poolId, requests),
 };
