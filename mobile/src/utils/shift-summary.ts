@@ -1,5 +1,5 @@
 import { ShiftReservation } from '../services/shift.service';
-import { formatShiftTime, todayLocalIso } from './shift-format';
+import { formatShiftTime, isActiveShiftReservation, todayLocalIso } from './shift-format';
 
 function formatBookingDate(serviceDate: string): string {
   return new Date(serviceDate + 'T12:00:00').toLocaleDateString('es-AR', {
@@ -28,13 +28,13 @@ export function upcomingShiftBookings(
 
 /** Texto corto para el botón «Gestionar turnos» en el home. */
 export function summarizeShiftBookings(bookings: ShiftReservation[]): string {
-  const active = bookings.find((b) => b.checked_in && !b.checked_out_at);
+  const active = bookings.find(isActiveShiftReservation);
   if (active) {
     return `En turno · ${formatShiftTime(active.start_time)}–${formatShiftTime(active.end_time)}`;
   }
 
   const today = todayLocalIso();
-  const checkInToday = bookings.find((b) => b.service_date === today && !b.checked_in);
+  const checkInToday = bookings.find((b) => b.service_date === today && !isActiveShiftReservation(b));
   if (checkInToday) {
     return `Hoy ${formatShiftTime(checkInToday.start_time)}–${formatShiftTime(checkInToday.end_time)} · iniciá check-in`;
   }

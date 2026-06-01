@@ -1,5 +1,13 @@
 import { ShiftSlotAvailability } from '../services/shift.service';
 
+export function isActiveShiftReservation(booking: {
+  checked_in?: boolean;
+  checked_in_at?: string | null;
+  checked_out_at?: string | null;
+}): boolean {
+  return Boolean(booking.checked_in_at ?? booking.checked_in) && !booking.checked_out_at;
+}
+
 export function formatShiftTime(t: string): string {
   return t?.length >= 5 ? t.slice(0, 5) : t;
 }

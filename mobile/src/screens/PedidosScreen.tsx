@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import { useFocusEffect } from '@react-navigation/native';
 import { MaterialCommunityIcons, Ionicons } from '@expo/vector-icons';
 import { PedidoResponse, OrderStatus, pedidoAmount } from '../types/pedido';
 import { pedidosApi } from '../services/api.service';
@@ -362,6 +363,16 @@ export default function PedidosScreen() {
       void cargarResumenTurnos({ force: true });
     },
   });
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!enPool) return;
+      void cargarResumenTurnos({ force: true });
+      if (riderId != null) {
+        void cargarPedidos({ silent: true });
+      }
+    }, [enPool, riderId, cargarResumenTurnos, cargarPedidos])
+  );
 
   useEffect(() => {
     if (!pendingIntent || !repartidor) return;

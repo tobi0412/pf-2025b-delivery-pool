@@ -8,6 +8,7 @@ import {
   Alert,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
 import { useRouter } from 'expo-router';
 import { shiftApi, ShiftReservation } from '../services/shift.service';
 import { poolApi } from '../services/pool.service';
@@ -15,6 +16,7 @@ import { locationService } from '../services/location.service';
 import { isWithinPoolRadius } from '../utils/geofence';
 import { getCachedQuery } from '../services/query-cache';
 import { resolveShiftTurnoCard } from '../utils/shift-turno-utils';
+import { useDeliverySync } from '../contexts/DeliverySyncContext';
 import { riderUi } from '../theme/rider-ui';
 
 type Props = {
@@ -52,6 +54,19 @@ export default function RiderShiftTurnoCard({ poolId, onShiftChanged }: Props) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void load({ force: true });
+    }, [load])
+  );
+
+  useDeliverySync({
+    onShiftBookingsChange: () => {
+      shiftApi.invalidateReservationsCache();
+      void load({ force: true });
+    },
+  });
 
   if (!poolId) return null;
 

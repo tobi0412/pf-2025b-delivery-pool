@@ -1,5 +1,5 @@
 import type { ShiftReservation } from '../services/shift.service';
-import { formatShiftTime, isWithinCheckInWindow, todayLocalIso } from './shift-format';
+import { formatShiftTime, isActiveShiftReservation, isWithinCheckInWindow, todayLocalIso } from './shift-format';
 import { formatBookingSlot } from './shift-summary';
 
 export type ShiftTurnoAction = 'check_in' | 'check_out' | 'none';
@@ -15,7 +15,7 @@ export type ShiftTurnoCardModel = {
 };
 
 export function resolveShiftTurnoCard(bookings: ShiftReservation[]): ShiftTurnoCardModel {
-  const active = bookings.find((b) => b.checked_in && !b.checked_out_at);
+  const active = bookings.find(isActiveShiftReservation);
   if (active) {
     return {
       booking: active,
@@ -28,7 +28,7 @@ export function resolveShiftTurnoCard(bookings: ShiftReservation[]): ShiftTurnoC
   }
 
   const today = todayLocalIso();
-  const todayBooking = bookings.find((b) => b.service_date === today && !b.checked_in);
+  const todayBooking = bookings.find((b) => b.service_date === today && !isActiveShiftReservation(b));
   if (todayBooking) {
     const inWindow = isWithinCheckInWindow(
       todayBooking.service_date,
@@ -52,7 +52,7 @@ export function resolveShiftTurnoCard(bookings: ShiftReservation[]): ShiftTurnoC
   }
 
   const upcoming = bookings
-    .filter((b) => b.service_date >= today && !b.checked_in)
+    .filter((b) => b.service_date >= today && !isActiveShiftReservation(b))
     .sort((a, b) => a.service_date.localeCompare(b.service_date))[0];
 
   if (upcoming) {

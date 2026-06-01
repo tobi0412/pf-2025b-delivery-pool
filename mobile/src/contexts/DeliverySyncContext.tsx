@@ -168,6 +168,7 @@ export function DeliverySyncProvider({ children }: { children: ReactNode }) {
       pollTimer = setInterval(() => {
         if (appState === 'active') {
           emitOrdersRef.current();
+          emitShiftBookingsRef.current();
         }
       }, POLL_INTERVAL_MS);
     };
