@@ -1,0 +1,124 @@
+export type MetricsPeriod = "7d" | "30d" | "liquidation"
+
+export type DailyCount = {
+  date: string
+  count: number
+}
+
+export type HourlyCount = {
+  hour: number
+  count: number
+}
+
+export type WeekdayCount = {
+  weekday: number
+  count: number
+}
+
+export type BucketCount = {
+  label: string
+  count: number
+}
+
+export type BusinessOperationalMetrics = {
+  business_id: number
+  delivered_count: number
+  cancelled_count: number
+  success_rate: number | null
+  assigned_within_threshold_pct: number | null
+  assignment_threshold_minutes: number
+  avg_assignment_minutes: number | null
+  median_assignment_minutes: number | null
+  avg_pickup_minutes: number | null
+  median_pickup_minutes: number | null
+  avg_total_delivery_minutes: number | null
+  median_total_delivery_minutes: number | null
+  pool_delivered_count: number
+  pool_share_pct: number | null
+  geocode_failed_count: number
+  orders_by_day: DailyCount[]
+  orders_by_hour: HourlyCount[]
+  orders_by_weekday: WeekdayCount[]
+  delivery_minutes_histogram: BucketCount[]
+  distance_buckets: BucketCount[]
+  previous_delivered_count: number | null
+  previous_success_rate: number | null
+  previous_avg_total_delivery_minutes: number | null
+}
+
+export type PoolHealthMetrics = {
+  delivered_count: number
+  cancelled_count: number
+  shift_reserved_count: number
+  shift_completed_count: number
+  shift_completion_rate: number | null
+  riders_cash_blocked_count: number
+  orders_abandoned_count: number
+  orders_reassigned_count: number
+  penalties_total: number
+  planning_wait_p50_minutes: number | null
+  planning_wait_p95_minutes: number | null
+  planning_snapshot_at: string | null
+}
+
+export type PoolMetricsResponse = {
+  period: {
+    type: MetricsPeriod | string
+    start: string
+    end: string
+    liquidation_id: number | null
+  }
+  business: BusinessOperationalMetrics
+  pool: PoolHealthMetrics
+}
+
+export type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>
+
+export async function fetchPoolMetrics(
+  authFetch: AuthFetch,
+  poolId: number,
+  businessId: number,
+  period: MetricsPeriod,
+  liquidationId?: number | null,
+): Promise<PoolMetricsResponse> {
+  const params = new URLSearchParams({
+    business_id: String(businessId),
+    period,
+  })
+  if (period === "liquidation" && liquidationId) {
+    params.set("liquidation_id", String(liquidationId))
+  }
+  const res = await authFetch(`/api/pools/${poolId}/metrics?${params}`)
+  if (!res.ok) {
+    throw new Error((await res.text()) || `Error ${res.status}`)
+  }
+  return res.json()
+}
+
+export function formatPct(value: number | null | undefined): string {
+  if (value == null) return "—"
+  return `${Math.round(value * 100)}%`
+}
+
+export function formatMinutes(value: number | null | undefined): string {
+  if (value == null) return "—"
+  return `${value} min`
+}
+
+export function formatMoney(value: number | null | undefined): string {
+  if (value == null) return "—"
+  return new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS" }).format(value)
+}
+
+export function formatDelta(
+  current: number | null | undefined,
+  previous: number | null | undefined,
+  suffix = "",
+): string | null {
+  if (current == null || previous == null || previous === 0) return null
+  const delta = ((current - previous) / previous) * 100
+  const sign = delta >= 0 ? "+" : ""
+  return `${sign}${delta.toFixed(0)}% vs período anterior${suffix}`
+}
+
+export const WEEKDAY_LABELS = ["Lu", "Ma", "Mi", "Ju", "Vi", "Sa", "Do"]

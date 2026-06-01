@@ -2,13 +2,14 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { ClipboardList, History, LayoutDashboard, UserCircle, Users } from "lucide-react"
+import { BarChart3, ClipboardList, History, LayoutDashboard, UserCircle, Users } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
 const NAV_ITEMS = [
   { href: "/", label: "Operaciones", icon: LayoutDashboard, exact: true },
   { href: "/orders/history", label: "Historial", icon: History },
+  { href: "/metricas", label: "Métricas", icon: BarChart3 },
   { href: "/pools", label: "Pools", icon: Users },
   { href: "/liquidaciones", label: "Liquidaciones", icon: ClipboardList },
   { href: "/profile", label: "Perfil", icon: UserCircle },
