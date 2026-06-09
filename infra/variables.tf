@@ -9,6 +9,34 @@ variable "project_name" {
   default = "deliverypool"
 }
 
+variable "create_iam_roles" {
+  type        = bool
+  description = "Si false, reutiliza roles IAM existentes (necesario en AWS Academy Learner Lab, donde no se puede iam:CreateRole)."
+  default     = true
+}
+
+variable "ecs_execution_role_arn" {
+  type        = string
+  description = "ARN del execution role de ECS Fargate. Obligatorio si create_iam_roles=false (en el lab suele ser LabRole)."
+  default     = ""
+
+  validation {
+    condition     = var.create_iam_roles || length(trimspace(var.ecs_execution_role_arn)) > 0
+    error_message = "Si create_iam_roles=false, definí ecs_execution_role_arn (ej. arn:aws:iam::<account>:role/LabRole)."
+  }
+}
+
+variable "ecs_task_role_arn" {
+  type        = string
+  description = "ARN del task role de ECS Fargate. Obligatorio si create_iam_roles=false."
+  default     = ""
+
+  validation {
+    condition     = var.create_iam_roles || length(trimspace(var.ecs_task_role_arn)) > 0
+    error_message = "Si create_iam_roles=false, definí ecs_task_role_arn (ej. arn:aws:iam::<account>:role/LabRole)."
+  }
+}
+
 variable "supabase_provision" {
   type        = bool
   description = "Si true, Terraform crea/gestiona el proyecto Supabase y llena keys/DB automáticamente."
@@ -22,7 +50,7 @@ variable "supabase_access_token" {
   sensitive   = true
 
   validation {
-    condition     = var.supabase_provision == false || length(trim(var.supabase_access_token)) > 0
+    condition     = var.supabase_provision == false || length(trimspace(var.supabase_access_token)) > 0
     error_message = "Si supabase_provision=true tenés que definir supabase_access_token."
   }
 }
@@ -39,7 +67,7 @@ variable "supabase_organization_id" {
   default     = ""
 
   validation {
-    condition     = var.supabase_provision == false || var.supabase_project_ref != "" || length(trim(var.supabase_organization_id)) > 0
+    condition     = var.supabase_provision == false || var.supabase_project_ref != "" || length(trimspace(var.supabase_organization_id)) > 0
     error_message = "Si supabase_provision=true y supabase_project_ref está vacío, tenés que definir supabase_organization_id para poder crear el proyecto."
   }
 }
@@ -114,7 +142,7 @@ variable "database_password" {
   sensitive   = true
 
   validation {
-    condition     = var.supabase_provision == false || length(trim(var.database_password)) > 0
+    condition     = var.supabase_provision == false || length(trimspace(var.database_password)) > 0
     error_message = "Si supabase_provision=true, tenés que definir database_password (se usa para crear el proyecto Supabase y para el acceso JDBC)."
   }
 }
@@ -144,10 +172,27 @@ variable "web_image_tag" {
   default     = "latest"
 }
 
+variable "deploy_docker_images" {
+  type        = bool
+  description = "Si true, terraform apply construye/pushea imágenes Docker y espera a que ECS quede estable (requiere Docker y AWS CLI)."
+  default     = true
+}
+
 variable "backend_desired_count" {
   type        = number
   description = "Réplicas del servicio ECS del backend API."
   default     = 1
+}
+
+variable "backend_ddl_auto" {
+  type        = string
+  description = "Valor de SPRING_JPA_HIBERNATE_DDL_AUTO. Usar update para bootstrap de una DB vacía; validate para producción."
+  default     = "validate"
+
+  validation {
+    condition     = contains(["none", "validate", "update"], var.backend_ddl_auto)
+    error_message = "backend_ddl_auto debe ser none, validate o update. No se permite create/create-drop en infra para no borrar datos."
+  }
 }
 
 variable "web_desired_count" {

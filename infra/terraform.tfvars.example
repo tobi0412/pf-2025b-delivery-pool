@@ -1,6 +1,11 @@
 aws_region      = "us-east-1"
 project_name    = "deliverypool"
 
+# --- AWS Academy Learner Lab (sin permisos iam:CreateRole) ---
+# create_iam_roles         = false
+# ecs_execution_role_arn   = "arn:aws:iam::<account-id>:role/LabRole"
+# ecs_task_role_arn        = "arn:aws:iam::<account-id>:role/LabRole"
+
 # --- Supabase (opción A: provisionado automático con Terraform) ---
 # Requiere un access token de Supabase con permisos de Management API.
 # supabase_provision        = true
@@ -28,7 +33,13 @@ supabase_jwt_secret       = ""
 cors_allowed_origins = "*"
 
 # --- Backend API (ECS Fargate) ---
-# backend_desired_count = 2  # escalar horizontalmente tras ShedLock + advisory locks
+# deploy_docker_images = true  # default: apply construye/pushea Docker y espera ECS estable
+# Para una DB Supabase vacía en lab: backend_ddl_auto = "update".
+# Para producción / esquema ya inicializado: backend_ddl_auto = "validate".
+# No usar create/create-drop en infra: pueden borrar datos.
+# backend_ddl_auto    = "update"
+# backend_desired_count = 1
+# web_desired_count     = 1
 
 # --- Panel web (ECS Fargate, mismo ALB) ---
 enable_web_frontend = true

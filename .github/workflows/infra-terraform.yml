@@ -56,6 +56,7 @@ jobs:
       - name: Terraform plan
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          TF_VAR_deploy_docker_images: "false"
         run: terraform plan
 
       - name: Terraform apply

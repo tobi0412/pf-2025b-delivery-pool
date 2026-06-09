@@ -123,8 +123,8 @@ resource "aws_ecs_task_definition" "web" {
   requires_compatibilities = ["FARGATE"]
   cpu                      = var.web_cpu
   memory                   = var.web_memory
-  execution_role_arn       = aws_iam_role.ecs_execution.arn
-  task_role_arn            = aws_iam_role.ecs_task.arn
+  execution_role_arn       = local.ecs_execution_role_arn
+  task_role_arn            = local.ecs_task_role_arn
 
   container_definitions = jsonencode([
     {
@@ -173,5 +173,6 @@ resource "aws_ecs_service" "web" {
     aws_lb_listener_rule.api_backend,
     aws_lb_listener_rule.api_register_commerce,
     aws_lb_listener_rule.health_backend,
+    null_resource.push_docker_images,
   ]
 }

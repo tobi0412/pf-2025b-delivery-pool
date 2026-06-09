@@ -9,6 +9,10 @@ terraform {
       source  = "supabase/supabase"
       version = "~> 1.0"
     }
+    null = {
+      source  = "hashicorp/null"
+      version = "~> 3.0"
+    }
   }
 }
 
@@ -17,6 +21,6 @@ provider "aws" {
 }
 
 provider "supabase" {
-  access_token = var.supabase_access_token
+  access_token = var.supabase_provision ? var.supabase_access_token : "not-used"
   endpoint     = var.supabase_endpoint
 }

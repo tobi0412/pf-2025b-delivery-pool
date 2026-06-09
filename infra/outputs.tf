@@ -18,6 +18,11 @@ output "ecs_cluster_name" {
   description = "Nombre del cluster ECS"
 }
 
+output "backend_ecs_service_name" {
+  value       = aws_ecs_service.backend.name
+  description = "Nombre del servicio ECS del backend API"
+}
+
 output "supabase_project_ref" {
   value       = local.supabase_project_ref_effective
   description = "Project ref de Supabase (creado o linkeado)"

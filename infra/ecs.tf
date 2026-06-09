@@ -14,9 +14,10 @@ locals {
       { name = "SPRING_DATASOURCE_URL", value = local.database_url_effective },
       { name = "SPRING_DATASOURCE_USERNAME", value = var.database_username },
       { name = "SPRING_DATASOURCE_PASSWORD", value = var.database_password },
-      { name = "SPRING_JPA_HIBERNATE_DDL_AUTO", value = "validate" },
+      { name = "SPRING_JPA_HIBERNATE_DDL_AUTO", value = var.backend_ddl_auto },
       { name = "OPERATIONAL_TIMEZONE", value = "America/Argentina/Buenos_Aires" },
       { name = "SUPABASE_URL", value = local.supabase_url_effective },
+      { name = "APP_SECURITY_SUPABASE_URL", value = local.supabase_url_effective },
       { name = "SUPABASE_ANON_KEY", value = local.supabase_anon_key_effective },
       { name = "SUPABASE_SERVICE_ROLE_KEY", value = local.supabase_service_role_key_effective },
       { name = "CORS_ALLOWED_ORIGINS", value = var.cors_allowed_origins },
@@ -34,8 +35,8 @@ resource "aws_ecs_task_definition" "backend" {
   requires_compatibilities = ["FARGATE"]
   cpu                      = "256"
   memory                   = "512"
-  execution_role_arn       = aws_iam_role.ecs_execution.arn
-  task_role_arn            = aws_iam_role.ecs_task.arn
+  execution_role_arn       = local.ecs_execution_role_arn
+  task_role_arn            = local.ecs_task_role_arn
 
   container_definitions = jsonencode([
     {
@@ -78,5 +79,8 @@ resource "aws_ecs_service" "backend" {
     container_port   = 8080
   }
 
-  depends_on = [aws_lb_listener.http]
+  depends_on = [
+    aws_lb_listener.http,
+    null_resource.push_docker_images,
+  ]
 }

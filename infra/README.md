@@ -28,17 +28,43 @@ Dejá `supabase_provision=false` y completá en `terraform.tfvars`:
 
 ## Uso rápido
 
+Requisitos en la máquina donde corrés apply: **Terraform**, **Docker**, **AWS CLI** y credenciales del lab/cuenta.
+
 ```bash
 cd infra
 terraform init
-terraform plan
 terraform apply
 ```
+
+Un solo `apply` con `deploy_docker_images=true` (default) y `backend_desired_count` / `web_desired_count` ≥ 1:
+
+1. Crea/actualiza la infra AWS
+2. Construye y pushea las imágenes backend + web a ECR
+3. Levanta los servicios ECS y espera a que queden estables (el ALB deja de devolver 503)
+
+Al terminar, usá `terraform output web_public_url`.
 
 Notas:
 
 - El provider de Supabase también acepta `SUPABASE_ACCESS_TOKEN` por variable de entorno.
 - En `terraform.tfvars.example` hay ejemplos para ambos modos.
+- Para CI que solo valide HCL sin Docker: `deploy_docker_images = false`.
+
+### AWS Academy Learner Lab (sin IAM)
+
+En el lab de Vocareum el rol de estudiante **no puede** ejecutar `iam:CreateRole`. Si `terraform apply` falla con `AccessDenied` al crear `deliverypool-ecs-exec` / `deliverypool-ecs-task`, configurá en `terraform.tfvars`:
+
+```hcl
+create_iam_roles       = false
+ecs_execution_role_arn = "arn:aws:iam::<account-id>:role/LabRole"
+ecs_task_role_arn      = "arn:aws:iam::<account-id>:role/LabRole"
+```
+
+Reemplazá `<account-id>` por el de tu sesión (visible en el error de Terraform o en la consola). En el lab suele bastar **LabRole** para ambos ARNs.
+
+Luego volvé a correr `terraform apply`: Terraform retoma solo los recursos pendientes (task definitions y servicios ECS).
+
+**Limitación:** con roles externos no se adjunta la policy S3 del task role; LabRole ya trae permisos amplios en el lab. En producción dejá `create_iam_roles = true` (default).
 
 ## CI/CD (GitHub Actions)
 
@@ -76,16 +102,17 @@ Con `enable_web_frontend = true` (default), Terraform crea:
 
 Variables opcionales en `terraform.tfvars`: `web_geoapify_api_key`, `web_site_url`, `web_default_pool_id`.
 
-### Desplegar imagen del panel
+### Actualizar solo imágenes (sin cambiar infra)
 
-Tras `terraform apply`:
+Si ya aplicaste Terraform y solo cambiaste código:
 
 ```bash
-chmod +x infra/scripts/deploy-web.sh
+chmod +x infra/scripts/deploy-backend.sh infra/scripts/deploy-web.sh
+./infra/scripts/deploy-backend.sh
 ./infra/scripts/deploy-web.sh
 ```
 
-El script construye `web/Dockerfile` (Next `output: standalone`), hace push a ECR y fuerza redeploy del servicio web.
+O volvé a correr `terraform apply` (reconstruye si cambió `Dockerfile`, `pom.xml` o `package.json`).
 
 Outputs útiles:
 
