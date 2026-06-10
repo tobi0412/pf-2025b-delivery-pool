@@ -1,5 +1,6 @@
 "use client"
 
+import { resolveClientApiBaseUrl } from "@/lib/api-base-url"
 import { getSupabaseBrowserClient, getSupabaseSession, refreshSupabaseSession } from "@/lib/supabase/client"
 
 type ApiFetchOptions = {
@@ -15,13 +16,7 @@ export async function apiFetch(path: string, init: RequestInit = {}, options: Ap
     throw new Error("Sesion no autenticada. Inicia sesion para continuar.")
   }
 
-  const baseUrl =
-    options.baseUrl ||
-    (typeof window !== "undefined"
-      ? (window as unknown as { __DELIVERY_API_BASE_URL?: string }).__DELIVERY_API_BASE_URL ||
-        process.env.NEXT_PUBLIC_API_URL ||
-        "http://localhost:8080"
-      : "http://localhost:8080")
+  const baseUrl = resolveClientApiBaseUrl(options.baseUrl)
 
   const headers = new Headers(init.headers || {})
   headers.set("Authorization", `Bearer ${token}`)

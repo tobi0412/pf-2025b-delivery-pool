@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js"
 import { NextResponse } from "next/server"
 import { APP_ROLE_BUSINESS } from "@/lib/auth-roles"
+import { getServerApiBaseUrl } from "@/lib/api-base-url"
 
 type BusinessPayload = {
   name: string
@@ -89,8 +90,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "No se obtuvo el id de usuario de Supabase." }, { status: 500 })
   }
 
-  const apiBase =
-    process.env.API_URL?.trim() || process.env.NEXT_PUBLIC_API_URL?.trim() || "http://localhost:8080"
+  const apiBase = getServerApiBaseUrl()
   const internalRes = await fetch(`${apiBase.replace(/\/$/, "")}/api/internal/commerce-registration`, {
     method: "POST",
     headers: {

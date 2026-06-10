@@ -7,6 +7,9 @@ locals {
   web_image_trigger = var.enable_web_frontend ? sha256(join("|", [
     filesha256("${path.module}/../web/Dockerfile"),
     filesha256("${path.module}/../web/package.json"),
+    filesha256("${path.module}/../web/lib/api-base-url.ts"),
+    filesha256("${path.module}/../web/lib/api-client.ts"),
+    filesha256("${path.module}/../web/app/layout.tsx"),
     aws_ecr_repository.web[0].repository_url,
   ])) : "disabled"
 }

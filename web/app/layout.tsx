@@ -1,6 +1,9 @@
 import type React from "react"
 import type { Metadata } from "next"
+import { getServerApiBaseUrl } from "@/lib/api-base-url"
 import "./globals.css"
+
+export const dynamic = "force-dynamic"
 
 export const metadata: Metadata = {
   title: "DeliveryPool - Panel de Gestión de Pedidos",
@@ -12,10 +15,7 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode
 }>) {
-  const apiBaseUrl =
-    process.env.RUNTIME_API_BASE_URL ||
-    process.env.NEXT_PUBLIC_API_URL ||
-    "http://localhost:8080"
+  const apiBaseUrl = getServerApiBaseUrl()
 
   return (
     <html lang="es">
