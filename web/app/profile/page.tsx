@@ -2,11 +2,13 @@
 
 import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
-import { AtSign, Landmark, Mail, MapPin, Pencil, Phone, Store, UsersRound } from "lucide-react"
+import { AtSign, Landmark, Mail, MapPin, Pencil, Phone, ShieldCheck, Store, UsersRound } from "lucide-react"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import { CommercePageFrame } from "@/components/commerce/CommercePageFrame"
 import EditBusinessProfileDialog, {
@@ -62,6 +64,14 @@ function mapBusinessDetail(raw: Record<string, unknown>): BusinessDetail | null 
   }
 }
 
+type AdminProfile = {
+  auth_user_id: string
+  email: string | null
+  name: string | null
+  payout_cbu: string | null
+  payout_alias: string | null
+}
+
 export default function ProfilePage() {
   const {
     loading: shellLoading,
@@ -71,14 +81,36 @@ export default function ProfilePage() {
     setSelectedBusinessId,
     handleSignOut,
     authFetch,
+    role,
   } = useCommerceAppShell()
 
   const [business, setBusiness] = useState<BusinessDetail | null>(null)
+  const [adminProfile, setAdminProfile] = useState<AdminProfile | null>(null)
   const [detailLoading, setDetailLoading] = useState(true)
   const [editOpen, setEditOpen] = useState(false)
+  const [adminEditing, setAdminEditing] = useState(false)
+  const [adminName, setAdminName] = useState("")
+  const [adminCbu, setAdminCbu] = useState("")
+  const [adminAlias, setAdminAlias] = useState("")
+  const [adminError, setAdminError] = useState<string | null>(null)
 
   const loadBusiness = useCallback(async () => {
     setDetailLoading(true)
+    if (role === "admin") {
+      const profileRes = await authFetch("/api/admin/me/profile")
+      if (profileRes.ok) {
+        const profile: AdminProfile = await profileRes.json()
+        setAdminProfile(profile)
+        setAdminName(profile.name ?? "")
+        setAdminCbu(profile.payout_cbu ?? "")
+        setAdminAlias(profile.payout_alias ?? "")
+      } else {
+        setAdminProfile(null)
+      }
+      setBusiness(null)
+      setDetailLoading(false)
+      return
+    }
     const listRes = await authFetch("/api/businesses")
     if (!listRes.ok) {
       setBusiness(null)
@@ -101,15 +133,40 @@ export default function ProfilePage() {
       setBusiness(first ? mapBusinessDetail(first) : null)
     }
     setDetailLoading(false)
-  }, [authFetch])
+  }, [authFetch, role])
 
   useEffect(() => {
     if (shellLoading) return
     void loadBusiness()
   }, [shellLoading, loadBusiness])
 
-  const displayName = business?.name ?? shellBusinesses[0]?.name
+  const displayName = role === "admin" ? adminProfile?.name : business?.name ?? shellBusinesses[0]?.name
   const initials = initialsFromLabel(displayName, userEmail)
+
+  const saveAdminProfile = async () => {
+    setAdminError(null)
+    const normalizedCbu = adminCbu.replace(/\s+/g, "")
+    if (!/^\d{22}$/.test(normalizedCbu)) {
+      setAdminError("El CBU debe tener 22 dígitos.")
+      return
+    }
+    const res = await authFetch("/api/admin/me/profile", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: adminName.trim(),
+        payout_cbu: normalizedCbu,
+        payout_alias: adminAlias.trim() || null,
+      }),
+    })
+    if (!res.ok) {
+      setAdminError(await res.text())
+      return
+    }
+    const profile: AdminProfile = await res.json()
+    setAdminProfile(profile)
+    setAdminEditing(false)
+  }
 
   if (shellLoading) {
     return (
@@ -127,12 +184,27 @@ export default function ProfilePage() {
       onBusinessChange={setSelectedBusinessId}
       onSignOut={handleSignOut}
       maxWidth="2xl"
+      role={role}
     >
       <CommerceHero
         title="Mi perfil"
-        description="Tu cuenta de acceso y los datos del comercio en DeliveryPool."
+        description={
+          role === "admin"
+            ? "Tu cuenta administradora y los datos de cobro que ven los comercios."
+            : "Tu cuenta de acceso y los datos del comercio en DeliveryPool."
+        }
         actions={
-          business ? (
+          role === "admin" ? (
+            <Button
+              type="button"
+              variant="outline"
+              className="gap-2 font-semibold shadow-sm"
+              onClick={() => setAdminEditing((v) => !v)}
+            >
+              <Pencil className="h-4 w-4" />
+              Editar admin
+            </Button>
+          ) : business ? (
             <Button
               type="button"
               variant="outline"
@@ -149,6 +221,69 @@ export default function ProfilePage() {
       {detailLoading ? (
         <Card className="border border-border/70 p-10 text-center shadow-lg">
           <p className="text-sm text-muted-foreground">Cargando datos…</p>
+        </Card>
+      ) : role === "admin" ? (
+        <Card className={commercePanelClass}>
+          <div className={commercePanelHeaderClass}>
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+              <Avatar className="h-20 w-20 border-2 border-border shadow-md">
+                <AvatarFallback className="bg-primary text-xl font-bold text-primary-foreground">
+                  {initials}
+                </AvatarFallback>
+              </Avatar>
+              <div className="min-w-0 flex-1 space-y-2">
+                <p className="truncate text-xl font-bold text-foreground">
+                  {adminProfile?.name || "Administrador"}
+                </p>
+                <p className="flex items-center gap-2 break-all text-sm text-muted-foreground">
+                  <Mail className="h-4 w-4 shrink-0" />
+                  {userEmail ?? adminProfile?.email ?? "—"}
+                </p>
+                <Badge variant="default" className="gap-1">
+                  <ShieldCheck className="h-3 w-3" />
+                  Cuenta administradora
+                </Badge>
+              </div>
+            </div>
+          </div>
+          <div className="space-y-6 p-5 sm:p-6">
+            {adminEditing ? (
+              <div className="space-y-4 rounded-xl border border-border/60 bg-muted/20 p-4">
+                <div className="space-y-2">
+                  <Label htmlFor="admin-name">Nombre</Label>
+                  <Input id="admin-name" value={adminName} onChange={(e) => setAdminName(e.target.value)} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="admin-cbu">CBU de administración</Label>
+                  <Input id="admin-cbu" value={adminCbu} onChange={(e) => setAdminCbu(e.target.value)} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="admin-alias">Alias</Label>
+                  <Input id="admin-alias" value={adminAlias} onChange={(e) => setAdminAlias(e.target.value)} />
+                </div>
+                {adminError ? <p className="text-sm text-destructive">{adminError}</p> : null}
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" onClick={() => void saveAdminProfile()}>
+                    Guardar
+                  </Button>
+                  <Button type="button" variant="outline" onClick={() => setAdminEditing(false)}>
+                    Cancelar
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-4 rounded-xl border border-border/60 bg-muted/20 p-4">
+                <CommerceInfoRow icon={Landmark} label="CBU admin" value={adminProfile?.payout_cbu || "—"} />
+                <CommerceInfoRow icon={AtSign} label="Alias admin" value={adminProfile?.payout_alias || "—"} />
+              </div>
+            )}
+            <Button className="gap-2 font-semibold shadow-md" asChild>
+              <Link href="/pools">
+                <UsersRound className="h-4 w-4" />
+                Administrar pools
+              </Link>
+            </Button>
+          </div>
         </Card>
       ) : !business ? (
         <CommerceEmpty

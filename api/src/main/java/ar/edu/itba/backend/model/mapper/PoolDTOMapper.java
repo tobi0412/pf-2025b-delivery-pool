@@ -12,7 +12,7 @@ public final class PoolDTOMapper {
         return new PoolDTO(
             pool.getId(),
             pool.getName(),
-            pool.getAdminBusinessId(),
+            pool.getAdminAuthUserId(),
             pool.getCashLimitDefault(),
             pool.getOperationRadiusMeters(),
             pool.getCenterLatitude(),

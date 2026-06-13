@@ -280,7 +280,7 @@ class HonorarioServiceIntegrationTest {
         Pool pool = createPool();
         Business businessA = createBusiness(pool, "Comercio A", "a@test.local");
         Business businessB = createBusiness(pool, "Comercio B", "b@test.local");
-        pool.setAdminBusinessId(businessA.getId());
+        pool.setAdminAuthUserId(PlanningIntegrationFixture.DEFAULT_ADMIN_SUB);
         poolDao.merge(pool);
 
         Rider rider = createRider(pool, "rider-hon@test.local");
@@ -296,7 +296,7 @@ class HonorarioServiceIntegrationTest {
     private HonorarioContext seedSingleBusinessPool() {
         Pool pool = createPool();
         Business businessA = createBusiness(pool, "Comercio Solo", "solo@test.local");
-        pool.setAdminBusinessId(businessA.getId());
+        pool.setAdminAuthUserId(PlanningIntegrationFixture.DEFAULT_ADMIN_SUB);
         poolDao.merge(pool);
 
         Rider rider = createRider(pool, "rider-solo@test.local");

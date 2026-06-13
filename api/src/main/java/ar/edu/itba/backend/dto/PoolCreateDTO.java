@@ -7,8 +7,10 @@ import java.math.BigDecimal;
 public record PoolCreateDTO(
     @JsonProperty("name")
     String name,
-    @JsonProperty("admin_business_id")
-    Long adminBusinessId,
+    @JsonProperty("center_latitude")
+    Double centerLatitude,
+    @JsonProperty("center_longitude")
+    Double centerLongitude,
     @JsonProperty("cash_limit_default")
     BigDecimal cashLimitDefault,
     @JsonProperty("operation_radius_meters")

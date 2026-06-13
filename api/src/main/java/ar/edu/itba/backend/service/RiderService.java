@@ -12,6 +12,7 @@ import ar.edu.itba.backend.model.Rider;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
 import ar.edu.itba.backend.security.AuthUserIds;
+import ar.edu.itba.backend.security.PoolAuthorization;
 import ar.edu.itba.backend.util.PayoutCbuValidator;
 import ar.edu.itba.backend.util.PayoutDetailsNormalizer;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,6 +37,7 @@ public class RiderService {
     private final PoolInvitationService poolInvitationService;
     private final PoolPlanningTriggerPublisher planningTriggerPublisher;
     private final RiderAssignmentEligibilityService riderEligibilityService;
+    private final PoolAuthorization poolAuthorization;
 
     @Autowired
     public RiderService(
@@ -45,7 +47,8 @@ public class RiderService {
         RiderComplianceService complianceService,
         PoolInvitationService poolInvitationService,
         PoolPlanningTriggerPublisher planningTriggerPublisher,
-        RiderAssignmentEligibilityService riderEligibilityService
+        RiderAssignmentEligibilityService riderEligibilityService,
+        PoolAuthorization poolAuthorization
     ) {
         this.riderDao = riderDao;
         this.poolJpaDao = poolJpaDao;
@@ -54,6 +57,7 @@ public class RiderService {
         this.poolInvitationService = poolInvitationService;
         this.planningTriggerPublisher = planningTriggerPublisher;
         this.riderEligibilityService = riderEligibilityService;
+        this.poolAuthorization = poolAuthorization;
     }
 
     @Transactional(readOnly = true)
@@ -272,7 +276,7 @@ public class RiderService {
         if (authentication == null || !authentication.isAuthenticated()) {
             return;
         }
-        if (AuthUserIds.hasAuthority(authentication, "ROLE_ADMIN")) {
+        if (rider.getPool() != null && poolAuthorization.isPoolAdmin(authentication, rider.getPool().getId())) {
             return;
         }
         String sub = AuthUserIds.jwtSubject(authentication).orElse(null);

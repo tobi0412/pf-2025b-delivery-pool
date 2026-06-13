@@ -12,6 +12,7 @@ import ar.edu.itba.backend.persistence.BusinessJpaDao;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
 import ar.edu.itba.backend.security.AuthUserIds;
+import ar.edu.itba.backend.security.PoolAuthorization;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
@@ -30,13 +31,21 @@ public class BusinessService {
     private final PoolJpaDao poolJpaDao;
     private final RiderJpaDao riderJpaDao;
     private final PoolService poolService;
+    private final PoolAuthorization poolAuthorization;
 
     @Autowired
-    public BusinessService(BusinessJpaDao businessDao, PoolJpaDao poolJpaDao, RiderJpaDao riderJpaDao, PoolService poolService) {
+    public BusinessService(
+        BusinessJpaDao businessDao,
+        PoolJpaDao poolJpaDao,
+        RiderJpaDao riderJpaDao,
+        PoolService poolService,
+        PoolAuthorization poolAuthorization
+    ) {
         this.businessDao = businessDao;
         this.poolJpaDao = poolJpaDao;
         this.riderJpaDao = riderJpaDao;
         this.poolService = poolService;
+        this.poolAuthorization = poolAuthorization;
     }
 
     @Transactional(readOnly = true)
@@ -75,7 +84,7 @@ public class BusinessService {
         if (authentication == null || !authentication.isAuthenticated()) {
             throw new NotFoundException();
         }
-        if (AuthUserIds.hasAuthority(authentication, "ROLE_ADMIN")) {
+        if (b.getPool() != null && poolAuthorization.isPoolAdmin(authentication, b.getPool().getId())) {
             return b;
         }
         Optional<String> subOpt = AuthUserIds.jwtSubject(authentication);
@@ -188,10 +197,7 @@ public class BusinessService {
         );
     }
 
-    /**
-     * Abandona el pool del comercio. El administrador puede abandonar solo si es el único comercio del pool
-     * y no hay repartidores asignados (pool queda inactivo).
-     */
+    /** Abandona el pool del comercio. La administración del pool vive en una cuenta separada. */
     public void leavePool(Optional<String> authUserId, Long businessIdOpt) {
         if (authUserId.isEmpty()) {
             throw new NotFoundException();
@@ -199,21 +205,6 @@ public class BusinessService {
         Business b = resolveOwnedBusiness(authUserId.get(), businessIdOpt);
         Pool p = b.getPool();
         if (p == null) {
-            return;
-        }
-        if (b.getId().equals(p.getAdminBusinessId())) {
-            long businessesInPool = businessDao.countByPoolId(p.getId());
-            long ridersInPool = riderJpaDao.countByPoolId(p.getId());
-            if (businessesInPool != 1 || ridersInPool != 0) {
-                throw new IllegalArgumentException(
-                    "Como administrador solo podés cerrar el pool si sos el único comercio y no hay repartidores. "
-                        + "Sacá repartidores y otros comercios antes, o transferí la administración."
-                );
-            }
-            b.setPool(null);
-            p.setAdminBusinessId(null);
-            p.setActive(false);
-            poolJpaDao.merge(p);
             return;
         }
         b.setPool(null);

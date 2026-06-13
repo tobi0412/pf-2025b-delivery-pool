@@ -3,7 +3,6 @@ package ar.edu.itba.backend.controller;
 import ar.edu.itba.backend.dto.HonorarioAdjustmentCreateDTO;
 import ar.edu.itba.backend.dto.HonorarioAdjustmentDTO;
 import ar.edu.itba.backend.dto.RiderComplianceEventDTO;
-import ar.edu.itba.backend.security.AuthUserIds;
 import ar.edu.itba.backend.security.PoolAuthorization;
 import ar.edu.itba.backend.service.HonorarioAdjustmentService;
 import ar.edu.itba.backend.service.RiderComplianceService;
@@ -35,8 +34,7 @@ public class HonorarioAdjustmentController {
     }
 
     private void assertManagePool(Authentication auth, long poolId) {
-        if (!AuthUserIds.hasAuthority(auth, "ROLE_ADMIN")
-            && !poolAuthorization.canManagePoolMembership(auth, poolId)) {
+        if (!poolAuthorization.canManagePoolMembership(auth, poolId)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
     }

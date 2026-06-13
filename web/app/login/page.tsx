@@ -88,7 +88,7 @@ export default function LoginPage() {
     <main className="min-h-screen bg-gradient-to-br from-background via-muted to-background p-4 md:p-8 flex items-center justify-center">
       <Card className="w-full max-w-md p-6 border-2 border-primary/20 shadow-xl">
         <h1 className="text-2xl font-bold mb-1">DeliveryPool</h1>
-        <p className="text-muted-foreground mb-6">Iniciá sesión con tu cuenta de comercio.</p>
+        <p className="text-muted-foreground mb-6">Iniciá sesión con tu cuenta de comercio o administración.</p>
 
         {info && (
           <p className="mb-4 text-sm text-foreground rounded-md border border-primary/30 bg-primary/5 px-3 py-2">
@@ -132,6 +132,11 @@ export default function LoginPage() {
         <p className="mt-2 text-sm">
           <Link href="/register" className="text-primary font-medium hover:underline">
             Registrar mi comercio
+          </Link>
+        </p>
+        <p className="mt-2 text-sm">
+          <Link href="/register/admin" className="text-primary font-medium hover:underline">
+            Registrar administrador
           </Link>
         </p>
       </Card>

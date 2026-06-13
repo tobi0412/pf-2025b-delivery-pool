@@ -22,7 +22,7 @@ import { getSupabaseBrowserClient, getSupabaseSession } from "@/lib/supabase/cli
 import { apiFetch } from "@/lib/api-client"
 import { fetchPublicPoolGeo, type PoolGeoCircle } from "@/lib/public-pool-geo"
 import { readPendingBusiness, clearPendingBusiness } from "@/lib/pending-business-storage"
-import { isRiderAccount } from "@/lib/auth-roles"
+import { isAdminAccount, isRiderAccount } from "@/lib/auth-roles"
 import type { ActiveOrder, ActiveOrderBusiness } from "@/lib/active-order"
 import { isActiveOrderStatus } from "@/lib/active-order"
 import type { User } from "@supabase/supabase-js"
@@ -143,6 +143,8 @@ export default function DeliveryPoolPanel() {
       const sb = getSupabaseBrowserClient()
       void sb?.auth.signOut()
       router.replace("/login?cuenta=repartidor")
+    } else if (isAdminAccount(user)) {
+      router.replace("/pools")
     }
   }, [sessionLoading, user, router])
 
@@ -163,7 +165,7 @@ export default function DeliveryPoolPanel() {
           console.error("Error response:", errorText)
           throw new Error(`Error fetching businesses: ${businessesRes.status} - ${errorText}`)
         }
-        let businessesData: Business[] = await businessesRes.json()
+        let businessesData: ActiveOrderBusiness[] = await businessesRes.json()
 
         if (Array.isArray(businessesData) && businessesData.length === 0) {
           const pending = readPendingBusiness()

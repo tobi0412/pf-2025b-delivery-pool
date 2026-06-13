@@ -75,8 +75,8 @@ public class PoolController {
     }
 
     @GetMapping
-    public ResponseEntity<List<PoolDTO>> list() {
-        List<PoolDTO> body = poolService.listPools().stream().map(PoolDTOMapper::map).toList();
+    public ResponseEntity<List<PoolDTO>> list(Authentication authentication) {
+        List<PoolDTO> body = poolService.listPools(authentication).stream().map(PoolDTOMapper::map).toList();
         return ResponseEntity.ok(body);
     }
 
@@ -135,7 +135,7 @@ public class PoolController {
         return ResponseEntity.ok(poolService.getPoolMapContext(id, authentication));
     }
 
-    @PreAuthorize("hasRole('ADMIN') or hasRole('BUSINESS')")
+    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping
     public ResponseEntity<PoolDTO> create(@Valid @RequestBody PoolCreateDTO dto, Authentication authentication) {
         Pool created = poolService.createPool(dto, authentication);
@@ -223,8 +223,8 @@ public class PoolController {
         return ResponseEntity.noContent().build();
     }
 
-    /** Reintento manual de auto-asignación (miembros del pool o admin global). */
-    @PreAuthorize("hasRole('ADMIN') or @poolAuthz.canViewPoolRoster(authentication, #id)")
+    /** Reintento manual de auto-asignación (miembros del pool o admin del pool). */
+    @PreAuthorize("@poolAuthz.canViewPoolRoster(authentication, #id)")
     @PostMapping("/{id}/planning/run")
     public ResponseEntity<Void> runPlanning(@PathVariable long id) {
         poolService.getPool(id);

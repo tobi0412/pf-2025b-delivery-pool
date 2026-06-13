@@ -116,9 +116,6 @@ public class OrderIncidentService {
         if (authentication == null || !authentication.isAuthenticated()) {
             throw new NotFoundException();
         }
-        if (AuthUserIds.hasAuthority(authentication, "ROLE_ADMIN")) {
-            return;
-        }
         if (order.getBusiness() != null && order.getBusiness().getPool() != null
             && poolAuthorization.canUpdatePool(authentication, order.getBusiness().getPool().getId())) {
             return;

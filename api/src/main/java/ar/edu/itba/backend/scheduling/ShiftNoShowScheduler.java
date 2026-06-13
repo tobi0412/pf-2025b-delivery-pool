@@ -2,7 +2,7 @@ package ar.edu.itba.backend.scheduling;
 
 import ar.edu.itba.backend.model.Rider;
 import ar.edu.itba.backend.model.ShiftReservation;
-import ar.edu.itba.backend.persistence.BusinessJpaDao;
+import ar.edu.itba.backend.persistence.AdminProfileJpaDao;
 import ar.edu.itba.backend.persistence.ShiftReservationJpaDao;
 import ar.edu.itba.backend.service.EmailService;
 import ar.edu.itba.backend.service.NotificationService;
@@ -30,7 +30,7 @@ public class ShiftNoShowScheduler {
     private final ShiftReservationService shiftReservationService;
     private final NotificationService notificationService;
     private final EmailService emailService;
-    private final BusinessJpaDao businessJpaDao;
+    private final AdminProfileJpaDao adminProfileJpaDao;
 
     public ShiftNoShowScheduler(
         ShiftsProperties shiftsProperties,
@@ -38,14 +38,14 @@ public class ShiftNoShowScheduler {
         ShiftReservationService shiftReservationService,
         NotificationService notificationService,
         EmailService emailService,
-        BusinessJpaDao businessJpaDao
+        AdminProfileJpaDao adminProfileJpaDao
     ) {
         this.shiftsProperties = shiftsProperties;
         this.reservationDao = reservationDao;
         this.shiftReservationService = shiftReservationService;
         this.notificationService = notificationService;
         this.emailService = emailService;
-        this.businessJpaDao = businessJpaDao;
+        this.adminProfileJpaDao = adminProfileJpaDao;
     }
 
     @Scheduled(fixedDelayString = "${app.shifts.no-show-check-interval-ms:60000}")
@@ -79,11 +79,11 @@ public class ShiftNoShowScheduler {
     }
 
     private void notifyPoolAdminNoShow(ar.edu.itba.backend.model.Pool pool, Rider rider, LocalDateTime slotStart) {
-        if (pool == null || pool.getAdminBusinessId() == null) {
+        if (pool == null || pool.getAdminAuthUserId() == null) {
             return;
         }
-        Optional<String> adminEmail = businessJpaDao.findById(pool.getAdminBusinessId())
-            .map(b -> b.getEmail())
+        Optional<String> adminEmail = adminProfileJpaDao.findByAuthUserId(pool.getAdminAuthUserId())
+            .map(p -> p.getEmail())
             .filter(e -> e != null && !e.isBlank());
         if (adminEmail.isEmpty()) {
             return;

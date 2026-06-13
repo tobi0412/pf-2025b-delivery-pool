@@ -148,7 +148,7 @@ class ShiftBookingIntegrationTest {
 
     @Test
     void reReserveAfterCancelCreatesNewReservation() {
-        var scenario = fixture.seedPoolWithRiderAndBusiness();
+        var scenario = fixture.seedPoolWithRiderAndBusinessWithoutCheckIn();
         var slot = poolShiftSlotService.create(
             scenario.poolId(),
             new PoolShiftSlotCreateDTO(

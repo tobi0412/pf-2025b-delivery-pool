@@ -5,7 +5,7 @@ import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { getSupabaseBrowserClient, getSupabaseSession } from "@/lib/supabase/client"
 import { apiFetch } from "@/lib/api-client"
-import { isRiderAccount } from "@/lib/auth-roles"
+import { isAdminAccount, isRiderAccount } from "@/lib/auth-roles"
 import type { ShiftSlotRow } from "@/lib/pool-shift-slot-utils"
 import { Button } from "@/components/ui/button"
 import { AlertCircle, ShieldAlert } from "lucide-react"
@@ -28,7 +28,6 @@ type PoolRosterApi = {
   pool: {
     id: number
     name: string
-    admin_business_id: number | null
   }
 }
 
@@ -80,15 +79,19 @@ export default function PoolAdminPage() {
       router.replace("/")
       return
     }
+    const adminAccount = isAdminAccount(session.user)
     setUserEmail(session.user.email ?? null)
 
-    const bizRes = await authFetch("/api/businesses")
-    if (!bizRes.ok) {
-      setError(await bizRes.text())
-      setLoading(false)
-      return
+    let businessList: BusinessRow[] = []
+    if (!adminAccount) {
+      const bizRes = await authFetch("/api/businesses")
+      if (!bizRes.ok) {
+        setError(await bizRes.text())
+        setLoading(false)
+        return
+      }
+      businessList = await bizRes.json()
     }
-    const businessList: BusinessRow[] = await bizRes.json()
     setBusinesses(businessList)
     if (businessList.length === 1) {
       setSelectedBusinessId(businessList[0].id)
@@ -107,8 +110,7 @@ export default function PoolAdminPage() {
     }
     const roster: PoolRosterApi = await rosterRes.json()
     setPoolName(roster.pool.name)
-    const adminHere =
-      roster.pool.admin_business_id != null && mine.some((b) => b.id === roster.pool.admin_business_id)
+    const adminHere = adminAccount
     setIsAdmin(adminHere)
 
     if (!adminHere) {
@@ -162,6 +164,7 @@ export default function PoolAdminPage() {
         selectedBusinessId={selectedBusinessId}
         onBusinessChange={setSelectedBusinessId}
         onSignOut={handleSignOut}
+        role={isAdmin ? "admin" : "business"}
       />
 
       <main className="mx-auto max-w-4xl flex-1 space-y-8 px-4 py-6 pb-16 md:px-8">
@@ -189,7 +192,7 @@ export default function PoolAdminPage() {
           <PoolEmptyState
             icon={ShieldAlert}
             title="Sin permisos de administrador"
-            description="Solo el comercio administrador del pool puede editar esta configuración operativa."
+            description="Solo la cuenta administradora del pool puede editar esta configuración operativa."
             action={
               <Button asChild variant="outline" className="font-medium">
                 <Link href="/pools">Ir a mis pools</Link>

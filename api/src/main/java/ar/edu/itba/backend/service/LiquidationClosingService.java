@@ -9,7 +9,7 @@ import ar.edu.itba.backend.model.Liquidation;
 import ar.edu.itba.backend.model.LiquidationStatus;
 import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.model.RiderHonorarioAdjustment;
-import ar.edu.itba.backend.persistence.BusinessJpaDao;
+import ar.edu.itba.backend.persistence.AdminProfileJpaDao;
 import ar.edu.itba.backend.persistence.LiquidationJpaDao;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
 import ar.edu.itba.backend.persistence.RiderHonorarioAdjustmentJpaDao;
@@ -30,7 +30,7 @@ public class LiquidationClosingService {
     private final RiderHonorarioAdjustmentJpaDao adjustmentJpaDao;
     private final CashBalanceService cashBalanceService;
     private final EmailService emailService;
-    private final BusinessJpaDao businessJpaDao;
+    private final AdminProfileJpaDao adminProfileJpaDao;
 
     public LiquidationClosingService(
         LiquidationJpaDao liquidationJpaDao,
@@ -40,7 +40,7 @@ public class LiquidationClosingService {
         RiderHonorarioAdjustmentJpaDao adjustmentJpaDao,
         CashBalanceService cashBalanceService,
         EmailService emailService,
-        BusinessJpaDao businessJpaDao
+        AdminProfileJpaDao adminProfileJpaDao
     ) {
         this.liquidationJpaDao = liquidationJpaDao;
         this.poolJpaDao = poolJpaDao;
@@ -49,7 +49,7 @@ public class LiquidationClosingService {
         this.adjustmentJpaDao = adjustmentJpaDao;
         this.cashBalanceService = cashBalanceService;
         this.emailService = emailService;
-        this.businessJpaDao = businessJpaDao;
+        this.adminProfileJpaDao = adminProfileJpaDao;
     }
 
     public LiquidationDTO create(LiquidationCreateDTO dto) {
@@ -100,11 +100,11 @@ public class LiquidationClosingService {
 
     private void notifyLiquidationClosed(Liquidation l) {
         Pool pool = l.getPool();
-        if (pool == null || pool.getAdminBusinessId() == null) {
+        if (pool == null || pool.getAdminAuthUserId() == null) {
             return;
         }
-        businessJpaDao.findById(pool.getAdminBusinessId())
-            .map(b -> b.getEmail())
+        adminProfileJpaDao.findByAuthUserId(pool.getAdminAuthUserId())
+            .map(p -> p.getEmail())
             .filter(e -> e != null && !e.isBlank())
             .ifPresent(email -> emailService.sendLiquidationClosed(
                 email,

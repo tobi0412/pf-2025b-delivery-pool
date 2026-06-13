@@ -16,6 +16,7 @@ import ar.edu.itba.backend.persistence.BusinessJpaDao;
 import ar.edu.itba.backend.persistence.OrderJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
 import ar.edu.itba.backend.security.AuthUserIds;
+import ar.edu.itba.backend.security.PoolAuthorization;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,6 +48,7 @@ public class OrderService {
     private final OrderStatusTransitionPolicy statusTransitionPolicy;
     private final OrderAssignmentValidator assignmentValidator;
     private final OrderQuerySupport querySupport;
+    private final PoolAuthorization poolAuthorization;
 
     public OrderService(
         OrderJpaDao orderDao,
@@ -63,7 +65,8 @@ public class OrderService {
         OrderGeocodingService geocodingService,
         OrderStatusTransitionPolicy statusTransitionPolicy,
         OrderAssignmentValidator assignmentValidator,
-        OrderQuerySupport querySupport
+        OrderQuerySupport querySupport,
+        PoolAuthorization poolAuthorization
     ) {
         this.orderDao = orderDao;
         this.businessJpaDao = businessJpaDao;
@@ -80,6 +83,7 @@ public class OrderService {
         this.statusTransitionPolicy = statusTransitionPolicy;
         this.assignmentValidator = assignmentValidator;
         this.querySupport = querySupport;
+        this.poolAuthorization = poolAuthorization;
     }
 
     @Transactional(readOnly = true)
@@ -416,7 +420,7 @@ public class OrderService {
         if (business == null || business.getPool() == null || !planningProperties.isAutoAssignEnabled()) {
             return;
         }
-        if (AuthUserIds.hasAuthority(authentication, "ROLE_ADMIN")) {
+        if (poolAuthorization.isPoolAdmin(authentication, business.getPool().getId())) {
             if (!planningProperties.isPoolAllowAdminManualAssign()) {
                 throw new ConflictException(
                     "Asignación manual deshabilitada para pools con asignación automática."
@@ -435,14 +439,15 @@ public class OrderService {
         if (authentication == null || !authentication.isAuthenticated()) {
             return;
         }
-        if (AuthUserIds.hasAuthority(authentication, "ROLE_ADMIN")) {
-            return;
-        }
         if (AuthUserIds.hasAuthority(authentication, "ROLE_RIDER")) {
             throw new NotFoundException();
         }
         Optional<String> sub = AuthUserIds.jwtSubject(authentication);
         Business b = order.getBusiness();
+        if (b != null && b.getPool() != null
+            && poolAuthorization.isPoolAdmin(authentication, b.getPool().getId())) {
+            return;
+        }
         if (sub.isEmpty() || b == null || b.getAuthUserId() == null || !sub.get().equals(b.getAuthUserId())) {
             throw new NotFoundException();
         }

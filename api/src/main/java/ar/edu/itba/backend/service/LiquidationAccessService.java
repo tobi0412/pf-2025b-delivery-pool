@@ -29,7 +29,7 @@ public class LiquidationAccessService {
     }
 
     public void assertPoolAccess(Authentication auth, long poolId) {
-        if (!AuthUserIds.hasAuthority(auth, "ROLE_ADMIN")
+        if (!poolAuthorization.isPoolAdmin(auth, poolId)
             && !poolAuthorization.canViewPoolRoster(auth, poolId)
             && !poolAuthorization.isRiderInPool(auth, poolId)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
@@ -37,8 +37,7 @@ public class LiquidationAccessService {
     }
 
     public void assertPoolManage(Authentication auth, long poolId) {
-        if (!AuthUserIds.hasAuthority(auth, "ROLE_ADMIN")
-            && !poolAuthorization.canManagePoolMembership(auth, poolId)) {
+        if (!poolAuthorization.canManagePoolMembership(auth, poolId)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
     }

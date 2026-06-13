@@ -1,12 +1,14 @@
 package ar.edu.itba.backend.integration;
 
+import ar.edu.itba.backend.dto.AdminProfilePatchDTO;
 import ar.edu.itba.backend.dto.PayoutDetailsPatchDTO;
+import ar.edu.itba.backend.model.AdminProfile;
 import ar.edu.itba.backend.model.Business;
 import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.model.Rider;
 import ar.edu.itba.backend.persistence.BusinessJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
-import ar.edu.itba.backend.service.BusinessService;
+import ar.edu.itba.backend.service.AdminProfileService;
 import ar.edu.itba.backend.service.PoolService;
 import ar.edu.itba.backend.service.RiderService;
 import jakarta.persistence.EntityManager;
@@ -37,7 +39,7 @@ class PayoutDetailsIntegrationTest {
     private PlanningIntegrationFixture fixture;
 
     @Autowired
-    private BusinessService businessService;
+    private AdminProfileService adminProfileService;
 
     @Autowired
     private RiderService riderService;
@@ -55,6 +57,21 @@ class PayoutDetailsIntegrationTest {
     private EntityManager entityManager;
 
     @Test
+    void adminPatchCreatesProfileWhenRegistrationDataIsMissing() {
+        var profile = adminProfileService.patch(
+            "missing-admin-profile-sub",
+            "missing-admin-profile@test.local",
+            new AdminProfilePatchDTO("Admin Nuevo", CBU, "admin.nuevo")
+        );
+
+        assertEquals("missing-admin-profile-sub", profile.authUserId());
+        assertEquals("missing-admin-profile@test.local", profile.email());
+        assertEquals("Admin Nuevo", profile.name());
+        assertEquals(CBU, profile.payoutCbu());
+        assertEquals("admin.nuevo", profile.payoutAlias());
+    }
+
+    @Test
     void adminSetsCbu_businessMemberSeesAdminCbu() {
         var scenario = fixture.seedPoolWithRiderAndBusiness();
         Business adminBiz = businessDao.findById(scenario.businessId()).orElseThrow();
@@ -66,7 +83,7 @@ class PayoutDetailsIntegrationTest {
         businessDao.create(member);
         entityManager.flush();
 
-        businessService.updatePayoutDetails(ADMIN_SUB, new PayoutDetailsPatchDTO(CBU, "admin.alias"));
+        adminProfileService.patch(ADMIN_SUB, new AdminProfilePatchDTO(null, CBU, "admin.alias"));
         member.setAuthUserId("member-sub");
         entityManager.flush();
 
@@ -87,7 +104,7 @@ class PayoutDetailsIntegrationTest {
         riderService.updatePayoutDetails(RIDER_SUB, new PayoutDetailsPatchDTO("0170077120000004705446", null));
         entityManager.flush();
 
-        var adminAuth = businessAuth(ADMIN_SUB);
+        var adminAuth = adminAuth();
         var info = poolService.getPayoutInfo(scenario.poolId(), adminAuth);
         assertFalse(info.riderPayouts().isEmpty());
         assertEquals("0170077120000004705446", info.riderPayouts().getFirst().payoutCbu());
@@ -95,7 +112,13 @@ class PayoutDetailsIntegrationTest {
 
     private void linkAdmin(long businessId) {
         Business b = businessDao.findById(businessId).orElseThrow();
-        b.setAuthUserId(ADMIN_SUB);
+        b.getPool().setAdminAuthUserId(ADMIN_SUB);
+        AdminProfile profile = new AdminProfile();
+        profile.setAuthUserId(ADMIN_SUB);
+        profile.setEmail("payout-admin@test.local");
+        profile.setName("Payout Admin");
+        entityManager.persist(profile);
+        entityManager.merge(b.getPool());
     }
 
     private void linkRider(long riderId) {
@@ -108,6 +131,14 @@ class PayoutDetailsIntegrationTest {
             sub,
             null,
             List.of(new SimpleGrantedAuthority("ROLE_BUSINESS"))
+        );
+    }
+
+    private UsernamePasswordAuthenticationToken adminAuth() {
+        return new UsernamePasswordAuthenticationToken(
+            ADMIN_SUB,
+            null,
+            List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))
         );
     }
 }

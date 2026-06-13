@@ -697,8 +697,7 @@ public class ShiftReservationService {
     }
 
     private Rider resolveTargetRider(long poolId, Long riderId, Authentication authentication) {
-        if (AuthUserIds.hasAuthority(authentication, "ROLE_ADMIN")
-            || poolAuthorization.canUpdatePool(authentication, poolId)) {
+        if (poolAuthorization.canUpdatePool(authentication, poolId)) {
             if (riderId != null) {
                 return riderDao.findById(riderId).orElseThrow(NotFoundException::new);
             }
@@ -723,8 +722,7 @@ public class ShiftReservationService {
         Double longitude,
         Authentication authentication
     ) {
-        if (AuthUserIds.hasAuthority(authentication, "ROLE_ADMIN")
-            || poolAuthorization.canUpdatePool(authentication, reservation.getSlot().getPool().getId())) {
+        if (poolAuthorization.canUpdatePool(authentication, reservation.getSlot().getPool().getId())) {
             return;
         }
         if (latitude == null || longitude == null) {
@@ -742,9 +740,6 @@ public class ShiftReservationService {
     }
 
     private void assertCanAccessReservation(ShiftReservation reservation, Authentication authentication) {
-        if (AuthUserIds.hasAuthority(authentication, "ROLE_ADMIN")) {
-            return;
-        }
         long poolId = reservation.getSlot().getPool().getId();
         if (poolAuthorization.canUpdatePool(authentication, poolId)) {
             return;

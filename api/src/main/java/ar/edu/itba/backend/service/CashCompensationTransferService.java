@@ -229,7 +229,15 @@ public class CashCompensationTransferService {
     }
 
     private void assertOwnsBusiness(long businessId, Authentication authentication) {
-        if (!ownsBusiness(businessId, authentication) && !AuthUserIds.hasAuthority(authentication, "ROLE_ADMIN")) {
+        if (ownsBusiness(businessId, authentication)) {
+            return;
+        }
+        Business business = businessJpaDao.findById(businessId).orElse(null);
+        if (business != null && business.getPool() != null
+            && poolAuthorization.isPoolAdmin(authentication, business.getPool().getId())) {
+            return;
+        }
+        {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
     }

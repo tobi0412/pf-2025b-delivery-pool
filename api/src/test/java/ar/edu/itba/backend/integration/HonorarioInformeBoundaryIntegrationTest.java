@@ -103,7 +103,7 @@ class HonorarioInformeBoundaryIntegrationTest {
         Business a = createBusiness(pool, "A", "a-tb20@test.local");
         Business b = createBusiness(pool, "B", "b-tb20@test.local");
         Business c = createBusiness(pool, "C", "c-tb20@test.local");
-        pool.setAdminBusinessId(a.getId());
+        pool.setAdminAuthUserId(PlanningIntegrationFixture.DEFAULT_ADMIN_SUB);
         poolDao.merge(pool);
 
         Rider rider = createRider(pool, "rider-tb20@test.local");
@@ -137,7 +137,7 @@ class HonorarioInformeBoundaryIntegrationTest {
     void tb48_reassign_deliveryCountsForBusiness_deliveredBySecondRider() {
         Pool pool = createPool();
         Business business = createBusiness(pool, "Comercio", "tb48@test.local");
-        pool.setAdminBusinessId(business.getId());
+        pool.setAdminAuthUserId(PlanningIntegrationFixture.DEFAULT_ADMIN_SUB);
         poolDao.merge(pool);
 
         Rider riderA = createRider(pool, "rider-a-tb48@test.local");
@@ -236,7 +236,7 @@ class HonorarioInformeBoundaryIntegrationTest {
     private SeedContext seedPoolWithOneBusiness() {
         Pool pool = createPool();
         Business business = createBusiness(pool, "Comercio", "tb6@test.local");
-        pool.setAdminBusinessId(business.getId());
+        pool.setAdminAuthUserId(PlanningIntegrationFixture.DEFAULT_ADMIN_SUB);
         poolDao.merge(pool);
         Rider rider = createRider(pool, "rider-tb6@test.local");
         long slotId = createSlot(pool.getId());

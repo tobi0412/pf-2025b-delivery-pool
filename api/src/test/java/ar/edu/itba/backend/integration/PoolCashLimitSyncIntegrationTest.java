@@ -51,7 +51,7 @@ class PoolCashLimitSyncIntegrationTest {
 
         poolService.updatePool(
             scenario.poolId(),
-            new PoolCreateDTO(null, null, new BigDecimal("120000"), null, null, null, null, null, null, null, null)
+            new PoolCreateDTO(null, null, null, new BigDecimal("120000"), null, null, null, null, null, null, null, null)
         );
         entityManager.flush();
         entityManager.clear();

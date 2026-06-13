@@ -8,7 +8,7 @@ import LiquidationsDashboard from "@/components/LiquidationsDashboard"
 import { getSupabaseBrowserClient, getSupabaseSession } from "@/lib/supabase/client"
 import { apiFetch } from "@/lib/api-client"
 import { getStoredPoolId, setStoredPoolId } from "@/lib/liquidaciones-preferences"
-import { isRiderAccount } from "@/lib/auth-roles"
+import { isAdminAccount, isRiderAccount } from "@/lib/auth-roles"
 
 const API_BASE =
   typeof window !== "undefined"
@@ -27,9 +27,8 @@ type PoolRoster = {
   pool: {
     id: number
     name: string
-    admin_business_id: number | null
   }
-  businesses: { id: number; name: string; is_admin: boolean }[]
+  businesses: { id: number; name: string; is_admin?: boolean }[]
 }
 
 type PoolOption = {
@@ -75,6 +74,34 @@ export default function LiquidacionesPage() {
         router.replace("/login?cuenta=repartidor")
         return
       }
+      const admin = isAdminAccount(session.user)
+
+      if (admin) {
+        const poolsRes = await authFetch("/api/pools")
+        if (!poolsRes.ok) {
+          setError(await poolsRes.text())
+          setLoading(false)
+          return
+        }
+        const adminPools: { id: number; name: string }[] = await poolsRes.json()
+        const options: PoolOption[] = adminPools.map((pool) => ({
+          id: pool.id,
+          name: pool.name ?? `Pool #${pool.id}`,
+          isAdmin: true,
+          myBusinessIds: [],
+        }))
+        setBusinesses([])
+        setRole("admin")
+        setPools(options)
+        setSelectedPoolId((prev) => {
+          const stored = getStoredPoolId()
+          if (stored && options.some((p) => p.id === stored)) return stored
+          if (prev && options.some((p) => p.id === prev)) return prev
+          return options[0]?.id ?? null
+        })
+        setLoading(false)
+        return
+      }
 
       const businessesRes = await authFetch("/api/businesses")
       if (!businessesRes.ok) {
@@ -91,17 +118,14 @@ export default function LiquidacionesPage() {
         const rosterRes = await authFetch(`/api/pools/${poolId}/roster`)
         const roster: PoolRoster | null = rosterRes.ok ? await rosterRes.json() : null
         const myBusinessIds = biz.filter((b) => b.pool_id === poolId).map((b) => b.id)
-        const isAdmin = Boolean(
-          roster?.pool.admin_business_id && myBusinessIds.includes(roster.pool.admin_business_id),
-        )
         options.push({
           id: poolId,
           name: roster?.pool.name ?? `Pool #${poolId}`,
-          isAdmin,
+          isAdmin: false,
           myBusinessIds,
         })
       }
-      setRole(options.some((p) => p.isAdmin) ? "admin" : "business")
+      setRole("business")
       setPools(options)
       setSelectedPoolId((prev) => {
         const stored = getStoredPoolId()
@@ -143,6 +167,7 @@ export default function LiquidacionesPage() {
       selectedBusinessId={selectedBusinessId}
       onSignOut={handleSignOut}
       maxWidth="7xl"
+      role={role}
     >
       {content}
     </CommercePageFrame>

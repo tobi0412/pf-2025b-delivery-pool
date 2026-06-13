@@ -82,7 +82,7 @@ class HonorarioReq71IntegrationTest {
         Business a = biz(pool, "A", "a@t.local");
         Business b = biz(pool, "B", "b@t.local");
         Business c = biz(pool, "C", "c@t.local");
-        pool.setAdminBusinessId(a.getId());
+        pool.setAdminAuthUserId(PlanningIntegrationFixture.DEFAULT_ADMIN_SUB);
         poolDao.merge(pool);
 
         Rider rider = new Rider();

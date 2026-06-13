@@ -17,8 +17,8 @@ public class Pool {
 
     private String name;
 
-    @Column(name = "admin_business_id")
-    private Long adminBusinessId;
+    @Column(name = "admin_auth_user_id", length = 64)
+    private String adminAuthUserId;
 
     @Column(name = "cash_limit_default", precision = 14, scale = 2)
     private BigDecimal cashLimitDefault;
@@ -175,12 +175,12 @@ public class Pool {
         this.name = name;
     }
 
-    public Long getAdminBusinessId() {
-        return adminBusinessId;
+    public String getAdminAuthUserId() {
+        return adminAuthUserId;
     }
 
-    public void setAdminBusinessId(Long adminBusinessId) {
-        this.adminBusinessId = adminBusinessId;
+    public void setAdminAuthUserId(String adminAuthUserId) {
+        this.adminAuthUserId = adminAuthUserId;
     }
 
     public BigDecimal getCashLimitDefault() {

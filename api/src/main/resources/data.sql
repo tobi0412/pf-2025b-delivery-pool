@@ -1,6 +1,10 @@
 -- Datos semilla MVP (después de que Hibernate crea el esquema con ddl-auto=create)
-INSERT INTO pools (id, name, admin_business_id, cash_limit_default, operation_radius_meters, center_latitude, center_longitude, active, created_at, updated_at)
-VALUES (1, 'Pool CABA Demo', NULL, 500000.00, 50000, -34.6037, -58.3816, true, now(), now())
+INSERT INTO admin_profiles (id, auth_user_id, email, name, payout_cbu, payout_alias, created_at, updated_at)
+VALUES (1, 'demo-admin-sub', 'admin@test.com', 'Admin Pool Demo', '0070123456789012345678', 'admin.pool.demo', now(), now())
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO pools (id, name, admin_auth_user_id, cash_limit_default, operation_radius_meters, center_latitude, center_longitude, active, created_at, updated_at)
+VALUES (1, 'Pool CABA Demo', 'demo-admin-sub', 500000.00, 50000, -34.6037, -58.3816, true, now(), now())
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO businesses (id, name, email, phone, address, active, latitude, longitude, pool_id, auth_user_id)
@@ -22,6 +26,7 @@ VALUES
 ON CONFLICT (id) DO NOTHING;
 
 SELECT setval(pg_get_serial_sequence('pools', 'id'), COALESCE((SELECT MAX(id) FROM pools), 1));
+SELECT setval(pg_get_serial_sequence('admin_profiles', 'id'), COALESCE((SELECT MAX(id) FROM admin_profiles), 1));
 SELECT setval(pg_get_serial_sequence('businesses', 'id'), COALESCE((SELECT MAX(id) FROM businesses), 1));
 SELECT setval(pg_get_serial_sequence('riders', 'id'), COALESCE((SELECT MAX(id) FROM riders), 1));
 SELECT setval(pg_get_serial_sequence('orders', 'id'), COALESCE((SELECT MAX(id) FROM orders), 1));

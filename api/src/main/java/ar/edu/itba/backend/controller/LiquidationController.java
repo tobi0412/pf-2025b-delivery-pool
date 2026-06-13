@@ -246,7 +246,7 @@ public class LiquidationController {
     }
 
     @PostMapping
-    @PreAuthorize("hasRole('ADMIN') or @poolAuthz.canManagePoolMembership(authentication, #dto.poolId())")
+    @PreAuthorize("@poolAuthz.canManagePoolMembership(authentication, #dto.poolId())")
     public ResponseEntity<LiquidationDTO> create(@Valid @RequestBody LiquidationCreateDTO dto) {
         return ResponseEntity.ok(liquidationService.create(dto));
     }

@@ -1,7 +1,6 @@
 package ar.edu.itba.backend.controller;
 
 import ar.edu.itba.backend.dto.HonorarioPreviewDTO;
-import ar.edu.itba.backend.security.AuthUserIds;
 import ar.edu.itba.backend.security.PoolAuthorization;
 import ar.edu.itba.backend.service.HonorarioService;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -30,7 +29,7 @@ public class HonorarioController {
     }
 
     private void assertPoolAccess(Authentication auth, long poolId) {
-        if (!AuthUserIds.hasAuthority(auth, "ROLE_ADMIN") && !poolAuthorization.canManagePoolMembership(auth, poolId)) {
+        if (!poolAuthorization.canManagePoolMembership(auth, poolId)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
     }

@@ -125,7 +125,7 @@ class PoolInvitationIntegrationTest {
 
     private static UsernamePasswordAuthenticationToken adminAuth() {
         return new UsernamePasswordAuthenticationToken(
-            "pool-admin",
+            PlanningIntegrationFixture.DEFAULT_ADMIN_SUB,
             null,
             List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))
         );

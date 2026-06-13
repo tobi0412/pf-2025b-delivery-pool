@@ -49,17 +49,11 @@ public class PoolAuthorization {
     }
 
     public boolean canUpdatePool(Authentication authentication, long poolId) {
-        if (isAdmin(authentication)) {
-            return true;
-        }
-        return isPoolOwner(authentication, poolId);
+        return isPoolAdmin(authentication, poolId);
     }
 
     public boolean canManagePoolMembership(Authentication authentication, long poolId) {
-        if (isAdmin(authentication)) {
-            return true;
-        }
-        return isPoolOwner(authentication, poolId);
+        return isPoolAdmin(authentication, poolId);
     }
 
     /** Editar slot: mismo criterio que administrar el pool. */
@@ -119,15 +113,20 @@ public class PoolAuthorization {
     }
 
     public boolean isPoolAdmin(Authentication authentication, long poolId) {
-        if (isAdmin(authentication)) {
-            return true;
+        if (!isAdmin(authentication)) {
+            return false;
         }
-        return isPoolOwner(authentication, poolId);
+        Optional<String> sub = AuthUserIds.jwtSubject(authentication);
+        if (sub.isEmpty()) {
+            return false;
+        }
+        Pool pool = poolJpaDao.findById(poolId).orElse(null);
+        return pool != null && sub.get().equals(pool.getAdminAuthUserId());
     }
 
     /** Ver roster: administradores globales o cualquier comercio miembro del pool. */
     public boolean canViewPoolRoster(Authentication authentication, long poolId) {
-        if (isAdmin(authentication)) {
+        if (isPoolAdmin(authentication, poolId)) {
             return true;
         }
         Optional<String> sub = AuthUserIds.jwtSubject(authentication);
@@ -141,19 +140,6 @@ public class PoolAuthorization {
             }
         }
         return false;
-    }
-
-    private boolean isPoolOwner(Authentication authentication, long poolId) {
-        Optional<String> sub = AuthUserIds.jwtSubject(authentication);
-        if (sub.isEmpty()) {
-            return false;
-        }
-        Pool pool = poolJpaDao.findById(poolId).orElse(null);
-        if (pool == null || pool.getAdminBusinessId() == null) {
-            return false;
-        }
-        Business b = businessJpaDao.findById(pool.getAdminBusinessId()).orElse(null);
-        return b != null && sub.get().equals(b.getAuthUserId());
     }
 
     /** Repartidor/comercio sin pool puede leer términos y cupos si el pool acepta solicitudes públicas. */

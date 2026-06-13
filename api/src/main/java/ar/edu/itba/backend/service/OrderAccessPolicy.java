@@ -7,6 +7,7 @@ import ar.edu.itba.backend.model.OrderStatus;
 import ar.edu.itba.backend.model.Rider;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
 import ar.edu.itba.backend.security.AuthUserIds;
+import ar.edu.itba.backend.security.PoolAuthorization;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
 
@@ -18,16 +19,18 @@ import java.util.Set;
 public class OrderAccessPolicy {
 
     private final RiderJpaDao riderJpaDao;
+    private final PoolAuthorization poolAuthorization;
 
-    public OrderAccessPolicy(RiderJpaDao riderJpaDao) {
+    public OrderAccessPolicy(RiderJpaDao riderJpaDao, PoolAuthorization poolAuthorization) {
         this.riderJpaDao = riderJpaDao;
+        this.poolAuthorization = poolAuthorization;
     }
 
     public void assertCanReadOrder(Order order, Authentication authentication) {
         if (authentication == null || !authentication.isAuthenticated()) {
             return;
         }
-        if (AuthUserIds.hasAuthority(authentication, "ROLE_ADMIN")) {
+        if (orderPoolId(order).map(poolId -> poolAuthorization.isPoolAdmin(authentication, poolId)).orElse(false)) {
             return;
         }
         Optional<String> sub = AuthUserIds.jwtSubject(authentication);
@@ -56,7 +59,7 @@ public class OrderAccessPolicy {
         if (authentication == null || !authentication.isAuthenticated()) {
             return;
         }
-        if (AuthUserIds.hasAuthority(authentication, "ROLE_ADMIN")) {
+        if (orderPoolId(order).map(poolId -> poolAuthorization.isPoolAdmin(authentication, poolId)).orElse(false)) {
             return;
         }
         if (AuthUserIds.hasAuthority(authentication, "ROLE_RIDER")) {
@@ -73,7 +76,7 @@ public class OrderAccessPolicy {
         if (authentication == null || !authentication.isAuthenticated()) {
             return;
         }
-        if (AuthUserIds.hasAuthority(authentication, "ROLE_ADMIN")) {
+        if (orderPoolId(order).map(poolId -> poolAuthorization.isPoolAdmin(authentication, poolId)).orElse(false)) {
             return;
         }
         Optional<String> sub = AuthUserIds.jwtSubject(authentication);
@@ -126,5 +129,12 @@ public class OrderAccessPolicy {
             return false;
         }
         return rider.getPool().getId().equals(order.getBusiness().getPool().getId());
+    }
+
+    private static Optional<Long> orderPoolId(Order order) {
+        if (order == null || order.getBusiness() == null || order.getBusiness().getPool() == null) {
+            return Optional.empty();
+        }
+        return Optional.of(order.getBusiness().getPool().getId());
     }
 }

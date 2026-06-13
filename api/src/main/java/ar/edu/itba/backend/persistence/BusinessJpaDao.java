@@ -62,6 +62,18 @@ public class BusinessJpaDao {
             .getResultList();
     }
 
+    public List<Long> findIdsByAdminAuthUserId(String authUserId) {
+        if (authUserId == null || authUserId.isBlank()) {
+            return List.of();
+        }
+        return em.createQuery(
+                "SELECT b.id FROM Business b WHERE b.pool.adminAuthUserId = :uid ORDER BY b.id ASC",
+                Long.class
+            )
+            .setParameter("uid", authUserId)
+            .getResultList();
+    }
+
     public List<Business> findByAuthUserId(String authUserId) {
         if (authUserId == null || authUserId.isBlank()) {
             return List.of();

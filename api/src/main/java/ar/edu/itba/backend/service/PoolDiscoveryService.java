@@ -153,16 +153,6 @@ public class PoolDiscoveryService {
                 "No podés solicitar ingreso a pools por una sanción previa."
             );
         }
-        if (business.getId() != null) {
-            for (Pool pool : poolJpaDao.findAll(0, 500)) {
-                if (business.getId().equals(pool.getAdminBusinessId())) {
-                    throw new ResponseStatusException(
-                        HttpStatus.CONFLICT,
-                        "Sos administrador de otro pool; no podés unirte como comercio."
-                    );
-                }
-            }
-        }
     }
 
     RequesterContext resolveRequester(Authentication authentication, Long businessIdOpt) {

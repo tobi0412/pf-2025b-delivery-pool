@@ -14,6 +14,7 @@ import ar.edu.itba.backend.model.CashCompensationTransferDirection;
 import ar.edu.itba.backend.model.CashCompensationTransferStatus;
 import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.persistence.BusinessJpaDao;
+import ar.edu.itba.backend.persistence.AdminProfileJpaDao;
 import ar.edu.itba.backend.persistence.CashCompensationCycleJpaDao;
 import ar.edu.itba.backend.persistence.CashCompensationTransferJpaDao;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
@@ -51,6 +52,7 @@ public class CashCompensationCycleService {
 
     private final PoolJpaDao poolJpaDao;
     private final BusinessJpaDao businessJpaDao;
+    private final AdminProfileJpaDao adminProfileJpaDao;
     private final CashCompensationCycleJpaDao cycleJpaDao;
     private final CashCompensationTransferJpaDao transferJpaDao;
     private final CashBalanceService cashBalanceService;
@@ -60,6 +62,7 @@ public class CashCompensationCycleService {
     public CashCompensationCycleService(
         PoolJpaDao poolJpaDao,
         BusinessJpaDao businessJpaDao,
+        AdminProfileJpaDao adminProfileJpaDao,
         CashCompensationCycleJpaDao cycleJpaDao,
         CashCompensationTransferJpaDao transferJpaDao,
         CashBalanceService cashBalanceService,
@@ -68,6 +71,7 @@ public class CashCompensationCycleService {
     ) {
         this.poolJpaDao = poolJpaDao;
         this.businessJpaDao = businessJpaDao;
+        this.adminProfileJpaDao = adminProfileJpaDao;
         this.cycleJpaDao = cycleJpaDao;
         this.transferJpaDao = transferJpaDao;
         this.cashBalanceService = cashBalanceService;
@@ -268,9 +272,7 @@ public class CashCompensationCycleService {
     }
 
     public CashCompensationCycleDTO forceCloseCycle(long poolId, long cycleId, Authentication authentication) {
-        if (!AuthUserIds.hasAuthority(authentication, "ROLE_ADMIN")) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-        }
+        assertPoolAdmin(poolId, authentication);
         Pool pool = loadPool(poolId);
         CashCompensationCycle cycle = loadCycle(poolId, cycleId);
         cycle.setStatus(CashCompensationCycleStatus.CLOSED_WITH_EXCEPTIONS);
@@ -524,10 +526,10 @@ public class CashCompensationCycleService {
     }
 
     private boolean adminHasPayoutDetails(Pool pool) {
-        if (pool.getAdminBusinessId() == null) {
+        if (pool.getAdminAuthUserId() == null) {
             return false;
         }
-        Business admin = businessJpaDao.findById(pool.getAdminBusinessId()).orElse(null);
+        var admin = adminProfileJpaDao.findByAuthUserId(pool.getAdminAuthUserId()).orElse(null);
         if (admin == null) {
             return false;
         }

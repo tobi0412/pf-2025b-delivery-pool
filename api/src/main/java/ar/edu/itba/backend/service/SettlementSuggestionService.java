@@ -12,6 +12,7 @@ import ar.edu.itba.backend.persistence.OrderJpaDao;
 import ar.edu.itba.backend.persistence.PaymentJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
 import ar.edu.itba.backend.util.CashDefaults;
+import ar.edu.itba.backend.util.GeoUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,7 +20,6 @@ import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 
 @Service
 @Transactional(readOnly = true)
@@ -82,21 +82,42 @@ public class SettlementSuggestionService {
             );
         }
 
-        Long adminBusinessId = pool.getAdminBusinessId();
-        if (adminBusinessId != null) {
-            Business admin = businessJpaDao.findById(adminBusinessId).orElse(null);
-            if (admin != null) {
-                return build(
-                    admin,
-                    SettlementSuggestionReason.ADMIN_FALLBACK,
-                    "Rendí en " + admin.getName() + " — administrador del pool",
-                    null,
-                    amountSuggested
-                );
-            }
+        Business nearest = findNearestBusiness(rider, pool.getId());
+        if (nearest != null) {
+            return build(
+                nearest,
+                SettlementSuggestionReason.ADMIN_FALLBACK,
+                "Rendí en " + nearest.getName() + " — comercio más cercano del pool",
+                null,
+                amountSuggested
+            );
         }
 
         throw new NotFoundException();
+    }
+
+    private Business findNearestBusiness(Rider rider, long poolId) {
+        if (rider.getLatitude() == null || rider.getLongitude() == null) {
+            return businessJpaDao.findByPoolIdOrdered(poolId).stream().findFirst().orElse(null);
+        }
+        Business best = null;
+        double bestMeters = Double.MAX_VALUE;
+        for (Business business : businessJpaDao.findByPoolIdOrdered(poolId)) {
+            if (business.getLatitude() == null || business.getLongitude() == null) {
+                continue;
+            }
+            double meters = GeoUtils.distanceMeters(
+                rider.getLatitude(),
+                rider.getLongitude(),
+                business.getLatitude(),
+                business.getLongitude()
+            );
+            if (meters < bestMeters) {
+                bestMeters = meters;
+                best = business;
+            }
+        }
+        return best;
     }
 
     private Business findHighestOriginDebtBusiness(long riderId, long poolId) {

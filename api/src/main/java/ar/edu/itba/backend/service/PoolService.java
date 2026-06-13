@@ -19,6 +19,7 @@ import ar.edu.itba.backend.dto.PoolRosterRiderDTO;
 import ar.edu.itba.backend.exception.NotFoundException;
 import ar.edu.itba.backend.util.CashDefaults;
 import ar.edu.itba.backend.util.DisplayNames;
+import ar.edu.itba.backend.model.AdminProfile;
 import ar.edu.itba.backend.model.Business;
 import ar.edu.itba.backend.model.Order;
 import ar.edu.itba.backend.model.OrderStatus;
@@ -28,6 +29,7 @@ import ar.edu.itba.backend.model.PoolInviteeType;
 import ar.edu.itba.backend.model.PoolRemovalReason;
 import ar.edu.itba.backend.model.Rider;
 import ar.edu.itba.backend.model.mapper.PoolDTOMapper;
+import ar.edu.itba.backend.persistence.AdminProfileJpaDao;
 import ar.edu.itba.backend.persistence.BusinessJpaDao;
 import ar.edu.itba.backend.persistence.OrderJpaDao;
 import ar.edu.itba.backend.persistence.PoolInvitationJpaDao;
@@ -57,6 +59,7 @@ public class PoolService {
     private static final int INVITE_VALID_DAYS = 7;
 
     private final PoolJpaDao poolJpaDao;
+    private final AdminProfileJpaDao adminProfileJpaDao;
     private final BusinessJpaDao businessJpaDao;
     private final RiderJpaDao riderJpaDao;
     private final OrderJpaDao orderJpaDao;
@@ -72,6 +75,7 @@ public class PoolService {
 
     public PoolService(
         PoolJpaDao poolJpaDao,
+        AdminProfileJpaDao adminProfileJpaDao,
         BusinessJpaDao businessJpaDao,
         RiderJpaDao riderJpaDao,
         OrderJpaDao orderJpaDao,
@@ -86,6 +90,7 @@ public class PoolService {
         PoolInvitationService poolInvitationService
     ) {
         this.poolJpaDao = poolJpaDao;
+        this.adminProfileJpaDao = adminProfileJpaDao;
         this.businessJpaDao = businessJpaDao;
         this.riderJpaDao = riderJpaDao;
         this.orderJpaDao = orderJpaDao;
@@ -101,7 +106,11 @@ public class PoolService {
     }
 
     @Transactional(readOnly = true)
-    public List<Pool> listPools() {
+    public List<Pool> listPools(Authentication authentication) {
+        if (AuthUserIds.hasAuthority(authentication, "ROLE_ADMIN")) {
+            String sub = AuthUserIds.jwtSubject(authentication).orElseThrow(NotFoundException::new);
+            return poolJpaDao.findByAdminAuthUserId(sub, 500);
+        }
         return poolJpaDao.findAll(0, 500);
     }
 
@@ -147,13 +156,12 @@ public class PoolService {
 
     public PoolRosterDTO getPoolRoster(long poolId) {
         Pool pool = getPool(poolId);
-        Long adminId = pool.getAdminBusinessId();
         List<PoolRosterBusinessDTO> businesses = businessJpaDao.findByPoolIdOrdered(poolId).stream()
             .map(b -> new PoolRosterBusinessDTO(
                 b.getId(),
                 b.getName() != null ? b.getName() : "",
                 b.getPhone(),
-                adminId != null && adminId.equals(b.getId())
+                false
             ))
             .toList();
         List<PoolRosterRiderDTO> riders = riderJpaDao.findByPoolIdOrdered(poolId).stream()
@@ -178,10 +186,7 @@ public class PoolService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
         Pool pool = getPool(poolId);
-        Business admin = null;
-        if (pool.getAdminBusinessId() != null) {
-            admin = businessJpaDao.findById(pool.getAdminBusinessId()).orElse(null);
-        }
+        AdminProfile admin = adminProfileJpaDao.findByAuthUserId(pool.getAdminAuthUserId()).orElse(null);
         String adminCbu = admin != null ? admin.getPayoutCbu() : null;
         String adminAlias = admin != null ? admin.getPayoutAlias() : null;
 
@@ -319,46 +324,27 @@ public class PoolService {
 
     public Pool createPool(PoolCreateDTO dto, Authentication authentication) {
         validateCreatePool(dto, authentication);
+        String adminSub = AuthUserIds.jwtSubject(authentication).orElseThrow(NotFoundException::new);
         Pool pool = new Pool();
         pool.setName(dto.name());
-        pool.setAdminBusinessId(dto.adminBusinessId());
+        pool.setAdminAuthUserId(adminSub);
         pool.setCashLimitDefault(dto.cashLimitDefault());
         pool.setOperationRadiusMeters(dto.operationRadiusMeters());
+        pool.setCenterLatitude(dto.centerLatitude());
+        pool.setCenterLongitude(dto.centerLongitude());
         pool.setActive(dto.active() != null ? dto.active() : true);
-        pool = poolJpaDao.create(pool);
-        if (pool.getAdminBusinessId() != null) {
-            Business adminBiz = businessJpaDao.findById(pool.getAdminBusinessId()).orElseThrow(NotFoundException::new);
-            if (adminBiz.getLatitude() == null || adminBiz.getLongitude() == null) {
-                throw new IllegalArgumentException(
-                    "El comercio administrador debe tener una dirección con coordenadas (elegila del mapa/autocompletado) antes de crear el pool."
-                );
-            }
-            pool.setCenterLatitude(adminBiz.getLatitude());
-            pool.setCenterLongitude(adminBiz.getLongitude());
-            pool = poolJpaDao.merge(pool);
-            adminBiz.setPool(pool);
-        }
-        return pool;
+        return poolJpaDao.create(pool);
     }
 
     private void validateCreatePool(PoolCreateDTO dto, Authentication authentication) {
-        if (authentication == null || !authentication.isAuthenticated()) {
-            return;
-        }
-        if (AuthUserIds.hasAuthority(authentication, "ROLE_ADMIN")) {
-            return;
-        }
-        if (!AuthUserIds.hasAuthority(authentication, "ROLE_BUSINESS")) {
+        if (authentication == null || !authentication.isAuthenticated()
+            || !AuthUserIds.hasAuthority(authentication, "ROLE_ADMIN")) {
             throw new NotFoundException();
         }
-        Long adminId = dto.adminBusinessId();
-        if (adminId == null) {
-            throw new IllegalArgumentException("admin_business_id es obligatorio al crear un pool como comercio");
-        }
-        String sub = AuthUserIds.jwtSubject(authentication).orElseThrow();
-        Business b = businessJpaDao.findById(adminId).orElseThrow(NotFoundException::new);
-        if (b.getAuthUserId() == null || !b.getAuthUserId().equals(sub)) {
-            throw new NotFoundException();
+        String sub = AuthUserIds.jwtSubject(authentication).orElseThrow(NotFoundException::new);
+        adminProfileJpaDao.findByAuthUserId(sub).orElseThrow(NotFoundException::new);
+        if (dto.centerLatitude() == null || dto.centerLongitude() == null) {
+            throw new IllegalArgumentException("center_latitude y center_longitude son obligatorios al crear un pool");
         }
     }
 
@@ -403,11 +389,6 @@ public class PoolService {
         if (current != null && current.getId().equals(target.getId())) {
             throw new IllegalArgumentException("Tu comercio ya está en este pool");
         }
-        if (current != null && b.getId().equals(current.getAdminBusinessId())) {
-            throw new IllegalArgumentException(
-                "Sos administrador de otro pool: transferí la administración antes de unirte a otro por invitación."
-            );
-        }
         assertCoordinatesInsidePoolGeofence(target, b.getLatitude(), b.getLongitude());
         PoolTermsAcceptance.requireAndRecordBusiness(target, b, dto.termsVersion(), dto.termsAccepted());
         b.setPool(target);
@@ -448,12 +429,15 @@ public class PoolService {
         if (dto.name() != null) {
             pool.setName(dto.name());
         }
-        if (dto.adminBusinessId() != null) {
-            pool.setAdminBusinessId(dto.adminBusinessId());
-        }
         if (dto.cashLimitDefault() != null) {
             pool.setCashLimitDefault(dto.cashLimitDefault());
             riderJpaDao.syncCashLimitForPool(id, dto.cashLimitDefault());
+        }
+        if (dto.centerLatitude() != null) {
+            pool.setCenterLatitude(dto.centerLatitude());
+        }
+        if (dto.centerLongitude() != null) {
+            pool.setCenterLongitude(dto.centerLongitude());
         }
         if (dto.operationRadiusMeters() != null) {
             pool.setOperationRadiusMeters(dto.operationRadiusMeters());

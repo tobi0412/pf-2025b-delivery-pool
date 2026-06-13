@@ -4,7 +4,9 @@ import ar.edu.itba.backend.model.Business;
 import ar.edu.itba.backend.model.CashCompensationCycle;
 import ar.edu.itba.backend.model.CashCompensationTransfer;
 import ar.edu.itba.backend.model.Pool;
+import ar.edu.itba.backend.model.AdminProfile;
 import ar.edu.itba.backend.persistence.BusinessJpaDao;
+import ar.edu.itba.backend.persistence.AdminProfileJpaDao;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -15,19 +17,19 @@ import java.util.List;
 public class CashCompensationNotificationService {
 
     private final EmailService emailService;
-    private final BusinessJpaDao businessJpaDao;
+    private final AdminProfileJpaDao adminProfileJpaDao;
 
-    public CashCompensationNotificationService(EmailService emailService, BusinessJpaDao businessJpaDao) {
+    public CashCompensationNotificationService(EmailService emailService, AdminProfileJpaDao adminProfileJpaDao) {
         this.emailService = emailService;
-        this.businessJpaDao = businessJpaDao;
+        this.adminProfileJpaDao = adminProfileJpaDao;
     }
 
     public void notifyAdminMissingPayout(Pool pool) {
-        if (pool.getAdminBusinessId() == null) {
+        AdminProfile admin = adminProfile(pool);
+        if (admin == null || admin.getEmail() == null) {
             return;
         }
-        businessJpaDao.findById(pool.getAdminBusinessId())
-            .ifPresent(admin -> emailService.sendCashCompensationAdminPayoutMissing(admin.getEmail(), pool.getName()));
+        emailService.sendCashCompensationAdminPayoutMissing(admin.getEmail(), pool.getName());
     }
 
     public void notifyCycleCreated(
@@ -36,11 +38,9 @@ public class CashCompensationNotificationService {
         List<CashCompensationTransfer> inbound,
         List<CashCompensationTransfer> outbound
     ) {
-        Business adminBusiness = pool.getAdminBusinessId() != null
-            ? businessJpaDao.findById(pool.getAdminBusinessId()).orElse(null)
-            : null;
-        String adminCbu = adminBusiness != null ? adminBusiness.getPayoutCbu() : null;
-        String adminAlias = adminBusiness != null ? adminBusiness.getPayoutAlias() : null;
+        AdminProfile admin = adminProfile(pool);
+        String adminCbu = admin != null ? admin.getPayoutCbu() : null;
+        String adminAlias = admin != null ? admin.getPayoutAlias() : null;
 
         LocalDateTime deadline = cycle.getPeriodEnd().plusHours(
             pool.getDailyCompensationGraceHours() != null ? pool.getDailyCompensationGraceHours() : 24
@@ -59,9 +59,9 @@ public class CashCompensationNotificationService {
             );
         }
 
-        if (adminBusiness != null && adminBusiness.getEmail() != null) {
+        if (admin != null && admin.getEmail() != null) {
             emailService.sendCashCompensationCycleSummary(
-                adminBusiness.getEmail(),
+                admin.getEmail(),
                 pool.getName(),
                 cycle.getPeriodStart(),
                 cycle.getPeriodEnd(),
@@ -69,6 +69,13 @@ public class CashCompensationNotificationService {
                 outbound.size()
             );
         }
+    }
+
+    private AdminProfile adminProfile(Pool pool) {
+        if (pool == null || pool.getAdminAuthUserId() == null) {
+            return null;
+        }
+        return adminProfileJpaDao.findByAuthUserId(pool.getAdminAuthUserId()).orElse(null);
     }
 
     public void notifyOutboundPaid(Business business, Pool pool, BigDecimal amount) {

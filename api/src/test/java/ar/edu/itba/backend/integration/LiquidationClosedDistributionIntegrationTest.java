@@ -80,7 +80,7 @@ class LiquidationClosedDistributionIntegrationTest {
         Pool pool = createPool();
         Business businessA = createBusiness(pool, "Comercio A");
         Business businessB = createBusiness(pool, "Comercio B");
-        pool.setAdminBusinessId(businessA.getId());
+        pool.setAdminAuthUserId(PlanningIntegrationFixture.DEFAULT_ADMIN_SUB);
         poolDao.merge(pool);
 
         Rider rider = createRider(pool);

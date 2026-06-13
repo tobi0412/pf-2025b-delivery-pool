@@ -79,7 +79,7 @@ class LiquidationCashBalanceHttpIntegrationTest {
         );
 
         String json = mockMvc.perform(get("/api/liquidations/" + created.id() + "/cash-balances")
-                .with(user(BAR_SUB)))
+                .with(user(BAR_SUB).roles("BUSINESS")))
             .andExpect(status().isOk())
             .andReturn()
             .getResponse()
@@ -100,7 +100,7 @@ class LiquidationCashBalanceHttpIntegrationTest {
         );
 
         String json = mockMvc.perform(get("/api/liquidations/" + created.id() + "/cash-balances/matrix")
-                .with(user(ADMIN_SUB)))
+                .with(user(ADMIN_SUB).roles("ADMIN")))
             .andExpect(status().isOk())
             .andReturn()
             .getResponse()
@@ -120,7 +120,7 @@ class LiquidationCashBalanceHttpIntegrationTest {
         );
 
         mockMvc.perform(get("/api/liquidations/" + created.id() + "/cash-balances/matrix")
-                .with(user(BAR_SUB)))
+                .with(user(BAR_SUB).roles("BUSINESS")))
             .andExpect(status().isForbidden());
     }
 
@@ -159,10 +159,8 @@ class LiquidationCashBalanceHttpIntegrationTest {
         barB.setAuthUserId(BAR_SUB);
         businessDao.create(barB);
 
-        pool.setAdminBusinessId(cafeA.getId());
+        pool.setAdminAuthUserId(ADMIN_SUB);
         poolDao.merge(pool);
-        cafeA.setAuthUserId(ADMIN_SUB);
-        entityManager.merge(cafeA);
 
         Rider rider = new Rider();
         rider.setFirstName("R");

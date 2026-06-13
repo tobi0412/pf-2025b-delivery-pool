@@ -2,7 +2,6 @@ package ar.edu.itba.backend.service;
 
 import ar.edu.itba.backend.dto.PoolGeoDTO;
 import ar.edu.itba.backend.exception.NotFoundException;
-import ar.edu.itba.backend.model.Business;
 import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.persistence.BusinessJpaDao;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
@@ -18,16 +17,13 @@ public class PoolGeoService {
 
     private final PoolJpaDao poolJpaDao;
     private final BusinessJpaDao businessJpaDao;
-    private final GeoapifyGeocodeService geoapifyGeocodeService;
 
     public PoolGeoService(
         PoolJpaDao poolJpaDao,
-        BusinessJpaDao businessJpaDao,
-        GeoapifyGeocodeService geoapifyGeocodeService
+        BusinessJpaDao businessJpaDao
     ) {
         this.poolJpaDao = poolJpaDao;
         this.businessJpaDao = businessJpaDao;
-        this.geoapifyGeocodeService = geoapifyGeocodeService;
     }
 
     public Optional<PoolGeoDTO> getPublicGeoForPool(long poolId) {
@@ -59,8 +55,7 @@ public class PoolGeoService {
         }
         GeoAnchor anchor = resolveGeoAnchor(pool)
             .orElseThrow(() -> new IllegalArgumentException(
-                "El pool no tiene centro geográfico: cargá coordenadas en el comercio administrador "
-                    + "o en cualquier local del pool, o definí centro/radio del pool. Si sos admin, completá la ubicación del local en el mapa."
+                "El pool no tiene centro geográfico: definí centro/radio del pool o cargá coordenadas en algún comercio miembro."
             ));
         Integer radius = pool.getOperationRadiusMeters();
         if (radius == null || radius <= 0) {
@@ -74,45 +69,11 @@ public class PoolGeoService {
         }
     }
 
-    private void persistAdminCoordsFromGeocodeIfNeeded(Pool pool) {
-        if (!geoapifyGeocodeService.isConfigured()) {
-            return;
-        }
-        Long adminId = pool.getAdminBusinessId();
-        if (adminId == null) {
-            return;
-        }
-        Business admin = businessJpaDao.findById(adminId).orElse(null);
-        if (admin == null || (admin.getLatitude() != null && admin.getLongitude() != null)) {
-            return;
-        }
-        String address = admin.getAddress();
-        if (address == null || address.isBlank()) {
-            return;
-        }
-        geoapifyGeocodeService.geocodeFirstLatLon(address).ifPresent(latLon -> {
-            admin.setLatitude(latLon[0]);
-            admin.setLongitude(latLon[1]);
-            if (pool.getCenterLatitude() == null || pool.getCenterLongitude() == null) {
-                pool.setCenterLatitude(latLon[0]);
-                pool.setCenterLongitude(latLon[1]);
-            }
-        });
-    }
-
     private Optional<GeoAnchor> resolveGeoAnchor(Pool pool) {
-        persistAdminCoordsFromGeocodeIfNeeded(pool);
         if (pool.getCenterLatitude() != null && pool.getCenterLongitude() != null) {
             return Optional.of(new GeoAnchor(pool.getCenterLatitude(), pool.getCenterLongitude()));
         }
-        Long adminId = pool.getAdminBusinessId();
-        if (adminId != null) {
-            Business admin = businessJpaDao.findById(adminId).orElse(null);
-            if (admin != null && admin.getLatitude() != null && admin.getLongitude() != null) {
-                return Optional.of(new GeoAnchor(admin.getLatitude(), admin.getLongitude()));
-            }
-        }
-        for (Business b : businessJpaDao.findByPoolIdOrdered(pool.getId())) {
+        for (var b : businessJpaDao.findByPoolIdOrdered(pool.getId())) {
             if (b.getLatitude() != null && b.getLongitude() != null) {
                 return Optional.of(new GeoAnchor(b.getLatitude(), b.getLongitude()));
             }

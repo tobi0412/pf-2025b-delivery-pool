@@ -30,7 +30,7 @@ public class AuthService {
             return AuthUserIds.OrderAccessFilter.unrestricted();
         }
         if (AuthUserIds.hasAuthority(authentication, "ROLE_ADMIN")) {
-            return AuthUserIds.OrderAccessFilter.unrestricted();
+            return AuthUserIds.OrderAccessFilter.forBusinesses(businessDao.findIdsByAdminAuthUserId(sub.get()));
         }
         // Perfil rider vinculado por auth_user_id tiene prioridad sobre el rol JWT (p. ej. sin app_role).
         var linkedRider = riderDao.findByAuthUserId(sub.get());

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { getSupabaseBrowserClient, getSupabaseSession } from "@/lib/supabase/client"
 import { apiFetch } from "@/lib/api-client"
-import { isRiderAccount } from "@/lib/auth-roles"
+import { isAdminAccount, isRiderAccount } from "@/lib/auth-roles"
 
 const API_BASE =
   typeof window !== "undefined"
@@ -24,6 +24,7 @@ export function useCommerceAppShell() {
   const [loading, setLoading] = useState(true)
   const [userEmail, setUserEmail] = useState<string | null>(null)
   const [businesses, setBusinesses] = useState<CommerceBusiness[]>([])
+  const [role, setRole] = useState<"admin" | "business">("business")
   const [selectedBusinessId, setSelectedBusinessId] = useState(0)
 
   const authFetch = useCallback(
@@ -54,18 +55,25 @@ export function useCommerceAppShell() {
         router.replace("/")
         return
       }
+      const admin = isAdminAccount(session.user)
+      setRole(admin ? "admin" : "business")
       setUserEmail(session.user.email ?? null)
 
-      const res = await authFetch("/api/businesses")
-      if (res.ok) {
-        const list: CommerceBusiness[] = await res.json()
-        const bizList = Array.isArray(list) ? list : []
-        setBusinesses(bizList)
-        if (bizList.length > 0) {
-          setSelectedBusinessId((prev) =>
-            prev && bizList.some((b) => b.id === prev) ? prev : bizList[0].id,
-          )
+      if (!admin) {
+        const res = await authFetch("/api/businesses")
+        if (res.ok) {
+          const list: CommerceBusiness[] = await res.json()
+          const bizList = Array.isArray(list) ? list : []
+          setBusinesses(bizList)
+          if (bizList.length > 0) {
+            setSelectedBusinessId((prev) =>
+              prev && bizList.some((b) => b.id === prev) ? prev : bizList[0].id,
+            )
+          }
         }
+      } else {
+        setBusinesses([])
+        setSelectedBusinessId(0)
       }
       setLoading(false)
     }
@@ -76,6 +84,7 @@ export function useCommerceAppShell() {
     loading,
     userEmail,
     businesses,
+    role,
     selectedBusinessId,
     setSelectedBusinessId,
     handleSignOut,

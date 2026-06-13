@@ -5,7 +5,7 @@ import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { getSupabaseBrowserClient, getSupabaseSession } from "@/lib/supabase/client"
 import { apiFetch } from "@/lib/api-client"
-import { isRiderAccount } from "@/lib/auth-roles"
+import { isAdminAccount, isRiderAccount } from "@/lib/auth-roles"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -49,6 +49,11 @@ type BusinessRow = {
   pool_id: number | null
 }
 
+type PoolRow = {
+  id: number
+  name: string
+}
+
 function formatKm(meters: number | null | undefined): string {
   if (meters == null) return "—"
   if (meters >= 1000) return `${(meters / 1000).toFixed(1)} km`
@@ -87,7 +92,9 @@ function PoolsPageContent() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [userEmail, setUserEmail] = useState<string | null>(null)
+  const [isAdmin, setIsAdmin] = useState(false)
   const [businesses, setBusinesses] = useState<BusinessRow[]>([])
+  const [adminPools, setAdminPools] = useState<PoolRow[]>([])
   const [rosters, setRosters] = useState<Record<number, PoolRosterApi>>({})
   const [shiftSlots, setShiftSlots] = useState<Record<number, ShiftSlotRow[]>>({})
   const [shiftBookings, setShiftBookings] = useState<Record<number, ShiftReservationRow[]>>({})
@@ -100,7 +107,8 @@ function PoolsPageContent() {
   const [createName, setCreateName] = useState("")
   const [createRadius, setCreateRadius] = useState("50000")
   const [createCashLimit, setCreateCashLimit] = useState("500000")
-  const [createAdminBizId, setCreateAdminBizId] = useState<number | "">("")
+  const [createCenterLat, setCreateCenterLat] = useState("-34.6037")
+  const [createCenterLon, setCreateCenterLon] = useState("-58.3816")
 
   const [inviteByPool, setInviteByPool] = useState<
     Record<number, { token: string; expires_at: string; invitee_type: string } | null>
@@ -121,12 +129,15 @@ function PoolsPageContent() {
   const businessesSansPool = useMemo(() => businesses.filter((b) => !b.pool_id), [businesses])
 
   const poolIds = useMemo(() => {
+    if (isAdmin) {
+      return adminPools.map((p) => p.id).sort((a, b) => a - b)
+    }
     const s = new Set<number>()
     for (const b of businesses) {
       if (b.pool_id) s.add(b.pool_id)
     }
     return [...s].sort((a, b) => a - b)
-  }, [businesses])
+  }, [adminPools, businesses, isAdmin])
 
   useEffect(() => {
     if (poolIds.length === 0) {
@@ -159,7 +170,50 @@ function PoolsPageContent() {
       router.replace("/")
       return
     }
+    const admin = isAdminAccount(session.user)
+    setIsAdmin(admin)
     setUserEmail(session.user.email ?? null)
+
+    if (admin) {
+      setBusinesses([])
+      setSelectedBusinessId(0)
+      const poolsRes = await authFetch("/api/pools")
+      if (!poolsRes.ok) {
+        setError(await poolsRes.text())
+        setLoading(false)
+        return
+      }
+      const pools: PoolRow[] = await poolsRes.json()
+      setAdminPools(pools)
+      const rosterMap: Record<number, PoolRosterApi> = {}
+      const slotsMap: Record<number, ShiftSlotRow[]> = {}
+      const bookingsMap: Record<number, ShiftReservationRow[]> = {}
+      const historyMap: Record<number, ShiftHistoryRow[]> = {}
+      const historyFrom = new Date()
+      historyFrom.setDate(historyFrom.getDate() - 30)
+      const historyTo = new Date()
+      historyTo.setDate(historyTo.getDate() + 30)
+      const fromIso = argentinaIsoDate(historyFrom)
+      const toIso = argentinaIsoDate(historyTo)
+      for (const pool of pools) {
+        const rr = await authFetch(`/api/pools/${pool.id}/roster`)
+        if (rr.ok) rosterMap[pool.id] = await rr.json()
+        const sr = await authFetch(`/api/pools/${pool.id}/shift-slots`)
+        if (sr.ok) slotsMap[pool.id] = await sr.json()
+        const br = await authFetch(`/api/pools/${pool.id}/shift-reservations`)
+        if (br.ok) bookingsMap[pool.id] = await br.json()
+        const hr = await authFetch(`/api/pools/${pool.id}/shift-history?from=${fromIso}&to=${toIso}`)
+        if (hr.ok) historyMap[pool.id] = await hr.json()
+      }
+      setRosters(rosterMap)
+      setShiftSlots(slotsMap)
+      setShiftBookings(bookingsMap)
+      setShiftHistory(historyMap)
+      setLoading(false)
+      return
+    }
+
+    setAdminPools([])
     const res = await authFetch("/api/businesses")
     if (!res.ok) {
       setError(await res.text())
@@ -211,28 +265,19 @@ function PoolsPageContent() {
     void load()
   }, [load])
 
-  useEffect(() => {
-    if (!createOpen) return
-    if (businessesSansPool.length === 1) {
-      setCreateAdminBizId(businessesSansPool[0].id)
-    } else {
-      setCreateAdminBizId("")
-    }
-  }, [createOpen, businessesSansPool])
-
   const handleCreatePool = async () => {
-    const adminId =
-      businessesSansPool.length === 1
-        ? businessesSansPool[0].id
-        : typeof createAdminBizId === "number"
-          ? createAdminBizId
-          : null
-    if (adminId == null) {
-      setError("Elegí qué comercio será administrador del pool.")
+    if (!isAdmin) {
+      setError("Solo una cuenta administradora puede crear pools.")
       return
     }
     if (!createName.trim()) {
       setError("Nombre del pool obligatorio.")
+      return
+    }
+    const centerLatitude = Number(createCenterLat)
+    const centerLongitude = Number(createCenterLon)
+    if (!Number.isFinite(centerLatitude) || !Number.isFinite(centerLongitude)) {
+      setError("Centro operativo inválido.")
       return
     }
     setBusy(true)
@@ -245,7 +290,8 @@ function PoolsPageContent() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: createName.trim(),
-          admin_business_id: adminId,
+          center_latitude: centerLatitude,
+          center_longitude: centerLongitude,
           operation_radius_meters: radius,
           cash_limit_default: cashLimit,
           active: true,
@@ -384,15 +430,7 @@ function PoolsPageContent() {
       setError("Elegí qué comercio sale del pool (tenés más de uno en este pool).")
       return
     }
-    const roster = rosters[poolId]
-    const amAdmin = roster?.pool.admin_business_id === bizId
-    const soloAdminPuedeCerrar =
-      amAdmin && roster && roster.businesses.length === 1 && roster.riders.length === 0
-
-    const msg = soloAdminPuedeCerrar
-      ? "Vas a cerrar el pool y sacar tu comercio (estás solo, sin otros comercios ni repartidores). ¿Continuar?"
-      : "¿Sacar tu comercio de este pool?"
-    if (!confirm(msg)) return
+    if (!confirm("¿Sacar tu comercio de este pool?")) return
 
     setBusy(true)
     setError(null)
@@ -447,32 +485,41 @@ function PoolsPageContent() {
       onBusinessChange={setSelectedBusinessId}
       onSignOut={handleSignOut}
       maxWidth="6xl"
+      role={isAdmin ? "admin" : "business"}
     >
       <CommerceHero
-        eyebrow="Cooperativa"
-        title="Pool de reparto"
-        description="Compartí repartidores y turnos con otros comercios por invitación. Cada comercio puede estar en un solo pool a la vez."
+        eyebrow={isAdmin ? "Administración" : "Cooperativa"}
+        title={isAdmin ? "Administración de pools" : "Pool de reparto"}
+        description={
+          isAdmin
+            ? "Gestioná pools, turnos, solicitudes, liquidaciones y compensaciones sin operar como comercio."
+            : "Compartí repartidores y turnos con otros comercios por invitación. Cada comercio puede estar en un solo pool a la vez."
+        }
         actions={
           <>
-            <Button variant="outline" className="font-semibold shadow-md" asChild>
-              <Link href="/pools/join">
-                <Link2 className="mr-2 h-4 w-4" />
-                Unirme
-              </Link>
-            </Button>
-            {businessesSansPool.length > 0 ? (
+            {!isAdmin ? (
+              <Button variant="outline" className="font-semibold shadow-md" asChild>
+                <Link href="/pools/join">
+                  <Link2 className="mr-2 h-4 w-4" />
+                  Unirme
+                </Link>
+              </Button>
+            ) : null}
+            {!isAdmin && businessesSansPool.length > 0 ? (
               <Button variant="outline" className="font-medium" asChild>
                 <Link href="/pools/explore">Explorar cercanos</Link>
               </Button>
             ) : null}
-            <Button
-              className="gap-2 font-bold shadow-lg hover:shadow-xl"
-              type="button"
-              onClick={() => setCreateOpen(true)}
-            >
-              <Plus className="h-4 w-4" />
-              Nuevo pool
-            </Button>
+            {isAdmin ? (
+              <Button
+                className="gap-2 font-bold shadow-lg hover:shadow-xl"
+                type="button"
+                onClick={() => setCreateOpen(true)}
+              >
+                <Plus className="h-4 w-4" />
+                Nuevo pool
+              </Button>
+            ) : null}
           </>
         }
       />
@@ -489,7 +536,23 @@ function PoolsPageContent() {
         </CommerceAlert>
       ) : null}
 
-      {businesses.length === 0 ? (
+      {isAdmin && poolIds.length === 0 ? (
+          <PoolEmptyState
+            icon={Users}
+            title="Todavía no administrás pools"
+            description="Creá un pool para empezar a invitar comercios y repartidores."
+            action={
+              <Button
+                className="gap-2 font-semibold shadow-md"
+                type="button"
+                onClick={() => setCreateOpen(true)}
+              >
+                <Plus className="h-4 w-4" />
+                Crear primer pool
+              </Button>
+            }
+          />
+        ) : !isAdmin && businesses.length === 0 ? (
           <PoolEmptyState
             icon={Building2}
             title="Sin comercios cargados"
@@ -549,6 +612,7 @@ function PoolsPageContent() {
                 poolId={activePoolId}
                 roster={rosters[activePoolId]}
                 mine={businesses.filter((b) => b.pool_id === activePoolId)}
+                isAdminAccount={isAdmin}
                 shiftSlots={shiftSlots[activePoolId] ?? []}
                 shiftBookings={shiftBookings[activePoolId] ?? []}
                 shiftHistory={shiftHistory[activePoolId] ?? []}
@@ -576,7 +640,7 @@ function PoolsPageContent() {
           </>
         )}
 
-        {businessesSansPool.length > 0 && poolIds.length > 0 && (
+        {!isAdmin && businessesSansPool.length > 0 && poolIds.length > 0 && (
           <p className="rounded-xl border border-border/60 bg-muted/30 px-4 py-3 text-center text-xs text-muted-foreground">
             Tenés {businessesSansPool.length} comercio{businessesSansPool.length > 1 ? "s" : ""} sin
             pool — podés crear otro con &quot;Nuevo pool&quot;.
@@ -592,32 +656,11 @@ function PoolsPageContent() {
               </div>
               <DialogTitle>Crear pool cooperativo</DialogTitle>
               <DialogDescription>
-                Tu comercio administrador queda en el pool. Podés invitar al resto después.
+                La cuenta admin gestiona el pool; los comercios se suman después por invitación o solicitud.
               </DialogDescription>
             </DialogHeader>
           </div>
           <div className="grid gap-4 px-6 py-5">
-            {businessesSansPool.length === 0 ? (
-              <p className="text-sm text-destructive">Todos tus comercios ya están en un pool.</p>
-            ) : businessesSansPool.length > 1 ? (
-              <div className="space-y-2">
-                <Label>Administrador del pool</Label>
-                <select
-                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  value={createAdminBizId === "" ? "" : String(createAdminBizId)}
-                  onChange={(e) =>
-                    setCreateAdminBizId(e.target.value ? Number(e.target.value) : "")
-                  }
-                >
-                  <option value="">Elegí comercio…</option>
-                  {businessesSansPool.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            ) : null}
             <div className="space-y-2">
               <Label htmlFor="pname">Nombre del pool</Label>
               <Input
@@ -638,6 +681,28 @@ function PoolsPageContent() {
               />
               <p className="text-xs text-muted-foreground">En metros (ej. 50000 = 50 km).</p>
             </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="center-lat">Latitud centro</Label>
+                <Input
+                  id="center-lat"
+                  type="number"
+                  step="0.000001"
+                  value={createCenterLat}
+                  onChange={(e) => setCreateCenterLat(e.target.value)}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="center-lon">Longitud centro</Label>
+                <Input
+                  id="center-lon"
+                  type="number"
+                  step="0.000001"
+                  value={createCenterLon}
+                  onChange={(e) => setCreateCenterLon(e.target.value)}
+                />
+              </div>
+            </div>
             <div className="space-y-2">
               <Label htmlFor="cash-limit">Tope de efectivo (ARS)</Label>
               <Input
@@ -656,11 +721,7 @@ function PoolsPageContent() {
             </Button>
             <Button
               type="button"
-              disabled={
-                busy ||
-                businessesSansPool.length === 0 ||
-                (businessesSansPool.length > 1 && createAdminBizId === "")
-              }
+              disabled={busy || !isAdmin}
               className="font-semibold shadow-md"
               onClick={() => void handleCreatePool()}
             >

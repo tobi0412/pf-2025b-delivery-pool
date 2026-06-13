@@ -198,9 +198,13 @@ class CashCompensationIntegrationTest {
         poolDao.create(pool);
 
         Business cafeA = createBusiness(pool, "Café A");
-        cafeA.setAuthUserId(ADMIN_SUB);
         if (adminPayout) {
-            cafeA.setPayoutCbu("0000000000000000000001");
+            var adminProfile = new ar.edu.itba.backend.model.AdminProfile();
+            adminProfile.setAuthUserId(ADMIN_SUB);
+            adminProfile.setEmail("cash-comp-admin@test.local");
+            adminProfile.setName("Cash Comp Admin");
+            adminProfile.setPayoutCbu("0000000000000000000001");
+            entityManager.persist(adminProfile);
         }
         entityManager.merge(cafeA);
 
@@ -208,7 +212,7 @@ class CashCompensationIntegrationTest {
         barB.setAuthUserId(BAR_SUB);
         entityManager.merge(barB);
 
-        pool.setAdminBusinessId(cafeA.getId());
+        pool.setAdminAuthUserId(ADMIN_SUB);
         poolDao.merge(pool);
 
         Rider rider = createRider(pool);
@@ -277,7 +281,7 @@ class CashCompensationIntegrationTest {
         return new UsernamePasswordAuthenticationToken(
             ADMIN_SUB,
             null,
-            List.of(new SimpleGrantedAuthority("ROLE_BUSINESS"))
+            List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))
         );
     }
 

@@ -9,8 +9,8 @@ public record PoolDTO(
     Long id,
     @JsonProperty("name")
     String name,
-    @JsonProperty("admin_business_id")
-    Long adminBusinessId,
+    @JsonProperty("admin_auth_user_id")
+    String adminAuthUserId,
     @JsonProperty("cash_limit_default")
     BigDecimal cashLimitDefault,
     @JsonProperty("operation_radius_meters")

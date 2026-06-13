@@ -43,12 +43,11 @@ export type PoolRosterApi = {
   pool: {
     id: number
     name: string
-    admin_business_id: number | null
     operation_radius_meters: number | null
     cash_limit_default: number | null
     active: boolean | null
   }
-  businesses: { id: number; name: string; phone?: string | null; is_admin: boolean }[]
+  businesses: { id: number; name: string; phone?: string | null; is_admin?: boolean }[]
   riders: {
     id: number
     name: string
@@ -127,6 +126,7 @@ type PoolWorkspaceProps = {
   poolId: number
   roster: PoolRosterApi | undefined
   mine: BusinessInPool[]
+  isAdminAccount?: boolean
   shiftSlots: ShiftSlotRow[]
   shiftBookings: ShiftReservationRow[]
   shiftHistory?: ShiftHistoryRow[]
@@ -153,6 +153,7 @@ export default function PoolWorkspace({
   poolId,
   roster,
   mine,
+  isAdminAccount = false,
   shiftSlots,
   shiftBookings,
   shiftHistory = [],
@@ -183,9 +184,7 @@ export default function PoolWorkspace({
   }, [initialTab])
 
   const myIds = mine.map((b) => b.id)
-  const isAdminHere =
-    roster?.pool.admin_business_id != null &&
-    mine.some((b) => b.id === roster.pool.admin_business_id)
+  const isAdminHere = isAdminAccount
 
   const bizCount = roster?.businesses.length ?? 0
   const riderCount = roster?.riders.length ?? 0
@@ -200,28 +199,12 @@ export default function PoolWorkspace({
         ? leavePick
         : null
 
-  const adminBizId = roster?.pool.admin_business_id
-  const soloParaAdminSalir =
-    adminBizId != null &&
-    bizCount === 1 &&
-    riderCount === 0 &&
-    myIds.includes(adminBizId)
-
   const puedeSalir =
+    !isAdminHere &&
     roster &&
-    mine.some((b) => {
-      if (b.id === roster.pool.admin_business_id) {
-        return soloParaAdminSalir
-      }
-      return true
-    })
+    mine.length > 0
 
-  const leaveIsClosingPool =
-    roster &&
-    effectiveLeaveBizId != null &&
-    roster.pool.admin_business_id === effectiveLeaveBizId &&
-    bizCount === 1 &&
-    riderCount === 0
+  const leaveIsClosingPool = false
 
   function formatCash(actual: number | null | undefined, limit: number | null | undefined): string {
     const a = actual ?? 0
@@ -349,13 +332,10 @@ export default function PoolWorkspace({
                             phone={mb.phone}
                             message={`Hola ${mb.name || "comercio"}, te escribo desde DeliveryPool.`}
                           />
-                          {mb.is_admin ? (
-                            <PoolRoleBadge variant="admin">Admin</PoolRoleBadge>
-                          ) : null}
                           {myIds.includes(mb.id) ? (
                             <PoolRoleBadge variant="member">Vos</PoolRoleBadge>
                           ) : null}
-                          {isAdminHere && !mb.is_admin ? (
+                          {isAdminHere ? (
                             <Button
                               type="button"
                               variant="ghost"

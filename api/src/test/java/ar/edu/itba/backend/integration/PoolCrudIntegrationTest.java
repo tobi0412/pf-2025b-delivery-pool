@@ -5,8 +5,12 @@ import ar.edu.itba.backend.service.PoolService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -27,7 +31,7 @@ class PoolCrudIntegrationTest {
         var scenario = fixture.seedPoolWithRiderAndBusiness();
         var pool = poolService.getPool(scenario.poolId());
         assertNotNull(pool.getName());
-        assertEquals(scenario.businessId(), pool.getAdminBusinessId());
+        assertEquals(PlanningIntegrationFixture.DEFAULT_ADMIN_SUB, pool.getAdminAuthUserId());
     }
 
     @Test
@@ -35,7 +39,8 @@ class PoolCrudIntegrationTest {
         var scenario = fixture.seedPoolWithRiderAndBusiness();
         var created = poolService.createPool(new PoolCreateDTO(
             "Pool Nuevo IT",
-            scenario.businessId(),
+            PlanningIntegrationFixture.POOL_LAT,
+            PlanningIntegrationFixture.POOL_LON,
             new java.math.BigDecimal("12000"),
             8000,
             true,
@@ -45,8 +50,16 @@ class PoolCrudIntegrationTest {
             null,
             null,
             null
-        ), null);
+        ), adminAuth());
         assertNotNull(created.getId());
         assertEquals("Pool Nuevo IT", created.getName());
+    }
+
+    private static UsernamePasswordAuthenticationToken adminAuth() {
+        return new UsernamePasswordAuthenticationToken(
+            PlanningIntegrationFixture.DEFAULT_ADMIN_SUB,
+            null,
+            List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))
+        );
     }
 }

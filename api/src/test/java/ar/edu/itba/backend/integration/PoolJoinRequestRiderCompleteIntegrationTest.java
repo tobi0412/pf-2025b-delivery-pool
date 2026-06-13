@@ -112,8 +112,13 @@ class PoolJoinRequestRiderCompleteIntegrationTest {
 
     private void linkAdminAuth(long businessId) {
         var business = entityManager.find(ar.edu.itba.backend.model.Business.class, businessId);
-        business.setAuthUserId(ADMIN_SUB);
-        entityManager.merge(business);
+        business.getPool().setAdminAuthUserId(ADMIN_SUB);
+        var profile = new ar.edu.itba.backend.model.AdminProfile();
+        profile.setAuthUserId(ADMIN_SUB);
+        profile.setEmail("join-complete-admin@test.local");
+        profile.setName("Join Complete Admin");
+        entityManager.persist(profile);
+        entityManager.merge(business.getPool());
     }
 
     private static LocalDate nextWednesday() {
@@ -136,7 +141,7 @@ class PoolJoinRequestRiderCompleteIntegrationTest {
         return new UsernamePasswordAuthenticationToken(
             ADMIN_SUB,
             null,
-            List.of(new SimpleGrantedAuthority("ROLE_BUSINESS"))
+            List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))
         );
     }
 }

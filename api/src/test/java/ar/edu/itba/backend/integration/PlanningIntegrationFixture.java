@@ -1,5 +1,6 @@
 package ar.edu.itba.backend.integration;
 
+import ar.edu.itba.backend.model.AdminProfile;
 import ar.edu.itba.backend.model.Business;
 import ar.edu.itba.backend.model.Order;
 import ar.edu.itba.backend.model.OrderStatus;
@@ -8,6 +9,7 @@ import ar.edu.itba.backend.model.PoolShiftSlot;
 import ar.edu.itba.backend.model.Rider;
 import ar.edu.itba.backend.model.ShiftReservation;
 import ar.edu.itba.backend.model.VehicleType;
+import ar.edu.itba.backend.persistence.AdminProfileJpaDao;
 import ar.edu.itba.backend.persistence.BusinessJpaDao;
 import ar.edu.itba.backend.persistence.OrderJpaDao;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
@@ -32,10 +34,12 @@ public class PlanningIntegrationFixture {
 
     public static final double POOL_LAT = -34.6037;
     public static final double POOL_LON = -58.3816;
+    public static final String DEFAULT_ADMIN_SUB = "admin-sub";
 
     private static final AtomicLong SEQ = new AtomicLong();
 
     private final PoolJpaDao poolDao;
+    private final AdminProfileJpaDao adminProfileDao;
     private final BusinessJpaDao businessDao;
     private final RiderJpaDao riderDao;
     private final OrderJpaDao orderDao;
@@ -44,6 +48,7 @@ public class PlanningIntegrationFixture {
 
     public PlanningIntegrationFixture(
         PoolJpaDao poolDao,
+        AdminProfileJpaDao adminProfileDao,
         BusinessJpaDao businessDao,
         RiderJpaDao riderDao,
         OrderJpaDao orderDao,
@@ -51,6 +56,7 @@ public class PlanningIntegrationFixture {
         ShiftReservationJpaDao reservationDao
     ) {
         this.poolDao = poolDao;
+        this.adminProfileDao = adminProfileDao;
         this.businessDao = businessDao;
         this.riderDao = riderDao;
         this.orderDao = orderDao;
@@ -111,7 +117,9 @@ public class PlanningIntegrationFixture {
         pool.setCenterLongitude(POOL_LON);
         pool.setOperationRadiusMeters(50_000);
         pool.setActive(true);
+        pool.setAdminAuthUserId(DEFAULT_ADMIN_SUB);
         poolDao.create(pool);
+        ensureAdminProfile(DEFAULT_ADMIN_SUB);
 
         Business business = new Business("Cafe IT " + n, "cafe-it-" + n + "@test.local", "111", "Av IT 1");
         business.setActive(true);
@@ -119,8 +127,6 @@ public class PlanningIntegrationFixture {
         business.setLongitude(POOL_LON + 0.001);
         business.setPool(pool);
         businessDao.create(business);
-        pool.setAdminBusinessId(business.getId());
-        poolDao.merge(pool);
 
         Rider rider = new Rider();
         rider.setFirstName("Ana");
@@ -252,7 +258,9 @@ public class PlanningIntegrationFixture {
         pool.setCenterLongitude(POOL_LON);
         pool.setOperationRadiusMeters(50_000);
         pool.setActive(true);
+        pool.setAdminAuthUserId(DEFAULT_ADMIN_SUB);
         poolDao.create(pool);
+        ensureAdminProfile(DEFAULT_ADMIN_SUB);
 
         Business business = new Business("Solo IT " + n, "solo-it-" + n + "@test.local", "111", "Av IT 1");
         business.setActive(true);
@@ -260,8 +268,6 @@ public class PlanningIntegrationFixture {
         business.setLongitude(POOL_LON + 0.001);
         business.setPool(pool);
         businessDao.create(business);
-        pool.setAdminBusinessId(business.getId());
-        poolDao.merge(pool);
 
         Order order = new Order();
         order.setDescription("Pedido sin rider");
@@ -278,6 +284,17 @@ public class PlanningIntegrationFixture {
         orderDao.create(order);
 
         return new PoolOrderScenario(pool.getId(), business.getId(), order.getId());
+    }
+
+    private void ensureAdminProfile(String authUserId) {
+        if (adminProfileDao.findByAuthUserId(authUserId).isPresent()) {
+            return;
+        }
+        AdminProfile profile = new AdminProfile();
+        profile.setAuthUserId(authUserId);
+        profile.setEmail(authUserId + "@test.local");
+        profile.setName("Admin IT");
+        adminProfileDao.create(profile);
     }
 
     @Transactional

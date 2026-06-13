@@ -205,7 +205,7 @@ class PoolShiftSlotIntegrationTest {
         );
         entityManager.flush();
 
-        var adminAuth = auth(POOL_ADMIN_SUB, "ROLE_BUSINESS");
+        var adminAuth = auth(POOL_ADMIN_SUB, "ROLE_ADMIN");
         assertTrue(poolAuthorization.canUpdatePool(adminAuth, scenario.poolId()));
         assertTrue(poolAuthorization.canViewPoolRoster(adminAuth, scenario.poolId()));
         assertTrue(poolAuthorization.canManageShiftSlot(adminAuth, slot.id()));
@@ -284,6 +284,10 @@ class PoolShiftSlotIntegrationTest {
     private void linkAuth(long businessId, String sub) {
         Business business = entityManager.find(Business.class, businessId);
         business.setAuthUserId(sub);
+        if (POOL_ADMIN_SUB.equals(sub) && business.getPool() != null) {
+            business.getPool().setAdminAuthUserId(sub);
+            entityManager.merge(business.getPool());
+        }
         entityManager.merge(business);
     }
 

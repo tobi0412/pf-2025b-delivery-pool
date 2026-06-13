@@ -6,10 +6,16 @@ import { BarChart3, ClipboardList, History, LayoutDashboard, UserCircle, Users }
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
-const NAV_ITEMS = [
+const COMMERCE_NAV_ITEMS = [
   { href: "/", label: "Operaciones", icon: LayoutDashboard, exact: true },
   { href: "/orders/history", label: "Historial", icon: History },
   { href: "/metricas", label: "Métricas", icon: BarChart3 },
+  { href: "/pools", label: "Pools", icon: Users },
+  { href: "/liquidaciones", label: "Liquidaciones", icon: ClipboardList },
+  { href: "/profile", label: "Perfil", icon: UserCircle },
+] as const
+
+const ADMIN_NAV_ITEMS = [
   { href: "/pools", label: "Pools", icon: Users },
   { href: "/liquidaciones", label: "Liquidaciones", icon: ClipboardList },
   { href: "/profile", label: "Perfil", icon: UserCircle },
@@ -29,12 +35,13 @@ function isNavActive(pathname: string, href: string, exact?: boolean) {
   return pathname === href || pathname.startsWith(`${href}/`)
 }
 
-export function CommerceAppNav() {
+export function CommerceAppNav({ role = "business" }: { role?: "admin" | "business" }) {
   const pathname = usePathname()
+  const items = role === "admin" ? ADMIN_NAV_ITEMS : COMMERCE_NAV_ITEMS
 
   return (
     <div className="flex items-center gap-0.5 sm:gap-1">
-      {NAV_ITEMS.map((item) => {
+      {items.map((item) => {
         const { href, label, icon: Icon } = item
         const active = isNavActive(pathname, href, "exact" in item ? item.exact : undefined)
         return (

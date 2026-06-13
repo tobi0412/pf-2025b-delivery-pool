@@ -12,17 +12,21 @@ type BusinessOption = {
 
 type CommerceAppHeaderProps = {
   email?: string | null
-  businesses: BusinessOption[]
+  userEmail?: string | null
+  businesses?: BusinessOption[]
   selectedBusinessId?: number
   onBusinessChange?: (id: number) => void
   onSignOut: () => void | Promise<void>
+  role?: "admin" | "business"
 }
 
 export function CommerceAppHeader({
   email,
-  businesses,
+  userEmail,
+  businesses = [],
   selectedBusinessId = 0,
   onSignOut,
+  role = "business",
 }: CommerceAppHeaderProps) {
   const commerceName =
     businesses.length === 1
@@ -46,9 +50,9 @@ export function CommerceAppHeader({
           </Link>
 
           <nav className="flex min-w-0 shrink items-center gap-0.5 sm:gap-1">
-            <CommerceAppNav />
+            <CommerceAppNav role={role} />
             <UserAccountMenu
-              email={email}
+              email={email ?? userEmail}
               commerceName={commerceName}
               onSignOut={onSignOut}
             />

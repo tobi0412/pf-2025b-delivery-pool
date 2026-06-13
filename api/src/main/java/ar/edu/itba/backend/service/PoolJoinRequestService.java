@@ -14,6 +14,7 @@ import ar.edu.itba.backend.model.PoolJoinRequestStatus;
 import ar.edu.itba.backend.model.PoolJoinRequesterType;
 import ar.edu.itba.backend.model.Rider;
 import ar.edu.itba.backend.persistence.BusinessJpaDao;
+import ar.edu.itba.backend.persistence.AdminProfileJpaDao;
 import ar.edu.itba.backend.persistence.PoolJoinRequestJpaDao;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
@@ -46,6 +47,7 @@ public class PoolJoinRequestService {
     private final NotificationService notificationService;
     private final EmailService emailService;
     private final BusinessJpaDao businessJpaDao;
+    private final AdminProfileJpaDao adminProfileJpaDao;
     private final RiderJpaDao riderJpaDao;
     private final PoolDiscoveryProperties discoveryProperties;
 
@@ -60,6 +62,7 @@ public class PoolJoinRequestService {
         NotificationService notificationService,
         EmailService emailService,
         BusinessJpaDao businessJpaDao,
+        AdminProfileJpaDao adminProfileJpaDao,
         RiderJpaDao riderJpaDao,
         PoolDiscoveryProperties discoveryProperties
     ) {
@@ -73,6 +76,7 @@ public class PoolJoinRequestService {
         this.notificationService = notificationService;
         this.emailService = emailService;
         this.businessJpaDao = businessJpaDao;
+        this.adminProfileJpaDao = adminProfileJpaDao;
         this.riderJpaDao = riderJpaDao;
         this.discoveryProperties = discoveryProperties;
     }
@@ -313,11 +317,11 @@ public class PoolJoinRequestService {
     }
 
     private void notifyAdminNewRequest(Pool pool, PoolJoinRequest request, RequesterContext ctx) {
-        Long adminBusinessId = pool.getAdminBusinessId();
-        if (adminBusinessId == null) {
+        String adminAuthUserId = pool.getAdminAuthUserId();
+        if (adminAuthUserId == null) {
             return;
         }
-        Business admin = businessJpaDao.findById(adminBusinessId).orElse(null);
+        var admin = adminProfileJpaDao.findByAuthUserId(adminAuthUserId).orElse(null);
         if (admin == null || admin.getEmail() == null) {
             return;
         }

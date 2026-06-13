@@ -38,6 +38,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @Transactional
 class LiquidationCashBalanceIntegrationTest {
 
+    private static final String ADMIN_SUB = "cash-balance-admin-sub";
     private static final String BIZ_B_SUB = "cash-balance-bar-sub";
 
     @Autowired
@@ -163,7 +164,7 @@ class LiquidationCashBalanceIntegrationTest {
         Business barB = createBusiness(pool, "Bar B");
         barB.setAuthUserId(BIZ_B_SUB);
         entityManager.merge(barB);
-        pool.setAdminBusinessId(cafeA.getId());
+        pool.setAdminAuthUserId(ADMIN_SUB);
         poolDao.merge(pool);
 
         Rider rider = createRider(pool);

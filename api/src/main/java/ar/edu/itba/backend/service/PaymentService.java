@@ -18,6 +18,7 @@ import ar.edu.itba.backend.persistence.OrderJpaDao;
 import ar.edu.itba.backend.persistence.PaymentJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
 import ar.edu.itba.backend.security.AuthUserIds;
+import ar.edu.itba.backend.security.PoolAuthorization;
 import ar.edu.itba.backend.util.DisplayNames;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
@@ -47,6 +48,7 @@ public class PaymentService {
     private final CashSettlementProperties cashSettlementProperties;
     private final RiderComplianceService complianceService;
     private final SettlementGraceService settlementGraceService;
+    private final PoolAuthorization poolAuthorization;
 
     public PaymentService(
         PaymentJpaDao paymentJpaDao,
@@ -58,7 +60,8 @@ public class PaymentService {
         SettlementSuggestionService settlementSuggestionService,
         CashSettlementProperties cashSettlementProperties,
         RiderComplianceService complianceService,
-        SettlementGraceService settlementGraceService
+        SettlementGraceService settlementGraceService,
+        PoolAuthorization poolAuthorization
     ) {
         this.paymentJpaDao = paymentJpaDao;
         this.riderJpaDao = riderJpaDao;
@@ -70,6 +73,7 @@ public class PaymentService {
         this.cashSettlementProperties = cashSettlementProperties;
         this.complianceService = complianceService;
         this.settlementGraceService = settlementGraceService;
+        this.poolAuthorization = poolAuthorization;
     }
 
     /**
@@ -140,7 +144,7 @@ public class PaymentService {
             throw new IllegalArgumentException("El rider no pertenece a un pool");
         }
         var suggestion = settlementSuggestionService.suggestForRiderInPool(rider, pool);
-        if (!AuthUserIds.hasAuthority(authentication, "ROLE_ADMIN")
+        if (!poolAuthorization.isPoolAdmin(authentication, pool.getId())
             && !Objects.equals(dto.businessId(), suggestion.suggestedBusinessId())) {
             throw new IllegalArgumentException(
                 "Debés rendir en el comercio indicado: " + suggestion.suggestedBusinessName()
@@ -286,7 +290,7 @@ public class PaymentService {
     }
 
     private void assertRiderSelfOrAdmin(Rider rider, Authentication authentication) {
-        if (AuthUserIds.hasAuthority(authentication, "ROLE_ADMIN")) {
+        if (rider.getPool() != null && poolAuthorization.isPoolAdmin(authentication, rider.getPool().getId())) {
             return;
         }
         String sub = AuthUserIds.jwtSubject(authentication)
@@ -297,7 +301,7 @@ public class PaymentService {
     }
 
     private void assertBusinessCanActOnSettlement(Business receiving, Authentication authentication) {
-        if (AuthUserIds.hasAuthority(authentication, "ROLE_ADMIN")) {
+        if (receiving.getPool() != null && poolAuthorization.isPoolAdmin(authentication, receiving.getPool().getId())) {
             return;
         }
         String sub = AuthUserIds.jwtSubject(authentication)

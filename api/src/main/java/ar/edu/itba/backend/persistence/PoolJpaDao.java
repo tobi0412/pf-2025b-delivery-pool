@@ -31,6 +31,19 @@ public class PoolJpaDao {
         return DaoUtils.paginatedQuery(em, nativeQuery, query, offset, limit);
     }
 
+    public List<Pool> findByAdminAuthUserId(String authUserId, int limit) {
+        if (authUserId == null || authUserId.isBlank()) {
+            return List.of();
+        }
+        return em.createQuery(
+                "SELECT p FROM Pool p WHERE p.adminAuthUserId = :uid ORDER BY p.id ASC",
+                Pool.class
+            )
+            .setParameter("uid", authUserId)
+            .setMaxResults(limit)
+            .getResultList();
+    }
+
     public List<Pool> findDiscoverable(int limit) {
         return em.createQuery(
                 """

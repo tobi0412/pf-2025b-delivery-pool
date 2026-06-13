@@ -48,6 +48,7 @@ class PoolCompliancePaginationIntegrationTest {
             Pool pool = new Pool();
             pool.setName("Pagination Pool");
             pool.setActive(true);
+            pool.setAdminAuthUserId(ADMIN_SUB);
             poolDao.create(pool);
 
             Rider rider = new Rider();

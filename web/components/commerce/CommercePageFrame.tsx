@@ -16,6 +16,7 @@ type CommercePageFrameProps = {
   selectedBusinessId?: number
   onBusinessChange?: (id: number) => void
   onSignOut: () => void | Promise<void>
+  role?: "admin" | "business"
   maxWidth?: "2xl" | "4xl" | "6xl" | "7xl"
   className?: string
 }
@@ -34,6 +35,7 @@ export function CommercePageFrame({
   selectedBusinessId = 0,
   onBusinessChange,
   onSignOut,
+  role = "business",
   maxWidth = "6xl",
   className,
 }: CommercePageFrameProps) {
@@ -45,6 +47,7 @@ export function CommercePageFrame({
         selectedBusinessId={selectedBusinessId}
         onBusinessChange={onBusinessChange}
         onSignOut={onSignOut}
+        role={role}
       />
       <main
         className={cn(

@@ -3,6 +3,7 @@ package ar.edu.itba.backend.integration;
 import ar.edu.itba.backend.dto.PoolJoinRequestCreateDTO;
 import ar.edu.itba.backend.dto.PoolJoinRequestResolveDTO;
 import ar.edu.itba.backend.exception.ConflictException;
+import ar.edu.itba.backend.model.AdminProfile;
 import ar.edu.itba.backend.model.Business;
 import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.model.PoolJoinRequestStatus;
@@ -170,8 +171,13 @@ class PoolJoinRequestIntegrationTest {
 
     private void linkAdminAuth(long businessId) {
         Business business = businessDao.findById(businessId).orElseThrow();
-        business.setAuthUserId(ADMIN_SUB);
-        entityManager.merge(business);
+        business.getPool().setAdminAuthUserId(ADMIN_SUB);
+        AdminProfile profile = new AdminProfile();
+        profile.setAuthUserId(ADMIN_SUB);
+        profile.setEmail("join-req-admin@test.local");
+        profile.setName("Join Admin");
+        entityManager.persist(profile);
+        entityManager.merge(business.getPool());
     }
 
     private static UsernamePasswordAuthenticationToken riderAuth() {
@@ -194,7 +200,7 @@ class PoolJoinRequestIntegrationTest {
         return new UsernamePasswordAuthenticationToken(
             ADMIN_SUB,
             null,
-            List.of(new SimpleGrantedAuthority("ROLE_BUSINESS"))
+            List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))
         );
     }
 }

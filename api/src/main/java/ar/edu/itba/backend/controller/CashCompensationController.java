@@ -101,7 +101,7 @@ public class CashCompensationController {
     }
 
     @PostMapping("/pools/{poolId}/cash-compensation/cycles/{cycleId}/force-close")
-    @PreAuthorize("hasAuthority('ROLE_ADMIN')")
+    @PreAuthorize("@poolAuthz.isPoolAdmin(authentication, #poolId)")
     public ResponseEntity<CashCompensationCycleDTO> forceCloseCycle(
         @PathVariable long poolId,
         @PathVariable long cycleId,
