@@ -28,6 +28,7 @@
         <maven-plugin.version>3.8.1</maven-plugin.version>
         <maven-jar-plugin.version>3.4.2</maven-jar-plugin.version>
         <maven-versions-plugin.version>2.17.1</maven-versions-plugin.version>
+        <jacoco.version>0.8.12</jacoco.version>
     </properties>
 
 
@@ -186,6 +187,66 @@
                     <!-- without this it shows all Spring dependencies and it is unusable-->
                     <processDependencyManagement>false</processDependencyManagement>
                 </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>${jacoco.version}</version>
+                <configuration>
+                    <excludes>
+                        <exclude>ar/edu/itba/backend/BackendApplication.class</exclude>
+                        <exclude>ar/edu/itba/backend/dto/**</exclude>
+                        <exclude>ar/edu/itba/backend/model/**</exclude>
+                        <exclude>ar/edu/itba/backend/service/storage/S3CashCompensationProofStorage.class</exclude>
+                        <exclude>ar/edu/itba/backend/service/storage/SupabaseCashCompensationProofStorage.class</exclude>
+                        <exclude>ar/edu/itba/backend/service/GeoapifyGeocodeService.class</exclude>
+                        <exclude>ar/edu/itba/backend/planning/Geoapify*</exclude>
+                        <exclude>ar/edu/itba/backend/config/SupabaseJwtConfig.class</exclude>
+                        <exclude>ar/edu/itba/backend/config/AppJwtAuthenticationConverter.class</exclude>
+                        <exclude>ar/edu/itba/backend/notifications/RestExpoPushClient.class</exclude>
+                        <exclude>ar/edu/itba/backend/service/RiderDtoEnricher.class</exclude>
+                        <exclude>ar/edu/itba/backend/service/PlanningCoordinatesHydrationService.class</exclude>
+                        <exclude>ar/edu/itba/backend/config/CashCompensationProperties.class</exclude>
+                        <exclude>ar/edu/itba/backend/config/PlanningProperties.class</exclude>
+                        <exclude>ar/edu/itba/backend/service/OrderAccessPolicy.class</exclude>
+                    </excludes>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>prepare-agent</id>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>report</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>check</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <rule>
+                                    <element>BUNDLE</element>
+                                    <limits>
+                                        <limit>
+                                            <counter>LINE</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>0.80</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>

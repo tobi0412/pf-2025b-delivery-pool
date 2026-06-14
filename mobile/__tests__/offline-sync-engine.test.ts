@@ -234,4 +234,165 @@ describe('OfflineSyncEngine', () => {
     expect(delivered?.state).toBe('pending');
     expect(api.actualizarEstado).toHaveBeenCalledTimes(1);
   });
+
+  it('setConnectivity online dispara flush', async () => {
+    const api: OfflineApiAdapter = {
+      actualizarEstado: jest.fn(async () => sampleOrder({ status: OrderStatus.IN_TRAVEL })),
+      reportarIncidencia: jest.fn(),
+      obtenerPorId: jest.fn(),
+      obtenerActivosPorRepartidor: jest.fn(async () => []),
+    };
+    const { engine, store } = createEngine(api);
+    await engine.init(5);
+    engine.setConnectivity('offline');
+    await store.enqueue({
+      type: 'ORDER_STATUS',
+      orderId: 1,
+      payload: { status: OrderStatus.IN_TRAVEL },
+      expectedStatusBefore: OrderStatus.ASSIGNED,
+    });
+    engine.setConnectivity('online');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(api.actualizarEstado).toHaveBeenCalled();
+  });
+
+  it('resumeAfterAuth desbloquea cola pausada', async () => {
+    const api: OfflineApiAdapter = {
+      actualizarEstado: jest.fn(async () => {
+        const err = new Error('unauth') as Error & { response?: { status: number } };
+        err.response = { status: 401 };
+        throw err;
+      }),
+      reportarIncidencia: jest.fn(),
+      obtenerPorId: jest.fn(),
+      obtenerActivosPorRepartidor: jest.fn(async () => []),
+    };
+    const { engine, store } = createEngine(api);
+    await engine.init(5);
+    await store.enqueue({
+      type: 'ORDER_STATUS',
+      orderId: 1,
+      payload: { status: OrderStatus.IN_TRAVEL },
+      expectedStatusBefore: OrderStatus.ASSIGNED,
+    });
+
+    await engine.flush();
+    expect(engine.isPaused()).toBe(true);
+    engine.resumeAfterAuth();
+    expect(engine.isPaused()).toBe(false);
+  });
+
+  it('409 genera conflicto y notifica listener', async () => {
+    const onConflict = jest.fn();
+    const api: OfflineApiAdapter = {
+      actualizarEstado: jest.fn(async () => {
+        const err = new Error('conflict') as Error & { response?: { status: number; data?: { message: string } } };
+        err.response = { status: 409, data: { message: 'Estado inválido' } };
+        throw err;
+      }),
+      reportarIncidencia: jest.fn(),
+      obtenerPorId: jest.fn(),
+      obtenerActivosPorRepartidor: jest.fn(async () => []),
+    };
+    const { engine, store } = createEngine(api);
+    engine.setListeners({ onConflict });
+    await engine.init(5);
+    await store.enqueue({
+      type: 'ORDER_STATUS',
+      orderId: 1,
+      payload: { status: OrderStatus.IN_TRAVEL },
+      expectedStatusBefore: OrderStatus.ASSIGNED,
+    });
+    await engine.flush();
+    expect(onConflict).toHaveBeenCalled();
+    expect(store.getAll()[0].state).toBe('conflict');
+  });
+
+  it('error de red programa reintento con backoff', async () => {
+    const timers: Array<{ fn: () => void; delay: number }> = [];
+    const api: OfflineApiAdapter = {
+      actualizarEstado: jest.fn(async () => {
+        const err = new Error('network') as Error & { code?: string };
+        err.code = 'ERR_NETWORK';
+        throw err;
+      }),
+      reportarIncidencia: jest.fn(),
+      obtenerPorId: jest.fn(),
+      obtenerActivosPorRepartidor: jest.fn(async () => []),
+    };
+    const storage = createMemoryStorage();
+    const store = new OfflineMutationStore(storage);
+    const cache = new OrderCache(storage);
+    const engine = new OfflineSyncEngine({
+      store,
+      cache,
+      api,
+      setTimeoutFn: ((fn: () => void, delay: number) => {
+        timers.push({ fn, delay });
+        return timers.length as unknown as ReturnType<typeof setTimeout>;
+      }) as typeof setTimeout,
+      clearTimeoutFn: (() => {}) as typeof clearTimeout,
+    });
+    await engine.init(5);
+    await store.enqueue({
+      type: 'ORDER_STATUS',
+      orderId: 1,
+      payload: { status: OrderStatus.IN_TRAVEL },
+      expectedStatusBefore: OrderStatus.ASSIGNED,
+    });
+    await engine.flush();
+    expect(timers.length).toBeGreaterThan(0);
+    expect(store.getAll()[0].state).toBe('pending');
+  });
+
+  it('DELIVERED acked dispara onDeliveredAcked', async () => {
+    const onDeliveredAcked = jest.fn();
+    const api: OfflineApiAdapter = {
+      actualizarEstado: jest.fn(async () => sampleOrder({ status: OrderStatus.DELIVERED })),
+      reportarIncidencia: jest.fn(),
+      obtenerPorId: jest.fn(),
+      obtenerActivosPorRepartidor: jest.fn(async () => []),
+    };
+    const { engine, store } = createEngine(api);
+    engine.setListeners({ onDeliveredAcked });
+    await engine.init(5);
+    await store.enqueue({
+      type: 'ORDER_STATUS',
+      orderId: 1,
+      payload: { status: OrderStatus.DELIVERED },
+      expectedStatusBefore: OrderStatus.IN_TRAVEL,
+    });
+    await engine.flush();
+    expect(onDeliveredAcked).toHaveBeenCalled();
+  });
+
+  it('mergeWithServer y cache persisten pedidos', async () => {
+    const storage = createMemoryStorage();
+    const store = new OfflineMutationStore(storage);
+    const cache = new OrderCache(storage);
+    const api: OfflineApiAdapter = {
+      actualizarEstado: jest.fn(),
+      reportarIncidencia: jest.fn(),
+      obtenerPorId: jest.fn(),
+      obtenerActivosPorRepartidor: jest.fn(async () => [sampleOrder()]),
+    };
+    const engine = new OfflineSyncEngine({ store, cache, api });
+    await engine.init(5);
+    const merged = engine.mergeWithServer([sampleOrder({ id: 99 })]);
+    expect(merged.length).toBe(1);
+    await engine.persistOrdersCache([sampleOrder({ id: 99 })]);
+    const loaded = await engine.loadOrdersCache();
+    expect(loaded).toHaveLength(1);
+  });
+
+  it('flush sin riderId se omite', async () => {
+    const { engine } = createEngine({
+      actualizarEstado: jest.fn(),
+      reportarIncidencia: jest.fn(),
+      obtenerPorId: jest.fn(),
+      obtenerActivosPorRepartidor: jest.fn(),
+    });
+    const result = await engine.flush();
+    expect(result.skipped).toBe(true);
+  });
 });

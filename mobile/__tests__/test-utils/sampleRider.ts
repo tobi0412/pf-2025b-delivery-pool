@@ -1,0 +1,46 @@
+import type { RepartidorResponse } from '../../src/types/repartidor';
+
+export const sampleRider: RepartidorResponse = {
+  id: 7,
+  first_name: 'Ana',
+  surname: 'Rider',
+  email: 'ana@test.com',
+  phone: '111',
+  identification: '12345678',
+  type: 'MOTORCYCLE',
+  license_plate: 'ABC123',
+  active: true,
+  latitude: -34.6,
+  longitude: -58.38,
+  pool_id: 2,
+  current_cash_amount: 500,
+  cash_limit: 2000,
+  cash_settlement_blocked: false,
+  settlement_required: false,
+  payout_cbu: '1234567890123456789012',
+  payout_alias: 'ana.rider',
+};
+
+export const sampleOrder = {
+  id: 42,
+  description: 'Pedido test',
+  destination_address: 'Av. Corrientes 1234',
+  destination_latitude: -34.61,
+  destination_longitude: -58.39,
+  status: 'ASSIGNED' as const,
+  business: {
+    id: 1,
+    name: 'Pizzería Roma',
+    address: 'Calle Falsa 123',
+    phone: '5491111111111',
+    latitude: -34.6,
+    longitude: -58.38,
+  },
+  rider: { id: 7, name: 'Ana Rider' },
+  amount: 1500,
+  creation_date: '2026-06-01T12:00:00Z',
+  notes: null,
+  client_phone: null,
+  estimated_ready_time: null,
+  payment_method: 'CASH',
+};

@@ -40,12 +40,12 @@ describe('shift-format', () => {
 
   it('getShiftCheckInAvailability habilita check-in solo dentro de la ventana', () => {
     const booking = {
-      service_date: '2026-06-03',
+      service_date: '2026-07-03',
       start_time: '20:00:00',
       end_time: '23:00:00',
     };
-    const duringWindow = new Date('2026-06-03T19:50:00-03:00');
-    const beforeWindow = new Date('2026-06-03T10:00:00-03:00');
+    const duringWindow = new Date('2026-07-03T19:50:00-03:00');
+    const beforeWindow = new Date('2026-07-03T10:00:00-03:00');
 
     expect(getShiftCheckInAvailability(booking, duringWindow).canCheckIn).toBe(true);
     expect(getShiftCheckInAvailability(booking, beforeWindow).canCheckIn).toBe(false);
@@ -56,11 +56,11 @@ describe('shift-format', () => {
 
   it('getShiftCheckInAvailability bloquea re-check-in cuando la próxima ocurrencia es futura', () => {
     const booking = {
-      service_date: '2026-06-10',
+      service_date: '2026-07-10',
       start_time: '20:00:00',
       end_time: '23:00:00',
     };
-    const now = new Date('2026-06-03T21:00:00-03:00');
+    const now = new Date('2026-07-03T21:00:00-03:00');
 
     const availability = getShiftCheckInAvailability(booking, now);
     expect(availability.canCheckIn).toBe(false);
