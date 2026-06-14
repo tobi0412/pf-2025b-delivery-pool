@@ -6,7 +6,7 @@ import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
 
 @Component
-public class PoolHonorarioConfigValidator {
+public class PoolRiderPayConfigValidator {
 
     public void validateHourlyRate(BigDecimal hourlyRate) {
         if (hourlyRate.compareTo(BigDecimal.ZERO) < 0) {

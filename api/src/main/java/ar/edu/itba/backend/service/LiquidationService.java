@@ -1,10 +1,10 @@
 package ar.edu.itba.backend.service;
 
-import ar.edu.itba.backend.dto.BusinessCostosDTO;
+import ar.edu.itba.backend.dto.BusinessCostsDTO;
 import ar.edu.itba.backend.dto.BusinessServicePaymentDTO;
 import ar.edu.itba.backend.dto.CashBalancePreviewDTO;
 import ar.edu.itba.backend.dto.CashCompensationReviewDTO;
-import ar.edu.itba.backend.dto.HonorarioPreviewDTO;
+import ar.edu.itba.backend.dto.RiderPayPreviewDTO;
 import ar.edu.itba.backend.dto.LiquidationCreateDTO;
 import ar.edu.itba.backend.dto.LiquidationDTO;
 import ar.edu.itba.backend.dto.LiquidationSummaryDTO;
@@ -57,13 +57,13 @@ public class LiquidationService {
     }
 
     @Transactional(readOnly = true)
-    public HonorarioPreviewDTO honorarios(long liquidationId) {
-        return queryService.honorarios(liquidationId);
+    public RiderPayPreviewDTO riderPay(long liquidationId) {
+        return queryService.riderPay(liquidationId);
     }
 
     @Transactional(readOnly = true)
-    public BusinessCostosDTO costosComercio(long liquidationId) {
-        return queryService.costosComercio(liquidationId);
+    public BusinessCostsDTO businessCosts(long liquidationId) {
+        return queryService.businessCosts(liquidationId);
     }
 
     @Transactional(readOnly = true)

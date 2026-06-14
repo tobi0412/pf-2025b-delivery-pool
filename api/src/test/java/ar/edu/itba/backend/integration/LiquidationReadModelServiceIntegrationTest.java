@@ -2,7 +2,7 @@ package ar.edu.itba.backend.integration;
 
 import ar.edu.itba.backend.dto.BusinessServicePaymentDTO;
 import ar.edu.itba.backend.dto.CashBalancePreviewDTO;
-import ar.edu.itba.backend.dto.HonorarioPreviewDTO;
+import ar.edu.itba.backend.dto.RiderPayPreviewDTO;
 import ar.edu.itba.backend.dto.LiquidationCreateDTO;
 import ar.edu.itba.backend.dto.PoolShiftSlotCreateDTO;
 import ar.edu.itba.backend.dto.RiderPayoutDTO;
@@ -83,11 +83,11 @@ class LiquidationReadModelServiceIntegrationTest {
     private EntityManager entityManager;
 
     @Test
-    void honorariosForViewer_riderSeesOnlyOwnLine() {
+    void riderPayForViewer_riderSeesOnlyOwnLine() {
         var ctx = seedLiquidation();
-        HonorarioPreviewDTO full = liquidationQueryService.honorarios(ctx.liquidationId());
+        RiderPayPreviewDTO full = liquidationQueryService.riderPay(ctx.liquidationId());
 
-        HonorarioPreviewDTO filtered = readModelService.honorariosForViewer(
+        RiderPayPreviewDTO filtered = readModelService.riderPayForViewer(
             ctx.poolId(),
             full,
             riderAuth()

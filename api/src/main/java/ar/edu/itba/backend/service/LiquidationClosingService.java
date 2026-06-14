@@ -4,15 +4,15 @@ import ar.edu.itba.backend.dto.LiquidationCreateDTO;
 import ar.edu.itba.backend.dto.LiquidationDTO;
 import ar.edu.itba.backend.exception.NotFoundException;
 import ar.edu.itba.backend.model.CashBalanceSnapshot;
-import ar.edu.itba.backend.model.HonorarioSnapshot;
+import ar.edu.itba.backend.model.RiderPaySnapshot;
 import ar.edu.itba.backend.model.Liquidation;
 import ar.edu.itba.backend.model.LiquidationStatus;
 import ar.edu.itba.backend.model.Pool;
-import ar.edu.itba.backend.model.RiderHonorarioAdjustment;
+import ar.edu.itba.backend.model.RiderPayAdjustment;
 import ar.edu.itba.backend.persistence.AdminProfileJpaDao;
 import ar.edu.itba.backend.persistence.LiquidationJpaDao;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
-import ar.edu.itba.backend.persistence.RiderHonorarioAdjustmentJpaDao;
+import ar.edu.itba.backend.persistence.RiderPayAdjustmentJpaDao;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,9 +25,9 @@ public class LiquidationClosingService {
 
     private final LiquidationJpaDao liquidationJpaDao;
     private final PoolJpaDao poolJpaDao;
-    private final HonorarioService honorarioService;
-    private final HonorarioAdjustmentService honorarioAdjustmentService;
-    private final RiderHonorarioAdjustmentJpaDao adjustmentJpaDao;
+    private final RiderPayService riderPayService;
+    private final RiderPayAdjustmentService honorarioAdjustmentService;
+    private final RiderPayAdjustmentJpaDao adjustmentJpaDao;
     private final CashBalanceService cashBalanceService;
     private final EmailService emailService;
     private final AdminProfileJpaDao adminProfileJpaDao;
@@ -35,16 +35,16 @@ public class LiquidationClosingService {
     public LiquidationClosingService(
         LiquidationJpaDao liquidationJpaDao,
         PoolJpaDao poolJpaDao,
-        HonorarioService honorarioService,
-        HonorarioAdjustmentService honorarioAdjustmentService,
-        RiderHonorarioAdjustmentJpaDao adjustmentJpaDao,
+        RiderPayService riderPayService,
+        RiderPayAdjustmentService honorarioAdjustmentService,
+        RiderPayAdjustmentJpaDao adjustmentJpaDao,
         CashBalanceService cashBalanceService,
         EmailService emailService,
         AdminProfileJpaDao adminProfileJpaDao
     ) {
         this.liquidationJpaDao = liquidationJpaDao;
         this.poolJpaDao = poolJpaDao;
-        this.honorarioService = honorarioService;
+        this.riderPayService = riderPayService;
         this.honorarioAdjustmentService = honorarioAdjustmentService;
         this.adjustmentJpaDao = adjustmentJpaDao;
         this.cashBalanceService = cashBalanceService;
@@ -71,19 +71,19 @@ public class LiquidationClosingService {
         if (l.getStatus() == LiquidationStatus.CLOSED) {
             return toDto(l);
         }
-        HonorarioSnapshot snapshot = honorarioService.compute(
+        RiderPaySnapshot snapshot = riderPayService.compute(
             l.getPool().getId(),
             l.getPeriodStart(),
             l.getPeriodEnd(),
             l.getId()
         );
-        List<RiderHonorarioAdjustment> periodAdjustments = adjustmentJpaDao.findForPoolInPeriod(
+        List<RiderPayAdjustment> periodAdjustments = adjustmentJpaDao.findForPoolInPeriod(
             l.getPool().getId(),
             l.getPeriodStart(),
             l.getPeriodEnd()
         );
         honorarioAdjustmentService.attachToLiquidation(l.getId(), periodAdjustments);
-        l.setHonorarioSnapshot(snapshot);
+        l.setRiderPaySnapshot(snapshot);
         CashBalanceSnapshot cashSnapshot = cashBalanceService.compute(
             l.getPool().getId(),
             l.getPeriodStart(),

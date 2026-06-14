@@ -106,12 +106,12 @@ class LiquidationControllerHttpIntegrationTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.liquidation_id").value(scenario.liquidationId()));
 
-        mockMvc.perform(get("/api/liquidations/{id}/honorarios", scenario.liquidationId())
+        mockMvc.perform(get("/api/liquidations/{id}/rider-pay", scenario.liquidationId())
                 .with(user(BIZ_SUB).roles("BUSINESS")))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.riders").isArray());
 
-        mockMvc.perform(get("/api/liquidations/{id}/costos-comercio", scenario.liquidationId())
+        mockMvc.perform(get("/api/liquidations/{id}/business-costs", scenario.liquidationId())
                 .with(user(BIZ_SUB).roles("BUSINESS")))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.businesses").isArray());

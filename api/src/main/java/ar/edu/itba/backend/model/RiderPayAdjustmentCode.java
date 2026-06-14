@@ -1,6 +1,6 @@
 package ar.edu.itba.backend.model;
 
-public enum HonorarioAdjustmentCode {
+public enum RiderPayAdjustmentCode {
     SHIFT_NO_SHOW,
     SHIFT_LATE_CANCEL,
     SHIFT_EARLY_CHECKOUT,

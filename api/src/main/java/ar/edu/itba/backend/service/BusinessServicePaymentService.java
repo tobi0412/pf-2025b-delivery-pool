@@ -7,7 +7,7 @@ import ar.edu.itba.backend.exception.NotFoundException;
 import ar.edu.itba.backend.model.Business;
 import ar.edu.itba.backend.model.BusinessServicePayment;
 import ar.edu.itba.backend.model.CashCompensationTransferStatus;
-import ar.edu.itba.backend.model.HonorarioSnapshot;
+import ar.edu.itba.backend.model.RiderPaySnapshot;
 import ar.edu.itba.backend.model.Liquidation;
 import ar.edu.itba.backend.persistence.BusinessJpaDao;
 import ar.edu.itba.backend.persistence.BusinessServicePaymentJpaDao;
@@ -57,10 +57,10 @@ public class BusinessServicePaymentService {
             throw new IllegalArgumentException("El pago no admite declararse en este estado");
         }
         payment.setAmount(
-            liquidationQueryService.honorarios(liquidationId).businesses().stream()
+            liquidationQueryService.riderPay(liquidationId).businesses().stream()
                 .filter(b -> b.businessId() != null && b.businessId().equals(businessId))
                 .findFirst()
-                .map(HonorarioSnapshot.BusinessHonorarioLine::totalCost)
+                .map(RiderPaySnapshot.BusinessCostLine::totalCost)
                 .orElse(payment.getAmount())
         );
         payment.setRejectionReason(null);
@@ -158,7 +158,7 @@ public class BusinessServicePaymentService {
 
     private BusinessServicePayment getOrCreateBusinessServicePayment(long liquidationId, long businessId) {
         Liquidation liquidation = liquidationJpaDao.findById(liquidationId).orElseThrow(NotFoundException::new);
-        HonorarioSnapshot.BusinessHonorarioLine line = liquidationQueryService.honorarios(liquidationId).businesses().stream()
+        RiderPaySnapshot.BusinessCostLine line = liquidationQueryService.riderPay(liquidationId).businesses().stream()
             .filter(b -> b.businessId() != null && b.businessId().equals(businessId))
             .findFirst()
             .orElseThrow(NotFoundException::new);

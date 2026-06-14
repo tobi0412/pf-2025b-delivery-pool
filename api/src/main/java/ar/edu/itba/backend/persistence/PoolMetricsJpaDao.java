@@ -1,7 +1,7 @@
 package ar.edu.itba.backend.persistence;
 
 import ar.edu.itba.backend.model.ComplianceEventCode;
-import ar.edu.itba.backend.model.HonorarioAdjustmentType;
+import ar.edu.itba.backend.model.RiderPayAdjustmentType;
 import ar.edu.itba.backend.model.OrderStatus;
 import ar.edu.itba.backend.model.ShiftReservationEventType;
 import jakarta.persistence.EntityManager;
@@ -305,7 +305,7 @@ public class PoolMetricsJpaDao {
     public BigDecimal sumPenaltiesInPoolBetween(long poolId, LocalDateTime start, LocalDateTime end) {
         BigDecimal sum = em.createQuery(
                 """
-                SELECT COALESCE(SUM(a.amount), 0) FROM RiderHonorarioAdjustment a
+                SELECT COALESCE(SUM(a.amount), 0) FROM RiderPayAdjustment a
                 JOIN a.rider r
                 WHERE r.pool.id = :pid
                   AND a.type = :penalty
@@ -314,7 +314,7 @@ public class PoolMetricsJpaDao {
                 BigDecimal.class
             )
             .setParameter("pid", poolId)
-            .setParameter("penalty", HonorarioAdjustmentType.PENALTY)
+            .setParameter("penalty", RiderPayAdjustmentType.PENALTY)
             .setParameter("start", start)
             .setParameter("end", end)
             .getSingleResult();

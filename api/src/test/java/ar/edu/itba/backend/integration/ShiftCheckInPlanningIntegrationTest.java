@@ -2,13 +2,13 @@ package ar.edu.itba.backend.integration;
 
 import ar.edu.itba.backend.dto.PoolShiftSlotCreateDTO;
 import ar.edu.itba.backend.dto.ShiftReservationCreateDTO;
-import ar.edu.itba.backend.model.HonorarioAdjustmentCode;
+import ar.edu.itba.backend.model.RiderPayAdjustmentCode;
 import ar.edu.itba.backend.model.OrderStatus;
 import ar.edu.itba.backend.model.ShiftReservation;
 import ar.edu.itba.backend.model.ShiftReservationEventType;
 import ar.edu.itba.backend.persistence.OrderJpaDao;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
-import ar.edu.itba.backend.persistence.RiderHonorarioAdjustmentJpaDao;
+import ar.edu.itba.backend.persistence.RiderPayAdjustmentJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
 import ar.edu.itba.backend.persistence.ShiftReservationEventJpaDao;
 import ar.edu.itba.backend.persistence.ShiftReservationJpaDao;
@@ -96,7 +96,7 @@ class ShiftCheckInPlanningIntegrationTest {
     private RiderJpaDao riderDao;
 
     @Autowired
-    private RiderHonorarioAdjustmentJpaDao honorarioAdjustmentDao;
+    private RiderPayAdjustmentJpaDao honorarioAdjustmentDao;
 
     @Autowired
     private ShiftNoShowScheduler shiftNoShowScheduler;
@@ -204,7 +204,7 @@ class ShiftCheckInPlanningIntegrationTest {
         assertTrue(stored.getServiceDate().isAfter(today));
         assertTrue(honorarioAdjustmentDao.existsByRiderCodeAndBookingReference(
             scenario.riderId(),
-            HonorarioAdjustmentCode.SHIFT_EARLY_CHECKOUT,
+            RiderPayAdjustmentCode.SHIFT_EARLY_CHECKOUT,
             "reservation_id=" + created.id()
         ));
     }

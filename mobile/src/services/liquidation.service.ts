@@ -10,23 +10,23 @@ export type LiquidationRow = {
   closed_at: string | null;
 };
 
-export type RiderHonorarioLine = {
+export type RiderPayLine = {
   rider_id: number;
   rider_name: string;
   vehicle_type?: string | null;
   hours_billed: number;
   hourly_rate?: number | null;
-  gross_honorario: number;
+  gross_honorarium: number;
   penalties_total: number;
   bonuses_total: number;
   cash_compensation: number;
-  net_honorario: number;
+  net_honorarium: number;
   cash_settlement_blocked?: boolean;
   hours_payment_blocked?: boolean;
   slots_completed: number;
 };
 
-export type HonorarioAdjustmentLine = {
+export type RiderPayAdjustmentLine = {
   id: number;
   rider_id: number;
   type: string;
@@ -35,16 +35,16 @@ export type HonorarioAdjustmentLine = {
   notes: string | null;
 };
 
-export type HonorarioPreview = {
+export type RiderPayPreview = {
   pool_id: number;
   liquidation_id: number;
   period_start: string;
   period_end: string;
-  costo_total_pool: number;
+  pool_total_cost: number;
   reconciliation_ok: boolean;
   preview: boolean;
-  riders: RiderHonorarioLine[];
-  adjustments: HonorarioAdjustmentLine[];
+  riders: RiderPayLine[];
+  adjustments: RiderPayAdjustmentLine[];
 };
 
 export const liquidationApi = {
@@ -53,8 +53,8 @@ export const liquidationApi = {
     return data;
   },
 
-  honorarios: async (liquidationId: number): Promise<HonorarioPreview> => {
-    const { data } = await api.get<HonorarioPreview>(`/liquidations/${liquidationId}/honorarios`);
+  riderPay: async (liquidationId: number): Promise<RiderPayPreview> => {
+    const { data } = await api.get<RiderPayPreview>(`/liquidations/${liquidationId}/rider-pay`);
     return data;
   },
 };

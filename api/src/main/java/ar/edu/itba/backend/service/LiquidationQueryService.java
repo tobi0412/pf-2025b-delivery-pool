@@ -1,16 +1,16 @@
 package ar.edu.itba.backend.service;
 
-import ar.edu.itba.backend.dto.BusinessCostosDTO;
+import ar.edu.itba.backend.dto.BusinessCostsDTO;
 import ar.edu.itba.backend.dto.BusinessServicePaymentDTO;
 import ar.edu.itba.backend.dto.CashBalancePreviewDTO;
-import ar.edu.itba.backend.dto.HonorarioPreviewDTO;
+import ar.edu.itba.backend.dto.RiderPayPreviewDTO;
 import ar.edu.itba.backend.dto.LiquidationDTO;
 import ar.edu.itba.backend.dto.LiquidationSummaryDTO;
 import ar.edu.itba.backend.dto.RiderPayoutDTO;
 import ar.edu.itba.backend.exception.NotFoundException;
 import ar.edu.itba.backend.model.BusinessServicePayment;
 import ar.edu.itba.backend.model.CashBalanceSnapshot;
-import ar.edu.itba.backend.model.HonorarioSnapshot;
+import ar.edu.itba.backend.model.RiderPaySnapshot;
 import ar.edu.itba.backend.model.Liquidation;
 import ar.edu.itba.backend.model.LiquidationStatus;
 import ar.edu.itba.backend.model.PaymentType;
@@ -36,7 +36,7 @@ public class LiquidationQueryService {
     private final LiquidationJpaDao liquidationJpaDao;
     private final OrderJpaDao orderJpaDao;
     private final PaymentJpaDao paymentJpaDao;
-    private final HonorarioService honorarioService;
+    private final RiderPayService riderPayService;
     private final CashBalanceService cashBalanceService;
     private final RiderPayoutJpaDao riderPayoutJpaDao;
     private final BusinessServicePaymentJpaDao businessServicePaymentJpaDao;
@@ -45,7 +45,7 @@ public class LiquidationQueryService {
         LiquidationJpaDao liquidationJpaDao,
         OrderJpaDao orderJpaDao,
         PaymentJpaDao paymentJpaDao,
-        HonorarioService honorarioService,
+        RiderPayService riderPayService,
         CashBalanceService cashBalanceService,
         RiderPayoutJpaDao riderPayoutJpaDao,
         BusinessServicePaymentJpaDao businessServicePaymentJpaDao
@@ -53,7 +53,7 @@ public class LiquidationQueryService {
         this.liquidationJpaDao = liquidationJpaDao;
         this.orderJpaDao = orderJpaDao;
         this.paymentJpaDao = paymentJpaDao;
-        this.honorarioService = honorarioService;
+        this.riderPayService = riderPayService;
         this.cashBalanceService = cashBalanceService;
         this.riderPayoutJpaDao = riderPayoutJpaDao;
         this.businessServicePaymentJpaDao = businessServicePaymentJpaDao;
@@ -88,37 +88,37 @@ public class LiquidationQueryService {
         return new LiquidationSummaryDTO(l.getId(), poolId, delivered, collected, settled);
     }
 
-    public HonorarioPreviewDTO honorarios(long liquidationId) {
+    public RiderPayPreviewDTO riderPay(long liquidationId) {
         Liquidation l = liquidationJpaDao.findById(liquidationId).orElseThrow(NotFoundException::new);
-        if (l.getStatus() == LiquidationStatus.CLOSED && l.getHonorarioSnapshot() != null) {
-            return HonorarioPreviewDTO.fromSnapshot(l.getHonorarioSnapshot(), false);
+        if (l.getStatus() == LiquidationStatus.CLOSED && l.getRiderPaySnapshot() != null) {
+            return RiderPayPreviewDTO.fromSnapshot(l.getRiderPaySnapshot(), false);
         }
-        HonorarioSnapshot snapshot = honorarioService.compute(
+        RiderPaySnapshot snapshot = riderPayService.compute(
             l.getPool().getId(),
             l.getPeriodStart(),
             l.getPeriodEnd(),
             l.getId()
         );
-        return HonorarioPreviewDTO.fromSnapshot(snapshot, true);
+        return RiderPayPreviewDTO.fromSnapshot(snapshot, true);
     }
 
-    public BusinessCostosDTO costosComercio(long liquidationId) {
-        HonorarioPreviewDTO honorarios = honorarios(liquidationId);
-        HonorarioSnapshot snapshot = new HonorarioSnapshot(
-            honorarios.poolId(),
-            honorarios.liquidationId(),
-            honorarios.periodStart(),
-            honorarios.periodEnd(),
-            honorarios.costoTotalPool(),
-            honorarios.equalShareRatio(),
-            honorarios.reconciliationOk(),
-            honorarios.hourPolicy(),
-            honorarios.dynamicFallback(),
-            honorarios.riders(),
-            honorarios.businesses(),
-            honorarios.adjustments()
+    public BusinessCostsDTO businessCosts(long liquidationId) {
+        RiderPayPreviewDTO riderPayPreview = riderPay(liquidationId);
+        RiderPaySnapshot snapshot = new RiderPaySnapshot(
+            riderPayPreview.poolId(),
+            riderPayPreview.liquidationId(),
+            riderPayPreview.periodStart(),
+            riderPayPreview.periodEnd(),
+            riderPayPreview.poolTotalCost(),
+            riderPayPreview.equalShareRatio(),
+            riderPayPreview.reconciliationOk(),
+            riderPayPreview.hourPolicy(),
+            riderPayPreview.dynamicFallback(),
+            riderPayPreview.riders(),
+            riderPayPreview.businesses(),
+            riderPayPreview.adjustments()
         );
-        return BusinessCostosDTO.fromSnapshot(snapshot);
+        return BusinessCostsDTO.fromSnapshot(snapshot);
     }
 
     public CashBalancePreviewDTO cashBalances(long liquidationId) {
@@ -140,7 +140,7 @@ public class LiquidationQueryService {
     }
 
     public List<RiderPayoutDTO> riderPayouts(long liquidationId) {
-        HonorarioPreviewDTO h = honorarios(liquidationId);
+        RiderPayPreviewDTO h = riderPay(liquidationId);
         Map<Long, RiderPayout> persisted = riderPayoutJpaDao.findByLiquidationId(liquidationId).stream()
             .collect(Collectors.toMap(p -> p.getRider().getId(), Function.identity()));
         return h.riders().stream()
@@ -153,18 +153,18 @@ public class LiquidationQueryService {
                     liquidationId,
                     line.riderId(),
                     line.riderName(),
-                    line.netHonorario()
+                    line.netHonorarium()
                 );
             })
             .toList();
     }
 
     public List<BusinessServicePaymentDTO> businessServicePayments(long liquidationId) {
-        HonorarioPreviewDTO honorarios = honorarios(liquidationId);
+        RiderPayPreviewDTO riderPayPreview = riderPay(liquidationId);
         Map<Long, BusinessServicePayment> persisted = businessServicePaymentJpaDao.findByLiquidationId(liquidationId)
             .stream()
             .collect(Collectors.toMap(p -> p.getBusiness().getId(), Function.identity()));
-        return honorarios.businesses().stream()
+        return riderPayPreview.businesses().stream()
             .filter(line -> line.totalCost() != null && line.totalCost().compareTo(java.math.BigDecimal.ZERO) > 0)
             .map(line -> {
                 BusinessServicePayment payment = persisted.get(line.businessId());

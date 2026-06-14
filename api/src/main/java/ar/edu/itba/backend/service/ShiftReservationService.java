@@ -63,7 +63,7 @@ public class ShiftReservationService {
     private final OrderJpaDao orderDao;
     private final PoolAuthorization poolAuthorization;
     private final ShiftsProperties shiftsProperties;
-    private final HonorarioAdjustmentService honorarioAdjustmentService;
+    private final RiderPayAdjustmentService honorarioAdjustmentService;
     private final RiderComplianceService complianceService;
     private final PoolPlanningTriggerPublisher planningTriggerPublisher;
     private final PoolGeoService poolGeoService;
@@ -78,7 +78,7 @@ public class ShiftReservationService {
         OrderJpaDao orderDao,
         PoolAuthorization poolAuthorization,
         ShiftsProperties shiftsProperties,
-        HonorarioAdjustmentService honorarioAdjustmentService,
+        RiderPayAdjustmentService honorarioAdjustmentService,
         RiderComplianceService complianceService,
         PoolPlanningTriggerPublisher planningTriggerPublisher,
         PoolGeoService poolGeoService

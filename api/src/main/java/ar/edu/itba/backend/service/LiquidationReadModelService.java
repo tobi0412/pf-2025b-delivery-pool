@@ -2,7 +2,7 @@ package ar.edu.itba.backend.service;
 
 import ar.edu.itba.backend.dto.BusinessServicePaymentDTO;
 import ar.edu.itba.backend.dto.CashBalancePreviewDTO;
-import ar.edu.itba.backend.dto.HonorarioPreviewDTO;
+import ar.edu.itba.backend.dto.RiderPayPreviewDTO;
 import ar.edu.itba.backend.dto.RiderPayoutDTO;
 import ar.edu.itba.backend.security.PoolAuthorization;
 import org.springframework.security.core.Authentication;
@@ -19,21 +19,21 @@ public class LiquidationReadModelService {
         this.liquidationAccessService = liquidationAccessService;
     }
 
-    public HonorarioPreviewDTO honorariosForViewer(
+    public RiderPayPreviewDTO riderPayForViewer(
         long poolId,
-        HonorarioPreviewDTO full,
+        RiderPayPreviewDTO full,
         Authentication authentication
     ) {
         PoolAuthorization poolAuthorization = liquidationAccessService.poolAuthorization();
         if (poolAuthorization.isRiderInPool(authentication, poolId)
             && !poolAuthorization.canViewPoolRoster(authentication, poolId)) {
             long riderId = liquidationAccessService.resolveMyRiderId(authentication);
-            return new HonorarioPreviewDTO(
+            return new RiderPayPreviewDTO(
                 full.poolId(),
                 full.liquidationId(),
                 full.periodStart(),
                 full.periodEnd(),
-                full.costoTotalPool(),
+                full.poolTotalCost(),
                 full.equalShareRatio(),
                 full.reconciliationOk(),
                 full.hourPolicy(),

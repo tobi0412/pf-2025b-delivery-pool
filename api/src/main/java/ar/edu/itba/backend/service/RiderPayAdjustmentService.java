@@ -1,20 +1,20 @@
 package ar.edu.itba.backend.service;
 
-import ar.edu.itba.backend.dto.HonorarioAdjustmentCreateDTO;
-import ar.edu.itba.backend.dto.HonorarioAdjustmentDTO;
+import ar.edu.itba.backend.dto.RiderPayAdjustmentCreateDTO;
+import ar.edu.itba.backend.dto.RiderPayAdjustmentDTO;
 import ar.edu.itba.backend.exception.NotFoundException;
-import ar.edu.itba.backend.model.HonorarioAdjustmentCode;
-import ar.edu.itba.backend.model.HonorarioAdjustmentType;
+import ar.edu.itba.backend.model.RiderPayAdjustmentCode;
+import ar.edu.itba.backend.model.RiderPayAdjustmentType;
 import ar.edu.itba.backend.model.Liquidation;
 import ar.edu.itba.backend.model.Order;
 import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.model.Rider;
-import ar.edu.itba.backend.model.RiderHonorarioAdjustment;
+import ar.edu.itba.backend.model.RiderPayAdjustment;
 import ar.edu.itba.backend.model.ShiftReservation;
 import ar.edu.itba.backend.persistence.LiquidationJpaDao;
 import ar.edu.itba.backend.persistence.OrderJpaDao;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
-import ar.edu.itba.backend.persistence.RiderHonorarioAdjustmentJpaDao;
+import ar.edu.itba.backend.persistence.RiderPayAdjustmentJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
 import ar.edu.itba.backend.persistence.ShiftReservationJpaDao;
 import ar.edu.itba.backend.shifts.ShiftReservationTiming;
@@ -28,17 +28,17 @@ import java.util.List;
 
 @Service
 @Transactional
-public class HonorarioAdjustmentService {
+public class RiderPayAdjustmentService {
 
-    private final RiderHonorarioAdjustmentJpaDao adjustmentDao;
+    private final RiderPayAdjustmentJpaDao adjustmentDao;
     private final PoolJpaDao poolDao;
     private final RiderJpaDao riderDao;
     private final OrderJpaDao orderDao;
     private final LiquidationJpaDao liquidationDao;
     private final ShiftReservationJpaDao shiftReservationDao;
 
-    public HonorarioAdjustmentService(
-        RiderHonorarioAdjustmentJpaDao adjustmentDao,
+    public RiderPayAdjustmentService(
+        RiderPayAdjustmentJpaDao adjustmentDao,
         PoolJpaDao poolDao,
         RiderJpaDao riderDao,
         OrderJpaDao orderDao,
@@ -53,19 +53,19 @@ public class HonorarioAdjustmentService {
         this.shiftReservationDao = shiftReservationDao;
     }
 
-    public HonorarioAdjustmentDTO createManual(long poolId, HonorarioAdjustmentCreateDTO dto) {
+    public RiderPayAdjustmentDTO createManual(long poolId, RiderPayAdjustmentCreateDTO dto) {
         Pool pool = poolDao.findById(poolId).orElseThrow(NotFoundException::new);
         Rider rider = riderDao.findById(dto.riderId()).orElseThrow(NotFoundException::new);
         if (rider.getPool() == null || !rider.getPool().getId().equals(pool.getId())) {
             throw new IllegalArgumentException("El rider no pertenece al pool.");
         }
-        if (dto.type() == HonorarioAdjustmentType.PENALTY
-            && dto.code() == HonorarioAdjustmentCode.CASH_SHORTAGE) {
+        if (dto.type() == RiderPayAdjustmentType.PENALTY
+            && dto.code() == RiderPayAdjustmentCode.CASH_SHORTAGE) {
             throw new IllegalArgumentException(
                 "CASH_SHORTAGE se calcula vía compensación de efectivo, no como ajuste manual (B40)."
             );
         }
-        RiderHonorarioAdjustment adjustment = new RiderHonorarioAdjustment();
+        RiderPayAdjustment adjustment = new RiderPayAdjustment();
         adjustment.setRider(rider);
         adjustment.setType(dto.type());
         adjustment.setCode(dto.code());
@@ -76,29 +76,29 @@ public class HonorarioAdjustmentService {
             adjustment.setOrder(order);
         }
         adjustmentDao.save(adjustment);
-        return HonorarioAdjustmentDTO.from(adjustment);
+        return RiderPayAdjustmentDTO.from(adjustment);
     }
 
     @Transactional(readOnly = true)
-    public List<HonorarioAdjustmentDTO> listForPoolPeriod(
+    public List<RiderPayAdjustmentDTO> listForPoolPeriod(
         long poolId,
         LocalDateTime periodStart,
         LocalDateTime periodEnd
     ) {
         return adjustmentDao.findForPoolInPeriod(poolId, periodStart, periodEnd).stream()
-            .map(HonorarioAdjustmentDTO::from)
+            .map(RiderPayAdjustmentDTO::from)
             .toList();
     }
 
     public void recordShiftNoShow(Rider rider, Pool pool, ShiftReservation reservation) {
-        recordHalfShiftPenalty(rider, pool, reservation, HonorarioAdjustmentCode.SHIFT_NO_SHOW, "No-show turno");
+        recordHalfShiftPenalty(rider, pool, reservation, RiderPayAdjustmentCode.SHIFT_NO_SHOW, "No-show turno");
     }
 
     /** Compatibilidad para ajustes históricos/manuales sin snapshot de ocurrencia. */
     public void recordShiftNoShow(Rider rider, Pool pool, long reservationId) {
         recordLegacyShiftPenalty(
             rider,
-            HonorarioAdjustmentCode.SHIFT_NO_SHOW,
+            RiderPayAdjustmentCode.SHIFT_NO_SHOW,
             pool.getShiftNoShowPenaltyAmount(),
             reservationId,
             "No-show turno"
@@ -106,13 +106,13 @@ public class HonorarioAdjustmentService {
     }
 
     public void recordShiftLateCancel(Rider rider, Pool pool, ShiftReservation reservation) {
-        recordHalfShiftPenalty(rider, pool, reservation, HonorarioAdjustmentCode.SHIFT_LATE_CANCEL, "Cancelación tardía");
+        recordHalfShiftPenalty(rider, pool, reservation, RiderPayAdjustmentCode.SHIFT_LATE_CANCEL, "Cancelación tardía");
     }
 
     public void recordShiftLateCancel(Rider rider, Pool pool, long reservationId) {
         recordLegacyShiftPenalty(
             rider,
-            HonorarioAdjustmentCode.SHIFT_LATE_CANCEL,
+            RiderPayAdjustmentCode.SHIFT_LATE_CANCEL,
             pool.getShiftLateCancelPenaltyAmount(),
             reservationId,
             "Cancelación tardía"
@@ -121,7 +121,7 @@ public class HonorarioAdjustmentService {
 
     private void recordLegacyShiftPenalty(
         Rider rider,
-        HonorarioAdjustmentCode code,
+        RiderPayAdjustmentCode code,
         BigDecimal amount,
         long reservationId,
         String label
@@ -133,7 +133,7 @@ public class HonorarioAdjustmentService {
     }
 
     public void recordShiftEarlyCheckout(Rider rider, Pool pool, ShiftReservation reservation) {
-        recordHalfShiftPenalty(rider, pool, reservation, HonorarioAdjustmentCode.SHIFT_EARLY_CHECKOUT, "Check-out anticipado");
+        recordHalfShiftPenalty(rider, pool, reservation, RiderPayAdjustmentCode.SHIFT_EARLY_CHECKOUT, "Check-out anticipado");
     }
 
     public void recordShiftActiveOrdersAtEnd(Rider rider, Pool pool, ShiftReservation reservation) {
@@ -141,7 +141,7 @@ public class HonorarioAdjustmentService {
             rider,
             pool,
             reservation,
-            HonorarioAdjustmentCode.SHIFT_ACTIVE_ORDERS_AT_END,
+            RiderPayAdjustmentCode.SHIFT_ACTIVE_ORDERS_AT_END,
             "Pedidos activos al cierre"
         );
     }
@@ -150,7 +150,7 @@ public class HonorarioAdjustmentService {
         Rider rider,
         Pool pool,
         ShiftReservation reservation,
-        HonorarioAdjustmentCode code,
+        RiderPayAdjustmentCode code,
         String label
     ) {
         BigDecimal hourlyRate = pool.getHourlyRate();
@@ -185,7 +185,7 @@ public class HonorarioAdjustmentService {
                 rider,
                 pool,
                 activeShift.get(),
-                HonorarioAdjustmentCode.ORDER_ABANDONED,
+                RiderPayAdjustmentCode.ORDER_ABANDONED,
                 "Pedido abandonado durante turno"
             );
             return;
@@ -196,23 +196,23 @@ public class HonorarioAdjustmentService {
         String ref = "order_id=" + order.getId();
         if (adjustmentDao.existsByRiderCodeAndBookingReference(
             rider.getId(),
-            HonorarioAdjustmentCode.ORDER_ABANDONED,
+            RiderPayAdjustmentCode.ORDER_ABANDONED,
             ref
         )) {
             return;
         }
         createAutomatic(
             rider,
-            HonorarioAdjustmentCode.ORDER_ABANDONED,
+            RiderPayAdjustmentCode.ORDER_ABANDONED,
             amount,
             order,
             "Pedido abandonado " + ref
         );
     }
 
-    public void attachToLiquidation(long liquidationId, List<RiderHonorarioAdjustment> adjustments) {
+    public void attachToLiquidation(long liquidationId, List<RiderPayAdjustment> adjustments) {
         Liquidation liquidation = liquidationDao.findById(liquidationId).orElseThrow(NotFoundException::new);
-        for (RiderHonorarioAdjustment a : adjustments) {
+        for (RiderPayAdjustment a : adjustments) {
             if (a.getLiquidation() == null) {
                 a.setLiquidation(liquidation);
             }
@@ -221,15 +221,15 @@ public class HonorarioAdjustmentService {
 
     private void createAutomatic(
         Rider rider,
-        HonorarioAdjustmentCode code,
+        RiderPayAdjustmentCode code,
         BigDecimal amount,
         Order order,
         String notes
     ) {
         Rider managedRider = riderDao.findById(rider.getId()).orElseThrow(NotFoundException::new);
-        RiderHonorarioAdjustment adjustment = new RiderHonorarioAdjustment();
+        RiderPayAdjustment adjustment = new RiderPayAdjustment();
         adjustment.setRider(managedRider);
-        adjustment.setType(HonorarioAdjustmentType.PENALTY);
+        adjustment.setType(RiderPayAdjustmentType.PENALTY);
         adjustment.setCode(code);
         adjustment.setAmount(amount);
         if (order != null) {

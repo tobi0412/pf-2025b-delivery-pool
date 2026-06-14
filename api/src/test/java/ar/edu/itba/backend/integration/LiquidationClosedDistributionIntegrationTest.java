@@ -99,15 +99,15 @@ class LiquidationClosedDistributionIntegrationTest {
 
         Liquidation closed = liquidationJpaDao.findById(created.id()).orElseThrow();
         assertEquals(LiquidationStatus.CLOSED, closed.getStatus());
-        assertNotNull(closed.getHonorarioSnapshot());
+        assertNotNull(closed.getRiderPaySnapshot());
 
-        var honorarios = liquidationService.honorarios(created.id());
-        assertFalse(honorarios.preview());
-        assertTrue(honorarios.reconciliationOk());
-        assertEquals(2, honorarios.businesses().size());
-        assertFalse(honorarios.riders().isEmpty());
+        var riderPayPreview = liquidationService.riderPay(created.id());
+        assertFalse(riderPayPreview.preview());
+        assertTrue(riderPayPreview.reconciliationOk());
+        assertEquals(2, riderPayPreview.businesses().size());
+        assertFalse(riderPayPreview.riders().isEmpty());
 
-        var bizA = honorarios.businesses().stream()
+        var bizA = riderPayPreview.businesses().stream()
             .filter(b -> b.businessId().equals(businessA.getId()))
             .findFirst()
             .orElseThrow();
@@ -115,8 +115,8 @@ class LiquidationClosedDistributionIntegrationTest {
         assertTrue(bizA.equalShare().compareTo(BigDecimal.ZERO) > 0);
         assertTrue(bizA.totalCost().compareTo(bizA.equalShare()) >= 0);
 
-        var costos = liquidationService.costosComercio(created.id());
-        assertEquals(honorarios.businesses().size(), costos.businesses().size());
+        var costos = liquidationService.businessCosts(created.id());
+        assertEquals(riderPayPreview.businesses().size(), costos.businesses().size());
     }
 
     private void deliverOrder(Business business, Rider rider, LocalDateTime deliveredAt, int count) {

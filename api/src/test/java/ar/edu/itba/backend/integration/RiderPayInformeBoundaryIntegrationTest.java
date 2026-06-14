@@ -2,7 +2,7 @@ package ar.edu.itba.backend.integration;
 
 import ar.edu.itba.backend.dto.PoolShiftSlotCreateDTO;
 import ar.edu.itba.backend.model.Business;
-import ar.edu.itba.backend.model.HonorarioSnapshot;
+import ar.edu.itba.backend.model.RiderPaySnapshot;
 import ar.edu.itba.backend.model.Order;
 import ar.edu.itba.backend.model.OrderStatus;
 import ar.edu.itba.backend.model.Pool;
@@ -15,7 +15,7 @@ import ar.edu.itba.backend.persistence.OrderJpaDao;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
 import ar.edu.itba.backend.persistence.ShiftReservationEventJpaDao;
-import ar.edu.itba.backend.service.HonorarioService;
+import ar.edu.itba.backend.service.RiderPayService;
 import ar.edu.itba.backend.service.OrderReassignService;
 import ar.edu.itba.backend.service.OrderService;
 import ar.edu.itba.backend.service.PoolShiftSlotService;
@@ -44,13 +44,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @ActiveProfiles("test")
 @Transactional
-class HonorarioInformeBoundaryIntegrationTest {
+class RiderPayInformeBoundaryIntegrationTest {
 
     private static final BigDecimal HOURLY_RATE = new BigDecimal("8000.00");
     private static final BigDecimal ALPHA = new BigDecimal("0.5000");
 
     @Autowired
-    private HonorarioService honorarioService;
+    private RiderPayService riderPayService;
 
     @Autowired
     private OrderService orderService;
@@ -91,7 +91,7 @@ class HonorarioInformeBoundaryIntegrationTest {
         deliverOrder(ctx.business(), ctx.rider(), ctx.periodEnd().plusSeconds(1), 5);
         entityManager.flush();
 
-        HonorarioSnapshot snapshot = honorarioService.compute(ctx.poolId(), ctx.periodStart(), ctx.periodEnd());
+        RiderPaySnapshot snapshot = riderPayService.compute(ctx.poolId(), ctx.periodStart(), ctx.periodEnd());
 
         assertEquals(2, findBusiness(snapshot, ctx.business().getId()).deliveriesCount());
         assertTrue(snapshot.reconciliationOk());
@@ -118,17 +118,17 @@ class HonorarioInformeBoundaryIntegrationTest {
         deliverOrder(c, rider, periodStart.plusHours(4), 4);
         entityManager.flush();
 
-        HonorarioSnapshot snapshot = honorarioService.compute(pool.getId(), periodStart, periodEnd);
+        RiderPaySnapshot snapshot = riderPayService.compute(pool.getId(), periodStart, periodEnd);
 
-        assertEquals(new BigDecimal("16000.00"), snapshot.costoTotalPool());
+        assertEquals(new BigDecimal("16000.00"), snapshot.poolTotalCost());
         assertTrue(snapshot.reconciliationOk());
 
         BigDecimal sumBusiness = snapshot.businesses().stream()
-            .map(HonorarioSnapshot.BusinessHonorarioLine::totalCost)
+            .map(RiderPaySnapshot.BusinessCostLine::totalCost)
             .reduce(BigDecimal.ZERO, BigDecimal::add);
-        assertEquals(snapshot.costoTotalPool(), sumBusiness);
+        assertEquals(snapshot.poolTotalCost(), sumBusiness);
         long deliveries = snapshot.businesses().stream()
-            .mapToLong(HonorarioSnapshot.BusinessHonorarioLine::deliveriesCount)
+            .mapToLong(RiderPaySnapshot.BusinessCostLine::deliveriesCount)
             .sum();
         assertEquals(7, deliveries);
     }
@@ -184,12 +184,12 @@ class HonorarioInformeBoundaryIntegrationTest {
 
         assertEquals(riderB.getId(), order.getRider().getId());
 
-        HonorarioSnapshot snapshot = honorarioService.compute(pool.getId(), periodStart, periodEnd);
+        RiderPaySnapshot snapshot = riderPayService.compute(pool.getId(), periodStart, periodEnd);
         assertEquals(1, findBusiness(snapshot, business.getId()).deliveriesCount());
         assertTrue(snapshot.reconciliationOk());
     }
 
-    private HonorarioSnapshot.BusinessHonorarioLine findBusiness(HonorarioSnapshot snapshot, long businessId) {
+    private RiderPaySnapshot.BusinessCostLine findBusiness(RiderPaySnapshot snapshot, long businessId) {
         return snapshot.businesses().stream()
             .filter(b -> b.businessId().equals(businessId))
             .findFirst()

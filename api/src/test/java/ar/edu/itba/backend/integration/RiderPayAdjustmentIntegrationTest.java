@@ -1,12 +1,12 @@
 package ar.edu.itba.backend.integration;
 
-import ar.edu.itba.backend.dto.HonorarioAdjustmentCreateDTO;
+import ar.edu.itba.backend.dto.RiderPayAdjustmentCreateDTO;
 import ar.edu.itba.backend.dto.PoolShiftSlotCreateDTO;
 import ar.edu.itba.backend.model.Business;
 import ar.edu.itba.backend.model.ComplianceEventCode;
-import ar.edu.itba.backend.model.HonorarioAdjustmentCode;
-import ar.edu.itba.backend.model.HonorarioAdjustmentType;
-import ar.edu.itba.backend.model.HonorarioSnapshot;
+import ar.edu.itba.backend.model.RiderPayAdjustmentCode;
+import ar.edu.itba.backend.model.RiderPayAdjustmentType;
+import ar.edu.itba.backend.model.RiderPaySnapshot;
 import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.model.Rider;
 import ar.edu.itba.backend.model.VehicleType;
@@ -14,8 +14,8 @@ import ar.edu.itba.backend.persistence.BusinessJpaDao;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
 import ar.edu.itba.backend.persistence.RiderComplianceEventJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
-import ar.edu.itba.backend.service.HonorarioAdjustmentService;
-import ar.edu.itba.backend.service.HonorarioService;
+import ar.edu.itba.backend.service.RiderPayAdjustmentService;
+import ar.edu.itba.backend.service.RiderPayService;
 import ar.edu.itba.backend.service.PoolShiftSlotService;
 import ar.edu.itba.backend.service.RiderComplianceService;
 import jakarta.persistence.EntityManager;
@@ -36,15 +36,15 @@ import static org.junit.jupiter.api.Assertions.*;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @ActiveProfiles("test")
 @Transactional
-class HonorarioAdjustmentIntegrationTest {
+class RiderPayAdjustmentIntegrationTest {
 
     private static final BigDecimal HOURLY_RATE = new BigDecimal("8000.00");
 
     @Autowired
-    private HonorarioService honorarioService;
+    private RiderPayService riderPayService;
 
     @Autowired
-    private HonorarioAdjustmentService adjustmentService;
+    private RiderPayAdjustmentService adjustmentService;
 
     @Autowired
     private PoolJpaDao poolDao;
@@ -70,7 +70,7 @@ class HonorarioAdjustmentIntegrationTest {
         adjustmentService.recordShiftNoShow(seed.rider, seed.pool, 42L);
         entityManager.flush();
 
-        HonorarioSnapshot snapshot = honorarioService.compute(seed.pool.getId(), seed.periodStart, seed.periodEnd);
+        RiderPaySnapshot snapshot = riderPayService.compute(seed.pool.getId(), seed.periodStart, seed.periodEnd);
 
         var riderLine = snapshot.riders().stream()
             .filter(r -> r.riderId().equals(seed.rider.getId()))
@@ -86,10 +86,10 @@ class HonorarioAdjustmentIntegrationTest {
         Seed seed = seedPool();
         assertThrows(IllegalArgumentException.class, () -> adjustmentService.createManual(
             seed.pool.getId(),
-            new HonorarioAdjustmentCreateDTO(
+            new RiderPayAdjustmentCreateDTO(
                 seed.rider.getId(),
-                HonorarioAdjustmentType.PENALTY,
-                HonorarioAdjustmentCode.CASH_SHORTAGE,
+                RiderPayAdjustmentType.PENALTY,
+                RiderPayAdjustmentCode.CASH_SHORTAGE,
                 new BigDecimal("100.00"),
                 null,
                 "dup"

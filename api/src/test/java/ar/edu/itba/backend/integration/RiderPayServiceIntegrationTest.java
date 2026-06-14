@@ -3,7 +3,7 @@ package ar.edu.itba.backend.integration;
 import ar.edu.itba.backend.dto.LiquidationCreateDTO;
 import ar.edu.itba.backend.dto.PoolShiftSlotCreateDTO;
 import ar.edu.itba.backend.model.Business;
-import ar.edu.itba.backend.model.HonorarioSnapshot;
+import ar.edu.itba.backend.model.RiderPaySnapshot;
 import ar.edu.itba.backend.model.Liquidation;
 import ar.edu.itba.backend.model.Order;
 import ar.edu.itba.backend.model.OrderStatus;
@@ -21,7 +21,7 @@ import ar.edu.itba.backend.persistence.PaymentJpaDao;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
 import ar.edu.itba.backend.persistence.ShiftReservationEventJpaDao;
-import ar.edu.itba.backend.service.HonorarioService;
+import ar.edu.itba.backend.service.RiderPayService;
 import ar.edu.itba.backend.service.LiquidationService;
 import ar.edu.itba.backend.service.PoolShiftSlotService;
 import jakarta.persistence.EntityManager;
@@ -42,13 +42,13 @@ import static org.junit.jupiter.api.Assertions.*;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @ActiveProfiles("test")
 @Transactional
-class HonorarioServiceIntegrationTest {
+class RiderPayServiceIntegrationTest {
 
     private static final BigDecimal HOURLY_RATE = new BigDecimal("8000.00");
     private static final BigDecimal ALPHA = new BigDecimal("0.5000");
 
     @Autowired
-    private HonorarioService honorarioService;
+    private RiderPayService riderPayService;
 
     @Autowired
     private LiquidationService liquidationService;
@@ -82,7 +82,7 @@ class HonorarioServiceIntegrationTest {
 
     @Test
     void b1_businessWithZeroDeliveriesPaysEqualShareOnly() {
-        HonorarioContext ctx = seedTwoBusinessPool();
+        RiderPayContext ctx = seedTwoBusinessPool();
         LocalDateTime start = ctx.periodStart();
         LocalDateTime end = ctx.periodEnd();
 
@@ -92,13 +92,13 @@ class HonorarioServiceIntegrationTest {
         deliverOrder(ctx.businessA(), ctx.rider(), start.plusHours(1), 5);
         entityManager.flush();
 
-        HonorarioSnapshot snapshot = honorarioService.compute(ctx.poolId(), start, end);
+        RiderPaySnapshot snapshot = riderPayService.compute(ctx.poolId(), start, end);
 
-        assertEquals(new BigDecimal("16000.00"), snapshot.costoTotalPool());
+        assertEquals(new BigDecimal("16000.00"), snapshot.poolTotalCost());
         assertTrue(snapshot.reconciliationOk());
 
-        HonorarioSnapshot.BusinessHonorarioLine bizA = findBusiness(snapshot, ctx.businessA().getId());
-        HonorarioSnapshot.BusinessHonorarioLine bizB = findBusiness(snapshot, ctx.businessB().getId());
+        RiderPaySnapshot.BusinessCostLine bizA = findBusiness(snapshot, ctx.businessA().getId());
+        RiderPaySnapshot.BusinessCostLine bizB = findBusiness(snapshot, ctx.businessB().getId());
 
         assertEquals(5, bizA.deliveriesCount());
         assertEquals(0, bizB.deliveriesCount());
@@ -112,22 +112,22 @@ class HonorarioServiceIntegrationTest {
 
     @Test
     void b2_noDeliveries_dynamicSplitEqually_riderStillPaid() {
-        HonorarioContext ctx = seedTwoBusinessPool();
+        RiderPayContext ctx = seedTwoBusinessPool();
         LocalDateTime start = ctx.periodStart();
         LocalDateTime end = ctx.periodEnd();
 
         addCompletedBooking(ctx.rider(), ctx.slotId(), ctx.monday(), LocalTime.of(12, 0), LocalTime.of(14, 0));
         entityManager.flush();
 
-        HonorarioSnapshot snapshot = honorarioService.compute(ctx.poolId(), start, end);
+        RiderPaySnapshot snapshot = riderPayService.compute(ctx.poolId(), start, end);
 
-        assertEquals(HonorarioService.DYNAMIC_FALLBACK_EQUAL, snapshot.dynamicFallback());
-        assertEquals(new BigDecimal("16000.00"), snapshot.costoTotalPool());
+        assertEquals(RiderPayService.DYNAMIC_FALLBACK_EQUAL, snapshot.dynamicFallback());
+        assertEquals(new BigDecimal("16000.00"), snapshot.poolTotalCost());
         assertEquals(1, snapshot.riders().size());
-        assertEquals(new BigDecimal("16000.00"), snapshot.riders().getFirst().grossHonorario());
+        assertEquals(new BigDecimal("16000.00"), snapshot.riders().getFirst().grossHonorarium());
 
-        HonorarioSnapshot.BusinessHonorarioLine bizA = findBusiness(snapshot, ctx.businessA().getId());
-        HonorarioSnapshot.BusinessHonorarioLine bizB = findBusiness(snapshot, ctx.businessB().getId());
+        RiderPaySnapshot.BusinessCostLine bizA = findBusiness(snapshot, ctx.businessA().getId());
+        RiderPaySnapshot.BusinessCostLine bizB = findBusiness(snapshot, ctx.businessB().getId());
         assertEquals(0, bizA.deliveriesCount());
         assertEquals(0, bizB.deliveriesCount());
         assertEquals(new BigDecimal("8000.00"), bizA.totalCost());
@@ -136,26 +136,26 @@ class HonorarioServiceIntegrationTest {
     }
 
     @Test
-    void b10_riderWithZeroDeliveriesButCompletedSlots_hasPositiveHonorario() {
-        HonorarioContext ctx = seedTwoBusinessPool();
+    void b10_riderWithZeroDeliveriesButCompletedSlots_hasPositiveRiderPay() {
+        RiderPayContext ctx = seedTwoBusinessPool();
         LocalDateTime start = ctx.periodStart();
         LocalDateTime end = ctx.periodEnd();
 
         addCompletedBooking(ctx.rider(), ctx.slotId(), ctx.monday(), LocalTime.of(12, 0), LocalTime.of(14, 0));
         entityManager.flush();
 
-        HonorarioSnapshot snapshot = honorarioService.compute(ctx.poolId(), start, end);
+        RiderPaySnapshot snapshot = riderPayService.compute(ctx.poolId(), start, end);
 
         assertFalse(snapshot.riders().isEmpty());
-        HonorarioSnapshot.RiderHonorarioLine riderLine = snapshot.riders().getFirst();
+        RiderPaySnapshot.RiderPayLine riderLine = snapshot.riders().getFirst();
         assertEquals(new BigDecimal("2.0000"), riderLine.hoursBilled());
-        assertEquals(new BigDecimal("16000.00"), riderLine.grossHonorario());
-        assertTrue(riderLine.grossHonorario().compareTo(BigDecimal.ZERO) > 0);
+        assertEquals(new BigDecimal("16000.00"), riderLine.grossHonorarium());
+        assertTrue(riderLine.grossHonorarium().compareTo(BigDecimal.ZERO) > 0);
     }
 
     @Test
     void b13_singleActiveBusiness_getsFullPoolCost() {
-        HonorarioContext ctx = seedSingleBusinessPool();
+        RiderPayContext ctx = seedSingleBusinessPool();
         LocalDateTime start = ctx.periodStart();
         LocalDateTime end = ctx.periodEnd();
 
@@ -163,11 +163,11 @@ class HonorarioServiceIntegrationTest {
         deliverOrder(ctx.businessA(), ctx.rider(), start.plusHours(1), 3);
         entityManager.flush();
 
-        HonorarioSnapshot snapshot = honorarioService.compute(ctx.poolId(), start, end);
+        RiderPaySnapshot snapshot = riderPayService.compute(ctx.poolId(), start, end);
 
         assertEquals(1, snapshot.businesses().size());
-        HonorarioSnapshot.BusinessHonorarioLine biz = snapshot.businesses().getFirst();
-        assertEquals(new BigDecimal("16000.00"), snapshot.costoTotalPool());
+        RiderPaySnapshot.BusinessCostLine biz = snapshot.businesses().getFirst();
+        assertEquals(new BigDecimal("16000.00"), snapshot.poolTotalCost());
         assertEquals(new BigDecimal("16000.00"), biz.totalCost());
         assertEquals(new BigDecimal("8000.00"), biz.equalShare());
         assertEquals(new BigDecimal("8000.00"), biz.dynamicShare());
@@ -176,7 +176,7 @@ class HonorarioServiceIntegrationTest {
 
     @Test
     void closeLiquidationTwice_isIdempotentSameSnapshot() {
-        HonorarioContext ctx = seedTwoBusinessPool();
+        RiderPayContext ctx = seedTwoBusinessPool();
         addCompletedBooking(ctx.rider(), ctx.slotId(), ctx.monday(), LocalTime.of(12, 0), LocalTime.of(14, 0));
         entityManager.flush();
 
@@ -188,14 +188,14 @@ class HonorarioServiceIntegrationTest {
 
         liquidationService.close(created.id());
         Liquidation first = liquidationJpaDao.findById(created.id()).orElseThrow();
-        HonorarioSnapshot snapshot1 = first.getHonorarioSnapshot();
+        RiderPaySnapshot snapshot1 = first.getRiderPaySnapshot();
         assertNotNull(snapshot1);
 
         liquidationService.close(created.id());
         Liquidation second = liquidationJpaDao.findById(created.id()).orElseThrow();
-        HonorarioSnapshot snapshot2 = second.getHonorarioSnapshot();
+        RiderPaySnapshot snapshot2 = second.getRiderPaySnapshot();
 
-        assertEquals(snapshot1.costoTotalPool(), snapshot2.costoTotalPool());
+        assertEquals(snapshot1.poolTotalCost(), snapshot2.poolTotalCost());
         assertEquals(snapshot1.riders().size(), snapshot2.riders().size());
         assertEquals(snapshot1.businesses().size(), snapshot2.businesses().size());
         assertEquals(snapshot1.reconciliationOk(), snapshot2.reconciliationOk());
@@ -203,7 +203,7 @@ class HonorarioServiceIntegrationTest {
 
     @Test
     void cashShortageReducesRiderNetWithoutDoubleCount() {
-        HonorarioContext ctx = seedTwoBusinessPool();
+        RiderPayContext ctx = seedTwoBusinessPool();
         addCompletedBooking(ctx.rider(), ctx.slotId(), ctx.monday(), LocalTime.of(12, 0), LocalTime.of(14, 0));
         entityManager.flush();
 
@@ -224,15 +224,15 @@ class HonorarioServiceIntegrationTest {
         paymentJpaDao.create(settled);
         entityManager.flush();
 
-        HonorarioSnapshot snapshot = honorarioService.compute(ctx.poolId(), ctx.periodStart(), ctx.periodEnd());
-        HonorarioSnapshot.RiderHonorarioLine riderLine = snapshot.riders().getFirst();
+        RiderPaySnapshot snapshot = riderPayService.compute(ctx.poolId(), ctx.periodStart(), ctx.periodEnd());
+        RiderPaySnapshot.RiderPayLine riderLine = snapshot.riders().getFirst();
 
-        assertEquals(new BigDecimal("16000.00"), riderLine.grossHonorario());
+        assertEquals(new BigDecimal("16000.00"), riderLine.grossHonorarium());
         assertEquals(new BigDecimal("3000.00"), riderLine.cashCompensation());
-        assertEquals(new BigDecimal("13000.00"), riderLine.netHonorario());
+        assertEquals(new BigDecimal("13000.00"), riderLine.netHonorarium());
     }
 
-    private HonorarioSnapshot.BusinessHonorarioLine findBusiness(HonorarioSnapshot snapshot, long businessId) {
+    private RiderPaySnapshot.BusinessCostLine findBusiness(RiderPaySnapshot snapshot, long businessId) {
         return snapshot.businesses().stream()
             .filter(b -> b.businessId().equals(businessId))
             .findFirst()
@@ -276,7 +276,7 @@ class HonorarioServiceIntegrationTest {
         eventDao.save(event);
     }
 
-    private HonorarioContext seedTwoBusinessPool() {
+    private RiderPayContext seedTwoBusinessPool() {
         Pool pool = createPool();
         Business businessA = createBusiness(pool, "Comercio A", "a@test.local");
         Business businessB = createBusiness(pool, "Comercio B", "b@test.local");
@@ -290,10 +290,10 @@ class HonorarioServiceIntegrationTest {
         LocalDateTime periodStart = monday.atStartOfDay();
         LocalDateTime periodEnd = monday.plusDays(6).atTime(23, 59, 59);
 
-        return new HonorarioContext(pool.getId(), businessA, businessB, rider, slotId, monday, periodStart, periodEnd);
+        return new RiderPayContext(pool.getId(), businessA, businessB, rider, slotId, monday, periodStart, periodEnd);
     }
 
-    private HonorarioContext seedSingleBusinessPool() {
+    private RiderPayContext seedSingleBusinessPool() {
         Pool pool = createPool();
         Business businessA = createBusiness(pool, "Comercio Solo", "solo@test.local");
         pool.setAdminAuthUserId(PlanningIntegrationFixture.DEFAULT_ADMIN_SUB);
@@ -306,7 +306,7 @@ class HonorarioServiceIntegrationTest {
         LocalDateTime periodStart = monday.atStartOfDay();
         LocalDateTime periodEnd = monday.plusDays(6).atTime(23, 59, 59);
 
-        return new HonorarioContext(pool.getId(), businessA, null, rider, slotId, monday, periodStart, periodEnd);
+        return new RiderPayContext(pool.getId(), businessA, null, rider, slotId, monday, periodStart, periodEnd);
     }
 
     private Pool createPool() {
@@ -363,7 +363,7 @@ class HonorarioServiceIntegrationTest {
         return slot.id();
     }
 
-    private record HonorarioContext(
+    private record RiderPayContext(
         long poolId,
         Business businessA,
         Business businessB,

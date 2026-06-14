@@ -1,6 +1,11 @@
 package ar.edu.itba.backend.integration.http;
 
+import ar.edu.itba.backend.dto.LiquidationCreateDTO;
 import ar.edu.itba.backend.integration.PlanningIntegrationFixture;
+import ar.edu.itba.backend.model.Business;
+import ar.edu.itba.backend.persistence.BusinessJpaDao;
+import ar.edu.itba.backend.service.LiquidationService;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -13,14 +18,13 @@ import java.time.LocalDateTime;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-class HonorarioAdjustmentControllerHttpIntegrationTest {
+class RiderPayControllerHttpIntegrationTest {
 
     @Autowired
     private MockMvc mockMvc;
@@ -32,48 +36,32 @@ class HonorarioAdjustmentControllerHttpIntegrationTest {
     private TransactionTemplate transactionTemplate;
 
     @Test
-    void listComplianceEvents_returnsPagedEvents() throws Exception {
-        var scenario = transactionTemplate.execute(status -> fixture.seedPoolWithRiderAndBusiness());
-
-        mockMvc.perform(get("/api/pools/{id}/compliance-events", scenario.poolId())
-                .with(user(PlanningIntegrationFixture.DEFAULT_ADMIN_SUB).roles("ADMIN")))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.items").isArray());
-    }
-
-    @Test
-    void listHonorarioAdjustments_returnsEmptyListWhenNoneExist() throws Exception {
+    void previewRiderPay_returnsSnapshotForPoolAdmin() throws Exception {
         LocalDateTime periodStart = LocalDateTime.now().minusDays(7).withHour(0).withMinute(0).withSecond(0).withNano(0);
         LocalDateTime periodEnd = LocalDateTime.now().withHour(23).withMinute(59).withSecond(59).withNano(0);
 
         var scenario = transactionTemplate.execute(status -> fixture.seedPoolWithRiderAndBusiness());
 
-        mockMvc.perform(get("/api/pools/{id}/honorario-adjustments", scenario.poolId())
+        mockMvc.perform(get("/api/pools/{id}/rider-pay/preview", scenario.poolId())
                 .param("period_start", periodStart.toString())
                 .param("period_end", periodEnd.toString())
                 .with(user(PlanningIntegrationFixture.DEFAULT_ADMIN_SUB).roles("ADMIN")))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$").isArray());
+            .andExpect(jsonPath("$.pool_id").value(scenario.poolId()))
+            .andExpect(jsonPath("$.riders").isArray());
     }
 
     @Test
-    void createHonorarioAdjustment_returnsCreatedAdjustment() throws Exception {
+    void previewRiderPay_forbiddenForBusinessMember() throws Exception {
+        LocalDateTime periodStart = LocalDateTime.now().minusDays(7).withHour(0).withMinute(0).withSecond(0).withNano(0);
+        LocalDateTime periodEnd = LocalDateTime.now().withHour(23).withMinute(59).withSecond(59).withNano(0);
+
         var scenario = transactionTemplate.execute(status -> fixture.seedPoolWithRiderAndBusiness());
 
-        mockMvc.perform(post("/api/pools/{id}/honorario-adjustments", scenario.poolId())
-                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
-                .content("""
-                    {
-                      "rider_id": %d,
-                      "type": "BONUS",
-                      "code": "MANUAL_BONUS",
-                      "amount": 500.00,
-                      "notes": "HTTP bonus"
-                    }
-                    """.formatted(scenario.riderId()))
-                .with(user(PlanningIntegrationFixture.DEFAULT_ADMIN_SUB).roles("ADMIN")))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.code").value("MANUAL_BONUS"))
-            .andExpect(jsonPath("$.rider_id").value(scenario.riderId()));
+        mockMvc.perform(get("/api/pools/{id}/rider-pay/preview", scenario.poolId())
+                .param("period_start", periodStart.toString())
+                .param("period_end", periodEnd.toString())
+                .with(user("http-honor-biz-sub").roles("BUSINESS")))
+            .andExpect(status().isForbidden());
     }
 }

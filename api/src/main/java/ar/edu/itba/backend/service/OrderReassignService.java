@@ -34,7 +34,7 @@ public class OrderReassignService {
     private final PlanningProperties planningProperties;
     private final PoolAuthorization poolAuthorization;
     private final PoolPlanningTriggerPublisher planningTriggerPublisher;
-    private final HonorarioAdjustmentService honorarioAdjustmentService;
+    private final RiderPayAdjustmentService honorarioAdjustmentService;
     private final RiderComplianceService complianceService;
 
     public OrderReassignService(
@@ -43,7 +43,7 @@ public class OrderReassignService {
         PlanningProperties planningProperties,
         PoolAuthorization poolAuthorization,
         PoolPlanningTriggerPublisher planningTriggerPublisher,
-        HonorarioAdjustmentService honorarioAdjustmentService,
+        RiderPayAdjustmentService honorarioAdjustmentService,
         RiderComplianceService complianceService
     ) {
         this.orderDao = orderDao;

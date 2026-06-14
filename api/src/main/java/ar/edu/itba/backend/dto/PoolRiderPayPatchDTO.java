@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.math.BigDecimal;
 
-public record PoolHonorarioPatchDTO(
+public record PoolRiderPayPatchDTO(
     @JsonProperty("hourly_rate")
     BigDecimal hourlyRate,
     @JsonProperty("cost_equal_share_ratio")

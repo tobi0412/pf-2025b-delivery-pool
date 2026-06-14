@@ -19,18 +19,18 @@ const mockLiquidations = [
 
 const mockHonorarios = {
   preview: false,
-  costo_total_pool: 48000,
+  pool_total_cost: 48000,
   reconciliation_ok: true,
   riders: [
     {
       rider_id: 1,
       rider_name: "Juan Moto",
       hours_billed: 2,
-      gross_honorario: 16000,
+      gross_honorarium: 16000,
       penalties_total: 0,
       bonuses_total: 0,
       cash_compensation: 0,
-      net_honorario: 16000,
+      net_honorarium: 16000,
       slots_completed: 1,
     },
   ],
@@ -97,7 +97,7 @@ async function mockAuthFetch(path: string): Promise<Response> {
   if (path === `/api/liquidations/pool/${POOL_ID}`) {
     return new Response(JSON.stringify(mockLiquidations), { status: 200 })
   }
-  if (path === `/api/liquidations/${LIQUIDATION_ID}/honorarios`) {
+  if (path === `/api/liquidations/${LIQUIDATION_ID}/rider-pay`) {
     return new Response(JSON.stringify(mockHonorarios), { status: 200 })
   }
   if (path === `/api/liquidations/${LIQUIDATION_ID}/summary`) {

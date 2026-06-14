@@ -1,10 +1,10 @@
 package ar.edu.itba.backend.controller;
 
-import ar.edu.itba.backend.dto.BusinessCostosDTO;
+import ar.edu.itba.backend.dto.BusinessCostsDTO;
 import ar.edu.itba.backend.dto.BusinessServicePaymentDTO;
 import ar.edu.itba.backend.dto.CashBalancePreviewDTO;
 import ar.edu.itba.backend.dto.CashCompensationReviewDTO;
-import ar.edu.itba.backend.dto.HonorarioPreviewDTO;
+import ar.edu.itba.backend.dto.RiderPayPreviewDTO;
 import ar.edu.itba.backend.dto.LiquidationCreateDTO;
 import ar.edu.itba.backend.dto.LiquidationDTO;
 import ar.edu.itba.backend.dto.LiquidationSummaryDTO;
@@ -67,21 +67,21 @@ public class LiquidationController {
         return ResponseEntity.ok(liquidationService.summary(id));
     }
 
-    @GetMapping("/{id}/honorarios")
-    public ResponseEntity<HonorarioPreviewDTO> honorarios(@PathVariable long id, Authentication authentication) {
+    @GetMapping("/{id}/rider-pay")
+    public ResponseEntity<RiderPayPreviewDTO> riderPay(@PathVariable long id, Authentication authentication) {
         LiquidationDTO dto = liquidationService.get(id);
         liquidationAccessService.assertPoolAccess(authentication, dto.poolId());
-        HonorarioPreviewDTO full = liquidationService.honorarios(id);
+        RiderPayPreviewDTO full = liquidationService.riderPay(id);
         return ResponseEntity.ok(
-            liquidationReadModelService.honorariosForViewer(dto.poolId(), full, authentication)
+            liquidationReadModelService.riderPayForViewer(dto.poolId(), full, authentication)
         );
     }
 
-    @GetMapping("/{id}/costos-comercio")
-    public ResponseEntity<BusinessCostosDTO> costosComercio(@PathVariable long id, Authentication authentication) {
+    @GetMapping("/{id}/business-costs")
+    public ResponseEntity<BusinessCostsDTO> businessCosts(@PathVariable long id, Authentication authentication) {
         LiquidationDTO dto = liquidationService.get(id);
         liquidationAccessService.assertPoolAccess(authentication, dto.poolId());
-        return ResponseEntity.ok(liquidationService.costosComercio(id));
+        return ResponseEntity.ok(liquidationService.businessCosts(id));
     }
 
     @GetMapping("/{id}/rider-payouts")

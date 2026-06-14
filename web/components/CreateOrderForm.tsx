@@ -300,13 +300,13 @@ export function CreateOrderForm({
 
       const requestBody: Record<string, unknown> = {
         description: formData.description,
-        destinationAddress: formData.destinationAddress,
-        businessId: selectedBusinessId,
+        destination_address: formData.destinationAddress,
+        business_id: selectedBusinessId,
         amount: formData.amount,
         notes: formData.notes && formData.notes.trim() !== "" ? formData.notes : null,
-        clientPhone: formData.clientPhone,
-        estimatedReadyTime: localDatetimeInputToUtcIso(formData.estimatedReadyTime),
-        paymentMethod: formData.paymentMethod,
+        client_phone: formData.clientPhone,
+        estimated_ready_time: localDatetimeInputToUtcIso(formData.estimatedReadyTime),
+        payment_method: formData.paymentMethod,
       }
       if (
         formData.destinationLatitude != null &&
@@ -314,8 +314,8 @@ export function CreateOrderForm({
         Number.isFinite(formData.destinationLatitude) &&
         Number.isFinite(formData.destinationLongitude)
       ) {
-        requestBody.destinationLatitude = formData.destinationLatitude
-        requestBody.destinationLongitude = formData.destinationLongitude
+        requestBody.destination_latitude = formData.destinationLatitude
+        requestBody.destination_longitude = formData.destinationLongitude
       }
 
       console.log("[CreateOrderForm] Enviando pedido con businessId:", selectedBusinessId, "Body:", requestBody)

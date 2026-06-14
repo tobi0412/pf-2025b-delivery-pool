@@ -36,7 +36,7 @@ public class Liquidation {
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "honorario_snapshot", columnDefinition = "jsonb")
-    private HonorarioSnapshot honorarioSnapshot;
+    private RiderPaySnapshot riderPaySnapshot;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "cash_balance_snapshot", columnDefinition = "jsonb")
@@ -106,12 +106,12 @@ public class Liquidation {
         this.closedAt = closedAt;
     }
 
-    public HonorarioSnapshot getHonorarioSnapshot() {
-        return honorarioSnapshot;
+    public RiderPaySnapshot getRiderPaySnapshot() {
+        return riderPaySnapshot;
     }
 
-    public void setHonorarioSnapshot(HonorarioSnapshot honorarioSnapshot) {
-        this.honorarioSnapshot = honorarioSnapshot;
+    public void setRiderPaySnapshot(RiderPaySnapshot riderPaySnapshot) {
+        this.riderPaySnapshot = riderPaySnapshot;
     }
 
     public CashBalanceSnapshot getCashBalanceSnapshot() {

@@ -83,13 +83,13 @@ class LiquidationQueryServiceIntegrationTest {
     }
 
     @Test
-    void honorarios_previewBeforeClose() {
+    void riderPay_previewBeforeClose() {
         var ctx = seedLiquidation();
-        var honorarios = liquidationQueryService.honorarios(ctx.liquidationId());
-        assertTrue(honorarios.preview());
-        assertEquals(ctx.poolId(), honorarios.poolId());
-        assertFalse(honorarios.riders().isEmpty());
-        assertFalse(honorarios.businesses().isEmpty());
+        var riderPayPreview = liquidationQueryService.riderPay(ctx.liquidationId());
+        assertTrue(riderPayPreview.preview());
+        assertEquals(ctx.poolId(), riderPayPreview.poolId());
+        assertFalse(riderPayPreview.riders().isEmpty());
+        assertFalse(riderPayPreview.businesses().isEmpty());
     }
 
     @Test

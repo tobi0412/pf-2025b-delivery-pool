@@ -8,7 +8,7 @@ import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "rider_honorario_adjustments")
-public class RiderHonorarioAdjustment {
+public class RiderPayAdjustment {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -28,11 +28,11 @@ public class RiderHonorarioAdjustment {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
-    private HonorarioAdjustmentType type;
+    private RiderPayAdjustmentType type;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 32)
-    private HonorarioAdjustmentCode code;
+    private RiderPayAdjustmentCode code;
 
     @Column(nullable = false, precision = 14, scale = 2)
     private BigDecimal amount;
@@ -78,19 +78,19 @@ public class RiderHonorarioAdjustment {
         this.order = order;
     }
 
-    public HonorarioAdjustmentType getType() {
+    public RiderPayAdjustmentType getType() {
         return type;
     }
 
-    public void setType(HonorarioAdjustmentType type) {
+    public void setType(RiderPayAdjustmentType type) {
         this.type = type;
     }
 
-    public HonorarioAdjustmentCode getCode() {
+    public RiderPayAdjustmentCode getCode() {
         return code;
     }
 
-    public void setCode(HonorarioAdjustmentCode code) {
+    public void setCode(RiderPayAdjustmentCode code) {
         this.code = code;
     }
 

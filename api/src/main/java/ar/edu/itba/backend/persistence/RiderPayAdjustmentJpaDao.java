@@ -1,7 +1,7 @@
 package ar.edu.itba.backend.persistence;
 
-import ar.edu.itba.backend.model.HonorarioAdjustmentCode;
-import ar.edu.itba.backend.model.RiderHonorarioAdjustment;
+import ar.edu.itba.backend.model.RiderPayAdjustmentCode;
+import ar.edu.itba.backend.model.RiderPayAdjustment;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Repository;
@@ -11,28 +11,28 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
-public class RiderHonorarioAdjustmentJpaDao {
+public class RiderPayAdjustmentJpaDao {
 
     @PersistenceContext
     private EntityManager em;
 
-    public RiderHonorarioAdjustment save(RiderHonorarioAdjustment adjustment) {
+    public RiderPayAdjustment save(RiderPayAdjustment adjustment) {
         em.persist(adjustment);
         return adjustment;
     }
 
-    public Optional<RiderHonorarioAdjustment> findById(long id) {
-        return Optional.ofNullable(em.find(RiderHonorarioAdjustment.class, id));
+    public Optional<RiderPayAdjustment> findById(long id) {
+        return Optional.ofNullable(em.find(RiderPayAdjustment.class, id));
     }
 
-    public List<RiderHonorarioAdjustment> findForPoolInPeriod(
+    public List<RiderPayAdjustment> findForPoolInPeriod(
         long poolId,
         LocalDateTime periodStart,
         LocalDateTime periodEnd
     ) {
         return em.createQuery(
                 """
-                SELECT a FROM RiderHonorarioAdjustment a
+                SELECT a FROM RiderPayAdjustment a
                 JOIN FETCH a.rider r
                 LEFT JOIN FETCH a.order o
                 WHERE r.pool.id = :poolId
@@ -40,7 +40,7 @@ public class RiderHonorarioAdjustmentJpaDao {
                   AND a.createdAt <= :periodEnd
                 ORDER BY a.createdAt, a.id
                 """,
-                RiderHonorarioAdjustment.class
+                RiderPayAdjustment.class
             )
             .setParameter("poolId", poolId)
             .setParameter("periodStart", periodStart)
@@ -48,16 +48,16 @@ public class RiderHonorarioAdjustmentJpaDao {
             .getResultList();
     }
 
-    public List<RiderHonorarioAdjustment> findByLiquidationId(long liquidationId) {
+    public List<RiderPayAdjustment> findByLiquidationId(long liquidationId) {
         return em.createQuery(
                 """
-                SELECT a FROM RiderHonorarioAdjustment a
+                SELECT a FROM RiderPayAdjustment a
                 JOIN FETCH a.rider r
                 LEFT JOIN FETCH a.order o
                 WHERE a.liquidation.id = :liquidationId
                 ORDER BY a.createdAt, a.id
                 """,
-                RiderHonorarioAdjustment.class
+                RiderPayAdjustment.class
             )
             .setParameter("liquidationId", liquidationId)
             .getResultList();
@@ -65,12 +65,12 @@ public class RiderHonorarioAdjustmentJpaDao {
 
     public boolean existsByRiderCodeAndBookingReference(
         long riderId,
-        HonorarioAdjustmentCode code,
+        RiderPayAdjustmentCode code,
         String notesContains
     ) {
         Long count = em.createQuery(
                 """
-                SELECT COUNT(a) FROM RiderHonorarioAdjustment a
+                SELECT COUNT(a) FROM RiderPayAdjustment a
                 WHERE a.rider.id = :riderId
                   AND a.code = :code
                   AND a.notes LIKE :notesPattern

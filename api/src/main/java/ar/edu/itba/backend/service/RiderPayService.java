@@ -2,20 +2,20 @@ package ar.edu.itba.backend.service;
 
 import ar.edu.itba.backend.exception.NotFoundException;
 import ar.edu.itba.backend.model.Business;
-import ar.edu.itba.backend.model.HonorarioSnapshot;
+import ar.edu.itba.backend.model.RiderPaySnapshot;
 import ar.edu.itba.backend.model.PaymentType;
 import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.model.PoolShiftSlot;
 import ar.edu.itba.backend.model.Rider;
-import ar.edu.itba.backend.model.RiderHonorarioAdjustment;
+import ar.edu.itba.backend.model.RiderPayAdjustment;
 import ar.edu.itba.backend.model.ShiftReservation;
 import ar.edu.itba.backend.model.ShiftReservationEvent;
-import ar.edu.itba.backend.model.HonorarioAdjustmentType;
+import ar.edu.itba.backend.model.RiderPayAdjustmentType;
 import ar.edu.itba.backend.persistence.BusinessJpaDao;
 import ar.edu.itba.backend.persistence.OrderJpaDao;
 import ar.edu.itba.backend.persistence.PaymentJpaDao;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
-import ar.edu.itba.backend.persistence.RiderHonorarioAdjustmentJpaDao;
+import ar.edu.itba.backend.persistence.RiderPayAdjustmentJpaDao;
 import ar.edu.itba.backend.persistence.ShiftReservationEventJpaDao;
 import ar.edu.itba.backend.persistence.ShiftReservationJpaDao;
 import ar.edu.itba.backend.util.DisplayNames;
@@ -36,7 +36,7 @@ import java.util.List;
 import java.util.Map;
 
 @Service
-public class HonorarioService {
+public class RiderPayService {
 
     /** Política H2: presencia real entre check-in y check-out, incluyendo fracciones de hora. */
     private static final String HOUR_POLICY = "H2_REAL_PRESENCE";
@@ -53,16 +53,16 @@ public class HonorarioService {
     private final ShiftReservationJpaDao reservationJpaDao;
     private final OrderJpaDao orderJpaDao;
     private final PaymentJpaDao paymentJpaDao;
-    private final RiderHonorarioAdjustmentJpaDao adjustmentJpaDao;
+    private final RiderPayAdjustmentJpaDao adjustmentJpaDao;
 
-    public HonorarioService(
+    public RiderPayService(
         PoolJpaDao poolJpaDao,
         BusinessJpaDao businessJpaDao,
         ShiftReservationEventJpaDao eventJpaDao,
         ShiftReservationJpaDao reservationJpaDao,
         OrderJpaDao orderJpaDao,
         PaymentJpaDao paymentJpaDao,
-        RiderHonorarioAdjustmentJpaDao adjustmentJpaDao
+        RiderPayAdjustmentJpaDao adjustmentJpaDao
     ) {
         this.poolJpaDao = poolJpaDao;
         this.businessJpaDao = businessJpaDao;
@@ -74,12 +74,12 @@ public class HonorarioService {
     }
 
     @Transactional(readOnly = true)
-    public HonorarioSnapshot compute(long poolId, LocalDateTime periodStart, LocalDateTime periodEnd) {
+    public RiderPaySnapshot compute(long poolId, LocalDateTime periodStart, LocalDateTime periodEnd) {
         return compute(poolId, periodStart, periodEnd, null);
     }
 
     @Transactional(readOnly = true)
-    public HonorarioSnapshot compute(
+    public RiderPaySnapshot compute(
         long poolId,
         LocalDateTime periodStart,
         LocalDateTime periodEnd,
@@ -101,9 +101,9 @@ public class HonorarioService {
         }
 
         Map<Long, RiderAccumulator> riderHours = accumulateRiderHours(poolId, periodStart, periodEnd);
-        List<RiderHonorarioAdjustment> periodAdjustments =
+        List<RiderPayAdjustment> periodAdjustments =
             adjustmentJpaDao.findForPoolInPeriod(poolId, periodStart, periodEnd);
-        List<HonorarioSnapshot.RiderHonorarioLine> riderLines = buildRiderLines(
+        List<RiderPaySnapshot.RiderPayLine> riderLines = buildRiderLines(
             poolId,
             periodStart,
             periodEnd,
@@ -112,33 +112,33 @@ public class HonorarioService {
             periodAdjustments
         );
 
-        BigDecimal costoTotalPool = riderLines.stream()
-            .map(HonorarioSnapshot.RiderHonorarioLine::grossHonorario)
+        BigDecimal poolTotalCost = riderLines.stream()
+            .map(RiderPaySnapshot.RiderPayLine::grossHonorarium)
             .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         Map<Long, Long> deliveriesByBusiness = loadDeliveriesByBusiness(poolId, periodStart, periodEnd);
         long totalDeliveries = deliveriesByBusiness.values().stream().mapToLong(Long::longValue).sum();
 
-        List<HonorarioSnapshot.BusinessHonorarioLine> businessLines = buildBusinessLines(
+        List<RiderPaySnapshot.BusinessCostLine> businessLines = buildBusinessLines(
             activeBusinesses,
             deliveriesByBusiness,
-            costoTotalPool,
+            poolTotalCost,
             alpha,
             totalDeliveries
         );
 
-        boolean reconciliationOk = reconcileBusinessTotals(businessLines, costoTotalPool);
+        boolean reconciliationOk = reconcileBusinessTotals(businessLines, poolTotalCost);
 
-        List<HonorarioSnapshot.AdjustmentLine> adjustmentLines = periodAdjustments.stream()
+        List<RiderPaySnapshot.AdjustmentLine> adjustmentLines = periodAdjustments.stream()
             .map(this::toAdjustmentLine)
             .toList();
 
-        return new HonorarioSnapshot(
+        return new RiderPaySnapshot(
             poolId,
             liquidationId,
             periodStart,
             periodEnd,
-            money(costoTotalPool),
+            money(poolTotalCost),
             alpha,
             reconciliationOk,
             HOUR_POLICY,
@@ -194,19 +194,19 @@ public class HonorarioService {
         return byRider;
     }
 
-    private List<HonorarioSnapshot.RiderHonorarioLine> buildRiderLines(
+    private List<RiderPaySnapshot.RiderPayLine> buildRiderLines(
         long poolId,
         LocalDateTime periodStart,
         LocalDateTime periodEnd,
         BigDecimal hourlyRate,
         Map<Long, RiderAccumulator> riderHours,
-        List<RiderHonorarioAdjustment> adjustments
+        List<RiderPayAdjustment> adjustments
     ) {
         Map<Long, BigDecimal> penaltiesByRider = new HashMap<>();
         Map<Long, BigDecimal> bonusesByRider = new HashMap<>();
-        for (RiderHonorarioAdjustment adj : adjustments) {
+        for (RiderPayAdjustment adj : adjustments) {
             long riderId = adj.getRider().getId();
-            if (adj.getType() == HonorarioAdjustmentType.PENALTY) {
+            if (adj.getType() == RiderPayAdjustmentType.PENALTY) {
                 penaltiesByRider.merge(riderId, adj.getAmount(), BigDecimal::add);
             } else {
                 bonusesByRider.merge(riderId, adj.getAmount(), BigDecimal::add);
@@ -217,11 +217,11 @@ public class HonorarioService {
         for (RiderAccumulator acc : riderHours.values()) {
             ridersById.put(acc.rider().getId(), acc.rider());
         }
-        for (RiderHonorarioAdjustment adj : adjustments) {
+        for (RiderPayAdjustment adj : adjustments) {
             ridersById.putIfAbsent(adj.getRider().getId(), adj.getRider());
         }
 
-        List<HonorarioSnapshot.RiderHonorarioLine> lines = new ArrayList<>();
+        List<RiderPaySnapshot.RiderPayLine> lines = new ArrayList<>();
         for (Rider rider : ridersById.values()) {
             RiderAccumulator acc = riderHours.get(rider.getId());
             boolean blocked = Boolean.TRUE.equals(rider.getCashSettlementBlocked());
@@ -247,7 +247,7 @@ public class HonorarioService {
             BigDecimal bonuses = money(bonusesByRider.getOrDefault(rider.getId(), BigDecimal.ZERO));
             BigDecimal net = money(gross.subtract(penalties).add(bonuses).subtract(cashCompensation));
 
-            lines.add(new HonorarioSnapshot.RiderHonorarioLine(
+            lines.add(new RiderPaySnapshot.RiderPayLine(
                 rider.getId(),
                 DisplayNames.rider(rider),
                 rider.getType() != null ? rider.getType().name() : null,
@@ -263,12 +263,12 @@ public class HonorarioService {
                 acc != null ? acc.slots() : 0
             ));
         }
-        lines.sort(Comparator.comparing(HonorarioSnapshot.RiderHonorarioLine::riderId));
+        lines.sort(Comparator.comparing(RiderPaySnapshot.RiderPayLine::riderId));
         return lines;
     }
 
-    private HonorarioSnapshot.AdjustmentLine toAdjustmentLine(RiderHonorarioAdjustment adj) {
-        return new HonorarioSnapshot.AdjustmentLine(
+    private RiderPaySnapshot.AdjustmentLine toAdjustmentLine(RiderPayAdjustment adj) {
+        return new RiderPaySnapshot.AdjustmentLine(
             adj.getId(),
             adj.getRider().getId(),
             adj.getType().name(),
@@ -293,21 +293,21 @@ public class HonorarioService {
         return map;
     }
 
-    private List<HonorarioSnapshot.BusinessHonorarioLine> buildBusinessLines(
+    private List<RiderPaySnapshot.BusinessCostLine> buildBusinessLines(
         List<Business> activeBusinesses,
         Map<Long, Long> deliveriesByBusiness,
-        BigDecimal costoTotalPool,
+        BigDecimal poolTotalCost,
         BigDecimal alpha,
         long totalDeliveries
     ) {
         int businessCount = activeBusinesses.size();
-        BigDecimal tramoIgual = money(costoTotalPool.multiply(alpha));
-        BigDecimal tramoDinamico = money(costoTotalPool.subtract(tramoIgual));
+        BigDecimal tramoIgual = money(poolTotalCost.multiply(alpha));
+        BigDecimal tramoDinamico = money(poolTotalCost.subtract(tramoIgual));
         BigDecimal equalShareEach = businessCount > 0
             ? money(tramoIgual.divide(BigDecimal.valueOf(businessCount), MONEY_SCALE + 4, RoundingMode.HALF_UP))
             : BigDecimal.ZERO;
 
-        List<HonorarioSnapshot.BusinessHonorarioLine> lines = new ArrayList<>();
+        List<RiderPaySnapshot.BusinessCostLine> lines = new ArrayList<>();
         for (Business business : activeBusinesses) {
             long deliveries = deliveriesByBusiness.getOrDefault(business.getId(), 0L);
             BigDecimal dynamicShare;
@@ -323,7 +323,7 @@ public class HonorarioService {
                 dynamicShare = money(tramoDinamico.multiply(weight));
             }
             BigDecimal total = money(equalShareEach.add(dynamicShare));
-            lines.add(new HonorarioSnapshot.BusinessHonorarioLine(
+            lines.add(new RiderPaySnapshot.BusinessCostLine(
                 business.getId(),
                 business.getName(),
                 deliveries,
@@ -333,31 +333,31 @@ public class HonorarioService {
             ));
         }
 
-        applyRoundingAdjustment(lines, costoTotalPool);
+        applyRoundingAdjustment(lines, poolTotalCost);
         return lines;
     }
 
     /** B20: ajuste ±0.01 al comercio con mayor peso para cuadrar totales. */
     private void applyRoundingAdjustment(
-        List<HonorarioSnapshot.BusinessHonorarioLine> lines,
-        BigDecimal costoTotalPool
+        List<RiderPaySnapshot.BusinessCostLine> lines,
+        BigDecimal poolTotalCost
     ) {
         if (lines.isEmpty()) {
             return;
         }
         BigDecimal sum = lines.stream()
-            .map(HonorarioSnapshot.BusinessHonorarioLine::totalCost)
+            .map(RiderPaySnapshot.BusinessCostLine::totalCost)
             .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal diff = money(costoTotalPool.subtract(sum));
+        BigDecimal diff = money(poolTotalCost.subtract(sum));
         if (diff.signum() == 0) {
             return;
         }
-        HonorarioSnapshot.BusinessHonorarioLine target = lines.stream()
-            .max(Comparator.comparing(HonorarioSnapshot.BusinessHonorarioLine::deliveriesCount)
-                .thenComparing(HonorarioSnapshot.BusinessHonorarioLine::businessId))
+        RiderPaySnapshot.BusinessCostLine target = lines.stream()
+            .max(Comparator.comparing(RiderPaySnapshot.BusinessCostLine::deliveriesCount)
+                .thenComparing(RiderPaySnapshot.BusinessCostLine::businessId))
             .orElseThrow();
         int idx = lines.indexOf(target);
-        HonorarioSnapshot.BusinessHonorarioLine adjusted = new HonorarioSnapshot.BusinessHonorarioLine(
+        RiderPaySnapshot.BusinessCostLine adjusted = new RiderPaySnapshot.BusinessCostLine(
             target.businessId(),
             target.businessName(),
             target.deliveriesCount(),
@@ -369,13 +369,13 @@ public class HonorarioService {
     }
 
     private boolean reconcileBusinessTotals(
-        List<HonorarioSnapshot.BusinessHonorarioLine> businessLines,
-        BigDecimal costoTotalPool
+        List<RiderPaySnapshot.BusinessCostLine> businessLines,
+        BigDecimal poolTotalCost
     ) {
         BigDecimal sum = businessLines.stream()
-            .map(HonorarioSnapshot.BusinessHonorarioLine::totalCost)
+            .map(RiderPaySnapshot.BusinessCostLine::totalCost)
             .reduce(BigDecimal.ZERO, BigDecimal::add);
-        return money(sum).compareTo(money(costoTotalPool)) == 0;
+        return money(sum).compareTo(money(poolTotalCost)) == 0;
     }
 
     static BigDecimal slotHours(PoolShiftSlot slot) {

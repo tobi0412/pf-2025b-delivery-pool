@@ -2,7 +2,7 @@ package ar.edu.itba.backend.integration;
 
 import ar.edu.itba.backend.dto.PoolShiftSlotCreateDTO;
 import ar.edu.itba.backend.model.Business;
-import ar.edu.itba.backend.model.HonorarioSnapshot;
+import ar.edu.itba.backend.model.RiderPaySnapshot;
 import ar.edu.itba.backend.model.Order;
 import ar.edu.itba.backend.model.OrderStatus;
 import ar.edu.itba.backend.model.Pool;
@@ -15,7 +15,7 @@ import ar.edu.itba.backend.persistence.OrderJpaDao;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
 import ar.edu.itba.backend.persistence.ShiftReservationEventJpaDao;
-import ar.edu.itba.backend.service.HonorarioService;
+import ar.edu.itba.backend.service.RiderPayService;
 import ar.edu.itba.backend.service.PoolShiftSlotService;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
@@ -39,13 +39,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @ActiveProfiles("test")
 @Transactional
-class HonorarioReq71IntegrationTest {
+class RiderPayReq71IntegrationTest {
 
     private static final BigDecimal HOURLY = new BigDecimal("8000.00");
     private static final BigDecimal ALPHA = new BigDecimal("0.5000");
 
     @Autowired
-    private HonorarioService honorarioService;
+    private RiderPayService riderPayService;
 
     @Autowired
     private PoolShiftSlotService poolShiftSlotService;
@@ -119,10 +119,10 @@ class HonorarioReq71IntegrationTest {
         deliver(c, rider, periodStart.plusHours(3), 25);
         entityManager.flush();
 
-        HonorarioSnapshot snapshot = honorarioService.compute(pool.getId(), periodStart, periodEnd);
+        RiderPaySnapshot snapshot = riderPayService.compute(pool.getId(), periodStart, periodEnd);
 
         // Política H1: 1 slot de 3 h × $8.000 = $24.000 (misma proporción 60/30/10 que el informe a escala 600k)
-        assertEquals(new BigDecimal("24000.00"), snapshot.costoTotalPool());
+        assertEquals(new BigDecimal("24000.00"), snapshot.poolTotalCost());
         assertTrue(snapshot.reconciliationOk());
 
         var lineA = line(snapshot, a.getId());
@@ -142,7 +142,7 @@ class HonorarioReq71IntegrationTest {
         assertEquals(new BigDecimal("5200.00"), lineC.totalCost());
     }
 
-    private HonorarioSnapshot.BusinessHonorarioLine line(HonorarioSnapshot snapshot, long id) {
+    private RiderPaySnapshot.BusinessCostLine line(RiderPaySnapshot snapshot, long id) {
         return snapshot.businesses().stream().filter(b -> b.businessId().equals(id)).findFirst().orElseThrow();
     }
 

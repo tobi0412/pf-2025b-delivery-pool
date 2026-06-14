@@ -77,7 +77,7 @@ class LiquidationSchedulerIntegrationTest {
         var list = liquidationJpaDao.findByPoolId(scenario.poolId(), 10);
         assertEquals(1, list.size());
         assertEquals(LiquidationStatus.CLOSED, list.getFirst().getStatus());
-        assertNotNull(list.getFirst().getHonorarioSnapshot());
+        assertNotNull(list.getFirst().getRiderPaySnapshot());
 
         scheduler.closeWeekIfNeeded(scenario.poolId(), start, end);
         entityManager.flush();

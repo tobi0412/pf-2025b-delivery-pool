@@ -268,7 +268,7 @@ class PoolControllerHttpIntegrationTest {
     }
 
     @Test
-    void patchPoolHonorarioConfig() throws Exception {
+    void patchPoolRiderPayConfig() throws Exception {
         var scenario = transactionTemplate.execute(status -> fixture.seedPoolWithRiderAndBusiness());
 
         mockMvc.perform(patch("/api/pools/{id}", scenario.poolId())

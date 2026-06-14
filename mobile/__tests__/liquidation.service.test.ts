@@ -22,20 +22,20 @@ describe('liquidation.service', () => {
     expect(mockApi.get).toHaveBeenCalledWith('/liquidations/pool/2');
   });
 
-  it('honorarios obtiene preview de honorarios', async () => {
+  it('riderPay obtiene preview de rider pay', async () => {
     const preview = {
       pool_id: 2,
       liquidation_id: 1,
       period_start: '2026-01-01',
       period_end: '2026-01-07',
-      costo_total_pool: 10000,
+      pool_total_cost: 10000,
       reconciliation_ok: true,
       preview: true,
       riders: [],
       adjustments: [],
     };
     mockApi.get.mockResolvedValue({ data: preview });
-    await expect(liquidationApi.honorarios(1)).resolves.toEqual(preview);
-    expect(mockApi.get).toHaveBeenCalledWith('/liquidations/1/honorarios');
+    await expect(liquidationApi.riderPay(1)).resolves.toEqual(preview);
+    expect(mockApi.get).toHaveBeenCalledWith('/liquidations/1/rider-pay');
   });
 });

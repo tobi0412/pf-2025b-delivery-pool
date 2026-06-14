@@ -5,7 +5,7 @@ import { Tabs, TabsContent } from "@/components/ui/tabs"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import PoolComplianceSection from "@/components/PoolComplianceSection"
-import PoolHonorarioConfigSection from "@/components/PoolHonorarioConfigSection"
+import PoolRiderPayConfigSection from "@/components/PoolRiderPayConfigSection"
 import PoolIncidentsSection from "@/components/PoolIncidentsSection"
 import CashSettlementsPendingSection from "@/components/CashSettlementsPendingSection"
 import PoolRadiusConfigSection from "@/components/PoolRadiusConfigSection"
@@ -87,7 +87,7 @@ export default function PoolAdminWorkspace({
         </TabsContent>
 
         <TabsContent value="honorarios" className={`px-3 pb-5 pt-4 sm:px-5 ${FLAT_EMBEDDED}`}>
-          <PoolHonorarioConfigSection poolId={poolId} isAdmin authFetch={authFetch} />
+          <PoolRiderPayConfigSection poolId={poolId} isAdmin authFetch={authFetch} />
           <PoolCashCompensationConfigSection poolId={poolId} authFetch={authFetch} />
         </TabsContent>
 

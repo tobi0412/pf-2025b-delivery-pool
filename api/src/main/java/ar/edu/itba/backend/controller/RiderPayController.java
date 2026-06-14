@@ -1,8 +1,8 @@
 package ar.edu.itba.backend.controller;
 
-import ar.edu.itba.backend.dto.HonorarioPreviewDTO;
+import ar.edu.itba.backend.dto.RiderPayPreviewDTO;
 import ar.edu.itba.backend.security.PoolAuthorization;
-import ar.edu.itba.backend.service.HonorarioService;
+import ar.edu.itba.backend.service.RiderPayService;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -18,13 +18,13 @@ import java.time.LocalDateTime;
 
 @RestController
 @RequestMapping("/api/pools")
-public class HonorarioController {
+public class RiderPayController {
 
-    private final HonorarioService honorarioService;
+    private final RiderPayService riderPayService;
     private final PoolAuthorization poolAuthorization;
 
-    public HonorarioController(HonorarioService honorarioService, PoolAuthorization poolAuthorization) {
-        this.honorarioService = honorarioService;
+    public RiderPayController(RiderPayService riderPayService, PoolAuthorization poolAuthorization) {
+        this.riderPayService = riderPayService;
         this.poolAuthorization = poolAuthorization;
     }
 
@@ -34,15 +34,15 @@ public class HonorarioController {
         }
     }
 
-    @GetMapping("/{id}/honorarios/preview")
-    public ResponseEntity<HonorarioPreviewDTO> preview(
+    @GetMapping("/{id}/rider-pay/preview")
+    public ResponseEntity<RiderPayPreviewDTO> preview(
         @PathVariable long id,
         @RequestParam(name = "period_start") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime periodStart,
         @RequestParam(name = "period_end") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime periodEnd,
         Authentication authentication
     ) {
         assertPoolAccess(authentication, id);
-        var snapshot = honorarioService.compute(id, periodStart, periodEnd);
-        return ResponseEntity.ok(HonorarioPreviewDTO.fromSnapshot(snapshot, true));
+        var snapshot = riderPayService.compute(id, periodStart, periodEnd);
+        return ResponseEntity.ok(RiderPayPreviewDTO.fromSnapshot(snapshot, true));
     }
 }

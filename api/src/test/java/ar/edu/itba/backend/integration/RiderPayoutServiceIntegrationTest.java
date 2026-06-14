@@ -99,7 +99,7 @@ class RiderPayoutServiceIntegrationTest {
         var created = liquidationService.create(new LiquidationCreateDTO(pool.getId(), periodStart, periodEnd));
         liquidationService.close(created.id());
 
-        long riderId = liquidationQueryService.honorarios(created.id()).riders().getFirst().riderId();
+        long riderId = liquidationQueryService.riderPay(created.id()).riders().getFirst().riderId();
 
         var paid = riderPayoutService.markRiderPaid(
             created.id(),

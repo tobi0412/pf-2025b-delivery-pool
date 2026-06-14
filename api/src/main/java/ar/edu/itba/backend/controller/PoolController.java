@@ -2,7 +2,7 @@ package ar.edu.itba.backend.controller;
 
 import ar.edu.itba.backend.dto.CashSettlementBlockedPatchDTO;
 import ar.edu.itba.backend.dto.PoolCreateDTO;
-import ar.edu.itba.backend.dto.PoolHonorarioPatchDTO;
+import ar.edu.itba.backend.dto.PoolRiderPayPatchDTO;
 import ar.edu.itba.backend.dto.PoolDTO;
 import ar.edu.itba.backend.dto.PoolMapContextDTO;
 import ar.edu.itba.backend.dto.PoolJoinPreviewDTO;
@@ -168,11 +168,11 @@ public class PoolController {
 
     @PreAuthorize("@poolAuthz.canUpdatePool(authentication, #id)")
     @PatchMapping("/{id}")
-    public ResponseEntity<PoolDTO> patchHonorario(
+    public ResponseEntity<PoolDTO> patchRiderPay(
         @PathVariable long id,
-        @RequestBody PoolHonorarioPatchDTO dto
+        @RequestBody PoolRiderPayPatchDTO dto
     ) {
-        Pool updated = poolService.patchHonorarioConfig(id, dto);
+        Pool updated = poolService.patchRiderPayConfig(id, dto);
         return ResponseEntity.ok(PoolDTOMapper.map(updated));
     }
 

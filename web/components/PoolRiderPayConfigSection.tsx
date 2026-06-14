@@ -18,7 +18,7 @@ type Props = {
   authFetch: (path: string, init?: RequestInit) => Promise<Response>
 }
 
-export default function PoolHonorarioConfigSection({ poolId, isAdmin, authFetch }: Props) {
+export default function PoolRiderPayConfigSection({ poolId, isAdmin, authFetch }: Props) {
   const [hourlyRate, setHourlyRate] = useState("")
   const [alpha, setAlpha] = useState("0.5")
   const [loading, setLoading] = useState(true)

@@ -1,10 +1,10 @@
 package ar.edu.itba.backend.controller;
 
-import ar.edu.itba.backend.dto.HonorarioAdjustmentCreateDTO;
-import ar.edu.itba.backend.dto.HonorarioAdjustmentDTO;
+import ar.edu.itba.backend.dto.RiderPayAdjustmentCreateDTO;
+import ar.edu.itba.backend.dto.RiderPayAdjustmentDTO;
 import ar.edu.itba.backend.dto.RiderComplianceEventDTO;
 import ar.edu.itba.backend.security.PoolAuthorization;
-import ar.edu.itba.backend.service.HonorarioAdjustmentService;
+import ar.edu.itba.backend.service.RiderPayAdjustmentService;
 import ar.edu.itba.backend.service.RiderComplianceService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -17,14 +17,14 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/pools")
-public class HonorarioAdjustmentController {
+public class RiderPayAdjustmentController {
 
-    private final HonorarioAdjustmentService adjustmentService;
+    private final RiderPayAdjustmentService adjustmentService;
     private final RiderComplianceService complianceService;
     private final PoolAuthorization poolAuthorization;
 
-    public HonorarioAdjustmentController(
-        HonorarioAdjustmentService adjustmentService,
+    public RiderPayAdjustmentController(
+        RiderPayAdjustmentService adjustmentService,
         RiderComplianceService complianceService,
         PoolAuthorization poolAuthorization
     ) {
@@ -39,18 +39,18 @@ public class HonorarioAdjustmentController {
         }
     }
 
-    @PostMapping("/{id}/honorario-adjustments")
-    public ResponseEntity<HonorarioAdjustmentDTO> create(
+    @PostMapping("/{id}/rider-pay-adjustments")
+    public ResponseEntity<RiderPayAdjustmentDTO> create(
         @PathVariable long id,
-        @Valid @RequestBody HonorarioAdjustmentCreateDTO dto,
+        @Valid @RequestBody RiderPayAdjustmentCreateDTO dto,
         Authentication authentication
     ) {
         assertManagePool(authentication, id);
         return ResponseEntity.ok(adjustmentService.createManual(id, dto));
     }
 
-    @GetMapping("/{id}/honorario-adjustments")
-    public ResponseEntity<List<HonorarioAdjustmentDTO>> list(
+    @GetMapping("/{id}/rider-pay-adjustments")
+    public ResponseEntity<List<RiderPayAdjustmentDTO>> list(
         @PathVariable long id,
         @RequestParam("period_start") java.time.LocalDateTime periodStart,
         @RequestParam("period_end") java.time.LocalDateTime periodEnd,

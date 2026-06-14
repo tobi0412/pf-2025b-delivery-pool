@@ -1,7 +1,7 @@
 package ar.edu.itba.backend.service;
 
 import ar.edu.itba.backend.dto.PoolCreateDTO;
-import ar.edu.itba.backend.dto.PoolHonorarioPatchDTO;
+import ar.edu.itba.backend.dto.PoolRiderPayPatchDTO;
 import ar.edu.itba.backend.dto.PoolGeoDTO;
 import ar.edu.itba.backend.dto.PoolInvitationDTO;
 import ar.edu.itba.backend.dto.PoolJoinDTO;
@@ -66,7 +66,7 @@ public class PoolService {
     private final PoolInvitationJpaDao poolInvitationJpaDao;
     private final PoolAuthorization poolAuthorization;
     private final PoolGeoService poolGeoService;
-    private final PoolHonorarioConfigValidator honorarioConfigValidator;
+    private final PoolRiderPayConfigValidator honorarioConfigValidator;
     private final EmailService emailService;
     private final NotificationService notificationService;
     private final RiderComplianceService complianceService;
@@ -82,7 +82,7 @@ public class PoolService {
         PoolInvitationJpaDao poolInvitationJpaDao,
         PoolAuthorization poolAuthorization,
         PoolGeoService poolGeoService,
-        PoolHonorarioConfigValidator honorarioConfigValidator,
+        PoolRiderPayConfigValidator honorarioConfigValidator,
         EmailService emailService,
         NotificationService notificationService,
         RiderComplianceService complianceService,
@@ -413,7 +413,7 @@ public class PoolService {
         return list.get(0);
     }
 
-    public Pool patchHonorarioConfig(long id, PoolHonorarioPatchDTO dto) {
+    public Pool patchRiderPayConfig(long id, PoolRiderPayPatchDTO dto) {
         Pool pool = getPool(id);
         if (dto.hourlyRate() != null) {
             honorarioConfigValidator.applyHourlyRate(pool, dto.hourlyRate());

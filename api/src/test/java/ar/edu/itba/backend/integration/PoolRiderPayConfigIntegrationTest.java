@@ -1,6 +1,6 @@
 package ar.edu.itba.backend.integration;
 
-import ar.edu.itba.backend.dto.PoolHonorarioPatchDTO;
+import ar.edu.itba.backend.dto.PoolRiderPayPatchDTO;
 import ar.edu.itba.backend.persistence.PoolJpaDao;
 import ar.edu.itba.backend.service.PoolService;
 import org.junit.jupiter.api.Test;
@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @ActiveProfiles("test")
 @Transactional
-class PoolHonorarioConfigIntegrationTest {
+class PoolRiderPayConfigIntegrationTest {
 
     @Autowired
     private PlanningIntegrationFixture fixture;
@@ -29,12 +29,12 @@ class PoolHonorarioConfigIntegrationTest {
     private PoolJpaDao poolDao;
 
     @Test
-    void patchHonorarioConfigPersistsValues() {
+    void patchRiderPayConfigPersistsValues() {
         var scenario = fixture.seedPoolWithRiderAndBusiness();
 
-        var updated = poolService.patchHonorarioConfig(
+        var updated = poolService.patchRiderPayConfig(
             scenario.poolId(),
-            new PoolHonorarioPatchDTO(new BigDecimal("3500.00"), new BigDecimal("0.6"))
+            new PoolRiderPayPatchDTO(new BigDecimal("3500.00"), new BigDecimal("0.6"))
         );
 
         assertEquals(new BigDecimal("3500.00"), updated.getHourlyRate());
@@ -51,9 +51,9 @@ class PoolHonorarioConfigIntegrationTest {
 
         assertThrows(
             IllegalArgumentException.class,
-            () -> poolService.patchHonorarioConfig(
+            () -> poolService.patchRiderPayConfig(
                 scenario.poolId(),
-                new PoolHonorarioPatchDTO(null, new BigDecimal("1.5"))
+                new PoolRiderPayPatchDTO(null, new BigDecimal("1.5"))
             )
         );
     }
@@ -64,9 +64,9 @@ class PoolHonorarioConfigIntegrationTest {
 
         assertThrows(
             IllegalArgumentException.class,
-            () -> poolService.patchHonorarioConfig(
+            () -> poolService.patchRiderPayConfig(
                 scenario.poolId(),
-                new PoolHonorarioPatchDTO(new BigDecimal("-1"), null)
+                new PoolRiderPayPatchDTO(new BigDecimal("-1"), null)
             )
         );
     }

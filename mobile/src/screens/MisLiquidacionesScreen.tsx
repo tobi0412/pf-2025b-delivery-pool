@@ -13,9 +13,9 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useAuth } from '../contexts/AuthContext';
 import {
   liquidationApi,
-  type HonorarioPreview,
+  type RiderPayPreview,
   type LiquidationRow,
-  type RiderHonorarioLine,
+  type RiderPayLine,
 } from '../services/liquidation.service';
 import { formatAppError } from '../utils/errors';
 import { riderUi } from '../theme/rider-ui';
@@ -72,13 +72,13 @@ export default function MisLiquidacionesScreen({ onBack }: Props) {
   const riderId = repartidor?.id ?? null;
   const [liquidations, setLiquidations] = useState<LiquidationRow[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [honorarios, setHonorarios] = useState<HonorarioPreview | null>(null);
+  const [honorarios, setHonorarios] = useState<RiderPayPreview | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const selected = liquidations.find((l) => l.id === selectedId) ?? null;
-  const riderLine = useMemo<RiderHonorarioLine | null>(() => {
+  const riderLine = useMemo<RiderPayLine | null>(() => {
     if (!honorarios || riderId == null) return null;
     return honorarios.riders.find((line) => line.rider_id === riderId) ?? honorarios.riders[0] ?? null;
   }, [honorarios, riderId]);
@@ -101,7 +101,7 @@ export default function MisLiquidacionesScreen({ onBack }: Props) {
             : rows.find((row) => row.status === 'OPEN')?.id ?? rows[0]?.id ?? null;
         setSelectedId(nextId);
         if (nextId != null) {
-          const detail = await liquidationApi.honorarios(nextId);
+          const detail = await liquidationApi.riderPay(nextId);
           setHonorarios(detail);
         } else {
           setHonorarios(null);
@@ -124,7 +124,7 @@ export default function MisLiquidacionesScreen({ onBack }: Props) {
     setSelectedId(id);
     setError(null);
     try {
-      setHonorarios(await liquidationApi.honorarios(id));
+      setHonorarios(await liquidationApi.riderPay(id));
     } catch (err) {
       setError(formatAppError(err) || 'No se pudo cargar el detalle.');
     }
@@ -204,7 +204,7 @@ export default function MisLiquidacionesScreen({ onBack }: Props) {
                   </View>
                   <View style={styles.heroText}>
                     <Text style={styles.heroLabel}>A cobrar</Text>
-                    <Text style={styles.heroAmount}>{formatMoney(riderLine.net_honorario)}</Text>
+                    <Text style={styles.heroAmount}>{formatMoney(riderLine.net_honorarium)}</Text>
                     <Text style={styles.heroHint}>
                       {periodLabel(selected)} · {honorarios?.preview ? 'preview en vivo' : 'cerrada'}
                     </Text>
@@ -225,11 +225,11 @@ export default function MisLiquidacionesScreen({ onBack }: Props) {
                   <DetailRow label="Horas facturadas" value={`${riderLine.hours_billed}`} />
                   <DetailRow label="Tarifa por hora" value={formatMoney(riderLine.hourly_rate)} />
                   <DetailRow label="Turnos completados" value={`${riderLine.slots_completed}`} />
-                  <DetailRow label="Bruto" value={formatMoney(riderLine.gross_honorario)} />
+                  <DetailRow label="Bruto" value={formatMoney(riderLine.gross_honorarium)} />
                   <DetailRow label="Penalizaciones" value={formatMoney(riderLine.penalties_total)} />
                   <DetailRow label="Bonificaciones" value={formatMoney(riderLine.bonuses_total)} />
                   <DetailRow label="Compensacion efectivo" value={formatMoney(riderLine.cash_compensation)} />
-                  <DetailRow label="Neto" value={formatMoney(riderLine.net_honorario)} />
+                  <DetailRow label="Neto" value={formatMoney(riderLine.net_honorarium)} />
                 </View>
 
                 {honorarios?.adjustments?.length ? (

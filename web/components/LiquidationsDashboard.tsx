@@ -60,15 +60,15 @@ type LiquidationRow = {
   closed_at: string | null
 }
 
-type RiderHonorarioLine = {
+type RiderPayLine = {
   rider_id: number
   rider_name: string
   hours_billed: number
-  gross_honorario: number
+  gross_honorarium: number
   penalties_total: number
   bonuses_total: number
   cash_compensation: number
-  net_honorario: number
+  net_honorarium: number
   slots_completed: number
 }
 
@@ -91,11 +91,11 @@ type AdjustmentLine = {
   notes: string | null
 }
 
-type HonorarioPreview = {
+type RiderPayPreview = {
   preview: boolean
-  costo_total_pool: number
+  pool_total_cost: number
   reconciliation_ok: boolean
-  riders: RiderHonorarioLine[]
+  riders: RiderPayLine[]
   businesses: BusinessCostLine[]
   adjustments: AdjustmentLine[]
 }
@@ -169,7 +169,7 @@ type Props = {
 }
 
 type DetailTarget =
-  | { kind: "rider"; line: RiderHonorarioLine; payout?: PoolPayoutInfo["rider_payouts"][number] }
+  | { kind: "rider"; line: RiderPayLine; payout?: PoolPayoutInfo["rider_payouts"][number] }
   | { kind: "business-service"; line: BusinessCostLine }
   | null
 
@@ -242,7 +242,7 @@ export default function LiquidationsDashboard({
   const isAdmin = role === "admin" && Boolean(pool?.isAdmin)
   const [liquidations, setLiquidations] = useState<LiquidationRow[]>([])
   const [selectedLiquidationId, setSelectedLiquidationId] = useState<number | null>(null)
-  const [honorarios, setHonorarios] = useState<HonorarioPreview | null>(null)
+  const [honorarios, setHonorarios] = useState<RiderPayPreview | null>(null)
   const [summary, setSummary] = useState<LiquidationSummary | null>(null)
   const [payoutInfo, setPayoutInfo] = useState<PoolPayoutInfo | null>(null)
   const [riderPayouts, setRiderPayouts] = useState<RiderPayout[]>([])
@@ -287,7 +287,7 @@ export default function LiquidationsDashboard({
   const loadLiquidationDetail = useCallback(async () => {
     if (!pool || selectedLiquidationId == null || mainSection !== "weekly") return
     const requests: Promise<Response>[] = [
-      authFetch(`/api/liquidations/${selectedLiquidationId}/honorarios`),
+      authFetch(`/api/liquidations/${selectedLiquidationId}/rider-pay`),
       authFetch(`/api/liquidations/${selectedLiquidationId}/summary`),
       authFetch(`/api/liquidations/${selectedLiquidationId}/business-service-payments`),
     ]
@@ -376,7 +376,7 @@ export default function LiquidationsDashboard({
       poolDeliveries,
       myDeliveries,
       poolHours,
-      costoTotalPool: honorarios.costo_total_pool,
+      poolTotalCost: honorarios.pool_total_cost,
       equalShareRatio: honorarios.equal_share_ratio,
       myEqualShare: myLine?.equal_share ?? 0,
       myDynamicShare: myLine?.dynamic_share ?? 0,
@@ -404,7 +404,7 @@ export default function LiquidationsDashboard({
     window.setTimeout(() => setCopyHint(null), 1600)
   }
 
-  const markRiderPaid = async (r: RiderHonorarioLine) => {
+  const markRiderPaid = async (r: RiderPayLine) => {
     if (selectedLiquidationId == null) return
     setBusyRiderId(r.rider_id)
     setError(null)
@@ -426,7 +426,7 @@ export default function LiquidationsDashboard({
     }
   }
 
-  const uploadRiderPayoutProof = async (r: RiderHonorarioLine, file: File | null | undefined) => {
+  const uploadRiderPayoutProof = async (r: RiderPayLine, file: File | null | undefined) => {
     if (selectedLiquidationId == null || !file) return
     setBusyRiderId(r.rider_id)
     setError(null)
@@ -450,7 +450,7 @@ export default function LiquidationsDashboard({
     }
   }
 
-  const viewRiderPayoutProof = async (r: RiderHonorarioLine) => {
+  const viewRiderPayoutProof = async (r: RiderPayLine) => {
     if (selectedLiquidationId == null) return
     try {
       await proofPreview.openProof(
@@ -561,7 +561,7 @@ export default function LiquidationsDashboard({
     )
   }
 
-  const totalRiders = riderLines.reduce((acc, r) => acc + (r.net_honorario ?? 0), 0)
+  const totalRiders = riderLines.reduce((acc, r) => acc + (r.net_honorarium ?? 0), 0)
   const totalBusinessCosts = businessCostLines.reduce((acc, b) => acc + (b.total_cost ?? 0), 0)
   const myWeeklyCost = businessCostLines.reduce((acc, b) => acc + (b.total_cost ?? 0), 0)
 
@@ -692,7 +692,7 @@ export default function LiquidationsDashboard({
           <AuditMetric label="Pedidos del pool" value={String(weeklyAudit.poolDeliveries)} />
           <AuditMetric label="Mis pedidos" value={String(weeklyAudit.myDeliveries)} />
           <AuditMetric label="Horas moto pool" value={`${weeklyAudit.poolHours.toFixed(1)} h`} />
-          <AuditMetric label="Costo total pool" value={formatMoney(weeklyAudit.costoTotalPool)} />
+          <AuditMetric label="Costo total pool" value={formatMoney(weeklyAudit.poolTotalCost)} />
           <AuditMetric label="Mi parte fija" value={formatMoney(weeklyAudit.myEqualShare)} />
           <AuditMetric label="Mi parte por pedidos" value={formatMoney(weeklyAudit.myDynamicShare)} />
           <AuditMetric
@@ -779,9 +779,9 @@ export default function LiquidationsDashboard({
                     <div className="grid gap-3 md:grid-cols-[1fr_auto] md:items-start">
                       <div className="min-w-0">
                         <p className="truncate font-semibold">{r.rider_name}</p>
-                        <p className="mt-1 text-2xl font-black tracking-tight sm:text-3xl">{formatMoney(r.net_honorario)}</p>
+                        <p className="mt-1 text-2xl font-black tracking-tight sm:text-3xl">{formatMoney(r.net_honorarium)}</p>
                         <p className="mt-1 text-xs text-muted-foreground">
-                          {r.hours_billed} h · {r.slots_completed} turnos · bruto {formatMoney(r.gross_honorario)}
+                          {r.hours_billed} h · {r.slots_completed} turnos · bruto {formatMoney(r.gross_honorarium)}
                         </p>
                       </div>
                       <div className="flex flex-wrap items-center gap-2 md:justify-end">
@@ -795,7 +795,7 @@ export default function LiquidationsDashboard({
                       <div className="flex flex-wrap gap-2">
                         {isAdmin ? (
                           <>
-                            <IconButton label="Copiar importe" icon={Clipboard} onClick={() => void copy("Importe", r.net_honorario)} />
+                            <IconButton label="Copiar importe" icon={Clipboard} onClick={() => void copy("Importe", r.net_honorarium)} />
                             <IconButton label="Copiar CBU" icon={Landmark} onClick={() => void copy("CBU", payout?.payout_cbu)} disabled={!payout?.payout_cbu} />
                           </>
                         ) : null}
@@ -1106,7 +1106,7 @@ function DetailDialog({
           <div className="space-y-4">
             <DetailHeader
               title={detail.line.rider_name}
-              subtitle={`Neto a cobrar: ${formatMoney(detail.line.net_honorario)}`}
+              subtitle={`Neto a cobrar: ${formatMoney(detail.line.net_honorarium)}`}
               badges={[
                 `${detail.line.hours_billed} h facturadas`,
                 `${detail.line.slots_completed} turnos`,
@@ -1115,13 +1115,13 @@ function DetailDialog({
             <SettlementAccount
               title="Calculo del honorario"
               rows={[
-                { label: "Bruto por horas", amount: detail.line.gross_honorario, sign: "plus" },
+                { label: "Bruto por horas", amount: detail.line.gross_honorarium, sign: "plus" },
                 { label: "Penalizaciones", amount: detail.line.penalties_total, sign: "minus" },
                 { label: "Bonificaciones", amount: detail.line.bonuses_total, sign: "plus" },
                 { label: "Compensacion por efectivo", amount: detail.line.cash_compensation, sign: "minus" },
               ]}
               totalLabel="Neto a cobrar"
-              totalAmount={detail.line.net_honorario}
+              totalAmount={detail.line.net_honorarium}
             />
             <DetailGrid
               rows={[

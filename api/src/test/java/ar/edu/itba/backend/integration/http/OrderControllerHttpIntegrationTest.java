@@ -78,14 +78,14 @@ class OrderControllerHttpIntegrationTest {
                 .content("""
                     {
                       "description": "Pedido HTTP",
-                      "destinationAddress": "Av Test 123",
-                      "destinationLatitude": -34.605,
-                      "destinationLongitude": -58.383,
-                      "businessId": %d,
+                      "destination_address": "Av Test 123",
+                      "destination_latitude": -34.605,
+                      "destination_longitude": -58.383,
+                      "business_id": %d,
                       "amount": 1800,
                       "notes": "",
-                      "clientPhone": "1122334455",
-                      "paymentMethod": "CARD"
+                      "client_phone": "1122334455",
+                      "payment_method": "CARD"
                     }
                     """.formatted(scenario.businessId()))
                 .with(user(BIZ_SUB).roles("BUSINESS")))
@@ -117,14 +117,14 @@ class OrderControllerHttpIntegrationTest {
                 .content("""
                     {
                       "description": "Para marcar listo",
-                      "destinationAddress": "Av Test 456",
-                      "destinationLatitude": -34.605,
-                      "destinationLongitude": -58.383,
-                      "businessId": %d,
+                      "destination_address": "Av Test 456",
+                      "destination_latitude": -34.605,
+                      "destination_longitude": -58.383,
+                      "business_id": %d,
                       "amount": 1200,
                       "notes": "",
-                      "clientPhone": "1199887766",
-                      "paymentMethod": "CASH"
+                      "client_phone": "1199887766",
+                      "payment_method": "CASH"
                     }
                     """.formatted(scenario.businessId()))
                 .with(user(BIZ_SUB).roles("BUSINESS")))
@@ -156,14 +156,14 @@ class OrderControllerHttpIntegrationTest {
                 .content("""
                     {
                       "description": "Para mark-ready",
-                      "destinationAddress": "Av Test 789",
-                      "destinationLatitude": -34.605,
-                      "destinationLongitude": -58.383,
-                      "businessId": %d,
+                      "destination_address": "Av Test 789",
+                      "destination_latitude": -34.605,
+                      "destination_longitude": -58.383,
+                      "business_id": %d,
                       "amount": 900,
                       "notes": "",
-                      "clientPhone": "1111222233",
-                      "paymentMethod": "CARD"
+                      "client_phone": "1111222233",
+                      "payment_method": "CARD"
                     }
                     """.formatted(scenario.businessId()))
                 .with(user(BIZ_SUB).roles("BUSINESS")))
@@ -251,12 +251,12 @@ class OrderControllerHttpIntegrationTest {
                 .content("""
                     {
                       "description": "Sin coords",
-                      "destinationAddress": "Av Sin Coords 1",
-                      "businessId": %d,
+                      "destination_address": "Av Sin Coords 1",
+                      "business_id": %d,
                       "amount": 800,
                       "notes": "",
-                      "clientPhone": "1111111111",
-                      "paymentMethod": "CARD"
+                      "client_phone": "1111111111",
+                      "payment_method": "CARD"
                     }
                     """.formatted(scenario.businessId()))
                 .with(user(BIZ_SUB).roles("BUSINESS")))

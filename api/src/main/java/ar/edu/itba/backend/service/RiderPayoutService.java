@@ -3,7 +3,7 @@ package ar.edu.itba.backend.service;
 import ar.edu.itba.backend.config.CashCompensationProperties;
 import ar.edu.itba.backend.dto.RiderPayoutDTO;
 import ar.edu.itba.backend.exception.NotFoundException;
-import ar.edu.itba.backend.model.HonorarioSnapshot;
+import ar.edu.itba.backend.model.RiderPaySnapshot;
 import ar.edu.itba.backend.model.Liquidation;
 import ar.edu.itba.backend.model.Rider;
 import ar.edu.itba.backend.model.RiderPayout;
@@ -49,7 +49,7 @@ public class RiderPayoutService {
     public RiderPayoutDTO markRiderPaid(long liquidationId, long riderId, String authUserId) {
         Liquidation liquidation = liquidationJpaDao.findById(liquidationId).orElseThrow(NotFoundException::new);
         Rider rider = riderJpaDao.findById(riderId).orElseThrow(NotFoundException::new);
-        HonorarioSnapshot.RiderHonorarioLine line = liquidationQueryService.honorarios(liquidationId).riders().stream()
+        RiderPaySnapshot.RiderPayLine line = liquidationQueryService.riderPay(liquidationId).riders().stream()
             .filter(r -> r.riderId() != null && r.riderId().equals(riderId))
             .findFirst()
             .orElseThrow(NotFoundException::new);
@@ -67,7 +67,7 @@ public class RiderPayoutService {
             return RiderPayoutDTO.from(payout, line.riderName());
         }
 
-        payout.setAmount(line.netHonorario() != null ? line.netHonorario() : BigDecimal.ZERO);
+        payout.setAmount(line.netHonorarium() != null ? line.netHonorarium() : BigDecimal.ZERO);
         payout.setStatus(RiderPayoutStatus.PAID);
         payout.setPaidAt(LocalDateTime.now());
         payout.setPaidByAuthUserId(authUserId);
@@ -91,7 +91,7 @@ public class RiderPayoutService {
     ) {
         Liquidation liquidation = liquidationJpaDao.findById(liquidationId).orElseThrow(NotFoundException::new);
         Rider rider = riderJpaDao.findById(riderId).orElseThrow(NotFoundException::new);
-        HonorarioSnapshot.RiderHonorarioLine line = liquidationQueryService.honorarios(liquidationId).riders().stream()
+        RiderPaySnapshot.RiderPayLine line = liquidationQueryService.riderPay(liquidationId).riders().stream()
             .filter(r -> r.riderId() != null && r.riderId().equals(riderId))
             .findFirst()
             .orElseThrow(NotFoundException::new);
@@ -117,7 +117,7 @@ public class RiderPayoutService {
             bytes
         );
 
-        payout.setAmount(line.netHonorario() != null ? line.netHonorario() : BigDecimal.ZERO);
+        payout.setAmount(line.netHonorarium() != null ? line.netHonorarium() : BigDecimal.ZERO);
         payout.setProofStorageKey(stored.storageKey());
         payout.setProofContentType(PaymentProofSupport.normalizeStoredContentType(stored.contentType()));
         payout.setProofUploadedAt(LocalDateTime.now());

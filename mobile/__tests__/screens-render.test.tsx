@@ -127,12 +127,12 @@ jest.mock('../src/services/liquidation.service', () => ({
         closed_at: null,
       },
     ]),
-    honorarios: jest.fn().mockResolvedValue({
+    riderPay: jest.fn().mockResolvedValue({
       pool_id: 2,
       liquidation_id: 1,
       period_start: '2026-06-01',
       period_end: '2026-06-07',
-      costo_total_pool: 10000,
+      pool_total_cost: 10000,
       reconciliation_ok: true,
       preview: true,
       riders: [
@@ -140,11 +140,11 @@ jest.mock('../src/services/liquidation.service', () => ({
           rider_id: 7,
           rider_name: 'Ana Rider',
           hours_billed: 10,
-          gross_honorario: 5000,
+          gross_honorarium: 5000,
           penalties_total: 0,
           bonuses_total: 0,
           cash_compensation: 0,
-          net_honorario: 5000,
+          net_honorarium: 5000,
           slots_completed: 2,
         },
       ],

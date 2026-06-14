@@ -28,15 +28,15 @@ type LiquidationSummary = {
   cash_settled: number
 }
 
-type RiderHonorarioLine = {
+type RiderPayLine = {
   rider_id: number
   rider_name: string
   hours_billed: number
-  gross_honorario: number
+  gross_honorarium: number
   penalties_total: number
   bonuses_total: number
   cash_compensation: number
-  net_honorario: number
+  net_honorarium: number
   slots_completed: number
 }
 
@@ -59,11 +59,11 @@ type AdjustmentLine = {
   notes: string | null
 }
 
-type HonorarioPreview = {
+type RiderPayPreview = {
   preview: boolean
-  costo_total_pool: number
+  pool_total_cost: number
   reconciliation_ok: boolean
-  riders: RiderHonorarioLine[]
+  riders: RiderPayLine[]
   businesses: BusinessCostLine[]
   adjustments: AdjustmentLine[]
 }
@@ -149,7 +149,7 @@ export default function PoolLiquidationsSection({
 }: Props) {
   const [liquidations, setLiquidations] = useState<LiquidationRow[]>([])
   const [selectedId, setSelectedId] = useState<number | null>(null)
-  const [honorarios, setHonorarios] = useState<HonorarioPreview | null>(null)
+  const [honorarios, setHonorarios] = useState<RiderPayPreview | null>(null)
   const [cashBalances, setCashBalances] = useState<CashBalancePreview | null>(null)
   const [activeTab, setActiveTab] = useState<LiquidationTab>("honorarios")
   const [adminPayoutCbu, setAdminPayoutCbu] = useState<string | null>(null)
@@ -184,7 +184,7 @@ export default function PoolLiquidationsSection({
         ? `/api/liquidations/${id}/cash-balances/matrix`
         : `/api/liquidations/${id}/cash-balances`
       const [hRes, sRes, cRes] = await Promise.all([
-        authFetch(`/api/liquidations/${id}/honorarios`),
+        authFetch(`/api/liquidations/${id}/rider-pay`),
         authFetch(`/api/liquidations/${id}/summary`),
         authFetch(cashPath),
       ])
@@ -311,7 +311,7 @@ export default function PoolLiquidationsSection({
     setBusy(true)
     setError(null)
     try {
-      const res = await authFetch(`/api/pools/${poolId}/honorario-adjustments`, {
+      const res = await authFetch(`/api/pools/${poolId}/rider-pay-adjustments`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -512,9 +512,9 @@ export default function PoolLiquidationsSection({
                             <tr key={r.rider_id} className="border-b last:border-0">
                               <td className="px-3 py-2 font-medium">{r.rider_name}</td>
                               <td className="px-3 py-2">{r.hours_billed}</td>
-                              <td className="px-3 py-2">{formatMoney(r.gross_honorario)}</td>
+                              <td className="px-3 py-2">{formatMoney(r.gross_honorarium)}</td>
                               <td className="px-3 py-2">{formatMoney(r.penalties_total)}</td>
-                              <td className="px-3 py-2 font-semibold">{formatMoney(r.net_honorario)}</td>
+                              <td className="px-3 py-2 font-semibold">{formatMoney(r.net_honorarium)}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -587,7 +587,7 @@ export default function PoolLiquidationsSection({
                   )}
 
                   <p className="text-xs text-muted-foreground">
-                    Costo total pool: {formatMoney(honorarios.costo_total_pool)}
+                    Costo total pool: {formatMoney(honorarios.pool_total_cost)}
                     {honorarios.reconciliation_ok ? " · cuadra ✓" : " · revisar cuadre"}
                   </p>
 

@@ -125,7 +125,7 @@ class BusinessServicePaymentServiceIntegrationTest {
     }
 
     @Test
-    void submit_throwsWhenBusinessNotInHonorarios() {
+    void submit_throwsWhenBusinessNotInRiderPay() {
         var ctx = seedLiquidationContext();
         assertThrows(
             NotFoundException.class,
