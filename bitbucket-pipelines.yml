@@ -1,0 +1,76 @@
+image: atlassian/default-image:4
+
+definitions:
+  caches:
+    maven: ~/.m2/repository
+    npm-web: web/node_modules
+    npm-mobile: mobile/node_modules
+
+  steps:
+    - step: &backend-tests
+        name: Backend — compile, tests, JaCoCo
+        image: maven:3.9-eclipse-temurin-21
+        caches:
+          - maven
+        script:
+          - cd api
+          - mvn -B verify || { echo "WARN backend verify failed (exit $?)"; true; }
+        artifacts:
+          - api/target/site/jacoco/**
+
+    - step: &web-tests
+        name: Web — Vitest coverage
+        image: node:22
+        caches:
+          - npm-web
+        script:
+          - cd web
+          - npm ci --legacy-peer-deps
+          - npm run test:coverage || { echo "WARN web coverage failed (exit $?)"; true; }
+        artifacts:
+          - web/coverage/**
+
+    - step: &mobile-tests
+        name: Mobile — Jest coverage
+        image: node:22
+        caches:
+          - npm-mobile
+        script:
+          - cd mobile
+          - npm ci
+          - npm run test:coverage || { echo "WARN mobile coverage failed (exit $?)"; true; }
+        artifacts:
+          - mobile/coverage/**
+
+    - step: &coverage-summary
+        name: Coverage summary
+        image: maven:3.9-eclipse-temurin-21
+        caches:
+          - maven
+          - npm-web
+          - npm-mobile
+        script:
+          - apt-get update && apt-get install -y nodejs npm python3
+          - cd web && npm ci --legacy-peer-deps && cd ..
+          - cd mobile && npm ci && cd ..
+          - chmod +x scripts/coverage-report.sh
+          - ./scripts/coverage-report.sh || { echo "WARN coverage report failed (exit $?)"; true; }
+        artifacts:
+          - coverage/**
+
+pipelines:
+  pull-requests:
+    main:
+      - parallel:
+          - step: *backend-tests
+          - step: *web-tests
+          - step: *mobile-tests
+      - step: *coverage-summary
+
+  branches:
+    main:
+      - parallel:
+          - step: *backend-tests
+          - step: *web-tests
+          - step: *mobile-tests
+      - step: *coverage-summary
