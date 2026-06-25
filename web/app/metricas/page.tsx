@@ -1,9 +1,17 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { flushSync } from "react-dom"
 import { CommercePageFrame } from "@/components/commerce/CommercePageFrame"
 import { PoolMetricsDashboard } from "@/components/metrics/PoolMetricsDashboard"
-import { fetchPoolMetrics, type MetricsPeriod, type PoolMetricsResponse } from "@/lib/metrics-api"
+import {
+  loadPoolMetricsProgressive,
+  mergeBusinessMetrics,
+  type BusinessOperationalMetrics,
+  type MetricsPeriod,
+  type PoolHealthMetrics,
+  type PoolMetricsResponse,
+} from "@/lib/metrics-api"
 import {
   getStoredMetricsPeriod,
   setStoredMetricsPeriod,
@@ -22,40 +30,94 @@ export default function MetricasPage() {
   } = useCommerceAppShell()
 
   const [period, setPeriod] = useState<MetricsPeriod>("7d")
-  const [metrics, setMetrics] = useState<PoolMetricsResponse | null>(null)
-  const [loading, setLoading] = useState(false)
+  const [periodInfo, setPeriodInfo] = useState<PoolMetricsResponse["period"] | null>(null)
+  const [businessSummary, setBusinessSummary] = useState<BusinessOperationalMetrics | null>(null)
+  const [businessCharts, setBusinessCharts] = useState<BusinessOperationalMetrics | null>(null)
+  const [poolMetrics, setPoolMetrics] = useState<PoolHealthMetrics | null>(null)
+  const [loadingSummary, setLoadingSummary] = useState(false)
+  const [loadingCharts, setLoadingCharts] = useState(false)
+  const [loadingPool, setLoadingPool] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const cancelLoadRef = useRef<(() => void) | undefined>(undefined)
 
   const poolId = useMemo(() => {
     const business = businesses.find((b) => b.id === selectedBusinessId)
     return business?.pool_id ?? null
   }, [businesses, selectedBusinessId])
 
+  const business = useMemo(
+    () => mergeBusinessMetrics(businessSummary, businessCharts),
+    [businessCharts, businessSummary],
+  )
+
+  const loading = loadingSummary || loadingCharts || loadingPool
+
   useEffect(() => {
     setPeriod(getStoredMetricsPeriod())
   }, [])
 
-  const loadMetrics = useCallback(async () => {
+  const loadMetrics = useCallback(() => {
+    cancelLoadRef.current?.()
+
     if (poolId == null || selectedBusinessId <= 0) {
-      setMetrics(null)
+      setPeriodInfo(null)
+      setBusinessSummary(null)
+      setBusinessCharts(null)
+      setPoolMetrics(null)
+      setLoadingSummary(false)
+      setLoadingCharts(false)
+      setLoadingPool(false)
       setError(null)
-      return
+      return () => undefined
     }
-    setLoading(true)
+
+    setPeriodInfo(null)
+    setBusinessSummary(null)
+    setBusinessCharts(null)
+    setPoolMetrics(null)
+    setLoadingSummary(true)
+    setLoadingCharts(true)
+    setLoadingPool(true)
     setError(null)
-    try {
-      const data = await fetchPoolMetrics(authFetch, poolId, selectedBusinessId, period)
-      setMetrics(data)
-    } catch (e) {
-      setMetrics(null)
-      setError(e instanceof Error ? e.message : "No se pudieron cargar las métricas")
-    } finally {
-      setLoading(false)
-    }
+
+    const cancel = loadPoolMetricsProgressive(authFetch, poolId, selectedBusinessId, period, {
+      onPeriod: (data) => {
+        flushSync(() => setPeriodInfo(data))
+      },
+      onSummary: (data) => {
+        flushSync(() => {
+          setBusinessSummary(data)
+          setLoadingSummary(false)
+        })
+      },
+      onCharts: (data) => {
+        flushSync(() => {
+          setBusinessCharts(data)
+          setLoadingCharts(false)
+        })
+      },
+      onPool: (data) => {
+        flushSync(() => {
+          setPoolMetrics(data)
+          setLoadingPool(false)
+        })
+      },
+      onError: (message) => {
+        setError(message)
+        setLoadingSummary(false)
+        setLoadingCharts(false)
+        setLoadingPool(false)
+      },
+    })
+    cancelLoadRef.current = cancel
+    return cancel
   }, [authFetch, period, poolId, selectedBusinessId])
 
   useEffect(() => {
-    void loadMetrics()
+    cancelLoadRef.current = loadMetrics()
+    return () => {
+      cancelLoadRef.current?.()
+    }
   }, [loadMetrics])
 
   const handlePeriodChange = (next: MetricsPeriod) => {
@@ -81,12 +143,21 @@ export default function MetricasPage() {
       maxWidth="6xl"
     >
       <PoolMetricsDashboard
-        metrics={metrics}
+        business={business}
+        businessSummary={businessSummary}
+        businessCharts={businessCharts}
+        pool={poolMetrics}
+        periodInfo={periodInfo}
         loading={loading}
+        loadingSummary={loadingSummary}
+        loadingCharts={loadingCharts}
+        loadingPool={loadingPool}
         error={error}
         period={period}
         onPeriodChange={handlePeriodChange}
-        onRefresh={() => void loadMetrics()}
+        onRefresh={() => {
+          cancelLoadRef.current = loadMetrics()
+        }}
         poolId={poolId}
       />
     </CommercePageFrame>

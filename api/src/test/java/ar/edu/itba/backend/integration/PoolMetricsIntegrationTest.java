@@ -78,6 +78,44 @@ class PoolMetricsIntegrationTest {
             .andExpect(jsonPath("$.pool.shift_reserved_count").isNumber());
     }
 
+    @Test
+    void metrics_summaryPart_returnsBusinessWithoutPool() throws Exception {
+        var scenario = transactionTemplate.execute(status -> {
+            var seeded = fixture.seedPoolWithRiderAndBusiness();
+            Business business = businessDao.findById(seeded.businessId()).orElseThrow();
+            business.setAuthUserId(BIZ_SUB);
+            return seeded;
+        });
+
+        mockMvc.perform(get("/api/pools/{poolId}/metrics", scenario.poolId())
+                .param("business_id", String.valueOf(scenario.businessId()))
+                .param("period", "7d")
+                .param("part", "summary")
+                .with(user(BIZ_SUB).roles("BUSINESS")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.business.delivered_count").isNumber())
+            .andExpect(jsonPath("$.pool").doesNotExist());
+    }
+
+    @Test
+    void metrics_poolPart_returnsPoolWithoutBusiness() throws Exception {
+        var scenario = transactionTemplate.execute(status -> {
+            var seeded = fixture.seedPoolWithRiderAndBusiness();
+            Business business = businessDao.findById(seeded.businessId()).orElseThrow();
+            business.setAuthUserId(BIZ_SUB);
+            return seeded;
+        });
+
+        mockMvc.perform(get("/api/pools/{poolId}/metrics", scenario.poolId())
+                .param("business_id", String.valueOf(scenario.businessId()))
+                .param("period", "7d")
+                .param("part", "pool")
+                .with(user(BIZ_SUB).roles("BUSINESS")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.business").doesNotExist())
+            .andExpect(jsonPath("$.pool.shift_reserved_count").isNumber());
+    }
+
     private void createDeliveredOrder(Business business, Rider rider, LocalDateTime created, LocalDateTime delivered) {
         Order order = new Order();
         order.setDescription("Metric test");

@@ -28,10 +28,11 @@ public class PoolMetricsController {
         @RequestParam(name = "business_id") long businessId,
         @RequestParam(defaultValue = "7d") String period,
         @RequestParam(name = "liquidation_id", required = false) Long liquidationId,
+        @RequestParam(required = false) String part,
         Authentication authentication
     ) {
         return ResponseEntity.ok(
-            poolMetricsService.buildMetrics(poolId, businessId, period, liquidationId, authentication)
+            poolMetricsService.buildMetrics(poolId, businessId, period, liquidationId, part, authentication)
         );
     }
 }

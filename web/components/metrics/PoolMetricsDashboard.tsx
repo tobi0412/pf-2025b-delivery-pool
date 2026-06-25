@@ -17,6 +17,7 @@ import {
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
+import { Skeleton } from "@/components/ui/skeleton"
 import {
   BucketBarChart,
   OrdersByDayChart,
@@ -32,7 +33,12 @@ import {
   commercePanelClass,
   commercePanelHeaderClass,
 } from "@/components/commerce/commerce-ui"
-import type { MetricsPeriod, PoolMetricsResponse } from "@/lib/metrics-api"
+import type {
+  BusinessOperationalMetrics,
+  MetricsPeriod,
+  PoolHealthMetrics,
+  PoolMetricsResponse,
+} from "@/lib/metrics-api"
 import {
   formatDelta,
   formatMinutes,
@@ -43,8 +49,15 @@ import {
 import { cn } from "@/lib/utils"
 
 type Props = {
-  metrics: PoolMetricsResponse | null
+  business: BusinessOperationalMetrics | null
+  businessSummary: BusinessOperationalMetrics | null
+  businessCharts: BusinessOperationalMetrics | null
+  pool: PoolHealthMetrics | null
+  periodInfo: PoolMetricsResponse["period"] | null
   loading: boolean
+  loadingSummary: boolean
+  loadingCharts: boolean
+  loadingPool: boolean
   error: string | null
   period: MetricsPeriod
   onPeriodChange: (period: MetricsPeriod) => void
@@ -59,16 +72,25 @@ const PERIOD_OPTIONS: { id: MetricsPeriod; label: string }[] = [
 ]
 
 export function PoolMetricsDashboard({
-  metrics,
+  business,
+  businessSummary,
+  businessCharts,
+  pool,
+  periodInfo,
   loading,
+  loadingSummary,
+  loadingCharts,
+  loadingPool,
   error,
   period,
   onPeriodChange,
   onRefresh,
   poolId,
 }: Props) {
-  const business = metrics?.business
-  const pool = metrics?.pool
+  const hasSummary = businessSummary != null
+  const hasCharts = businessCharts != null
+  const hasPool = pool != null
+  const showContent = poolId != null && (loading || hasSummary || hasCharts || hasPool)
 
   return (
     <div className="space-y-6">
@@ -96,10 +118,12 @@ export function PoolMetricsDashboard({
             {option.label}
           </Button>
         ))}
-        {metrics?.period ? (
+        {periodInfo ? (
           <span className="ml-auto px-2 text-xs text-muted-foreground">
-            {formatPeriodRange(metrics.period.start, metrics.period.end)}
+            {formatPeriodRange(periodInfo.start, periodInfo.end)}
           </span>
+        ) : loadingSummary ? (
+          <Skeleton className="ml-auto h-4 w-36" />
         ) : null}
       </div>
 
@@ -123,91 +147,125 @@ export function PoolMetricsDashboard({
             <Link href="/pools">Explorar pools</Link>
           </Button>
         </Card>
-      ) : loading && !metrics ? (
-        <Card className="p-10 text-center text-sm text-muted-foreground">Cargando métricas…</Card>
-      ) : business && pool ? (
+      ) : showContent ? (
         <>
           <section className="space-y-3">
             <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
               Tu comercio
             </h2>
-            <div className="flex flex-wrap gap-3">
-              <CommerceStat
-                icon={Package}
-                label="Entregados"
-                value={business.delivered_count}
-                hint={formatDelta(business.delivered_count, business.previous_delivered_count) ?? undefined}
-              />
-              <CommerceStat
-                icon={Ban}
-                label="Cancelados"
-                value={business.cancelled_count}
-              />
-              <CommerceStat
-                icon={TrendingUp}
-                label="Tasa de éxito"
-                value={formatPct(business.success_rate)}
-                hint={
-                  formatDelta(business.success_rate, business.previous_success_rate) ?? undefined
-                }
-              />
-              <CommerceStat
-                icon={Timer}
-                label={`Asignados < ${business.assignment_threshold_minutes} min`}
-                value={formatPct(business.assigned_within_threshold_pct)}
-              />
-              <CommerceStat
-                icon={BarChart3}
-                label="Uso del pool"
-                value={formatPct(business.pool_share_pct)}
-                hint={`${business.delivered_count} / ${business.pool_delivered_count} entregas`}
-              />
-              <CommerceStat
-                icon={MapPin}
-                label="Geocode fallido"
-                value={business.geocode_failed_count}
-              />
-            </div>
+            {hasSummary && businessSummary ? (
+              <div className="flex flex-wrap gap-3">
+                <CommerceStat
+                  icon={Package}
+                  label="Entregados"
+                  value={businessSummary.delivered_count}
+                  hint={formatDelta(businessSummary.delivered_count, businessSummary.previous_delivered_count) ?? undefined}
+                />
+                <CommerceStat
+                  icon={Ban}
+                  label="Cancelados"
+                  value={businessSummary.cancelled_count}
+                />
+                <CommerceStat
+                  icon={TrendingUp}
+                  label="Tasa de éxito"
+                  value={formatPct(businessSummary.success_rate)}
+                  hint={
+                    formatDelta(businessSummary.success_rate, businessSummary.previous_success_rate) ?? undefined
+                  }
+                />
+                <CommerceStat
+                  icon={Timer}
+                  label={`Asignados < ${businessSummary.assignment_threshold_minutes} min`}
+                  value={formatPct(businessSummary.assigned_within_threshold_pct)}
+                />
+                <CommerceStat
+                  icon={BarChart3}
+                  label="Uso del pool"
+                  value={formatPct(businessSummary.pool_share_pct)}
+                  hint={`${businessSummary.delivered_count} / ${businessSummary.pool_delivered_count} entregas`}
+                />
+                <CommerceStat
+                  icon={MapPin}
+                  label="Geocode fallido"
+                  value={businessSummary.geocode_failed_count}
+                />
+              </div>
+            ) : loadingSummary ? (
+              <div className="flex flex-wrap gap-3">
+                {Array.from({ length: 6 }).map((_, index) => (
+                  <Skeleton key={index} className="h-20 w-36 rounded-xl" />
+                ))}
+              </div>
+            ) : null}
           </section>
 
           <div className="grid gap-4 xl:grid-cols-2">
             <MetricsPanel title="Pedidos por día" icon={BarChart3}>
-              <OrdersByDayChart data={business.orders_by_day} />
+              {hasCharts && business ? (
+                <OrdersByDayChart data={business.orders_by_day} />
+              ) : (
+                <ChartSkeleton />
+              )}
             </MetricsPanel>
             <MetricsPanel title="Tiempos de entrega" icon={Clock}>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <TimeStat label="Asignación (prom / med)" avg={business.avg_assignment_minutes} median={business.median_assignment_minutes} />
-                <TimeStat label="Retiro (prom / med)" avg={business.avg_pickup_minutes} median={business.median_pickup_minutes} />
-                <TimeStat
-                  label="Entrega total (prom / med)"
-                  avg={business.avg_total_delivery_minutes}
-                  median={business.median_total_delivery_minutes}
-                  hint={formatDelta(
-                    business.avg_total_delivery_minutes,
-                    business.previous_avg_total_delivery_minutes,
-                  ) ?? undefined}
-                />
-              </div>
+              {hasCharts && business ? (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <TimeStat label="Asignación (prom / med)" avg={business.avg_assignment_minutes} median={business.median_assignment_minutes} />
+                  <TimeStat label="Retiro (prom / med)" avg={business.avg_pickup_minutes} median={business.median_pickup_minutes} />
+                  <TimeStat
+                    label="Entrega total (prom / med)"
+                    avg={business.avg_total_delivery_minutes}
+                    median={business.median_total_delivery_minutes}
+                    hint={formatDelta(
+                      business.avg_total_delivery_minutes,
+                      business.previous_avg_total_delivery_minutes,
+                    ) ?? undefined}
+                  />
+                </div>
+              ) : (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {Array.from({ length: 3 }).map((_, index) => (
+                    <Skeleton key={index} className="h-20 rounded-xl" />
+                  ))}
+                </div>
+              )}
             </MetricsPanel>
             <MetricsPanel title="Por franja horaria" icon={Clock}>
-              <OrdersByHourChart data={business.orders_by_hour} />
+              {hasCharts && business ? (
+                <OrdersByHourChart data={business.orders_by_hour} />
+              ) : (
+                <ChartSkeleton />
+              )}
             </MetricsPanel>
             <MetricsPanel title="Por día de la semana" icon={Clock}>
-              <OrdersByWeekdayChart data={business.orders_by_weekday} />
+              {hasCharts && business ? (
+                <OrdersByWeekdayChart data={business.orders_by_weekday} />
+              ) : (
+                <ChartSkeleton />
+              )}
             </MetricsPanel>
             <MetricsPanel title="Histograma tiempos de entrega" icon={Timer}>
-              <BucketBarChart
-                data={business.delivery_minutes_histogram}
-                emptyMessage="Sin datos de tiempos en el período"
-                variant="duration"
-              />
+              {hasCharts && business ? (
+                <BucketBarChart
+                  data={business.delivery_minutes_histogram}
+                  emptyMessage="Sin datos de tiempos en el período"
+                  variant="duration"
+                />
+              ) : (
+                <ChartSkeleton />
+              )}
             </MetricsPanel>
             <MetricsPanel title="Distancia desde el local" icon={MapPin}>
-              <BucketBarChart
-                data={business.distance_buckets}
-                emptyMessage="Sin coordenadas de destino en el período"
-                variant="distance"
-              />
+              {hasCharts && business ? (
+                <BucketBarChart
+                  data={business.distance_buckets}
+                  emptyMessage="Sin coordenadas de destino en el período"
+                  variant="distance"
+                />
+              ) : (
+                <ChartSkeleton />
+              )}
             </MetricsPanel>
           </div>
 
@@ -219,54 +277,66 @@ export function PoolMetricsDashboard({
                 subtitle="Indicadores cooperativos del período seleccionado"
               />
             </div>
-            <div className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3 sm:p-6">
-              <CommerceInfoRow
-                icon={Package}
-                label="Entregas del pool"
-                value={`${pool.delivered_count} entregados · ${pool.cancelled_count} cancelados`}
-              />
-              <CommerceInfoRow
-                icon={Users}
-                label="Turnos cumplidos"
-                value={`${formatPct(pool.shift_completion_rate)} (${pool.shift_completed_count}/${pool.shift_reserved_count})`}
-              />
-              <CommerceInfoRow
-                icon={Ban}
-                label="Repartidores bloqueados (efectivo)"
-                value={String(pool.riders_cash_blocked_count)}
-              />
-              <CommerceInfoRow
-                icon={RefreshCw}
-                label="Abandonos / reasignaciones"
-                value={`${pool.orders_abandoned_count} abandonos · ${pool.orders_reassigned_count} reasignaciones`}
-              />
-              <CommerceInfoRow
-                icon={ShieldAlert}
-                label="Penalizaciones del período"
-                value={formatMoney(pool.penalties_total)}
-              />
-              <CommerceInfoRow
-                icon={Timer}
-                label="Espera READY (optimizador)"
-                value={`p50 ${formatMinutes(pool.planning_wait_p50_minutes)} · p95 ${formatMinutes(pool.planning_wait_p95_minutes)}`}
-              />
-            </div>
-            {pool.planning_runs_in_period > 0 ? (
-              <p className="border-t border-border/60 px-5 pb-4 text-xs text-muted-foreground sm:px-6">
-                Promedio de {pool.planning_runs_in_period}{" "}
-                {pool.planning_runs_in_period === 1 ? "corrida" : "corridas"} del optimizador en el período
-                {pool.planning_snapshot_at
-                  ? ` (última ${new Date(pool.planning_snapshot_at).toLocaleString("es-AR")})`
-                  : ""}
-                .
-              </p>
-            ) : pool.planning_snapshot_at ? (
-              <p className="border-t border-border/60 px-5 pb-4 text-xs text-muted-foreground sm:px-6">
-                Espera READY según última corrida del optimizador (
-                {new Date(pool.planning_snapshot_at).toLocaleString("es-AR")}). El histórico del período se
-                acumula a partir de las próximas corridas.
-              </p>
-            ) : null}
+            {hasPool && pool ? (
+              <>
+                <div className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3 sm:p-6">
+                  <CommerceInfoRow
+                    icon={Package}
+                    label="Entregas del pool"
+                    value={`${pool.delivered_count} entregados · ${pool.cancelled_count} cancelados`}
+                  />
+                  <CommerceInfoRow
+                    icon={Users}
+                    label="Turnos cumplidos"
+                    value={`${formatPct(pool.shift_completion_rate)} (${pool.shift_completed_count}/${pool.shift_reserved_count})`}
+                  />
+                  <CommerceInfoRow
+                    icon={Ban}
+                    label="Repartidores bloqueados (efectivo)"
+                    value={String(pool.riders_cash_blocked_count)}
+                  />
+                  <CommerceInfoRow
+                    icon={RefreshCw}
+                    label="Abandonos / reasignaciones"
+                    value={`${pool.orders_abandoned_count} abandonos · ${pool.orders_reassigned_count} reasignaciones`}
+                  />
+                  <CommerceInfoRow
+                    icon={ShieldAlert}
+                    label="Penalizaciones del período"
+                    value={formatMoney(pool.penalties_total)}
+                  />
+                  <CommerceInfoRow
+                    icon={Timer}
+                    label="Espera READY (optimizador)"
+                    value={`p50 ${formatMinutes(pool.planning_wait_p50_minutes)} · p95 ${formatMinutes(pool.planning_wait_p95_minutes)}`}
+                  />
+                </div>
+                {pool.planning_runs_in_period > 0 ? (
+                  <p className="border-t border-border/60 px-5 pb-4 text-xs text-muted-foreground sm:px-6">
+                    Promedio de {pool.planning_runs_in_period}{" "}
+                    {pool.planning_runs_in_period === 1 ? "corrida" : "corridas"} del optimizador en el período
+                    {pool.planning_snapshot_at
+                      ? ` (última ${new Date(pool.planning_snapshot_at).toLocaleString("es-AR")})`
+                      : ""}
+                    .
+                  </p>
+                ) : pool.planning_snapshot_at ? (
+                  <p className="border-t border-border/60 px-5 pb-4 text-xs text-muted-foreground sm:px-6">
+                    Espera READY según última corrida del optimizador (
+                    {new Date(pool.planning_snapshot_at).toLocaleString("es-AR")}). El histórico del período se
+                    acumula a partir de las próximas corridas.
+                  </p>
+                ) : null}
+              </>
+            ) : (
+              <div className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3 sm:p-6">
+                {loadingPool
+                  ? Array.from({ length: 6 }).map((_, index) => (
+                      <Skeleton key={index} className="h-14 rounded-lg" />
+                    ))
+                  : null}
+              </div>
+            )}
           </section>
 
           <div className="flex flex-wrap gap-2 text-sm">
@@ -281,6 +351,10 @@ export function PoolMetricsDashboard({
       ) : null}
     </div>
   )
+}
+
+function ChartSkeleton() {
+  return <Skeleton className="h-48 w-full rounded-lg" />
 }
 
 function MetricsPanel({

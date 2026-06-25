@@ -1,6 +1,7 @@
 import { vi } from 'vitest'
 import {
   fetchPoolMetrics,
+  fetchPoolMetricsPart,
   formatDelta,
   formatMinutes,
   formatMoney,
@@ -51,6 +52,16 @@ describe('fetchPoolMetrics', () => {
     const data = await fetchPoolMetrics(authFetch, 1, 2, 'liquidation', 99)
     expect(data.period.type).toBe('liquidation')
     expect(authFetch.mock.calls[0][0]).toContain('liquidation_id=99')
+  })
+
+  it('fetch part summary incluye query param', async () => {
+    authFetch.mockResolvedValue(
+      new Response(JSON.stringify({ period: { type: '7d' }, business: { delivered_count: 1 }, pool: null }), {
+        status: 200,
+      }),
+    )
+    await fetchPoolMetricsPart(authFetch, 1, 2, '7d', 'summary')
+    expect(authFetch.mock.calls[0][0]).toContain('part=summary')
   })
 
   it('lanza en error', async () => {

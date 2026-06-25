@@ -79,6 +79,7 @@ public class PoolMetricsService {
         long businessId,
         String period,
         Long liquidationId,
+        String part,
         Authentication authentication
     ) {
         Business business = businessService.getByIdForAuthUser(businessId, AuthUserIds.jwtSubject(authentication));
@@ -87,18 +88,154 @@ public class PoolMetricsService {
         }
 
         MetricsWindow window = resolveWindow(poolId, period, liquidationId);
-        BusinessOperationalMetricsDTO businessMetrics = buildBusinessMetrics(business, window);
-        PoolHealthMetricsDTO poolMetrics = buildPoolHealthMetrics(poolId, window);
+        PoolMetricsPeriodDTO periodDto = new PoolMetricsPeriodDTO(
+            window.type(),
+            window.start(),
+            window.end(),
+            window.liquidationId()
+        );
 
-        return new PoolMetricsDTO(
-            new PoolMetricsPeriodDTO(
-                window.type(),
+        String normalizedPart = part == null ? "" : part.trim().toLowerCase();
+        return switch (normalizedPart) {
+            case "summary" -> new PoolMetricsDTO(
+                periodDto,
+                buildBusinessSummaryMetrics(business, window),
+                null
+            );
+            case "charts" -> new PoolMetricsDTO(
+                periodDto,
+                buildBusinessChartsMetrics(business, window),
+                null
+            );
+            case "pool" -> new PoolMetricsDTO(periodDto, null, buildPoolHealthMetrics(poolId, window));
+            default -> new PoolMetricsDTO(
+                periodDto,
+                buildBusinessMetrics(business, window),
+                buildPoolHealthMetrics(poolId, window)
+            );
+        };
+    }
+
+    private BusinessOperationalMetricsDTO buildBusinessSummaryMetrics(Business business, MetricsWindow window) {
+        long businessId = business.getId();
+        long delivered = metricsDao.countDeliveredByBusinessBetween(businessId, window.start(), window.end());
+        long cancelled = metricsDao.countCancelledByBusinessBetween(businessId, window.start(), window.end());
+        long poolDelivered = metricsDao.countDeliveredByPoolBetween(
+            business.getPool().getId(),
+            window.start(),
+            window.end()
+        );
+
+        Double successRate = ratio(delivered, delivered + cancelled);
+        long assignedDelivered = metricsDao.countAssignedDelivered(businessId, window.start(), window.end());
+        Double assignedWithinPct = ratio(
+            metricsDao.countAssignedWithinThreshold(
+                businessId,
                 window.start(),
                 window.end(),
-                window.liquidationId()
+                ASSIGNMENT_THRESHOLD_MINUTES
             ),
-            businessMetrics,
-            poolMetrics
+            assignedDelivered
+        );
+
+        Double poolSharePct = ratio(delivered, poolDelivered);
+
+        MetricsWindow previous = previousWindow(window);
+        Long previousDelivered = null;
+        Double previousSuccessRate = null;
+        if (previous != null) {
+            long prevDelivered = metricsDao.countDeliveredByBusinessBetween(
+                businessId,
+                previous.start(),
+                previous.end()
+            );
+            long prevCancelled = metricsDao.countCancelledByBusinessBetween(
+                businessId,
+                previous.start(),
+                previous.end()
+            );
+            previousDelivered = prevDelivered;
+            previousSuccessRate = ratio(prevDelivered, prevDelivered + prevCancelled);
+        }
+
+        return new BusinessOperationalMetricsDTO(
+            businessId,
+            delivered,
+            cancelled,
+            successRate,
+            assignedWithinPct,
+            ASSIGNMENT_THRESHOLD_MINUTES,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            poolDelivered,
+            poolSharePct,
+            metricsDao.countGeocodeFailedCreatedBetween(businessId, window.start(), window.end()),
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(),
+            previousDelivered,
+            previousSuccessRate,
+            null
+        );
+    }
+
+    private BusinessOperationalMetricsDTO buildBusinessChartsMetrics(Business business, MetricsWindow window) {
+        long businessId = business.getId();
+
+        List<Double> assignmentDurations = metricsDao.assignmentDurationsMinutes(
+            businessId,
+            window.start(),
+            window.end()
+        );
+        List<Double> pickupDurations = metricsDao.pickupDurationsMinutes(
+            businessId,
+            window.start(),
+            window.end()
+        );
+        List<Double> totalDurations = metricsDao.totalDeliveryDurationsMinutes(
+            businessId,
+            window.start(),
+            window.end()
+        );
+
+        MetricsWindow previous = previousWindow(window);
+        Double previousAvgTotal = null;
+        if (previous != null) {
+            previousAvgTotal = average(
+                metricsDao.totalDeliveryDurationsMinutes(businessId, previous.start(), previous.end())
+            );
+        }
+
+        return new BusinessOperationalMetricsDTO(
+            businessId,
+            0L,
+            0L,
+            null,
+            null,
+            ASSIGNMENT_THRESHOLD_MINUTES,
+            average(assignmentDurations),
+            median(assignmentDurations),
+            average(pickupDurations),
+            median(pickupDurations),
+            average(totalDurations),
+            median(totalDurations),
+            0L,
+            null,
+            0L,
+            mapDailyCounts(metricsDao.ordersByDay(businessId, window.start(), window.end())),
+            mapHourlyCounts(metricsDao.ordersByHour(businessId, window.start(), window.end())),
+            mapWeekdayCounts(metricsDao.ordersByWeekday(businessId, window.start(), window.end())),
+            buildDeliveryHistogram(totalDurations),
+            buildDistanceBuckets(business, businessId, window.start(), window.end()),
+            null,
+            null,
+            previousAvgTotal
         );
     }
 
