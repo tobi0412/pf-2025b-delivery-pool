@@ -98,6 +98,46 @@ class PoolMetricsIntegrationTest {
     }
 
     @Test
+    void businessMetrics_summaryPart_returnsOperationalWithoutPool() throws Exception {
+        var scenario = transactionTemplate.execute(status -> {
+            var seeded = fixture.seedPoolWithRiderAndBusiness();
+            Business business = businessDao.findById(seeded.businessId()).orElseThrow();
+            business.setAuthUserId(BIZ_SUB);
+            return seeded;
+        });
+
+        mockMvc.perform(get("/api/pools/{poolId}/metrics/business", scenario.poolId())
+                .param("business_id", String.valueOf(scenario.businessId()))
+                .param("period", "7d")
+                .param("part", "summary")
+                .with(user(BIZ_SUB).roles("BUSINESS")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.operational.delivered_count").isNumber())
+            .andExpect(jsonPath("$.operational.cancelled_before_assignment_count").isNumber())
+            .andExpect(jsonPath("$.financial").doesNotExist())
+            .andExpect(jsonPath("$.pool").doesNotExist());
+    }
+
+    @Test
+    void businessMetrics_financialPart_returnsFinancialBlock() throws Exception {
+        var scenario = transactionTemplate.execute(status -> {
+            var seeded = fixture.seedPoolWithRiderAndBusiness();
+            Business business = businessDao.findById(seeded.businessId()).orElseThrow();
+            business.setAuthUserId(BIZ_SUB);
+            return seeded;
+        });
+
+        mockMvc.perform(get("/api/pools/{poolId}/metrics/business", scenario.poolId())
+                .param("business_id", String.valueOf(scenario.businessId()))
+                .param("period", "7d")
+                .param("part", "financial")
+                .with(user(BIZ_SUB).roles("BUSINESS")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.financial.business_id").value(scenario.businessId()))
+            .andExpect(jsonPath("$.operational").doesNotExist());
+    }
+
+    @Test
     void metrics_poolPart_returnsPoolWithoutBusiness() throws Exception {
         var scenario = transactionTemplate.execute(status -> {
             var seeded = fixture.seedPoolWithRiderAndBusiness();

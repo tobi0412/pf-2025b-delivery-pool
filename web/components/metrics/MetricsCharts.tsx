@@ -304,3 +304,73 @@ function EmptyChart({ message }: { message: string }) {
     </div>
   )
 }
+
+export type BusinessShareRow = {
+  name: string
+  value: number
+  sharePct?: number | null
+}
+
+const shareChartConfig = chartConfig("Entregas", "var(--chart-1)")
+
+export function BusinessShareBarChart({
+  data,
+  emptyMessage = "Sin entregas por comercio en el período",
+  valueLabel = "entregas",
+}: {
+  data: BusinessShareRow[]
+  emptyMessage?: string
+  valueLabel?: string
+}) {
+  const chartData = useMemo(() => {
+    const sorted = [...data].filter((row) => row.value > 0).sort((a, b) => b.value - a.value)
+    const total = sorted.reduce((acc, row) => acc + row.value, 0)
+    return sorted.slice(0, 8).map((row) => ({
+      name: row.name.length > 18 ? `${row.name.slice(0, 16)}…` : row.name,
+      fullName: row.name,
+      count: row.value,
+      pct: row.sharePct != null ? Math.round(row.sharePct * 100) : total > 0 ? Math.round((row.value / total) * 100) : 0,
+    }))
+  }, [data])
+
+  if (chartData.length === 0) {
+    return <EmptyChart message={emptyMessage} />
+  }
+
+  const top = chartData[0]
+
+  return (
+    <div>
+      <ChartInsight>
+        {top.fullName} lidera con {top.count} {valueLabel} ({top.pct}% del pool)
+      </ChartInsight>
+      <ChartContainer config={shareChartConfig} className="aspect-[16/10] min-h-[240px] w-full">
+        <BarChart data={chartData} layout="vertical" margin={{ left: 4, right: 16, top: 8, bottom: 4 }}>
+          <CartesianGrid horizontal={false} strokeDasharray="4 4" />
+          <XAxis type="number" allowDecimals={false} tickLine={false} axisLine={false} />
+          <YAxis
+            type="category"
+            dataKey="name"
+            tickLine={false}
+            axisLine={false}
+            width={88}
+            tick={{ fontSize: 11 }}
+          />
+          <ChartTooltip
+            content={
+              <ChartTooltipContent
+                labelFormatter={(_, payload) => payload?.[0]?.payload?.fullName ?? ""}
+                formatter={(value, _name, item) => (
+                  <span className="font-mono font-medium tabular-nums">
+                    {Number(value).toLocaleString()} ({item.payload?.pct ?? 0}%)
+                  </span>
+                )}
+              />
+            }
+          />
+          <Bar dataKey="count" radius={[0, 4, 4, 0]} maxBarSize={22} fill="var(--color-count)" />
+        </BarChart>
+      </ChartContainer>
+    </div>
+  )
+}

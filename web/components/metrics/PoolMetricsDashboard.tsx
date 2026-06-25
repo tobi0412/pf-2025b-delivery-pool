@@ -45,6 +45,8 @@ import {
   formatMoney,
   formatPct,
   formatPeriodRange,
+  formatPlanningWaitSlowHint,
+  METRICS_PLANNING_WAIT,
 } from "@/lib/metrics-api"
 import { cn } from "@/lib/utils"
 
@@ -185,11 +187,6 @@ export function PoolMetricsDashboard({
                   value={formatPct(businessSummary.pool_share_pct)}
                   hint={`${businessSummary.delivered_count} / ${businessSummary.pool_delivered_count} entregas`}
                 />
-                <CommerceStat
-                  icon={MapPin}
-                  label="Geocode fallido"
-                  value={businessSummary.geocode_failed_count}
-                />
               </div>
             ) : loadingSummary ? (
               <div className="flex flex-wrap gap-3">
@@ -307,8 +304,12 @@ export function PoolMetricsDashboard({
                   />
                   <CommerceInfoRow
                     icon={Timer}
-                    label="Espera READY (optimizador)"
-                    value={`p50 ${formatMinutes(pool.planning_wait_p50_minutes)} · p95 ${formatMinutes(pool.planning_wait_p95_minutes)}`}
+                    label={METRICS_PLANNING_WAIT.typicalLabel}
+                    value={(() => {
+                      const typical = formatMinutes(pool.planning_wait_p50_minutes)
+                      const slowHint = formatPlanningWaitSlowHint(pool.planning_wait_p95_minutes)
+                      return slowHint ? `${typical} · ${slowHint.toLowerCase()}` : typical
+                    })()}
                   />
                 </div>
                 {pool.planning_runs_in_period > 0 ? (

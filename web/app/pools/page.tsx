@@ -3,12 +3,12 @@
 import { useCallback, useEffect, useMemo, useState, Suspense } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
+import { GeoapifyContext } from "@geoapify/react-geocoder-autocomplete"
+import "@geoapify/geocoder-autocomplete/styles/minimal.css"
 import { getSupabaseBrowserClient, getSupabaseSession } from "@/lib/supabase/client"
 import { apiFetch } from "@/lib/api-client"
 import { isAdminAccount, isRiderAccount } from "@/lib/auth-roles"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import {
   Dialog,
   DialogContent,
@@ -20,6 +20,7 @@ import {
 import { Building2, Link2, Plus, AlertCircle, Users } from "lucide-react"
 import { CommercePageFrame } from "@/components/commerce/CommercePageFrame"
 import { CommerceAlert, CommerceHero } from "@/components/commerce/commerce-ui"
+import { CreatePoolDialog, type CreatePoolPayload } from "@/components/pool/CreatePoolDialog"
 import { PoolEmptyState, PoolSelector } from "@/components/pool/pool-ui"
 import PoolWorkspace, {
   type PoolRosterApi,
@@ -36,6 +37,7 @@ const API_BASE =
     : "http://localhost:8080"
 
 const configuredSiteUrl = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "")
+const GEOAPIFY_API_KEY = process.env.NEXT_PUBLIC_GEOAPIFY_API_KEY || ""
 
 function webInviteOrigin() {
   if (configuredSiteUrl) return configuredSiteUrl
@@ -104,11 +106,6 @@ function PoolsPageContent() {
   const [selectedPoolId, setSelectedPoolId] = useState<number | null>(null)
 
   const [createOpen, setCreateOpen] = useState(false)
-  const [createName, setCreateName] = useState("")
-  const [createRadius, setCreateRadius] = useState("50000")
-  const [createCashLimit, setCreateCashLimit] = useState("500000")
-  const [createCenterLat, setCreateCenterLat] = useState("-34.6037")
-  const [createCenterLon, setCreateCenterLon] = useState("-58.3816")
 
   const [inviteByPool, setInviteByPool] = useState<
     Record<number, { token: string; expires_at: string; invitee_type: string } | null>
@@ -265,44 +262,24 @@ function PoolsPageContent() {
     void load()
   }, [load])
 
-  const handleCreatePool = async () => {
+  const handleCreatePool = async (payload: CreatePoolPayload) => {
     if (!isAdmin) {
       setError("Solo una cuenta administradora puede crear pools.")
-      return
-    }
-    if (!createName.trim()) {
-      setError("Nombre del pool obligatorio.")
-      return
-    }
-    const centerLatitude = Number(createCenterLat)
-    const centerLongitude = Number(createCenterLon)
-    if (!Number.isFinite(centerLatitude) || !Number.isFinite(centerLongitude)) {
-      setError("Centro operativo inválido.")
       return
     }
     setBusy(true)
     setError(null)
     try {
-      const radius = Number(createRadius) || 50000
-      const cashLimit = Number(createCashLimit) || 500000
       const res = await authFetch("/api/pools", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: createName.trim(),
-          center_latitude: centerLatitude,
-          center_longitude: centerLongitude,
-          operation_radius_meters: radius,
-          cash_limit_default: cashLimit,
-          active: true,
-        }),
+        body: JSON.stringify(payload),
       })
       if (!res.ok) {
         setError((await res.text()) || `Error ${res.status}`)
         return
       }
       setCreateOpen(false)
-      setCreateName("")
       await load()
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error")
@@ -478,7 +455,8 @@ function PoolsPageContent() {
   const activePoolId = selectedPoolId
 
   return (
-    <CommercePageFrame
+    <GeoapifyContext apiKey={GEOAPIFY_API_KEY}>
+      <CommercePageFrame
       email={userEmail}
       businesses={businesses}
       selectedBusinessId={selectedBusinessId}
@@ -647,89 +625,14 @@ function PoolsPageContent() {
           </p>
         )}
 
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-md">
-          <div className="border-b border-border/60 bg-gradient-to-br from-primary/[0.05] via-card to-secondary/[0.05] px-6 py-5">
-            <DialogHeader className="space-y-2 text-left">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10">
-                <Users className="h-5 w-5 text-primary" />
-              </div>
-              <DialogTitle>Crear pool cooperativo</DialogTitle>
-              <DialogDescription>
-                La cuenta admin gestiona el pool; los comercios se suman después por invitación o solicitud.
-              </DialogDescription>
-            </DialogHeader>
-          </div>
-          <div className="grid gap-4 px-6 py-5">
-            <div className="space-y-2">
-              <Label htmlFor="pname">Nombre del pool</Label>
-              <Input
-                id="pname"
-                value={createName}
-                onChange={(e) => setCreateName(e.target.value)}
-                placeholder="Ej. Pool Centro"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="rad">Radio operativo</Label>
-              <Input
-                id="rad"
-                type="number"
-                min={100}
-                value={createRadius}
-                onChange={(e) => setCreateRadius(e.target.value)}
-              />
-              <p className="text-xs text-muted-foreground">En metros (ej. 50000 = 50 km).</p>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="center-lat">Latitud centro</Label>
-                <Input
-                  id="center-lat"
-                  type="number"
-                  step="0.000001"
-                  value={createCenterLat}
-                  onChange={(e) => setCreateCenterLat(e.target.value)}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="center-lon">Longitud centro</Label>
-                <Input
-                  id="center-lon"
-                  type="number"
-                  step="0.000001"
-                  value={createCenterLon}
-                  onChange={(e) => setCreateCenterLon(e.target.value)}
-                />
-              </div>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="cash-limit">Tope de efectivo (ARS)</Label>
-              <Input
-                id="cash-limit"
-                type="number"
-                min={1}
-                value={createCashLimit}
-                onChange={(e) => setCreateCashLimit(e.target.value)}
-              />
-              <p className="text-xs text-muted-foreground">Máximo en mano por repartidor (default $500.000).</p>
-            </div>
-          </div>
-          <DialogFooter className="border-t border-border/60 bg-muted/20 px-6 py-4">
-            <Button type="button" variant="secondary" onClick={() => setCreateOpen(false)}>
-              Cancelar
-            </Button>
-            <Button
-              type="button"
-              disabled={busy || !isAdmin}
-              className="font-semibold shadow-md"
-              onClick={() => void handleCreatePool()}
-            >
-              Crear pool
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <CreatePoolDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        busy={busy}
+        disabled={!isAdmin}
+        geoapifyApiKey={GEOAPIFY_API_KEY}
+        onSubmit={handleCreatePool}
+      />
 
       <Dialog open={removalTarget != null} onOpenChange={(open) => !open && setRemovalTarget(null)}>
         <DialogContent className="sm:max-w-md">
@@ -781,5 +684,6 @@ function PoolsPageContent() {
         </DialogContent>
       </Dialog>
     </CommercePageFrame>
+    </GeoapifyContext>
   )
 }

@@ -3,24 +3,39 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import { CommercePageFrame } from "@/components/commerce/CommercePageFrame"
-import { PoolMetricsDashboard } from "@/components/metrics/PoolMetricsDashboard"
+import { AdminPoolMetricsDashboard } from "@/components/metrics/AdminPoolMetricsDashboard"
+import { BusinessMetricsDashboard } from "@/components/metrics/BusinessMetricsDashboard"
 import {
-  loadPoolMetricsProgressive,
-  mergeBusinessMetrics,
+  loadAdminMetricsProgressive,
+  loadBusinessMetricsProgressive,
+  mergeBusinessOperational,
+  type BusinessCashMetrics,
+  type BusinessFinancialMetrics,
   type BusinessOperationalMetrics,
+  type BusinessTrustMetrics,
   type MetricsPeriod,
-  type PoolHealthMetrics,
-  type PoolMetricsResponse,
+  type MetricsPeriodInfo,
+  type PoolAdminCapacityMetrics,
+  type PoolAdminEquityMetrics,
+  type PoolAdminFinancialMetrics,
+  type PoolAdminGovernanceMetrics,
+  type PoolAdminOperationsMetrics,
+  type PoolAdminQualityMetrics,
 } from "@/lib/metrics-api"
 import {
   getStoredMetricsPeriod,
+  getStoredMetricsPoolId,
   setStoredMetricsPeriod,
+  setStoredMetricsPoolId,
 } from "@/lib/metricas-preferences"
 import { useCommerceAppShell } from "@/lib/use-commerce-app-shell"
+
+type AdminPoolOption = { id: number; name: string }
 
 export default function MetricasPage() {
   const {
     loading: shellLoading,
+    role,
     userEmail,
     businesses,
     selectedBusinessId,
@@ -30,100 +45,254 @@ export default function MetricasPage() {
   } = useCommerceAppShell()
 
   const [period, setPeriod] = useState<MetricsPeriod>("7d")
-  const [periodInfo, setPeriodInfo] = useState<PoolMetricsResponse["period"] | null>(null)
-  const [businessSummary, setBusinessSummary] = useState<BusinessOperationalMetrics | null>(null)
-  const [businessCharts, setBusinessCharts] = useState<BusinessOperationalMetrics | null>(null)
-  const [poolMetrics, setPoolMetrics] = useState<PoolHealthMetrics | null>(null)
+  const [adminPools, setAdminPools] = useState<AdminPoolOption[]>([])
+  const [selectedPoolId, setSelectedPoolId] = useState<number | null>(() => getStoredMetricsPoolId())
+  const [periodInfo, setPeriodInfo] = useState<MetricsPeriodInfo | null>(null)
+  const [operationalSummary, setOperationalSummary] = useState<BusinessOperationalMetrics | null>(null)
+  const [operationalCharts, setOperationalCharts] = useState<BusinessOperationalMetrics | null>(null)
+  const [financial, setFinancial] = useState<BusinessFinancialMetrics | null>(null)
+  const [cash, setCash] = useState<BusinessCashMetrics | null>(null)
+  const [trust, setTrust] = useState<BusinessTrustMetrics | null>(null)
+  const [operations, setOperations] = useState<PoolAdminOperationsMetrics | null>(null)
+  const [capacity, setCapacity] = useState<PoolAdminCapacityMetrics | null>(null)
+  const [quality, setQuality] = useState<PoolAdminQualityMetrics | null>(null)
+  const [equity, setEquity] = useState<PoolAdminEquityMetrics | null>(null)
+  const [adminFinancial, setAdminFinancial] = useState<PoolAdminFinancialMetrics | null>(null)
+  const [governance, setGovernance] = useState<PoolAdminGovernanceMetrics | null>(null)
   const [loadingSummary, setLoadingSummary] = useState(false)
   const [loadingCharts, setLoadingCharts] = useState(false)
-  const [loadingPool, setLoadingPool] = useState(false)
+  const [loadingFinancial, setLoadingFinancial] = useState(false)
+  const [loadingCash, setLoadingCash] = useState(false)
+  const [loadingTrust, setLoadingTrust] = useState(false)
+  const [loadingOperations, setLoadingOperations] = useState(false)
+  const [loadingCapacity, setLoadingCapacity] = useState(false)
+  const [loadingQuality, setLoadingQuality] = useState(false)
+  const [loadingEquity, setLoadingEquity] = useState(false)
+  const [loadingAdminFinancial, setLoadingAdminFinancial] = useState(false)
+  const [loadingGovernance, setLoadingGovernance] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const cancelLoadRef = useRef<(() => void) | undefined>(undefined)
 
-  const poolId = useMemo(() => {
+  const businessPoolId = useMemo(() => {
     const business = businesses.find((b) => b.id === selectedBusinessId)
     return business?.pool_id ?? null
   }, [businesses, selectedBusinessId])
 
-  const business = useMemo(
-    () => mergeBusinessMetrics(businessSummary, businessCharts),
-    [businessCharts, businessSummary],
+  const operational = useMemo(
+    () => mergeBusinessOperational(operationalSummary, operationalCharts),
+    [operationalCharts, operationalSummary],
   )
 
-  const loading = loadingSummary || loadingCharts || loadingPool
+  const refreshing =
+    loadingSummary ||
+    loadingCharts ||
+    loadingFinancial ||
+    loadingCash ||
+    loadingTrust ||
+    loadingOperations ||
+    loadingCapacity ||
+    loadingQuality ||
+    loadingEquity ||
+    loadingAdminFinancial ||
+    loadingGovernance
 
   useEffect(() => {
     setPeriod(getStoredMetricsPeriod())
   }, [])
 
-  const loadMetrics = useCallback(() => {
-    cancelLoadRef.current?.()
+  useEffect(() => {
+    if (role !== "admin") return
+    void (async () => {
+      const res = await authFetch("/api/pools")
+      if (!res.ok) return
+      const pools: { id: number; name: string }[] = await res.json()
+      const options = pools.map((pool) => ({
+        id: pool.id,
+        name: pool.name ?? `Pool #${pool.id}`,
+      }))
+      setAdminPools(options)
+      setSelectedPoolId((prev) => {
+        const stored = getStoredMetricsPoolId()
+        if (stored != null && options.some((p) => p.id === stored)) return stored
+        if (prev != null && options.some((p) => p.id === prev)) return prev
+        return options[0]?.id ?? null
+      })
+    })()
+  }, [authFetch, role])
 
-    if (poolId == null || selectedBusinessId <= 0) {
-      setPeriodInfo(null)
-      setBusinessSummary(null)
-      setBusinessCharts(null)
-      setPoolMetrics(null)
+  const resetBusinessState = () => {
+    setPeriodInfo(null)
+    setOperationalSummary(null)
+    setOperationalCharts(null)
+    setFinancial(null)
+    setCash(null)
+    setTrust(null)
+  }
+
+  const resetAdminState = () => {
+    setPeriodInfo(null)
+    setOperations(null)
+    setCapacity(null)
+    setQuality(null)
+    setEquity(null)
+    setAdminFinancial(null)
+    setGovernance(null)
+  }
+
+  const loadBusinessMetrics = useCallback(() => {
+    if (businessPoolId == null || selectedBusinessId <= 0) {
+      resetBusinessState()
       setLoadingSummary(false)
       setLoadingCharts(false)
-      setLoadingPool(false)
+      setLoadingFinancial(false)
+      setLoadingCash(false)
+      setLoadingTrust(false)
       setError(null)
       return () => undefined
     }
 
-    setPeriodInfo(null)
-    setBusinessSummary(null)
-    setBusinessCharts(null)
-    setPoolMetrics(null)
+    resetBusinessState()
     setLoadingSummary(true)
     setLoadingCharts(true)
-    setLoadingPool(true)
+    setLoadingFinancial(true)
+    setLoadingCash(true)
+    setLoadingTrust(true)
     setError(null)
 
-    const cancel = loadPoolMetricsProgressive(authFetch, poolId, selectedBusinessId, period, {
-      onPeriod: (data) => {
-        flushSync(() => setPeriodInfo(data))
-      },
-      onSummary: (data) => {
-        flushSync(() => {
-          setBusinessSummary(data)
+    const cancel = loadBusinessMetricsProgressive(
+      authFetch,
+      businessPoolId,
+      selectedBusinessId,
+      period,
+      {
+        onPeriod: (data) => flushSync(() => setPeriodInfo(data)),
+        onSummary: (data) =>
+          flushSync(() => {
+            setOperationalSummary(data)
+            setLoadingSummary(false)
+          }),
+        onCharts: (data) =>
+          flushSync(() => {
+            setOperationalCharts(data)
+            setLoadingCharts(false)
+          }),
+        onFinancial: (data) =>
+          flushSync(() => {
+            setFinancial(data)
+            setLoadingFinancial(false)
+          }),
+        onCash: (data) =>
+          flushSync(() => {
+            setCash(data)
+            setLoadingCash(false)
+          }),
+        onTrust: (data) =>
+          flushSync(() => {
+            setTrust(data)
+            setLoadingTrust(false)
+          }),
+        onError: (message) => {
+          setError(message)
           setLoadingSummary(false)
-        })
-      },
-      onCharts: (data) => {
-        flushSync(() => {
-          setBusinessCharts(data)
           setLoadingCharts(false)
-        })
+          setLoadingFinancial(false)
+          setLoadingCash(false)
+          setLoadingTrust(false)
+        },
       },
-      onPool: (data) => {
+    )
+    return cancel
+  }, [authFetch, businessPoolId, period, selectedBusinessId])
+
+  const loadAdminMetrics = useCallback(() => {
+    if (selectedPoolId == null) {
+      resetAdminState()
+      setLoadingOperations(false)
+      setLoadingCapacity(false)
+      setLoadingQuality(false)
+      setLoadingEquity(false)
+      setLoadingAdminFinancial(false)
+      setLoadingGovernance(false)
+      setError(null)
+      return () => undefined
+    }
+
+    resetAdminState()
+    setLoadingOperations(true)
+    setLoadingCapacity(true)
+    setLoadingQuality(true)
+    setLoadingEquity(true)
+    setLoadingAdminFinancial(true)
+    setLoadingGovernance(true)
+    setError(null)
+
+    const cancel = loadAdminMetricsProgressive(authFetch, selectedPoolId, period, {
+      onPeriod: (data) => flushSync(() => setPeriodInfo(data)),
+      onOperations: (data) =>
         flushSync(() => {
-          setPoolMetrics(data)
-          setLoadingPool(false)
-        })
-      },
+          setOperations(data)
+          setLoadingOperations(false)
+        }),
+      onCapacity: (data) =>
+        flushSync(() => {
+          setCapacity(data)
+          setLoadingCapacity(false)
+        }),
+      onQuality: (data) =>
+        flushSync(() => {
+          setQuality(data)
+          setLoadingQuality(false)
+        }),
+      onEquity: (data) =>
+        flushSync(() => {
+          setEquity(data)
+          setLoadingEquity(false)
+        }),
+      onFinancial: (data) =>
+        flushSync(() => {
+          setAdminFinancial(data)
+          setLoadingAdminFinancial(false)
+        }),
+      onGovernance: (data) =>
+        flushSync(() => {
+          setGovernance(data)
+          setLoadingGovernance(false)
+        }),
       onError: (message) => {
         setError(message)
-        setLoadingSummary(false)
-        setLoadingCharts(false)
-        setLoadingPool(false)
+        setLoadingOperations(false)
+        setLoadingCapacity(false)
+        setLoadingQuality(false)
+        setLoadingEquity(false)
+        setLoadingAdminFinancial(false)
+        setLoadingGovernance(false)
       },
     })
-    cancelLoadRef.current = cancel
     return cancel
-  }, [authFetch, period, poolId, selectedBusinessId])
+  }, [authFetch, period, selectedPoolId])
 
   useEffect(() => {
-    cancelLoadRef.current = loadMetrics()
+    cancelLoadRef.current?.()
+    cancelLoadRef.current = role === "admin" ? loadAdminMetrics() : loadBusinessMetrics()
     return () => {
       cancelLoadRef.current?.()
     }
-  }, [loadMetrics])
+  }, [loadAdminMetrics, loadBusinessMetrics, role])
 
   const handlePeriodChange = (next: MetricsPeriod) => {
     setPeriod(next)
     setStoredMetricsPeriod(next)
   }
+
+  const handlePoolChange = (poolId: number) => {
+    setSelectedPoolId(poolId)
+    setStoredMetricsPoolId(poolId)
+  }
+
+  const selectedAdminPool = useMemo(
+    () => adminPools.find((pool) => pool.id === selectedPoolId) ?? null,
+    [adminPools, selectedPoolId],
+  )
 
   if (shellLoading) {
     return (
@@ -140,26 +309,60 @@ export default function MetricasPage() {
       selectedBusinessId={selectedBusinessId}
       onBusinessChange={setSelectedBusinessId}
       onSignOut={handleSignOut}
-      maxWidth="6xl"
+      maxWidth={role === "admin" ? "7xl" : "6xl"}
+      role={role}
     >
-      <PoolMetricsDashboard
-        business={business}
-        businessSummary={businessSummary}
-        businessCharts={businessCharts}
-        pool={poolMetrics}
-        periodInfo={periodInfo}
-        loading={loading}
-        loadingSummary={loadingSummary}
-        loadingCharts={loadingCharts}
-        loadingPool={loadingPool}
-        error={error}
-        period={period}
-        onPeriodChange={handlePeriodChange}
-        onRefresh={() => {
-          cancelLoadRef.current = loadMetrics()
-        }}
-        poolId={poolId}
-      />
+      {role === "admin" ? (
+        <AdminPoolMetricsDashboard
+          pools={adminPools}
+          selectedPoolId={selectedPoolId}
+          onPoolChange={handlePoolChange}
+          poolName={selectedAdminPool?.name ?? null}
+          operations={operations}
+          capacity={capacity}
+          quality={quality}
+          equity={equity}
+          financial={adminFinancial}
+          governance={governance}
+          periodInfo={periodInfo}
+          loadingOperations={loadingOperations}
+          loadingCapacity={loadingCapacity}
+          loadingQuality={loadingQuality}
+          loadingEquity={loadingEquity}
+          loadingFinancial={loadingAdminFinancial}
+          loadingGovernance={loadingGovernance}
+          error={error}
+          period={period}
+          onPeriodChange={handlePeriodChange}
+          onRefresh={() => {
+            cancelLoadRef.current = loadAdminMetrics()
+          }}
+          refreshing={refreshing}
+        />
+      ) : (
+        <BusinessMetricsDashboard
+          operational={operational}
+          operationalSummary={operationalSummary}
+          operationalCharts={operationalCharts}
+          financial={financial}
+          cash={cash}
+          trust={trust}
+          periodInfo={periodInfo}
+          loadingSummary={loadingSummary}
+          loadingCharts={loadingCharts}
+          loadingFinancial={loadingFinancial}
+          loadingCash={loadingCash}
+          loadingTrust={loadingTrust}
+          error={error}
+          period={period}
+          onPeriodChange={handlePeriodChange}
+          onRefresh={() => {
+            cancelLoadRef.current = loadBusinessMetrics()
+          }}
+          refreshing={refreshing}
+          poolId={businessPoolId}
+        />
+      )}
     </CommercePageFrame>
   )
 }

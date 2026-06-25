@@ -2,13 +2,22 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Agregar la pantalla web `/metricas` con KPIs de rendimiento operativo del comercio y salud del pool cooperativo, sin duplicar Operaciones, Historial ni Liquidaciones.
+**Goal:** Pantalla `/metricas` con **dos vistas por rol**: comercio (operación, costo, efectivo, resumen del servicio) y admin del pool (tabs Operación | Capacidad | Socios | Dinero | Gobierno). Carga progresiva por `part` en endpoints dedicados.
 
-**Architecture:** Un endpoint agregado en el backend (`GET /api/pools/{poolId}/metrics`) calcula todas las métricas del período en una sola corrida SQL/JPQL. La web consume ese DTO, muestra KPIs + 2 gráficos (MVP) con `recharts` y el shell existente (`CommercePageFrame`, `useCommerceAppShell`). Autorización vía `@poolAuthz.canViewPoolRoster` + validación de que `business_id` pertenece al usuario.
+**Architecture (2026-06):** Endpoints separados `GET .../metrics/business` y `GET .../metrics/admin`. Comercio ya no ve “Salud del pool”. Admin elige pool (persistido en `metricas-preferences`). Legacy `GET .../metrics` se mantiene temporalmente.
 
 **Tech Stack:** Spring Boot (API), JPQL/native queries, JUnit integration tests, Next.js App Router, Tailwind, shadcn/ui, recharts (`web/components/ui/chart.tsx`).
 
-**Alcance acordado:**
+**Alcance dual-role:**
+
+| Rol | UI | API |
+|-----|-----|-----|
+| Comercio | Scroll + secciones (costo/efectivo colapsables en mobile) | `part=summary\|charts\|financial\|cash\|trust` |
+| Admin | Tabs + selector pool | `part=operations\|capacity\|quality\|equity\|financial\|governance` |
+
+Ver `specs/025-metricas-pool-pantalla.md` para contratos completos.
+
+**Alcance original (comercio):**
 
 | Incluye | Excluye (ya existe) |
 |---------|---------------------|

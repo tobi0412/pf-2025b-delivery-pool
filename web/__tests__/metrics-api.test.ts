@@ -1,5 +1,6 @@
 import { vi } from 'vitest'
 import {
+  fetchBusinessMetricsPart,
   fetchPoolMetrics,
   fetchPoolMetricsPart,
   formatDelta,
@@ -7,6 +8,7 @@ import {
   formatMoney,
   formatPct,
   formatPeriodRange,
+  mergeBusinessOperational,
   WEEKDAY_LABELS,
 } from '@/lib/metrics-api'
 
@@ -52,6 +54,27 @@ describe('fetchPoolMetrics', () => {
     const data = await fetchPoolMetrics(authFetch, 1, 2, 'liquidation', 99)
     expect(data.period.type).toBe('liquidation')
     expect(authFetch.mock.calls[0][0]).toContain('liquidation_id=99')
+  })
+
+  it('fetch business part financial', async () => {
+    authFetch.mockResolvedValue(
+      new Response(JSON.stringify({ period: { type: '7d' }, financial: { business_id: 2 } }), {
+        status: 200,
+      }),
+    )
+    const data = await fetchBusinessMetricsPart(authFetch, 1, 2, '7d', 'financial')
+    expect(data.financial?.business_id).toBe(2)
+    expect(authFetch.mock.calls[0][0]).toContain('/metrics/business')
+    expect(authFetch.mock.calls[0][0]).toContain('part=financial')
+  })
+
+  it('mergeBusinessOperational combina summary y charts', () => {
+    const merged = mergeBusinessOperational(
+      { delivered_count: 3, cancelled_count: 1 } as never,
+      { avg_assignment_minutes: 5 } as never,
+    )
+    expect(merged?.delivered_count).toBe(3)
+    expect(merged?.avg_assignment_minutes).toBe(5)
   })
 
   it('fetch part summary incluye query param', async () => {

@@ -27,5 +27,8 @@ public record BusinessOperationalMetricsDTO(
     @JsonProperty("distance_buckets") List<DistanceBucketCountDTO> distanceBuckets,
     @JsonProperty("previous_delivered_count") Long previousDeliveredCount,
     @JsonProperty("previous_success_rate") Double previousSuccessRate,
-    @JsonProperty("previous_avg_total_delivery_minutes") Double previousAvgTotalDeliveryMinutes
+    @JsonProperty("previous_avg_total_delivery_minutes") Double previousAvgTotalDeliveryMinutes,
+    @JsonProperty("cancelled_before_assignment_count") long cancelledBeforeAssignmentCount,
+    @JsonProperty("cancelled_after_assignment_count") long cancelledAfterAssignmentCount,
+    @JsonProperty("peak_hour_coverage_pct") Double peakHourCoveragePct
 ) {}

@@ -16,6 +16,7 @@ const COMMERCE_NAV_ITEMS = [
 ] as const
 
 const ADMIN_NAV_ITEMS = [
+  { href: "/metricas", label: "Métricas", icon: BarChart3 },
   { href: "/pools", label: "Pools", icon: Users },
   { href: "/liquidaciones", label: "Liquidaciones", icon: ClipboardList },
   { href: "/profile", label: "Perfil", icon: UserCircle },
