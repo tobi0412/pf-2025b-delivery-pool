@@ -1,7 +1,9 @@
 package ar.edu.itba.backend.model.mapper;
 
 import ar.edu.itba.backend.model.Business;
+import ar.edu.itba.backend.model.IncidentCode;
 import ar.edu.itba.backend.model.Order;
+import ar.edu.itba.backend.model.OrderIncident;
 import ar.edu.itba.backend.model.OrderStatus;
 import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.model.Rider;
@@ -86,5 +88,33 @@ class OrderDTOMapperTest {
         var dto = OrderDTOMapper.map(order);
         assertNull(dto.rider());
         assertEquals("Solo", dto.business().name());
+    }
+
+    @Test
+    void map_includesIncidentFieldsWhenProvided() {
+        Business business = new Business("Café", "cafe@test.local", "111", "Av 1");
+        business.setId(1L);
+
+        Order order = new Order();
+        order.setId(2L);
+        order.setDescription("Cancelado");
+        order.setDestinationAddress("Dest");
+        order.setStatus(OrderStatus.CANCELLED);
+        order.setBusiness(business);
+        order.setAmount(BigDecimal.TEN);
+        order.setCreationDate(LocalDateTime.now());
+        order.setNotes("");
+        order.setClientPhone("1");
+        order.setPaymentMethod("CASH");
+
+        OrderIncident incident = new OrderIncident();
+        incident.setCode(IncidentCode.CLIENT_ABSENT);
+        incident.setNotes("Cliente no atiende");
+
+        var dto = OrderDTOMapper.map(order, incident);
+
+        assertEquals("CLIENT_ABSENT", dto.incidentCode());
+        assertEquals("Cliente ausente", dto.incidentLabel());
+        assertEquals("Cliente no atiende", dto.incidentNotes());
     }
 }

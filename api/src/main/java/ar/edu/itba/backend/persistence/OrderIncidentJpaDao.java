@@ -6,7 +6,11 @@ import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 @Repository
 public class OrderIncidentJpaDao {
@@ -17,6 +21,43 @@ public class OrderIncidentJpaDao {
     public OrderIncident save(OrderIncident incident) {
         em.persist(incident);
         return incident;
+    }
+
+    public Optional<OrderIncident> findLatestByOrderId(long orderId) {
+        List<OrderIncident> list = em.createQuery(
+                """
+                SELECT i FROM OrderIncident i
+                WHERE i.order.id = :orderId
+                ORDER BY i.createdAt DESC, i.id DESC
+                """,
+                OrderIncident.class
+            )
+            .setParameter("orderId", orderId)
+            .setMaxResults(1)
+            .getResultList();
+        return list.isEmpty() ? Optional.empty() : Optional.of(list.get(0));
+    }
+
+    public Map<Long, OrderIncident> findLatestByOrderIds(Collection<Long> orderIds) {
+        if (orderIds == null || orderIds.isEmpty()) {
+            return Map.of();
+        }
+        List<OrderIncident> list = em.createQuery(
+                """
+                SELECT i FROM OrderIncident i
+                WHERE i.order.id IN :ids
+                ORDER BY i.order.id, i.createdAt DESC, i.id DESC
+                """,
+                OrderIncident.class
+            )
+            .setParameter("ids", orderIds)
+            .getResultList();
+        Map<Long, OrderIncident> latestByOrder = new LinkedHashMap<>();
+        for (OrderIncident incident : list) {
+            long orderId = incident.getOrder().getId();
+            latestByOrder.putIfAbsent(orderId, incident);
+        }
+        return latestByOrder;
     }
 
     public boolean existsForOrder(long orderId) {

@@ -50,7 +50,16 @@ public record OrderDTO(
     String paymentMethod,
 
     @JsonProperty("geocode_failed")
-    Boolean geocodeFailed
+    Boolean geocodeFailed,
+
+    @JsonProperty("incident_code")
+    String incidentCode,
+
+    @JsonProperty("incident_label")
+    String incidentLabel,
+
+    @JsonProperty("incident_notes")
+    String incidentNotes
 ) {
     // DTO interno para Rider (solo id y name)
     public record RiderDTO(

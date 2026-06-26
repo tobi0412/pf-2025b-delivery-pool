@@ -124,6 +124,7 @@ export function OperationsDashboard({
 }: OperationsDashboardProps) {
   const [mapOpen, setMapOpen] = useState(false)
   const [planningDiagnostics, setPlanningDiagnostics] = useState<PlanningDiagnostics | null>(null)
+  const [planningDiagnosticsLoaded, setPlanningDiagnosticsLoaded] = useState(false)
   const [planningRetrying, setPlanningRetrying] = useState(false)
   const sorted = sortActiveOrders(orders)
   const pendingCount = orders.filter((o) => o.status === "PENDING").length
@@ -132,8 +133,10 @@ export function OperationsDashboard({
   const loadPlanningDiagnostics = useCallback(async () => {
     if (poolId == null || readyCount === 0) {
       setPlanningDiagnostics(null)
+      setPlanningDiagnosticsLoaded(false)
       return
     }
+    setPlanningDiagnosticsLoaded(false)
     try {
       const res = await authApiFetch(`/api/pools/${poolId}/planning/diagnostics`)
       if (!res.ok) {
@@ -144,6 +147,8 @@ export function OperationsDashboard({
       setPlanningDiagnostics(body)
     } catch {
       setPlanningDiagnostics(null)
+    } finally {
+      setPlanningDiagnosticsLoaded(true)
     }
   }, [authApiFetch, poolId, readyCount])
 
@@ -229,6 +234,38 @@ export function OperationsDashboard({
                       Repartidores en pool: {planningDiagnostics.riders_in_pool} · en turno:{" "}
                       {planningDiagnostics.riders_on_shift} · con GPS:{" "}
                       {planningDiagnostics.riders_plannable}
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="shrink-0 border-amber-400/60 bg-background/80 text-sm font-semibold"
+                    disabled={planningRetrying}
+                    onClick={() => void handleRetryPlanning()}
+                  >
+                    <RefreshCw className={cn("mr-1.5 h-3.5 w-3.5", planningRetrying && "animate-spin")} />
+                    {planningRetrying ? "Asignando…" : "Reintentar asignación"}
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+
+            {readyCount > 0 &&
+            poolId != null &&
+            planningDiagnosticsLoaded &&
+            !planningDiagnostics ? (
+              <div className="mx-5 mt-4 flex shrink-0 flex-col gap-3 rounded-xl border border-amber-300/50 bg-amber-50/80 px-4 py-3 dark:border-amber-500/30 dark:bg-amber-950/20 sm:mx-6">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 space-y-1">
+                    <p className="text-sm font-semibold text-amber-950 dark:text-amber-100">
+                      {readyCount === 1
+                        ? "1 pedido listo sin repartidor asignado"
+                        : `${readyCount} pedidos listos sin repartidor asignado`}
+                    </p>
+                    <p className="text-sm text-amber-900/90 dark:text-amber-100/90">
+                      Todavía no hay motos disponibles o el sistema no pudo calcular la asignación.
+                      Revisá que haya repartidores en turno con GPS activo.
                     </p>
                   </div>
                   <Button

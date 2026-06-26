@@ -24,6 +24,7 @@ export type ActiveOrder = {
   client_phone?: string
   estimated_ready_time?: string | null
   payment_method?: string
+  geocode_failed?: boolean | null
 }
 
 const ACTIVE: OrderStatus[] = ["PENDING", "READY", "ASSIGNED", "IN_TRAVEL"]

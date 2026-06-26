@@ -9,10 +9,12 @@ import ar.edu.itba.backend.exception.NotFoundException;
 import ar.edu.itba.backend.planning.config.PlanningProperties;
 import ar.edu.itba.backend.model.Business;
 import ar.edu.itba.backend.model.Order;
+import ar.edu.itba.backend.model.OrderIncident;
 import ar.edu.itba.backend.model.OrderStatus;
 import ar.edu.itba.backend.model.Rider;
 import ar.edu.itba.backend.time.EstimatedReadyTimeUtc;
 import ar.edu.itba.backend.persistence.BusinessJpaDao;
+import ar.edu.itba.backend.persistence.OrderIncidentJpaDao;
 import ar.edu.itba.backend.persistence.OrderJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
 import ar.edu.itba.backend.security.AuthUserIds;
@@ -25,6 +27,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Transactional
@@ -34,6 +37,7 @@ public class OrderService {
     private static final int MAX_PAGE_SIZE = 50;
 
     private final OrderJpaDao orderDao;
+    private final OrderIncidentJpaDao orderIncidentDao;
     private final BusinessJpaDao businessJpaDao;
     private final RiderJpaDao riderJpaDao;
     private final PaymentService paymentService;
@@ -52,6 +56,7 @@ public class OrderService {
 
     public OrderService(
         OrderJpaDao orderDao,
+        OrderIncidentJpaDao orderIncidentDao,
         BusinessJpaDao businessJpaDao,
         RiderJpaDao riderJpaDao,
         PaymentService paymentService,
@@ -69,6 +74,7 @@ public class OrderService {
         PoolAuthorization poolAuthorization
     ) {
         this.orderDao = orderDao;
+        this.orderIncidentDao = orderIncidentDao;
         this.businessJpaDao = businessJpaDao;
         this.riderJpaDao = riderJpaDao;
         this.paymentService = paymentService;
@@ -116,8 +122,35 @@ public class OrderService {
 
         long total = result.total() != null ? result.total() : 0L;
         int totalPages = total == 0 ? 0 : (int) Math.ceil((double) total / pageSize);
-        List<OrderDTO> content = result.orders().stream().map(OrderDTOMapper::map).toList();
+        List<OrderDTO> content = toOrderDtos(result.orders());
         return new OrderPageDTO(content, total, page, pageSize, totalPages);
+    }
+
+    @Transactional(readOnly = true)
+    public OrderDTO toOrderDto(Order order) {
+        if (order.getStatus() != OrderStatus.CANCELLED) {
+            return OrderDTOMapper.map(order);
+        }
+        return OrderDTOMapper.map(
+            order,
+            orderIncidentDao.findLatestByOrderId(order.getId()).orElse(null)
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public List<OrderDTO> toOrderDtos(List<Order> orders) {
+        if (orders.isEmpty()) {
+            return List.of();
+        }
+        List<Long> cancelledOrderIds = orders.stream()
+            .filter(order -> order.getStatus() == OrderStatus.CANCELLED)
+            .map(Order::getId)
+            .toList();
+        Map<Long, OrderIncident> incidentsByOrder =
+            orderIncidentDao.findLatestByOrderIds(cancelledOrderIds);
+        return orders.stream()
+            .map(order -> OrderDTOMapper.map(order, incidentsByOrder.get(order.getId())))
+            .toList();
     }
 
     private static OrderPageDTO emptyPage(int page, int size) {

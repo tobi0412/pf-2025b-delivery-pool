@@ -116,6 +116,15 @@ function OrderCard({
             ) : null}
           </div>
 
+          {order.geocode_failed &&
+          (order.status === "PENDING" || order.status === "READY") ? (
+            <p className="flex items-start gap-1.5 rounded-md border border-amber-300/50 bg-amber-50/70 px-2.5 py-1.5 text-xs text-amber-950 dark:border-amber-500/30 dark:bg-amber-950/25 dark:text-amber-100">
+              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              No pudimos ubicar la dirección en el mapa. La asignación puede demorar hasta que se
+              confirme la ubicación.
+            </p>
+          ) : null}
+
           {order.notes ? (
             <p className="text-xs leading-relaxed text-muted-foreground">{order.notes}</p>
           ) : null}

@@ -114,6 +114,7 @@ function PoolsPageContent() {
     Record<number, { token: string; expires_at: string } | null>
   >({})
   const [leaveBizChoiceByPool, setLeaveBizChoiceByPool] = useState<Record<number, number | "">>({})
+  const [inviteNotice, setInviteNotice] = useState<string | null>(null)
   const [removalTarget, setRemovalTarget] = useState<{
     poolId: number
     kind: "rider" | "business"
@@ -288,11 +289,19 @@ function PoolsPageContent() {
     }
   }
 
-  const handleGenerateInvite = async (poolId: number) => {
+  const handleGenerateInvite = async (poolId: number, recipientEmail?: string) => {
     setBusy(true)
     setError(null)
+    setInviteNotice(null)
     try {
-      const res = await authFetch(`/api/pools/${poolId}/invitations`, { method: "POST" })
+      const params = new URLSearchParams()
+      const trimmedEmail = recipientEmail?.trim()
+      if (trimmedEmail) params.set("recipient_email", trimmedEmail)
+      const query = params.toString()
+      const res = await authFetch(
+        `/api/pools/${poolId}/invitations${query ? `?${query}` : ""}`,
+        { method: "POST" },
+      )
       if (!res.ok) {
         setError(await res.text())
         return
@@ -307,6 +316,11 @@ function PoolsPageContent() {
           invitee_type: data.invitee_type ?? "BUSINESS",
         },
       }))
+      if (trimmedEmail) {
+        setInviteNotice(
+          `Invitación enviada por email a ${trimmedEmail}. También podés copiar el enlace abajo.`,
+        )
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error")
     } finally {
@@ -314,11 +328,15 @@ function PoolsPageContent() {
     }
   }
 
-  const handleGenerateRiderInvite = async (poolId: number) => {
+  const handleGenerateRiderInvite = async (poolId: number, recipientEmail?: string) => {
     setBusy(true)
     setError(null)
+    setInviteNotice(null)
     try {
-      const res = await authFetch(`/api/pools/${poolId}/invitations?invitee_type=RIDER`, {
+      const params = new URLSearchParams({ invitee_type: "RIDER" })
+      const trimmedEmail = recipientEmail?.trim()
+      if (trimmedEmail) params.set("recipient_email", trimmedEmail)
+      const res = await authFetch(`/api/pools/${poolId}/invitations?${params.toString()}`, {
         method: "POST",
       })
       if (!res.ok) {
@@ -330,6 +348,11 @@ function PoolsPageContent() {
         ...prev,
         [poolId]: { token: data.token, expires_at: data.expires_at },
       }))
+      if (trimmedEmail) {
+        setInviteNotice(
+          `Invitación móvil enviada por email a ${trimmedEmail}. También podés copiar el enlace abajo.`,
+        )
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error")
     } finally {
@@ -603,8 +626,9 @@ function PoolsPageContent() {
                 onLeaveBizChoiceChange={(businessId) =>
                   setLeaveBizChoiceByPool((prev) => ({ ...prev, [activePoolId]: businessId }))
                 }
-                onGenerateInvite={() => void handleGenerateInvite(activePoolId)}
-                onGenerateRiderInvite={() => void handleGenerateRiderInvite(activePoolId)}
+                onGenerateInvite={(email) => void handleGenerateInvite(activePoolId, email)}
+                onGenerateRiderInvite={(email) => void handleGenerateRiderInvite(activePoolId, email)}
+                inviteNotice={inviteNotice}
                 onRemoveFromPool={(kind, memberId) =>
                   setRemovalTarget({ poolId: activePoolId, kind, memberId })
                 }

@@ -53,9 +53,7 @@ public class OrderController {
         var filter = authService.buildOrderAccessFilter(authentication);
         List<Order> orders = orderService.getOrders(status, businessId, riderId, filter);
 
-        List<OrderDTO> response = orders.stream()
-            .map(OrderDTOMapper::map)
-            .toList();
+        List<OrderDTO> response = orderService.toOrderDtos(orders);
         return ResponseEntity.ok(response);
     }
 
@@ -93,9 +91,7 @@ public class OrderController {
         var filter = authService.buildOrderAccessFilter(authentication);
         var pending = orderService.getPendingOrders(filter);
 
-        var response = pending.stream()
-            .map(OrderDTOMapper::map)
-            .toList();
+        var response = orderService.toOrderDtos(pending);
         return ResponseEntity.ok(response);
     }
 
@@ -108,7 +104,7 @@ public class OrderController {
         var order = orderService.getOrder(id, authentication);
 
         return ResponseEntity.ok(
-            OrderDTOMapper.map(order)
+            orderService.toOrderDto(order)
         );
     }
 

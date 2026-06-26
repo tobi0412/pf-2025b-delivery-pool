@@ -3,12 +3,17 @@ package ar.edu.itba.backend.model.mapper;
 import ar.edu.itba.backend.dto.BusinessDTO;
 import ar.edu.itba.backend.dto.OrderDTO;
 import ar.edu.itba.backend.model.Order;
+import ar.edu.itba.backend.model.OrderIncident;
 import ar.edu.itba.backend.time.EstimatedReadyTimeUtc;
 import ar.edu.itba.backend.util.DisplayNames;
 
 public class OrderDTOMapper {
 
-    public static OrderDTO map(Order order){
+    public static OrderDTO map(Order order) {
+        return map(order, null);
+    }
+
+    public static OrderDTO map(Order order, OrderIncident incident) {
         // Mapear Business usando BusinessDTOMapper
         BusinessDTO businessDTO = BusinessDTOMapper.map(order.getBusiness());
         
@@ -38,7 +43,10 @@ public class OrderDTOMapper {
             order.getClientPhone(),
             EstimatedReadyTimeUtc.toInstant(order.getEstimatedReadyTime()),
             order.getPaymentMethod(),
-            order.getGeocodeFailed()
+            order.getGeocodeFailed(),
+            incident != null ? incident.getCode().name() : null,
+            incident != null ? incident.getCode().displayName() : null,
+            incident != null ? incident.getNotes() : null
         );
     }
 }

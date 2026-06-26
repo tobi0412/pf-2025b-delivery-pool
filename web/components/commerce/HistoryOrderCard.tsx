@@ -1,6 +1,6 @@
 "use client"
 
-import { MapPin, Package, Phone, Store, Truck } from "lucide-react"
+import { MapPin, Package, Phone, Store, Truck, AlertTriangle } from "lucide-react"
 import {
   formatOrderCurrency,
   formatOrderDate,
@@ -23,6 +23,9 @@ export type HistoryOrder = {
   notes: string | null
   client_phone?: string
   payment_method?: string
+  incident_code?: string | null
+  incident_label?: string | null
+  incident_notes?: string | null
 }
 
 const statusAccent: Partial<Record<OrderStatus, string>> = {
@@ -104,6 +107,18 @@ export function HistoryOrderCard({ order, showBusiness }: Props) {
             <p className="rounded-md bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground line-clamp-2">
               {order.notes}
             </p>
+          ) : null}
+
+          {order.status === "CANCELLED" && (order.incident_label || order.incident_code) ? (
+            <div className="rounded-md border border-red-200/80 bg-red-50/60 px-2.5 py-2 text-xs dark:border-red-500/30 dark:bg-red-950/20">
+              <p className="flex items-center gap-1.5 font-semibold text-red-800 dark:text-red-200">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                Cancelado por incidencia: {order.incident_label ?? order.incident_code}
+              </p>
+              {order.incident_notes ? (
+                <p className="mt-1 text-red-700/90 dark:text-red-200/80">{order.incident_notes}</p>
+              ) : null}
+            </div>
           ) : null}
         </div>
 

@@ -5,6 +5,7 @@ import Link from "next/link"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import {
@@ -137,8 +138,9 @@ type PoolWorkspaceProps = {
   authFetch: (path: string, init?: RequestInit) => Promise<Response>
   formatKm: (meters: number | null | undefined) => string
   onLeaveBizChoiceChange: (businessId: number | "") => void
-  onGenerateInvite: () => void
-  onGenerateRiderInvite: () => void
+  onGenerateInvite: (recipientEmail?: string) => void
+  onGenerateRiderInvite: (recipientEmail?: string) => void
+  inviteNotice?: string | null
   onRemoveFromPool: (kind: "rider" | "business", memberId: number) => void
   onLeavePool: () => void
   onCopyInviteLink: (token: string) => void
@@ -166,6 +168,7 @@ export default function PoolWorkspace({
   onLeaveBizChoiceChange,
   onGenerateInvite,
   onGenerateRiderInvite,
+  inviteNotice = null,
   onRemoveFromPool,
   onLeavePool,
   onCopyInviteLink,
@@ -176,6 +179,8 @@ export default function PoolWorkspace({
   const [activeTab, setActiveTab] = useState(() =>
     initialTab && (POOL_TABS as readonly string[]).includes(initialTab) ? initialTab : "resumen",
   )
+  const [businessInviteEmail, setBusinessInviteEmail] = useState("")
+  const [riderInviteEmail, setRiderInviteEmail] = useState("")
 
   useEffect(() => {
     if (initialTab && (POOL_TABS as readonly string[]).includes(initialTab)) {
@@ -485,28 +490,70 @@ export default function PoolWorkspace({
                   <PoolSectionTitle icon={Link2}>Invitar al pool</PoolSectionTitle>
                   <Separator />
                   <p className="text-sm text-muted-foreground">
-                    Generá enlaces de un solo uso para sumar comercios o repartidores.
+                    Generá enlaces de un solo uso para sumar comercios o repartidores. Podés enviar el
+                    enlace por email (opcional) o copiarlo manualmente.
                   </p>
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    <Button
-                      size="sm"
-                      className="gap-2 font-semibold shadow-md"
-                      disabled={busy}
-                      onClick={onGenerateInvite}
-                    >
-                      <Link2 className="h-4 w-4" />
-                      Invitación comercio
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="gap-2 font-medium"
-                      disabled={busy}
-                      onClick={onGenerateRiderInvite}
-                    >
-                      <UserCircle2 className="h-4 w-4" />
-                      Invitación repartidor
-                    </Button>
+                  {inviteNotice ? (
+                    <p className="rounded-lg border border-emerald-300/50 bg-emerald-50/80 px-3 py-2 text-sm text-emerald-950 dark:border-emerald-500/30 dark:bg-emerald-950/20 dark:text-emerald-100">
+                      {inviteNotice}
+                    </p>
+                  ) : null}
+                  <div className="grid gap-4 pt-1 sm:grid-cols-2">
+                    <div className="space-y-2 rounded-lg border border-border/60 bg-muted/20 p-3">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                        Comercio
+                      </p>
+                      <Input
+                        type="email"
+                        inputMode="email"
+                        autoComplete="email"
+                        placeholder="Email del comercio (opcional)"
+                        value={businessInviteEmail}
+                        disabled={busy}
+                        onChange={(e) => setBusinessInviteEmail(e.target.value)}
+                      />
+                      <Button
+                        size="sm"
+                        className="gap-2 font-semibold shadow-md"
+                        disabled={busy}
+                        onClick={() => {
+                          const email = businessInviteEmail.trim()
+                          onGenerateInvite(email || undefined)
+                          if (email) setBusinessInviteEmail("")
+                        }}
+                      >
+                        <Link2 className="h-4 w-4" />
+                        Generar invitación
+                      </Button>
+                    </div>
+                    <div className="space-y-2 rounded-lg border border-border/60 bg-muted/20 p-3">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                        Repartidor
+                      </p>
+                      <Input
+                        type="email"
+                        inputMode="email"
+                        autoComplete="email"
+                        placeholder="Email del repartidor (opcional)"
+                        value={riderInviteEmail}
+                        disabled={busy}
+                        onChange={(e) => setRiderInviteEmail(e.target.value)}
+                      />
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="gap-2 font-medium"
+                        disabled={busy}
+                        onClick={() => {
+                          const email = riderInviteEmail.trim()
+                          onGenerateRiderInvite(email || undefined)
+                          if (email) setRiderInviteEmail("")
+                        }}
+                      >
+                        <UserCircle2 className="h-4 w-4" />
+                        Generar invitación móvil
+                      </Button>
+                    </div>
                   </div>
                 </div>
 
