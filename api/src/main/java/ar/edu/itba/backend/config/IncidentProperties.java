@@ -8,6 +8,9 @@ public class IncidentProperties {
     private int addressCorrectionWindowMinutes = 5;
     private int merchantRemediationWindowMinutes = 10;
     private int clientAbsentMinWaitMinutes = 3;
+    private int merchantClosedConfirmWindowMinutes = 10;
+    private int merchantClosedProximityMeters = 80;
+    private java.math.BigDecimal falseMerchantClosedPenaltyAmount = new java.math.BigDecimal("500.00");
 
     public int getAddressCorrectionWindowMinutes() {
         return addressCorrectionWindowMinutes;
@@ -31,5 +34,29 @@ public class IncidentProperties {
 
     public void setClientAbsentMinWaitMinutes(int clientAbsentMinWaitMinutes) {
         this.clientAbsentMinWaitMinutes = clientAbsentMinWaitMinutes;
+    }
+
+    public int getMerchantClosedConfirmWindowMinutes() {
+        return merchantClosedConfirmWindowMinutes;
+    }
+
+    public void setMerchantClosedConfirmWindowMinutes(int merchantClosedConfirmWindowMinutes) {
+        this.merchantClosedConfirmWindowMinutes = merchantClosedConfirmWindowMinutes;
+    }
+
+    public int getMerchantClosedProximityMeters() {
+        return merchantClosedProximityMeters;
+    }
+
+    public void setMerchantClosedProximityMeters(int merchantClosedProximityMeters) {
+        this.merchantClosedProximityMeters = merchantClosedProximityMeters;
+    }
+
+    public java.math.BigDecimal getFalseMerchantClosedPenaltyAmount() {
+        return falseMerchantClosedPenaltyAmount;
+    }
+
+    public void setFalseMerchantClosedPenaltyAmount(java.math.BigDecimal falseMerchantClosedPenaltyAmount) {
+        this.falseMerchantClosedPenaltyAmount = falseMerchantClosedPenaltyAmount;
     }
 }

@@ -519,7 +519,8 @@ export default function PedidoMapView({ pedido, repartidorLocation }: PedidoMapV
           <WhatsAppContactButton
             phone={pedido.business.phone}
             message={riderBusinessWhatsAppMessage(pedido.business.name, [pedido.id])}
-            label="WhatsApp comercio"
+            label="Comercio"
+            compact
           />
         </View>
       ) : null}

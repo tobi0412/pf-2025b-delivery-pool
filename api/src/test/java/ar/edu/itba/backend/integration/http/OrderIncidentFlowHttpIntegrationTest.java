@@ -100,6 +100,19 @@ class OrderIncidentFlowHttpIntegrationTest {
     }
 
     @Test
+    void wrongAddress_beforePickup_rejected() throws Exception {
+        var scenario = prepareAssignedScenario();
+
+        mockMvc.perform(post("/api/orders/{id}/incidents", scenario.orderId())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"code": "WRONG_ADDRESS", "notes": "No aplica"}
+                    """)
+                .with(admin()))
+            .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void wrongAddress_inTravel_correctDestinationResumesTravel() throws Exception {
         var scenario = prepareInTravelScenario();
 
@@ -126,32 +139,57 @@ class OrderIncidentFlowHttpIntegrationTest {
     }
 
     @Test
-    void merchantClosed_assigned_cancelsImmediately() throws Exception {
+    void merchantClosed_assigned_waitsForMerchantConfirmation() throws Exception {
         var scenario = prepareAssignedScenario();
 
-        reportIncident(scenario.orderId(), "MERCHANT_CLOSED", "Local cerrado");
+        mockMvc.perform(post("/api/orders/{id}/incidents", scenario.orderId())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "code": "MERCHANT_CLOSED",
+                      "notes": "Local cerrado",
+                      "rider_latitude": -34.6027,
+                      "rider_longitude": -58.3806
+                    }
+                    """)
+                .with(admin()))
+            .andExpect(status().isOk());
 
         mockMvc.perform(get("/api/orders/{id}", scenario.orderId())
                 .with(admin()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("AWAITING_MERCHANT_CLOSED_CONFIRM"));
+    }
+
+    @Test
+    void merchantClosed_assigned_confirmClosedCancelsOrder() throws Exception {
+        var scenario = prepareAssignedScenario();
+
+        reportIncident(
+            scenario.orderId(),
+            "MERCHANT_CLOSED",
+            "Local cerrado",
+            PlanningIntegrationFixture.POOL_LAT + 0.001,
+            PlanningIntegrationFixture.POOL_LON + 0.001
+        );
+
+        mockMvc.perform(post("/api/orders/{id}/confirm-merchant-closed", scenario.orderId())
+                .with(business(scenario.businessId())))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("CANCELLED"));
     }
 
     @Test
-    void orderDamaged_assigned_confirmRemediationResumesAssigned() throws Exception {
+    void orderDamaged_assigned_rejectedBeforePickup() throws Exception {
         var scenario = prepareAssignedScenario();
 
-        reportIncident(scenario.orderId(), "ORDER_DAMAGED", "Bolsa rota");
-
-        mockMvc.perform(get("/api/orders/{id}", scenario.orderId())
+        mockMvc.perform(post("/api/orders/{id}/incidents", scenario.orderId())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"code": "ORDER_DAMAGED", "notes": "Bolsa rota"}
+                    """)
                 .with(admin()))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.status").value("AWAITING_MERCHANT_REMEDIATION"));
-
-        mockMvc.perform(post("/api/orders/{id}/confirm-remediation", scenario.orderId())
-                .with(business(scenario.businessId())))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.status").value("ASSIGNED"));
+            .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -260,11 +298,28 @@ class OrderIncidentFlowHttpIntegrationTest {
     }
 
     private void reportIncident(long orderId, String code, String notes) throws Exception {
+        reportIncident(orderId, code, notes, null, null);
+    }
+
+    private void reportIncident(
+        long orderId,
+        String code,
+        String notes,
+        Double riderLatitude,
+        Double riderLongitude
+    ) throws Exception {
+        String locationJson = riderLatitude != null && riderLongitude != null
+            ? """
+                ,
+                "rider_latitude": %s,
+                "rider_longitude": %s
+                """.formatted(riderLatitude, riderLongitude)
+            : "";
         mockMvc.perform(post("/api/orders/{id}/incidents", orderId)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                    {"code": "%s", "notes": "%s"}
-                    """.formatted(code, notes))
+                    {"code": "%s", "notes": "%s"%s}
+                    """.formatted(code, notes, locationJson))
                 .with(admin()))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.code").value(code));

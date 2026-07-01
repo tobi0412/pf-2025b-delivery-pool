@@ -243,6 +243,16 @@ export default function DeliveryPoolPanel() {
   useDeliveryRealtime(refetchActiveOrders)
 
   useEffect(() => {
+    if (!user) return
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void refetchActiveOrders()
+      }
+    }, 12_000)
+    return () => clearInterval(timer)
+  }, [user, refetchActiveOrders])
+
+  useEffect(() => {
     const onVisible = () => {
       if (document.visibilityState === "visible") {
         setSettlementsRefreshKey((k) => k + 1)
@@ -464,6 +474,7 @@ export default function DeliveryPoolPanel() {
             hasMultipleBusinesses={businesses.length > 1}
             poolId={selectedPoolId}
             apiBaseUrl={API_CONFIG.baseUrl}
+            geoapifyApiKey={GEOAPIFY_API_KEY}
             mapRefreshKey={mapRefreshKey}
             markingReadyOrderId={markingReadyOrderId}
             onMarkReady={(id) => void handleMarkReady(id)}

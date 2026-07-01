@@ -43,10 +43,10 @@ public final class OrderIncidentDTOMapper {
             case WRONG_ADDRESS -> status == OrderStatus.AWAITING_ADDRESS_FIX
                 ? "AWAIT_ADDRESS_FIX"
                 : (status == OrderStatus.RETURNING ? "RETURN_TO_MERCHANT" : "CANCEL_IMMEDIATE");
-            case MERCHANT_CLOSED -> "CANCEL_IMMEDIATE";
-            case ORDER_DAMAGED -> status == OrderStatus.AWAITING_MERCHANT_REMEDIATION
-                ? "AWAIT_MERCHANT_REMEDIATION"
-                : (status == OrderStatus.RETURNING ? "RETURN_TO_MERCHANT" : "CANCEL_IMMEDIATE");
+            case MERCHANT_CLOSED -> status == OrderStatus.AWAITING_MERCHANT_CLOSED_CONFIRM
+                ? "AWAIT_MERCHANT_CLOSED_CONFIRM"
+                : (status == OrderStatus.CANCELLED ? "CANCEL_IMMEDIATE" : null);
+            case ORDER_DAMAGED -> status == OrderStatus.RETURNING ? "RETURN_TO_MERCHANT" : "CANCEL_IMMEDIATE";
             case RIDER_EMERGENCY -> status == OrderStatus.READY
                 ? "REASSIGN_READY"
                 : (status == OrderStatus.RETURNING ? "RETURN_TO_MERCHANT" : null);

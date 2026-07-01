@@ -197,6 +197,10 @@ public class NotificationService {
         return web.trim().replaceAll("/$", "");
     }
 
+    public String webPanelUrl() {
+        return webBaseUrl();
+    }
+
     public void notifyPoolInvitationCreated(Pool pool, String token, PoolInviteeType inviteeType) {
         // Push no aplica hasta que el rider tenga token; el email lo envía EmailService.
         log.debug(

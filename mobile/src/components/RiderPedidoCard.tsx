@@ -1,8 +1,10 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Pressable } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import type { PedidoResponse, OrderStatusType } from '../types/pedido';
-import { OrderStatus, pedidoAmount } from '../types/pedido';
+import { OrderStatus, pedidoAmount, isRiderActiveStatus } from '../types/pedido';
+import {
+  riderAwaitingMerchantPanelBody,
+} from '../constants/incident-codes';
 import type { OrderSnapshot } from '../offline/types';
 import { canReportIncident } from '../offline/status-rank';
 import { riderUi } from '../theme/rider-ui';
@@ -123,8 +125,23 @@ export default function RiderPedidoCard({
         </TouchableOpacity>
       ) : null}
 
-      {status === OrderStatus.AWAITING_ADDRESS_FIX ? (
-        <Text style={styles.waitHint}>Esperá a que el comercio corrija la dirección.</Text>
+      {(status === OrderStatus.AWAITING_ADDRESS_FIX ||
+        status === OrderStatus.AWAITING_MERCHANT_REMEDIATION ||
+        status === OrderStatus.AWAITING_MERCHANT_CLOSED_CONFIRM) ? (
+        <View style={styles.waitPanel}>
+          <MaterialCommunityIcons
+            name={
+              status === OrderStatus.AWAITING_ADDRESS_FIX
+                ? 'map-marker-alert-outline'
+                : 'store-clock-outline'
+            }
+            size={18}
+            color="#92400e"
+          />
+          <Text style={styles.waitHint}>
+            {riderAwaitingMerchantPanelBody(status, item.business.name)}
+          </Text>
+        </View>
       ) : null}
 
       {canReportIncident(status) && onIncidencia ? (
@@ -159,7 +176,7 @@ const styles = StyleSheet.create({
   headerMain: { flex: 1, minWidth: 0 },
   business: { fontSize: 16, fontWeight: '800', color: riderUi.ink },
   orderId: { fontSize: 12, color: riderUi.inkMuted, marginTop: 2 },
-  badges: { alignItems: 'flex-end', gap: 6 },
+  badges: { alignItems: 'flex-end', gap: 6, maxWidth: 148 },
   syncChip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -216,10 +233,22 @@ const styles = StyleSheet.create({
     borderRadius: riderUi.radiusSm,
   },
   waitHint: {
-    marginTop: 8,
+    flex: 1,
     fontSize: 13,
-    color: riderUi.inkMuted,
+    color: '#92400e',
     lineHeight: 18,
+    fontWeight: '600',
+  },
+  waitPanel: {
+    marginTop: 8,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    backgroundColor: '#fffbeb',
+    padding: 10,
+    borderRadius: riderUi.radiusSm,
+    borderWidth: 1,
+    borderColor: '#fcd34d',
   },
   linkBtn: { marginTop: 8, alignItems: 'center', paddingVertical: 6 },
   linkBtnText: { fontSize: 13, color: riderUi.danger, fontWeight: '700' },

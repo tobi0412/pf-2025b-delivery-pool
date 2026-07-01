@@ -116,6 +116,14 @@ export function reconcileInvalidTransition(
     if (isTerminalStatus(serverOrder.status)) {
       return { action: 'ack', order: serverOrder };
     }
+    if (
+      serverOrder.status === 'AWAITING_ADDRESS_FIX' ||
+      serverOrder.status === 'AWAITING_MERCHANT_REMEDIATION' ||
+      serverOrder.status === 'AWAITING_MERCHANT_CLOSED_CONFIRM' ||
+      serverOrder.status === 'RETURNING'
+    ) {
+      return { action: 'ack', order: serverOrder };
+    }
   }
 
   return {

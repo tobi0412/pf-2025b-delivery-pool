@@ -34,7 +34,7 @@ const SECTIONS: {
   {
     id: "incidents",
     title: "Incidencias activas",
-    statuses: ["AWAITING_ADDRESS_FIX", "AWAITING_MERCHANT_REMEDIATION", "RETURNING"],
+    statuses: ["AWAITING_ADDRESS_FIX", "AWAITING_MERCHANT_REMEDIATION", "AWAITING_MERCHANT_CLOSED_CONFIRM", "RETURNING"],
   },
 ]
 
@@ -65,6 +65,7 @@ function OrderCard({
   onCancelOrder,
   authFetch,
   onOrdersRefetch,
+  onOpenAddressFix,
 }: {
   order: ActiveOrder
   showBusiness: boolean
@@ -73,6 +74,7 @@ function OrderCard({
   onCancelOrder: (order: ActiveOrder) => void
   authFetch?: (path: string, init?: RequestInit) => Promise<Response>
   onOrdersRefetch?: () => void | Promise<void>
+  onOpenAddressFix?: (order: ActiveOrder) => void
 }) {
   const markingReady = markingReadyOrderId === order.id
   return (
@@ -144,6 +146,7 @@ function OrderCard({
               order={order}
               authFetch={authFetch}
               onUpdated={onOrdersRefetch}
+              onCorrectAddress={onOpenAddressFix ? () => onOpenAddressFix(order) : undefined}
             />
           ) : null}
         </div>
@@ -197,6 +200,7 @@ type ActiveOrdersListProps = {
   onCancelOrder: (order: ActiveOrder) => void
   authFetch?: (path: string, init?: RequestInit) => Promise<Response>
   onOrdersRefetch?: () => void | Promise<void>
+  onOpenAddressFix?: (order: ActiveOrder) => void
 }
 
 export function ActiveOrdersList({
@@ -207,6 +211,7 @@ export function ActiveOrdersList({
   onCancelOrder,
   authFetch,
   onOrdersRefetch,
+  onOpenAddressFix,
 }: ActiveOrdersListProps) {
   const sections = SECTIONS.map((section) => ({
     ...section,
@@ -241,6 +246,7 @@ export function ActiveOrdersList({
                 onCancelOrder={onCancelOrder}
                 authFetch={authFetch}
                 onOrdersRefetch={onOrdersRefetch}
+                onOpenAddressFix={onOpenAddressFix}
               />
             ))}
           </div>

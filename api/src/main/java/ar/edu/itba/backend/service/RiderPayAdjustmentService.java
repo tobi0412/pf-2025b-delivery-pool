@@ -79,6 +79,19 @@ public class RiderPayAdjustmentService {
         return RiderPayAdjustmentDTO.from(adjustment);
     }
 
+    public void recordFalseIncidentReportPenalty(Rider rider, Order order, BigDecimal amount, String notes) {
+        if (rider == null || amount == null || amount.signum() <= 0) {
+            return;
+        }
+        createAutomatic(
+            rider,
+            RiderPayAdjustmentCode.INCIDENT_FALSE_REPORT,
+            amount,
+            order,
+            notes != null ? notes : "Reporte falso de incidencia"
+        );
+    }
+
     public void recordIncidentPenalty(Rider rider, Order order, BigDecimal amount, String notes) {
         if (rider == null || amount == null || amount.signum() <= 0) {
             return;

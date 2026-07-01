@@ -73,6 +73,9 @@ public record OrderDTO(
     @JsonProperty("merchant_remediation_deadline_at")
     LocalDateTime merchantRemediationDeadlineAt,
 
+    @JsonProperty("merchant_closed_confirm_deadline_at")
+    LocalDateTime merchantClosedConfirmDeadlineAt,
+
     @JsonProperty("return_marked_at_merchant_at")
     LocalDateTime returnMarkedAtMerchantAt
 ) {

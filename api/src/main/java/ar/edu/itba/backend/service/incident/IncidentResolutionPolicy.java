@@ -27,10 +27,24 @@ public class IncidentResolutionPolicy {
                     );
                 }
             }
-            case WRONG_ADDRESS, ORDER_DAMAGED, RIDER_EMERGENCY -> {
+            case WRONG_ADDRESS -> {
+                if (status != OrderStatus.IN_TRAVEL || !pickedUp) {
+                    throw new IllegalArgumentException(
+                        "Dirección incorrecta solo aplica cuando ya retiraste el pedido y estás en camino al cliente."
+                    );
+                }
+            }
+            case ORDER_DAMAGED -> {
+                if (!pickedUp || status != OrderStatus.IN_TRAVEL) {
+                    throw new IllegalArgumentException(
+                        "Pedido dañado solo aplica después de retirar el pedido en el local."
+                    );
+                }
+            }
+            case RIDER_EMERGENCY -> {
                 if (status != OrderStatus.ASSIGNED && status != OrderStatus.IN_TRAVEL) {
                     throw new IllegalArgumentException(
-                        "Esta incidencia solo aplica en pedidos ASSIGNED o IN_TRAVEL."
+                        "Emergencia del rider solo aplica en pedidos ASSIGNED o IN_TRAVEL."
                     );
                 }
             }
@@ -43,10 +57,8 @@ public class IncidentResolutionPolicy {
         return switch (code) {
             case CLIENT_ABSENT -> new IncidentOutcome(IncidentOutcomeType.RETURN_TO_MERCHANT);
             case WRONG_ADDRESS -> new IncidentOutcome(IncidentOutcomeType.AWAIT_ADDRESS_FIX);
-            case MERCHANT_CLOSED -> new IncidentOutcome(IncidentOutcomeType.CANCEL_IMMEDIATE);
-            case ORDER_DAMAGED -> pickedUp
-                ? new IncidentOutcome(IncidentOutcomeType.RETURN_TO_MERCHANT)
-                : new IncidentOutcome(IncidentOutcomeType.AWAIT_MERCHANT_REMEDIATION);
+            case MERCHANT_CLOSED -> new IncidentOutcome(IncidentOutcomeType.AWAIT_MERCHANT_CLOSED_CONFIRM);
+            case ORDER_DAMAGED -> new IncidentOutcome(IncidentOutcomeType.RETURN_TO_MERCHANT);
             case RIDER_EMERGENCY -> pickedUp
                 ? new IncidentOutcome(IncidentOutcomeType.RETURN_TO_MERCHANT)
                 : new IncidentOutcome(IncidentOutcomeType.REASSIGN_READY);

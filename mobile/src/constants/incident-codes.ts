@@ -22,7 +22,12 @@ export function incidentCodesForOrder(status: OrderStatusType): typeof INCIDENT_
     return INCIDENT_CODES.filter((item) => item.code !== 'MERCHANT_CLOSED');
   }
   if (status === OrderStatus.ASSIGNED) {
-    return INCIDENT_CODES.filter((item) => item.code !== 'CLIENT_ABSENT');
+    return INCIDENT_CODES.filter(
+      (item) =>
+        item.code !== 'CLIENT_ABSENT' &&
+        item.code !== 'WRONG_ADDRESS' &&
+        item.code !== 'ORDER_DAMAGED'
+    );
   }
   return INCIDENT_CODES;
 }
@@ -32,15 +37,11 @@ export function incidentReportSubtitle(code: string, status: OrderStatusType): s
     case 'CLIENT_ABSENT':
       return 'Deberás devolver el pedido al comercio cuando puedas. El comercio confirmará la recepción.';
     case 'WRONG_ADDRESS':
-      return status === OrderStatus.IN_TRAVEL
-        ? 'El comercio tiene 5 minutos para corregir la dirección. Esperá la actualización.'
-        : 'El comercio tiene 5 minutos para corregir la dirección antes de cancelar el pedido.';
+      return 'El comercio tiene 5 minutos para corregir la dirección. Esperá la actualización en el mapa.';
     case 'MERCHANT_CLOSED':
-      return 'El pedido se cancelará sin penalización para vos.';
+      return 'El comercio recibirá una confirmación. Solo reportá esto si estás en la puerta del local.';
     case 'ORDER_DAMAGED':
-      return status === OrderStatus.ASSIGNED
-        ? 'El comercio tiene 10 minutos para reemplazar el pedido en el local.'
-        : 'Deberás devolver el pedido al comercio cuando puedas.';
+      return 'Deberás devolver el pedido al comercio cuando puedas.';
     case 'RIDER_EMERGENCY':
       return status === OrderStatus.ASSIGNED
         ? 'Se reasignará otro repartidor de inmediato.'
@@ -52,4 +53,30 @@ export function incidentReportSubtitle(code: string, status: OrderStatusType): s
 
 export function returningPanelMessage(businessName: string): string {
   return `Devolvé el pedido al comercio ${businessName} cuando puedas (podés terminar tus otras entregas primero).`;
+}
+
+export function riderAwaitingMerchantPanelTitle(status: OrderStatusType): string {
+  switch (status) {
+    case OrderStatus.AWAITING_ADDRESS_FIX:
+      return 'Esperando corrección de dirección';
+    case OrderStatus.AWAITING_MERCHANT_REMEDIATION:
+      return 'Esperando reemplazo del comercio';
+    case OrderStatus.AWAITING_MERCHANT_CLOSED_CONFIRM:
+      return 'Esperando confirmación del comercio';
+    default:
+      return 'Esperando al comercio';
+  }
+}
+
+export function riderAwaitingMerchantPanelBody(status: OrderStatusType, businessName: string): string {
+  switch (status) {
+    case OrderStatus.AWAITING_ADDRESS_FIX:
+      return `${businessName} está corrigiendo la dirección. Cuando la actualice, el pedido vuelve a estar en camino automáticamente.`;
+    case OrderStatus.AWAITING_MERCHANT_REMEDIATION:
+      return `${businessName} está preparando el reemplazo. Seguí atento a la app.`;
+    case OrderStatus.AWAITING_MERCHANT_CLOSED_CONFIRM:
+      return `${businessName} debe confirmar si el local está abierto o cerrado.`;
+    default:
+      return `Esperá a que ${businessName} responda antes de continuar.`;
+  }
 }

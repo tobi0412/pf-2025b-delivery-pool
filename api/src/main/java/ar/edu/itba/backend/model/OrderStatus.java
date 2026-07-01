@@ -14,5 +14,7 @@ public enum OrderStatus {
     /** Ventana para que el comercio corrija dirección (WRONG_ADDRESS). */
     AWAITING_ADDRESS_FIX,
     /** Ventana para que el comercio confirme reemplazo (ORDER_DAMAGED en pickup). */
-    AWAITING_MERCHANT_REMEDIATION
+    AWAITING_MERCHANT_REMEDIATION,
+    /** El rider reportó comercio cerrado; el local confirma si está abierto o cerrado. */
+    AWAITING_MERCHANT_CLOSED_CONFIRM
 }

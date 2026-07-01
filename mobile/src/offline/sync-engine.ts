@@ -258,8 +258,12 @@ export class OfflineSyncEngine {
         const order = await this.api.actualizarEstado(mutation.orderId, status);
         return classifySuccess(order);
       }
-      const { code, notes } = mutation.payload as OrderIncidentPayload;
-      await this.api.reportarIncidencia(mutation.orderId, code, notes);
+      const { code, notes, riderLatitude, riderLongitude } = mutation.payload as OrderIncidentPayload;
+      const riderLocation =
+        riderLatitude != null && riderLongitude != null
+          ? { latitude: riderLatitude, longitude: riderLongitude }
+          : null;
+      await this.api.reportarIncidencia(mutation.orderId, code, notes, riderLocation);
       const order = await this.api.obtenerPorId(mutation.orderId);
       return classifySuccess(order);
     } catch (error) {

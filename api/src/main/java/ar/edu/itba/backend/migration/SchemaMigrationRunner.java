@@ -42,7 +42,9 @@ public class SchemaMigrationRunner implements InitializingBean {
         "V016__rider_honorario_adjustments_clean.sql",
         "V017__planning_run_snapshots.sql",
         "V018__admin_profiles_and_pool_admin_auth.sql",
-        "V019__order_incident_flow.sql"
+        "V019__order_incident_flow.sql",
+        "V020__merchant_closed_confirm.sql",
+        "V021__orders_status_incident_states.sql"
     );
 
     private final JdbcTemplate jdbcTemplate;

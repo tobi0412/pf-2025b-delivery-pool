@@ -1,5 +1,6 @@
 export type PushNavigationIntent =
   | { type: 'ORDER_ASSIGNED'; orderId: number }
+  | { type: 'ORDER_DESTINATION_UPDATED'; orderId: number }
   | { type: 'CASH_SETTLEMENT'; paymentId?: number }
   | { type: 'SHIFT'; bookingId?: number }
   | null;
@@ -14,6 +15,13 @@ export function parsePushNavigationIntent(data: unknown): PushNavigationIntent {
     const orderId = Number(record.order_id);
     if (Number.isFinite(orderId) && orderId > 0) {
       return { type: 'ORDER_ASSIGNED', orderId };
+    }
+    return null;
+  }
+  if (type === 'ORDER_DESTINATION_UPDATED') {
+    const orderId = Number(record.order_id);
+    if (Number.isFinite(orderId) && orderId > 0) {
+      return { type: 'ORDER_DESTINATION_UPDATED', orderId };
     }
     return null;
   }

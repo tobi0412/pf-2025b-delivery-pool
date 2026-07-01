@@ -159,7 +159,8 @@ public class OrderService {
         return status == OrderStatus.CANCELLED
             || status == OrderStatus.RETURNING
             || status == OrderStatus.AWAITING_ADDRESS_FIX
-            || status == OrderStatus.AWAITING_MERCHANT_REMEDIATION;
+            || status == OrderStatus.AWAITING_MERCHANT_REMEDIATION
+            || status == OrderStatus.AWAITING_MERCHANT_CLOSED_CONFIRM;
     }
 
     private OrderIncident resolveIncidentForDto(Order order) {
@@ -356,7 +357,8 @@ public class OrderService {
 
         if (newStatus == OrderStatus.RETURNING
             || newStatus == OrderStatus.AWAITING_ADDRESS_FIX
-            || newStatus == OrderStatus.AWAITING_MERCHANT_REMEDIATION) {
+            || newStatus == OrderStatus.AWAITING_MERCHANT_REMEDIATION
+            || newStatus == OrderStatus.AWAITING_MERCHANT_CLOSED_CONFIRM) {
             throw new IllegalArgumentException("Use los endpoints de incidencia para este cambio de estado");
         }
 

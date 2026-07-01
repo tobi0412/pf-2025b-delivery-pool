@@ -10,6 +10,8 @@ import {
 } from "@/components/ui/collapsible"
 import { MapView } from "@/components/MapView"
 import { ActiveOrdersList } from "@/components/ActiveOrdersList"
+import { AddressFixAlertBanner } from "@/components/AddressFixAlertBanner"
+import { CorrectOrderAddressDialog } from "@/components/CorrectOrderAddressDialog"
 import {
   commercePanelClass,
   commercePanelHeaderClass,
@@ -25,6 +27,7 @@ type OperationsDashboardProps = {
   hasMultipleBusinesses: boolean
   poolId: number | null
   apiBaseUrl: string
+  geoapifyApiKey: string
   mapRefreshKey: number
   markingReadyOrderId?: number | null
   onMarkReady: (orderId: number) => void
@@ -114,6 +117,7 @@ export function OperationsDashboard({
   hasMultipleBusinesses,
   poolId,
   apiBaseUrl,
+  geoapifyApiKey,
   mapRefreshKey,
   markingReadyOrderId = null,
   onMarkReady,
@@ -123,6 +127,7 @@ export function OperationsDashboard({
   onOrdersRefetch,
 }: OperationsDashboardProps) {
   const [mapOpen, setMapOpen] = useState(false)
+  const [addressFixOrder, setAddressFixOrder] = useState<ActiveOrder | null>(null)
   const [planningDiagnostics, setPlanningDiagnostics] = useState<PlanningDiagnostics | null>(null)
   const [planningDiagnosticsLoaded, setPlanningDiagnosticsLoaded] = useState(false)
   const [planningRetrying, setPlanningRetrying] = useState(false)
@@ -157,13 +162,15 @@ export function OperationsDashboard({
   }, [loadPlanningDiagnostics])
 
   useEffect(() => {
-    if (readyCount === 0) return
+    if (selectedBusinessId <= 0) return
     const timer = setInterval(() => {
       void onOrdersRefetch()
-      void loadPlanningDiagnostics()
+      if (readyCount > 0) {
+        void loadPlanningDiagnostics()
+      }
     }, 10_000)
     return () => clearInterval(timer)
-  }, [readyCount, onOrdersRefetch, loadPlanningDiagnostics])
+  }, [selectedBusinessId, readyCount, onOrdersRefetch, loadPlanningDiagnostics])
 
   const handleRetryPlanning = async () => {
     if (poolId == null) return
@@ -183,6 +190,7 @@ export function OperationsDashboard({
       : `${sorted.length} pedido${sorted.length === 1 ? "" : "s"} en curso`
 
   return (
+    <>
     <div className="grid grid-cols-1 gap-4 lg:h-full lg:grid-cols-2 lg:items-stretch lg:gap-6">
       <div className="flex flex-col lg:h-full lg:min-h-0">
         <div
@@ -283,6 +291,8 @@ export function OperationsDashboard({
               </div>
             ) : null}
 
+            <AddressFixAlertBanner orders={sorted} onCorrect={setAddressFixOrder} />
+
             <div className="px-5 py-4 sm:px-6 sm:py-5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
               {selectedBusinessId <= 0 ? (
                 <div className="flex min-h-[12rem] items-center justify-center rounded-xl border border-dashed border-border/80 bg-muted/10 px-6 text-center text-sm text-muted-foreground lg:h-full">
@@ -316,6 +326,7 @@ export function OperationsDashboard({
                   onCancelOrder={onCancelOrder}
                   authFetch={authApiFetch}
                   onOrdersRefetch={onOrdersRefetch}
+                  onOpenAddressFix={setAddressFixOrder}
                 />
               )}
             </div>
@@ -367,5 +378,20 @@ export function OperationsDashboard({
         />
       </div>
     </div>
+
+    {addressFixOrder ? (
+      <CorrectOrderAddressDialog
+        order={addressFixOrder}
+        open
+        onOpenChange={(open) => {
+          if (!open) setAddressFixOrder(null)
+        }}
+        authFetch={authApiFetch}
+        onUpdated={onOrdersRefetch}
+        geoapifyApiKey={geoapifyApiKey}
+        apiBaseUrl={apiBaseUrl}
+      />
+    ) : null}
+    </>
   )
 }

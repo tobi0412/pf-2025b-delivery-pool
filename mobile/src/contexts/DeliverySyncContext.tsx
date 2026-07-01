@@ -8,6 +8,7 @@ import React, {
   type ReactNode,
 } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
+import * as Notifications from 'expo-notifications';
 import {
   subscribeDeliveryRealtime,
   type RealtimeConnectionStatus,
@@ -21,7 +22,9 @@ import {
 } from '../offline';
 import { useAuth } from './AuthContext';
 
-const POLL_INTERVAL_MS = 30_000;
+const POLL_INTERVAL_MS = 15_000;
+const POLL_INTERVAL_WAITING_MS = 8_000;
+const BACKUP_POLL_INTERVAL_MS = 20_000;
 const REALTIME_CONNECT_TIMEOUT_MS = 5_000;
 
 type SyncListener = {
@@ -40,6 +43,7 @@ type DeliverySyncContextValue = {
   lastFlushError: string | null;
   conflicts: OfflineConflict[];
   registerListener: (listener: Omit<SyncListener, 'id'>) => () => void;
+  setOrdersPollingMode: (mode: 'normal' | 'waiting' | 'idle') => void;
   flushOfflineQueue: () => Promise<FlushResult>;
   dismissConflict: (id: string) => void;
 };
@@ -60,6 +64,9 @@ export function DeliverySyncProvider({ children }: { children: ReactNode }) {
 
   const listenersRef = useRef<SyncListener[]>([]);
   const realtimeConnectedRef = useRef(false);
+  const ordersPollingModeRef = useRef<'normal' | 'waiting' | 'idle'>('idle');
+  const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const restartPollingRef = useRef<() => void>(() => {});
   const emitOrdersRef = useRef<() => void>(() => {});
   const emitRiderProfileRef = useRef<() => void>(() => {});
   const emitShiftBookingsRef = useRef<() => void>(() => {});
@@ -98,6 +105,11 @@ export function DeliverySyncProvider({ children }: { children: ReactNode }) {
     },
     []
   );
+
+  const setOrdersPollingMode = useCallback((mode: 'normal' | 'waiting' | 'idle') => {
+    ordersPollingModeRef.current = mode;
+    restartPollingRef.current();
+  }, []);
 
   const flushOfflineQueue = useCallback(async (): Promise<FlushResult> => {
     return offlineSyncEngine.flush();
@@ -152,6 +164,16 @@ export function DeliverySyncProvider({ children }: { children: ReactNode }) {
   }, [connectivity]);
 
   useEffect(() => {
+    const sub = Notifications.addNotificationReceivedListener((notification) => {
+      const data = notification.request.content.data as Record<string, unknown> | undefined;
+      if (data?.type === 'ORDER_DESTINATION_UPDATED' || data?.type === 'ORDER_ASSIGNED') {
+        emitOrdersRef.current();
+      }
+    });
+    return () => sub.remove();
+  }, []);
+
+  useEffect(() => {
     const riderId = repartidor?.id;
     if (riderId == null) {
       setRealtimeStatus('unconfigured');
@@ -159,27 +181,38 @@ export function DeliverySyncProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    let pollTimer: ReturnType<typeof setInterval> | null = null;
     let connectTimeout: ReturnType<typeof setTimeout> | null = null;
     let appState: AppStateStatus = AppState.currentState;
 
+    const pollIntervalMs = () => {
+      if (ordersPollingModeRef.current === 'waiting') return POLL_INTERVAL_WAITING_MS;
+      if (realtimeConnectedRef.current) return BACKUP_POLL_INTERVAL_MS;
+      return POLL_INTERVAL_MS;
+    };
+
     const stopPolling = () => {
-      if (pollTimer) {
-        clearInterval(pollTimer);
-        pollTimer = null;
+      if (pollTimerRef.current) {
+        clearInterval(pollTimerRef.current);
+        pollTimerRef.current = null;
       }
     };
 
-    const startPolling = () => {
-      if (pollTimer) return;
-      pollTimer = setInterval(() => {
-        if (appState === 'active') {
-          emitOrdersRef.current();
-          emitShiftBookingsRef.current();
-          emitCashSettlementsRef.current();
-        }
-      }, POLL_INTERVAL_MS);
+    const tick = () => {
+      if (appState === 'active') {
+        emitOrdersRef.current();
+        emitShiftBookingsRef.current();
+        emitCashSettlementsRef.current();
+      }
     };
+
+    const restartPolling = () => {
+      stopPolling();
+      if (appState !== 'active') return;
+      tick();
+      pollTimerRef.current = setInterval(tick, pollIntervalMs());
+    };
+
+    restartPollingRef.current = restartPolling;
 
     const poolId = repartidor?.pool_id ?? null;
 
@@ -194,7 +227,6 @@ export function DeliverySyncProvider({ children }: { children: ReactNode }) {
         setRealtimeStatus(status);
         realtimeConnectedRef.current = status === 'connected';
         if (status === 'connected') {
-          stopPolling();
           if (connectTimeout) {
             clearTimeout(connectTimeout);
             connectTimeout = null;
@@ -202,20 +234,22 @@ export function DeliverySyncProvider({ children }: { children: ReactNode }) {
           if (connectivity !== 'offline') {
             void offlineSyncEngine.flush();
           }
+          restartPolling();
         } else if (status === 'disconnected') {
-          startPolling();
+          restartPolling();
         }
       },
     });
 
     if (!sub.isConfigured) {
       setRealtimeStatus('unconfigured');
-      startPolling();
+      restartPolling();
     } else {
       setRealtimeStatus('disconnected');
+      restartPolling();
       connectTimeout = setTimeout(() => {
         if (!realtimeConnectedRef.current) {
-          startPolling();
+          restartPolling();
         }
       }, REALTIME_CONNECT_TIMEOUT_MS);
     }
@@ -224,8 +258,8 @@ export function DeliverySyncProvider({ children }: { children: ReactNode }) {
       appState = next;
       if (next !== 'active') {
         stopPolling();
-      } else if (!realtimeConnectedRef.current || !sub.isConfigured) {
-        startPolling();
+      } else {
+        restartPolling();
       }
     });
 
@@ -235,6 +269,7 @@ export function DeliverySyncProvider({ children }: { children: ReactNode }) {
       if (connectTimeout) clearTimeout(connectTimeout);
       appSub.remove();
       realtimeConnectedRef.current = false;
+      restartPollingRef.current = () => {};
     };
   }, [repartidor?.id, repartidor?.pool_id, connectivity]);
 
@@ -248,6 +283,7 @@ export function DeliverySyncProvider({ children }: { children: ReactNode }) {
         lastFlushError,
         conflicts,
         registerListener,
+        setOrdersPollingMode,
         flushOfflineQueue,
         dismissConflict,
       }}
@@ -255,6 +291,17 @@ export function DeliverySyncProvider({ children }: { children: ReactNode }) {
       {children}
     </DeliverySyncContext.Provider>
   );
+}
+
+export function useDeliveryOrdersPollingMode(mode: 'normal' | 'waiting' | 'idle') {
+  const ctx = useContext(DeliverySyncContext);
+  if (!ctx) {
+    throw new Error('useDeliveryOrdersPollingMode debe usarse dentro de DeliverySyncProvider');
+  }
+  useEffect(() => {
+    ctx.setOrdersPollingMode(mode);
+    return () => ctx.setOrdersPollingMode('idle');
+  }, [ctx, mode]);
 }
 
 export function useDeliverySync(options: {

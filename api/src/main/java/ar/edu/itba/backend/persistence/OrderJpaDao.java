@@ -250,7 +250,8 @@ public class OrderJpaDao {
                 OrderStatus.IN_TRAVEL,
                 OrderStatus.RETURNING,
                 OrderStatus.AWAITING_ADDRESS_FIX,
-                OrderStatus.AWAITING_MERCHANT_REMEDIATION
+                OrderStatus.AWAITING_MERCHANT_REMEDIATION,
+                OrderStatus.AWAITING_MERCHANT_CLOSED_CONFIRM
             ))
             .setMaxResults(limit)
             .getResultList();
@@ -281,7 +282,8 @@ public class OrderJpaDao {
                     OrderStatus.IN_TRAVEL,
                     OrderStatus.RETURNING,
                     OrderStatus.AWAITING_ADDRESS_FIX,
-                    OrderStatus.AWAITING_MERCHANT_REMEDIATION
+                    OrderStatus.AWAITING_MERCHANT_REMEDIATION,
+                    OrderStatus.AWAITING_MERCHANT_CLOSED_CONFIRM
                 )
             )
             .getSingleResult();
@@ -431,6 +433,23 @@ public class OrderJpaDao {
                 Order.class
             )
             .setParameter("st", OrderStatus.AWAITING_MERCHANT_REMEDIATION)
+            .setParameter("now", now)
+            .setMaxResults(limit)
+            .getResultList();
+    }
+
+    public List<Order> findAwaitingMerchantClosedConfirmExpired(LocalDateTime now, int limit) {
+        return em.createQuery(
+                """
+                SELECT o FROM Order o
+                WHERE o.status = :st
+                  AND o.merchantClosedConfirmDeadlineAt IS NOT NULL
+                  AND o.merchantClosedConfirmDeadlineAt < :now
+                ORDER BY o.merchantClosedConfirmDeadlineAt ASC, o.id ASC
+                """,
+                Order.class
+            )
+            .setParameter("st", OrderStatus.AWAITING_MERCHANT_CLOSED_CONFIRM)
             .setParameter("now", now)
             .setMaxResults(limit)
             .getResultList();

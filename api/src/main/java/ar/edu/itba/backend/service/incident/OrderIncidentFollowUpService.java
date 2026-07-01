@@ -95,6 +95,7 @@ public class OrderIncidentFollowUpService {
             case REASSIGN_READY -> applyReassignReady(order);
             case AWAIT_ADDRESS_FIX -> applyAwaitAddressFix(order, now);
             case AWAIT_MERCHANT_REMEDIATION -> applyAwaitMerchantRemediation(order, now);
+            case AWAIT_MERCHANT_CLOSED_CONFIRM -> applyAwaitMerchantClosedConfirm(order, now);
             default -> throw new IllegalStateException("Outcome no soportado: " + outcome.type());
         }
     }
@@ -110,33 +111,7 @@ public class OrderIncidentFollowUpService {
         String riderLabel = incident.getRider() != null ? DisplayNames.rider(incident.getRider()) : "repartidor";
         String codeLabel = incident.getCode() != null ? incident.getCode().displayName() : "incidencia";
 
-        emailService.sendIncidentReported(
-            businessEmail,
-            poolName,
-            order.getId(),
-            codeLabel,
-            riderLabel,
-            incident.getNotes()
-        );
-
-        if (pool != null && pool.getAdminAuthUserId() != null) {
-            adminProfileJpaDao.findByAuthUserId(pool.getAdminAuthUserId())
-                .ifPresent(admin -> emailService.sendIncidentReportedAdmin(
-                    admin.getEmail(),
-                    poolName,
-                    order.getId(),
-                    codeLabel,
-                    riderLabel,
-                    incident.getNotes()
-                ));
-        }
-
         switch (order.getStatus()) {
-            case RETURNING -> emailService.sendOrderReturningPending(
-                businessEmail,
-                poolName,
-                order.getId()
-            );
             case AWAITING_ADDRESS_FIX -> emailService.sendAddressCorrectionNeeded(
                 businessEmail,
                 poolName,
@@ -149,9 +124,38 @@ public class OrderIncidentFollowUpService {
                 order.getId(),
                 incidentProperties.getMerchantRemediationWindowMinutes()
             );
-            default -> {
-                // sin email adicional
-            }
+            case AWAITING_MERCHANT_CLOSED_CONFIRM -> emailService.sendMerchantClosedConfirmationNeeded(
+                businessEmail,
+                poolName,
+                order.getId(),
+                incidentProperties.getMerchantClosedConfirmWindowMinutes(),
+                riderLabel
+            );
+            case RETURNING -> emailService.sendOrderReturningPending(
+                businessEmail,
+                poolName,
+                order.getId()
+            );
+            default -> emailService.sendIncidentReported(
+                businessEmail,
+                poolName,
+                order.getId(),
+                codeLabel,
+                riderLabel,
+                incident.getNotes()
+            );
+        }
+
+        if (pool != null && pool.getAdminAuthUserId() != null) {
+            adminProfileJpaDao.findByAuthUserId(pool.getAdminAuthUserId())
+                .ifPresent(admin -> emailService.sendIncidentReportedAdmin(
+                    admin.getEmail(),
+                    poolName,
+                    order.getId(),
+                    codeLabel,
+                    riderLabel,
+                    incident.getNotes()
+                ));
         }
     }
 
@@ -287,6 +291,56 @@ public class OrderIncidentFollowUpService {
         return order;
     }
 
+    public Order confirmMerchantOpen(long orderId, Authentication authentication) {
+        Order order = orderDao.findById(orderId).orElseThrow(NotFoundException::new);
+        assertMerchantOrAdminCanAct(order, authentication);
+        if (order.getStatus() != OrderStatus.AWAITING_MERCHANT_CLOSED_CONFIRM) {
+            throw new IllegalArgumentException("Solo se puede confirmar apertura en AWAITING_MERCHANT_CLOSED_CONFIRM");
+        }
+        LocalDateTime deadline = order.getMerchantClosedConfirmDeadlineAt();
+        if (deadline == null || !LocalDateTime.now().isBefore(deadline)) {
+            throw new IllegalArgumentException("La ventana de confirmación venció");
+        }
+
+        OrderIncident incident = loadActiveIncident(order);
+        Rider rider = incident.getRider();
+        riderPayAdjustmentService.recordFalseIncidentReportPenalty(
+            rider,
+            order,
+            incidentProperties.getFalseMerchantClosedPenaltyAmount(),
+            "Reporte falso de comercio cerrado en pedido #" + order.getId()
+        );
+
+        OrderStatus restore = order.getPreIncidentStatus() != null
+            ? order.getPreIncidentStatus()
+            : OrderStatus.ASSIGNED;
+        order.setStatus(restore);
+        order.setMerchantClosedConfirmDeadlineAt(null);
+        order.setActiveIncidentId(null);
+        order.setPreIncidentStatus(null);
+        return order;
+    }
+
+    public Order confirmMerchantClosed(long orderId, Authentication authentication) {
+        Order order = orderDao.findById(orderId).orElseThrow(NotFoundException::new);
+        assertMerchantOrAdminCanAct(order, authentication);
+        if (order.getStatus() != OrderStatus.AWAITING_MERCHANT_CLOSED_CONFIRM) {
+            throw new IllegalArgumentException("Solo se puede confirmar cierre en AWAITING_MERCHANT_CLOSED_CONFIRM");
+        }
+        LocalDateTime deadline = order.getMerchantClosedConfirmDeadlineAt();
+        if (deadline == null || !LocalDateTime.now().isBefore(deadline)) {
+            throw new IllegalArgumentException("La ventana de confirmación venció");
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        order.setStatus(OrderStatus.CANCELLED);
+        order.setCancelledDate(now);
+        order.setRider(null);
+        clearIncidentFlowFields(order);
+        planningTriggerPublisher.triggerForOrder(order);
+        return order;
+    }
+
     public Order resolveIncident(
         long poolId,
         long incidentId,
@@ -382,6 +436,23 @@ public class OrderIncidentFollowUpService {
         planningTriggerPublisher.triggerForOrder(order);
     }
 
+    public void processMerchantClosedConfirmTimeout(Order order) {
+        if (order.getStatus() != OrderStatus.AWAITING_MERCHANT_CLOSED_CONFIRM) {
+            return;
+        }
+        LocalDateTime deadline = order.getMerchantClosedConfirmDeadlineAt();
+        if (deadline == null || !LocalDateTime.now().isAfter(deadline)) {
+            return;
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        order.setStatus(OrderStatus.CANCELLED);
+        order.setCancelledDate(now);
+        order.setRider(null);
+        clearIncidentFlowFields(order);
+        planningTriggerPublisher.triggerForOrder(order);
+    }
+
     private void applyCancelImmediate(Order order, LocalDateTime now) {
         order.setStatus(OrderStatus.CANCELLED);
         order.setCancelledDate(now);
@@ -411,6 +482,13 @@ public class OrderIncidentFollowUpService {
         order.setStatus(OrderStatus.AWAITING_MERCHANT_REMEDIATION);
         order.setMerchantRemediationDeadlineAt(
             now.plusMinutes(incidentProperties.getMerchantRemediationWindowMinutes())
+        );
+    }
+
+    private void applyAwaitMerchantClosedConfirm(Order order, LocalDateTime now) {
+        order.setStatus(OrderStatus.AWAITING_MERCHANT_CLOSED_CONFIRM);
+        order.setMerchantClosedConfirmDeadlineAt(
+            now.plusMinutes(incidentProperties.getMerchantClosedConfirmWindowMinutes())
         );
     }
 
@@ -458,6 +536,7 @@ public class OrderIncidentFollowUpService {
         order.setActiveIncidentId(null);
         order.setAddressCorrectionDeadlineAt(null);
         order.setMerchantRemediationDeadlineAt(null);
+        order.setMerchantClosedConfirmDeadlineAt(null);
         order.setPreIncidentStatus(null);
     }
 

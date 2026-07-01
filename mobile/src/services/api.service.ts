@@ -1,7 +1,16 @@
 import axios from 'axios';
-import { PedidoResponse, OrderStatusType } from '../types/pedido';
+import { OrderStatus, PedidoResponse, OrderStatusType } from '../types/pedido';
 import { API_CONFIG } from '../config/api.config';
 import { supabase } from '../lib/supabaseClient';
+
+const RIDER_ACTIVE_STATUSES: OrderStatusType[] = [
+  OrderStatus.ASSIGNED,
+  OrderStatus.IN_TRAVEL,
+  OrderStatus.RETURNING,
+  OrderStatus.AWAITING_ADDRESS_FIX,
+  OrderStatus.AWAITING_MERCHANT_REMEDIATION,
+  OrderStatus.AWAITING_MERCHANT_CLOSED_CONFIRM,
+];
 
 const api = axios.create({
   baseURL: API_CONFIG.API_BASE_URL,
@@ -47,15 +56,14 @@ export const ubicacionApi = {
 export const pedidosApi = {
   /** Pedidos activos del JWT (riderId solo se usa para caché offline). */
   obtenerActivosPorRepartidor: async (_riderId: number): Promise<PedidoResponse[]> => {
-    const [assignedRes, inTravelRes] = await Promise.all([
-      api.get<PedidoResponse[]>('/orders', { params: { status: 'ASSIGNED' } }),
-      api.get<PedidoResponse[]>('/orders', { params: { status: 'IN_TRAVEL' } }),
-    ]);
-    const byId = new Map<number, PedidoResponse>();
-    for (const p of [...assignedRes.data, ...inTravelRes.data]) {
-      byId.set(p.id, p);
-    }
-    return Array.from(byId.values());
+    const response = await api.get<{ content: PedidoResponse[] }>('/orders/page', {
+      params: {
+        statuses: RIDER_ACTIVE_STATUSES.join(','),
+        page: 0,
+        size: 50,
+      },
+    });
+    return response.data.content ?? [];
   },
 
   /** Pedidos READY asignados al repartidor (solo lectura). */
@@ -100,9 +108,15 @@ export const pedidosApi = {
   reportarIncidencia: async (
     pedidoId: number,
     code: string,
-    notes?: string
+    notes?: string,
+    riderLocation?: { latitude: number; longitude: number } | null
   ): Promise<void> => {
-    await api.post(`/orders/${pedidoId}/incidents`, { code, notes: notes ?? '' });
+    await api.post(`/orders/${pedidoId}/incidents`, {
+      code,
+      notes: notes ?? '',
+      rider_latitude: riderLocation?.latitude ?? null,
+      rider_longitude: riderLocation?.longitude ?? null,
+    });
   },
 
   marcarDevolucionEnComercio: async (pedidoId: number): Promise<PedidoResponse> => {

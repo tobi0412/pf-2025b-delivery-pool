@@ -33,3 +33,13 @@ export function isWithinPoolRadius(
     radiusMeters + slackMeters
   );
 }
+
+export function isNearCoordinates(
+  rider: Coordinates,
+  target: Coordinates | null | undefined,
+  radiusMeters: number,
+  slackMeters = 0
+): boolean {
+  if (!target) return false;
+  return distanceMeters(rider, target) <= radiusMeters + slackMeters;
+}

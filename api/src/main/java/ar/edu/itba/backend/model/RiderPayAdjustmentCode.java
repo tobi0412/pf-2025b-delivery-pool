@@ -7,6 +7,7 @@ public enum RiderPayAdjustmentCode {
     SHIFT_ACTIVE_ORDERS_AT_END,
     ORDER_ABANDONED,
     CASH_SHORTAGE,
+    INCIDENT_FALSE_REPORT,
     MANUAL_PENALTY,
     MANUAL_BONUS
 }

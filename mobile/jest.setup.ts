@@ -17,6 +17,7 @@ jest.mock('./src/contexts/AuthContext', () => ({
 jest.mock('./src/contexts/DeliverySyncContext', () => ({
   useOfflineSync: () => mockOfflineSyncValue,
   useDeliverySync: jest.fn(),
+  useDeliveryOrdersPollingMode: jest.fn(),
   useDeliveryRealtimeStatus: jest.fn(() => 'unconfigured'),
   DeliverySyncProvider: ({ children }: { children: unknown }) => children,
 }));

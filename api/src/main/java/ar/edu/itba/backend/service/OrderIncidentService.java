@@ -8,6 +8,7 @@ import ar.edu.itba.backend.dto.OrderIncidentDTO;
 import ar.edu.itba.backend.dto.ResolveIncidentDTO;
 import ar.edu.itba.backend.dto.UpdateOrderDestinationDTO;
 import ar.edu.itba.backend.exception.NotFoundException;
+import ar.edu.itba.backend.model.IncidentCode;
 import ar.edu.itba.backend.model.Order;
 import ar.edu.itba.backend.model.OrderIncident;
 import ar.edu.itba.backend.model.OrderStatus;
@@ -18,6 +19,8 @@ import ar.edu.itba.backend.persistence.OrderJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
 import ar.edu.itba.backend.security.AuthUserIds;
 import ar.edu.itba.backend.security.PoolAuthorization;
+import ar.edu.itba.backend.config.IncidentProperties;
+import ar.edu.itba.backend.service.incident.IncidentLocationValidator;
 import ar.edu.itba.backend.service.incident.IncidentOutcome;
 import ar.edu.itba.backend.service.incident.IncidentResolutionPolicy;
 import ar.edu.itba.backend.service.incident.OrderIncidentFollowUpService;
@@ -44,6 +47,8 @@ public class OrderIncidentService {
     private final PoolAuthorization poolAuthorization;
     private final PoolPlanningTriggerPublisher planningTriggerPublisher;
     private final IncidentResolutionPolicy resolutionPolicy;
+    private final IncidentLocationValidator locationValidator;
+    private final IncidentProperties incidentProperties;
     private final OrderIncidentFollowUpService followUpService;
 
     public OrderIncidentService(
@@ -53,6 +58,8 @@ public class OrderIncidentService {
         PoolAuthorization poolAuthorization,
         PoolPlanningTriggerPublisher planningTriggerPublisher,
         IncidentResolutionPolicy resolutionPolicy,
+        IncidentLocationValidator locationValidator,
+        IncidentProperties incidentProperties,
         OrderIncidentFollowUpService followUpService
     ) {
         this.orderDao = orderDao;
@@ -61,6 +68,8 @@ public class OrderIncidentService {
         this.poolAuthorization = poolAuthorization;
         this.planningTriggerPublisher = planningTriggerPublisher;
         this.resolutionPolicy = resolutionPolicy;
+        this.locationValidator = locationValidator;
+        this.incidentProperties = incidentProperties;
         this.followUpService = followUpService;
     }
 
@@ -71,6 +80,7 @@ public class OrderIncidentService {
         if (order.getStatus() == OrderStatus.RETURNING
             || order.getStatus() == OrderStatus.AWAITING_ADDRESS_FIX
             || order.getStatus() == OrderStatus.AWAITING_MERCHANT_REMEDIATION
+            || order.getStatus() == OrderStatus.AWAITING_MERCHANT_CLOSED_CONFIRM
             || order.getStatus() == OrderStatus.CANCELLED) {
             throw new IllegalArgumentException("El pedido ya tiene una incidencia en curso o está cerrado");
         }
@@ -87,6 +97,14 @@ public class OrderIncidentService {
         }
 
         resolutionPolicy.validateAllowed(body.code(), order);
+        if (body.code() == IncidentCode.MERCHANT_CLOSED) {
+            locationValidator.assertRiderAtBusiness(
+                order,
+                body.riderLatitude(),
+                body.riderLongitude(),
+                incidentProperties.getMerchantClosedProximityMeters()
+            );
+        }
 
         OrderIncident incident = new OrderIncident();
         incident.setOrder(order);
@@ -118,6 +136,14 @@ public class OrderIncidentService {
 
     public Order confirmRemediation(long orderId, Authentication authentication) {
         return followUpService.confirmRemediation(orderId, authentication);
+    }
+
+    public Order confirmMerchantOpen(long orderId, Authentication authentication) {
+        return followUpService.confirmMerchantOpen(orderId, authentication);
+    }
+
+    public Order confirmMerchantClosed(long orderId, Authentication authentication) {
+        return followUpService.confirmMerchantClosed(orderId, authentication);
     }
 
     public Order resolveIncident(

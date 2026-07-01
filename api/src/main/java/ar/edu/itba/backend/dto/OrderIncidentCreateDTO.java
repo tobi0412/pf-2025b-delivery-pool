@@ -9,6 +9,10 @@ public record OrderIncidentCreateDTO(
     @NotNull(message = "code es requerido")
     IncidentCode code,
     @JsonProperty("notes")
-    String notes
+    String notes,
+    @JsonProperty("rider_latitude")
+    Double riderLatitude,
+    @JsonProperty("rider_longitude")
+    Double riderLongitude
 ) {
 }

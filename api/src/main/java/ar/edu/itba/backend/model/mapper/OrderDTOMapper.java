@@ -51,6 +51,7 @@ public class OrderDTOMapper {
             order.getReturnConfirmedAt(),
             order.getAddressCorrectionDeadlineAt(),
             order.getMerchantRemediationDeadlineAt(),
+            order.getMerchantClosedConfirmDeadlineAt(),
             order.getReturnMarkedAtMerchantAt()
         );
     }

@@ -31,11 +31,13 @@ public class IncidentTimeoutScheduler {
         LocalDateTime now = LocalDateTime.now();
         List<Order> addressExpired = orderDao.findAwaitingAddressFixExpired(now, 50);
         List<Order> remediationExpired = orderDao.findAwaitingMerchantRemediationExpired(now, 50);
-        if (addressExpired.isEmpty() && remediationExpired.isEmpty()) {
+        List<Order> merchantClosedExpired = orderDao.findAwaitingMerchantClosedConfirmExpired(now, 50);
+        if (addressExpired.isEmpty() && remediationExpired.isEmpty() && merchantClosedExpired.isEmpty()) {
             return;
         }
         int addressCount = 0;
         int remediationCount = 0;
+        int merchantClosedCount = 0;
         for (Order order : addressExpired) {
             followUpService.processAddressCorrectionTimeout(order);
             addressCount++;
@@ -44,11 +46,16 @@ public class IncidentTimeoutScheduler {
             followUpService.processMerchantRemediationTimeout(order);
             remediationCount++;
         }
-        if (addressCount > 0 || remediationCount > 0) {
+        for (Order order : merchantClosedExpired) {
+            followUpService.processMerchantClosedConfirmTimeout(order);
+            merchantClosedCount++;
+        }
+        if (addressCount > 0 || remediationCount > 0 || merchantClosedCount > 0) {
             log.info(
-                "incident_timeouts address={} remediation={}",
+                "incident_timeouts address={} remediation={} merchant_closed={}",
                 addressCount,
-                remediationCount
+                remediationCount,
+                merchantClosedCount
             );
         }
     }

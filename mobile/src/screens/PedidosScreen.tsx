@@ -13,13 +13,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useFocusEffect } from '@react-navigation/native';
 import { MaterialCommunityIcons, Ionicons } from '@expo/vector-icons';
-import { PedidoResponse, OrderStatus, pedidoAmount } from '../types/pedido';
+import { PedidoResponse, OrderStatus, pedidoAmount, isRiderActiveStatus } from '../types/pedido';
 import { pedidosApi } from '../services/api.service';
 import { repartidorApi } from '../services/repartidor.service';
 import { useAuth } from '../contexts/AuthContext';
 import {
   useDeliverySync,
   useDeliveryRealtimeStatus,
+  useDeliveryOrdersPollingMode,
 } from '../contexts/DeliverySyncContext';
 import { usePushNavigation } from '../contexts/PushNavigationContext';
 import { riderCashAmount, riderCashLimit } from '../types/repartidor';
@@ -57,9 +58,12 @@ import { routeService } from '../services/route.service';
 import { riderUi } from '../theme/rider-ui';
 import { joinPoolRoute, parseJoinPoolUrl } from '../utils/join-pool-url';
 import { extractApiErrorMessage } from '../utils/api-error';
+import { isNearCoordinates } from '../utils/geofence';
+import { coordinatesFromStored } from '../utils/coordinates';
+import { STOP_ACTION_RADIUS_M } from '../utils/rider-route-plan';
 import IncidentReportModal from '../components/IncidentReportModal';
-import { incidentCodesForOrder, returningPanelMessage } from '../constants/incident-codes';
-import { OrderStatus } from '../types/pedido';
+import { incidentCodesForOrder, returningPanelMessage, riderAwaitingMerchantPanelTitle } from '../constants/incident-codes';
+import { isRiderRouteOperationalStatus, isRiderWaitingOnMerchantStatus } from '../types/pedido';
 import PoolJoinEntryCard from '../components/PoolJoinEntryCard';
 import JoinRequestBanner from '../components/JoinRequestBanner';
 import type { PoolJoinRequest } from '../types/pool-discovery';
@@ -408,8 +412,25 @@ export default function PedidosScreen() {
           console.error('No se pudo abrir pedido desde push:', e);
         }
       })();
+      return;
     }
-  }, [pendingIntent, repartidor, consumeIntent, router]);
+
+    if (intent.type === 'ORDER_DESTINATION_UPDATED') {
+      void (async () => {
+        try {
+          await cargarPedidos({ silent: true });
+          setVistaOperativa('ruta');
+          setNavigationActive(false);
+          Alert.alert(
+            'Dirección actualizada',
+            `El comercio corrigió la dirección del pedido #${intent.orderId}. Ya podés continuar la entrega.`
+          );
+        } catch (e) {
+          console.error('No se pudo refrescar pedido tras corrección de dirección:', e);
+        }
+      })();
+    }
+  }, [pendingIntent, repartidor, consumeIntent, router, cargarPedidos]);
 
   const iniciarEntrega = async (pedidoId: number) => {
     if (!repartidor) return;
@@ -471,13 +492,38 @@ export default function PedidosScreen() {
 
     setIncidentSubmitting(true);
     try {
-      await orderCommandService.reportIncident(
+      let riderLocation: { latitude: number; longitude: number } | null = null;
+      if (incidentCode === 'MERCHANT_CLOSED') {
+        const businessCoords = coordinatesFromStored(
+          current.business.latitude,
+          current.business.longitude
+        );
+        riderLocation = await locationService.getCurrentLocation();
+        if (
+          !riderLocation ||
+          !businessCoords ||
+          !isNearCoordinates(riderLocation, businessCoords, STOP_ACTION_RADIUS_M)
+        ) {
+          Alert.alert(
+            'Ubicación requerida',
+            'Tenés que estar en el local del comercio para reportar que está cerrado.'
+          );
+          return;
+        }
+      }
+
+      const result = await orderCommandService.reportIncident(
         current,
         incidentCode,
-        incidentNotes.trim()
+        incidentNotes.trim(),
+        riderLocation
       );
+      setPedidos((prev) => {
+        const others = prev.filter((p) => p.id !== result.order.id);
+        return isRiderActiveStatus(result.order.status) ? [...others, result.order] : others;
+      });
       setIncidentModalVisible(false);
-      await cargarPedidos({ silent: true });
+      void cargarPedidos({ silent: true });
     } catch (e) {
       if (e instanceof QueueFullError) {
         Alert.alert('Cola llena', e.message);
@@ -600,6 +646,26 @@ export default function PedidosScreen() {
     [pedidos],
   );
   const tieneActivos = pedidosActivos.length > 0;
+  const pedidosOperativos = useMemo(
+    () => pedidosActivos.filter((p) => isRiderRouteOperationalStatus(p.status)),
+    [pedidosActivos],
+  );
+  const pedidosEsperandoComercio = useMemo(
+    () => pedidosActivos.filter((p) => isRiderWaitingOnMerchantStatus(p.status)),
+    [pedidosActivos],
+  );
+  const soloEsperandoComercio =
+    pedidosActivos.length > 0 &&
+    pedidosOperativos.length === 0 &&
+    pedidosEsperandoComercio.length > 0;
+
+  useDeliveryOrdersPollingMode(
+    pedidosEsperandoComercio.length > 0
+      ? 'waiting'
+      : tieneActivos
+        ? 'normal'
+        : 'idle'
+  );
 
   const handleRoutePlanReady = useCallback((plan: RiderRoutePlan) => {
     setRoutePlan((prev) => {
@@ -671,6 +737,7 @@ export default function PedidosScreen() {
       RETURNING: '#ea580c',
       AWAITING_ADDRESS_FIX: '#d97706',
       AWAITING_MERCHANT_REMEDIATION: '#7c3aed',
+      AWAITING_MERCHANT_CLOSED_CONFIRM: '#be123c',
       DELIVERED: '#10b981',
       CANCELLED: '#ef4444',
     };
@@ -696,8 +763,9 @@ export default function PedidosScreen() {
       ASSIGNED: 'Aceptado',
       IN_TRAVEL: 'En Camino',
       RETURNING: 'Devolución pendiente',
-      AWAITING_ADDRESS_FIX: 'Corregir dirección',
+      AWAITING_ADDRESS_FIX: 'Esperando dirección',
       AWAITING_MERCHANT_REMEDIATION: 'Esperando comercio',
+      AWAITING_MERCHANT_CLOSED_CONFIRM: 'Esperando confirmación',
       DELIVERED: 'Entregado',
       CANCELLED: 'Cancelado',
     };
@@ -904,6 +972,17 @@ export default function PedidosScreen() {
                 : 'Alcanzaste el tope de efectivo. Rendí antes de seguir con pedidos en efectivo.'}
           </Text>
         </TouchableOpacity>
+      ) : null}
+      {soloEsperandoComercio ? (
+        <View style={styles.awaitingMerchantBanner}>
+          <MaterialCommunityIcons name="clock-outline" size={18} color="#92400e" />
+          <Text style={styles.awaitingMerchantBannerText}>
+            {riderAwaitingMerchantPanelTitle(pedidosEsperandoComercio[0].status)}
+            {pedidosEsperandoComercio.length === 1
+              ? ` · pedido #${pedidosEsperandoComercio[0].id}`
+              : ` · ${pedidosEsperandoComercio.length} pedidos`}
+          </Text>
+        </View>
       ) : null}
       {!enPool ? (
         <JoinRequestBanner
@@ -1339,6 +1418,17 @@ const styles = StyleSheet.create({
     borderBottomColor: '#fde68a',
   },
   pendingSettlementText: { flex: 1, fontSize: 13, color: '#92400e', fontWeight: '600' },
+  awaitingMerchantBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#fffbeb',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#fcd34d',
+  },
+  awaitingMerchantBannerText: { flex: 1, fontSize: 13, color: '#92400e', fontWeight: '700' },
   settlementRequiredBanner: {
     flexDirection: 'row',
     alignItems: 'center',

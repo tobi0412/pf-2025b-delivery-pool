@@ -32,6 +32,7 @@ export type ActiveOrder = {
   return_confirmed_at?: string | null
   address_correction_deadline_at?: string | null
   merchant_remediation_deadline_at?: string | null
+  merchant_closed_confirm_deadline_at?: string | null
   return_marked_at_merchant_at?: string | null
 }
 
@@ -43,6 +44,7 @@ const ACTIVE: OrderStatus[] = [
   "RETURNING",
   "AWAITING_ADDRESS_FIX",
   "AWAITING_MERCHANT_REMEDIATION",
+  "AWAITING_MERCHANT_CLOSED_CONFIRM",
 ]
 
 export function isActiveOrderStatus(status: OrderStatus): boolean {
@@ -56,6 +58,7 @@ const STATUS_ORDER: Record<OrderStatus, number> = {
   IN_TRAVEL: 3,
   AWAITING_ADDRESS_FIX: 4,
   AWAITING_MERCHANT_REMEDIATION: 4,
+  AWAITING_MERCHANT_CLOSED_CONFIRM: 4,
   RETURNING: 5,
   DELIVERED: 6,
   CANCELLED: 7,

@@ -13,7 +13,12 @@ export type MutationState =
 export type ConnectivityMode = 'online' | 'degraded' | 'offline';
 
 export type OrderStatusPayload = { status: OrderStatusType };
-export type OrderIncidentPayload = { code: string; notes: string };
+export type OrderIncidentPayload = {
+  code: string;
+  notes: string;
+  riderLatitude?: number | null;
+  riderLongitude?: number | null;
+};
 
 export type OfflineMutationPayload = OrderStatusPayload | OrderIncidentPayload;
 

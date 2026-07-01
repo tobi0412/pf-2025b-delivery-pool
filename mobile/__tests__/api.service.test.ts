@@ -38,12 +38,26 @@ describe('api.service', () => {
     jest.clearAllMocks();
   });
 
-  it('pedidosApi.obtenerActivosPorRepartidor combina ASSIGNED e IN_TRAVEL', async () => {
-    mockApi.get
-      .mockResolvedValueOnce({ data: [{ id: 1, status: 'ASSIGNED' }] })
-      .mockResolvedValueOnce({ data: [{ id: 2, status: 'IN_TRAVEL' }, { id: 1, status: 'IN_TRAVEL' }] });
+  it('pedidosApi.obtenerActivosPorRepartidor trae todos los estados activos del rider', async () => {
+    mockApi.get.mockResolvedValueOnce({
+      data: {
+        content: [
+          { id: 1, status: 'ASSIGNED' },
+          { id: 2, status: 'IN_TRAVEL' },
+          { id: 3, status: 'AWAITING_ADDRESS_FIX' },
+        ],
+      },
+    });
     const orders = await pedidosApi.obtenerActivosPorRepartidor(7);
-    expect(orders).toHaveLength(2);
+    expect(orders).toHaveLength(3);
+    expect(mockApi.get).toHaveBeenCalledWith('/orders/page', {
+      params: {
+        statuses:
+          'ASSIGNED,IN_TRAVEL,RETURNING,AWAITING_ADDRESS_FIX,AWAITING_MERCHANT_REMEDIATION,AWAITING_MERCHANT_CLOSED_CONFIRM',
+        page: 0,
+        size: 50,
+      },
+    });
   });
 
   it('pedidosApi.obtenerPendientesPool y historial', async () => {
@@ -61,6 +75,8 @@ describe('api.service', () => {
     expect(mockApi.post).toHaveBeenCalledWith('/orders/1/incidents', {
       code: 'CLIENT_ABSENT',
       notes: 'notas',
+      rider_latitude: null,
+      rider_longitude: null,
     });
   });
 

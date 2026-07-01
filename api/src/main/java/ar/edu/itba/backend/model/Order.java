@@ -75,6 +75,9 @@ public class Order {
     @Column(name = "merchant_remediation_deadline_at")
     private LocalDateTime merchantRemediationDeadlineAt;
 
+    @Column(name = "merchant_closed_confirm_deadline_at")
+    private LocalDateTime merchantClosedConfirmDeadlineAt;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "pre_incident_status")
     private OrderStatus preIncidentStatus;
@@ -293,6 +296,14 @@ public class Order {
 
     public void setMerchantRemediationDeadlineAt(LocalDateTime merchantRemediationDeadlineAt) {
         this.merchantRemediationDeadlineAt = merchantRemediationDeadlineAt;
+    }
+
+    public LocalDateTime getMerchantClosedConfirmDeadlineAt() {
+        return merchantClosedConfirmDeadlineAt;
+    }
+
+    public void setMerchantClosedConfirmDeadlineAt(LocalDateTime merchantClosedConfirmDeadlineAt) {
+        this.merchantClosedConfirmDeadlineAt = merchantClosedConfirmDeadlineAt;
     }
 
     public OrderStatus getPreIncidentStatus() {

@@ -61,7 +61,7 @@ class OrderIncidentIntegrationTest {
 
         var incident = orderIncidentService.reportIncident(
             scenario.orderId(),
-            new OrderIncidentCreateDTO(IncidentCode.WRONG_ADDRESS, "Dirección incorrecta"),
+            new OrderIncidentCreateDTO(IncidentCode.WRONG_ADDRESS, "Dirección incorrecta", null, null),
             riderAuth()
         );
 
@@ -73,12 +73,29 @@ class OrderIncidentIntegrationTest {
     }
 
     @Test
+    void wrongAddressBeforePickupRejected() {
+        var scenario = fixture.seedSingleRiderPendingOrder();
+        linkRiderAuth(scenario.riderId());
+        entityManager.flush();
+        orderService.assignRider(scenario.orderId(), scenario.riderId(), null);
+
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> orderIncidentService.reportIncident(
+                scenario.orderId(),
+                new OrderIncidentCreateDTO(IncidentCode.WRONG_ADDRESS, "Dirección incorrecta", null, null),
+                riderAuth()
+            )
+        );
+    }
+
+    @Test
     void clientAbsentInTravelRequiresReturnToMerchant() {
         var scenario = prepareInTravelScenario();
 
         var incident = orderIncidentService.reportIncident(
             scenario.orderId(),
-            new OrderIncidentCreateDTO(IncidentCode.CLIENT_ABSENT, "Cliente no atiende"),
+            new OrderIncidentCreateDTO(IncidentCode.CLIENT_ABSENT, "Cliente no atiende", null, null),
             riderAuth()
         );
 
@@ -91,26 +108,76 @@ class OrderIncidentIntegrationTest {
     }
 
     @Test
-    void merchantClosedBeforePickupCancelsImmediately() {
+    void merchantClosedBeforePickupWaitsForMerchantConfirmation() {
         var scenario = fixture.seedSingleRiderPendingOrder();
         linkRiderAuth(scenario.riderId());
         entityManager.flush();
         orderService.assignRider(scenario.orderId(), scenario.riderId(), null);
 
-        orderIncidentService.reportIncident(
+        var incident = orderIncidentService.reportIncident(
             scenario.orderId(),
-            new OrderIncidentCreateDTO(IncidentCode.MERCHANT_CLOSED, "Local cerrado"),
+            merchantClosedAtBusiness("Local cerrado"),
             riderAuth()
         );
 
+        assertEquals(IncidentCode.MERCHANT_CLOSED, incident.code());
         var order = orderDao.findById(scenario.orderId()).orElseThrow();
-        assertEquals(OrderStatus.CANCELLED, order.getStatus());
-        assertNotNull(order.getCancelledDate());
-        assertNull(order.getRider());
+        assertEquals(OrderStatus.AWAITING_MERCHANT_CLOSED_CONFIRM, order.getStatus());
+        assertNotNull(order.getMerchantClosedConfirmDeadlineAt());
+        assertNotNull(order.getRider());
     }
 
     @Test
-    void orderDamagedBeforePickupWaitsForMerchantRemediation() {
+    void merchantClosedBeforePickupRejectedWithoutLocation() {
+        var scenario = fixture.seedSingleRiderPendingOrder();
+        linkRiderAuth(scenario.riderId());
+        entityManager.flush();
+        orderService.assignRider(scenario.orderId(), scenario.riderId(), null);
+
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> orderIncidentService.reportIncident(
+                scenario.orderId(),
+                new OrderIncidentCreateDTO(IncidentCode.MERCHANT_CLOSED, "Local cerrado", null, null),
+                riderAuth()
+            )
+        );
+    }
+
+    @Test
+    void orderDamagedBeforePickupRejected() {
+        var scenario = fixture.seedSingleRiderPendingOrder();
+        linkRiderAuth(scenario.riderId());
+        entityManager.flush();
+        orderService.assignRider(scenario.orderId(), scenario.riderId(), null);
+
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> orderIncidentService.reportIncident(
+                scenario.orderId(),
+                new OrderIncidentCreateDTO(IncidentCode.ORDER_DAMAGED, "Bolsa rota", null, null),
+                riderAuth()
+            )
+        );
+    }
+
+    @Test
+    void orderDamagedInTravelRequiresReturnToMerchant() {
+        var scenario = prepareInTravelScenario();
+
+        orderIncidentService.reportIncident(
+            scenario.orderId(),
+            new OrderIncidentCreateDTO(IncidentCode.ORDER_DAMAGED, "Bolsa rota", null, null),
+            riderAuth()
+        );
+
+        var order = orderDao.findById(scenario.orderId()).orElseThrow();
+        assertEquals(OrderStatus.RETURNING, order.getStatus());
+        assertTrue(order.isReturnRequired());
+    }
+
+    @Test
+    void merchantClosedConfirmOpenPenalizesRider() {
         var scenario = fixture.seedSingleRiderPendingOrder();
         linkRiderAuth(scenario.riderId());
         entityManager.flush();
@@ -118,14 +185,16 @@ class OrderIncidentIntegrationTest {
 
         orderIncidentService.reportIncident(
             scenario.orderId(),
-            new OrderIncidentCreateDTO(IncidentCode.ORDER_DAMAGED, "Bolsa rota"),
+            merchantClosedAtBusiness("Local cerrado"),
             riderAuth()
         );
 
-        var order = orderDao.findById(scenario.orderId()).orElseThrow();
-        assertEquals(OrderStatus.AWAITING_MERCHANT_REMEDIATION, order.getStatus());
-        assertNotNull(order.getMerchantRemediationDeadlineAt());
-        assertNotNull(order.getRider());
+        var confirmed = orderIncidentService.confirmMerchantOpen(
+            scenario.orderId(),
+            adminAuth()
+        );
+
+        assertEquals(OrderStatus.ASSIGNED, confirmed.getStatus());
     }
 
     @Test
@@ -137,7 +206,7 @@ class OrderIncidentIntegrationTest {
 
         orderIncidentService.reportIncident(
             scenario.orderId(),
-            new OrderIncidentCreateDTO(IncidentCode.RIDER_EMERGENCY, "Pinchazo"),
+            new OrderIncidentCreateDTO(IncidentCode.RIDER_EMERGENCY, "Pinchazo", null, null),
             riderAuth()
         );
 
@@ -162,7 +231,7 @@ class OrderIncidentIntegrationTest {
 
         var incident = orderIncidentService.reportIncident(
             scenario.orderId(),
-            new OrderIncidentCreateDTO(IncidentCode.WRONG_ADDRESS, "Dirección incorrecta"),
+            new OrderIncidentCreateDTO(IncidentCode.WRONG_ADDRESS, "Dirección incorrecta", null, null),
             businessRoleAuth()
         );
 
@@ -177,7 +246,7 @@ class OrderIncidentIntegrationTest {
 
         orderIncidentService.reportIncident(
             scenario.orderId(),
-            new OrderIncidentCreateDTO(IncidentCode.CLIENT_ABSENT, "Cliente no atiende"),
+            new OrderIncidentCreateDTO(IncidentCode.CLIENT_ABSENT, "Cliente no atiende", null, null),
             riderAuth()
         );
 
@@ -185,7 +254,7 @@ class OrderIncidentIntegrationTest {
             IllegalArgumentException.class,
             () -> orderIncidentService.reportIncident(
                 scenario.orderId(),
-                new OrderIncidentCreateDTO(IncidentCode.WRONG_ADDRESS, "Segundo reporte"),
+                new OrderIncidentCreateDTO(IncidentCode.WRONG_ADDRESS, "Segundo reporte", null, null),
                 riderAuth()
             )
         );
@@ -197,7 +266,7 @@ class OrderIncidentIntegrationTest {
 
         orderIncidentService.reportIncident(
             scenario.orderId(),
-            new OrderIncidentCreateDTO(IncidentCode.RIDER_EMERGENCY, "Pinchazo en ruta"),
+            new OrderIncidentCreateDTO(IncidentCode.RIDER_EMERGENCY, "Pinchazo en ruta", null, null),
             riderAuth()
         );
 
@@ -221,7 +290,7 @@ class OrderIncidentIntegrationTest {
 
         orderIncidentService.reportIncident(
             scenario.orderId(),
-            new OrderIncidentCreateDTO(IncidentCode.CLIENT_ABSENT, "Cliente no atiende"),
+            new OrderIncidentCreateDTO(IncidentCode.CLIENT_ABSENT, "Cliente no atiende", null, null),
             riderAuth()
         );
 
@@ -259,6 +328,15 @@ class OrderIncidentIntegrationTest {
     private void linkRiderAuth(long riderId) {
         Rider rider = riderDao.findById(riderId).orElseThrow();
         rider.setAuthUserId(RIDER_SUB);
+    }
+
+    private OrderIncidentCreateDTO merchantClosedAtBusiness(String notes) {
+        return new OrderIncidentCreateDTO(
+            IncidentCode.MERCHANT_CLOSED,
+            notes,
+            PlanningIntegrationFixture.POOL_LAT + 0.001,
+            PlanningIntegrationFixture.POOL_LON + 0.001
+        );
     }
 
     private UsernamePasswordAuthenticationToken riderAuth() {

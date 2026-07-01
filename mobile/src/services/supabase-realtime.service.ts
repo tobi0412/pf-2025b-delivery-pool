@@ -44,7 +44,7 @@ export function subscribeDeliveryRealtime(options: {
 
   const client = supabase;
 
-  const emitOrders = debounceTrailing(onOrdersChange, 2000);
+  const emitOrders = debounceTrailing(onOrdersChange, 800);
   const emitRiderProfile = debounceTrailing(onRiderProfileChange, 5000);
   const emitShiftBookings = onShiftBookingsChange
     ? debounceTrailing(onShiftBookingsChange, 2000)

@@ -45,6 +45,13 @@ export function PushNavigationProvider({ children }: { children: ReactNode }) {
     return () => sub.remove();
   }, [applyIntent]);
 
+  useEffect(() => {
+    const sub = Notifications.addNotificationReceivedListener((notification) => {
+      applyIntent(notification.request.content.data);
+    });
+    return () => sub.remove();
+  }, [applyIntent]);
+
   const consumeIntent = useCallback(() => {
     const current = pendingIntent;
     if (current) {

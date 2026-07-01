@@ -1,6 +1,6 @@
 import type { Coordinates } from '../services/geocoding.service';
 import { geocodingService } from '../services/geocoding.service';
-import { PedidoResponse, isRiderActiveStatus } from '../types/pedido';
+import { PedidoResponse, OrderStatus, isRiderActiveStatus } from '../types/pedido';
 import { coordinatesFromStored } from './coordinates';
 import { distanceMeters } from './geofence';
 

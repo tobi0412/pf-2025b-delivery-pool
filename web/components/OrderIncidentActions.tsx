@@ -3,14 +3,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { AlertTriangle, CheckCircle2, Clock, MapPin } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
 import type { ActiveOrder } from "@/lib/active-order"
 import { cn } from "@/lib/utils"
 
@@ -18,6 +10,7 @@ type Props = {
   order: ActiveOrder
   authFetch: (path: string, init?: RequestInit) => Promise<Response>
   onUpdated: () => void | Promise<void>
+  onCorrectAddress?: () => void
 }
 
 function formatCountdown(deadlineIso: string): string {
@@ -29,16 +22,15 @@ function formatCountdown(deadlineIso: string): string {
   return `${min}:${sec.toString().padStart(2, "0")}`
 }
 
-export function OrderIncidentActions({ order, authFetch, onUpdated }: Props) {
-  const [addressOpen, setAddressOpen] = useState(false)
-  const [address, setAddress] = useState(order.destination_address)
-  const [lat, setLat] = useState<number | null>(order.destination_latitude ?? null)
-  const [lon, setLon] = useState<number | null>(order.destination_longitude ?? null)
+export function OrderIncidentActions({ order, authFetch, onUpdated, onCorrectAddress }: Props) {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [countdown, setCountdown] = useState("")
 
-  const deadline = order.address_correction_deadline_at ?? order.merchant_remediation_deadline_at
+  const deadline =
+    order.address_correction_deadline_at ??
+    order.merchant_remediation_deadline_at ??
+    order.merchant_closed_confirm_deadline_at
 
   useEffect(() => {
     if (!deadline) return
@@ -55,37 +47,14 @@ export function OrderIncidentActions({ order, authFetch, onUpdated }: Props) {
     if (order.status === "AWAITING_MERCHANT_REMEDIATION") {
       return `Pedido dañado — confirmá reemplazo en ${countdown || "…"} min`
     }
+    if (order.status === "AWAITING_MERCHANT_CLOSED_CONFIRM") {
+      return `Repartidor reportó local cerrado — confirmá en ${countdown || "…"} min`
+    }
     if (order.status === "RETURNING") {
       return `Esperando devolución del pedido #${order.id}`
     }
     return null
   }, [countdown, order.id, order.status])
-
-  const patchDestination = useCallback(async () => {
-    setSubmitting(true)
-    setError(null)
-    try {
-      const res = await authFetch(`/api/orders/${order.id}/destination`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          destination_address: address,
-          destination_latitude: lat,
-          destination_longitude: lon,
-        }),
-      })
-      if (!res.ok) {
-        const text = await res.text()
-        throw new Error(text || `Error ${res.status}`)
-      }
-      setAddressOpen(false)
-      await onUpdated()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo actualizar la dirección")
-    } finally {
-      setSubmitting(false)
-    }
-  }, [address, authFetch, lat, lon, onUpdated, order.id])
 
   const confirmReturnLabel =
     order.incident_code === "RIDER_EMERGENCY"
@@ -126,6 +95,41 @@ export function OrderIncidentActions({ order, authFetch, onUpdated }: Props) {
     }
   }, [authFetch, onUpdated, order.id])
 
+  const confirmMerchantOpen = useCallback(async () => {
+    setSubmitting(true)
+    setError(null)
+    try {
+      const res = await authFetch(`/api/orders/${order.id}/confirm-merchant-open`, {
+        method: "POST",
+      })
+      if (!res.ok) {
+        const text = await res.text()
+        throw new Error(text || `Error ${res.status}`)
+      }
+      await onUpdated()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo confirmar apertura")
+    } finally {
+      setSubmitting(false)
+    }
+  }, [authFetch, onUpdated, order.id])
+
+  const confirmMerchantClosed = useCallback(async () => {
+    setSubmitting(true)
+    setError(null)
+    try {
+      const res = await authFetch(`/api/orders/${order.id}/confirm-merchant-closed`, {
+        method: "POST",
+      })
+      if (!res.ok) throw new Error(`Error ${res.status}`)
+      await onUpdated()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo confirmar cierre")
+    } finally {
+      setSubmitting(false)
+    }
+  }, [authFetch, onUpdated, order.id])
+
   if (!bannerText) return null
 
   return (
@@ -154,7 +158,12 @@ export function OrderIncidentActions({ order, authFetch, onUpdated }: Props) {
         </div>
         <div className="flex flex-wrap gap-2 pl-6">
           {order.status === "AWAITING_ADDRESS_FIX" ? (
-            <Button type="button" size="sm" disabled={submitting} onClick={() => setAddressOpen(true)}>
+            <Button
+              type="button"
+              size="sm"
+              disabled={submitting}
+              onClick={() => onCorrectAddress?.()}
+            >
               <MapPin className="mr-1 h-3.5 w-3.5" />
               Corregir dirección
             </Button>
@@ -165,6 +174,23 @@ export function OrderIncidentActions({ order, authFetch, onUpdated }: Props) {
               Pedido reemplazado — listo
             </Button>
           ) : null}
+          {order.status === "AWAITING_MERCHANT_CLOSED_CONFIRM" ? (
+            <>
+              <Button type="button" size="sm" disabled={submitting} onClick={() => void confirmMerchantOpen()}>
+                <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
+                Estamos abiertos
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="destructive"
+                disabled={submitting}
+                onClick={() => void confirmMerchantClosed()}
+              >
+                Confirmar cierre
+              </Button>
+            </>
+          ) : null}
           {order.status === "RETURNING" ? (
             <Button type="button" size="sm" disabled={submitting} onClick={() => void confirmReturn()}>
               {confirmReturnLabel}
@@ -172,32 +198,6 @@ export function OrderIncidentActions({ order, authFetch, onUpdated }: Props) {
           ) : null}
         </div>
       </div>
-
-      <Dialog open={addressOpen} onOpenChange={setAddressOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Corregir dirección — pedido #{order.id}</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-3">
-            <Input
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              placeholder="Nueva dirección de entrega"
-            />
-            <p className="text-xs text-muted-foreground">
-              Si tenés coordenadas del mapa, podés pegarlas separadas por coma (lat, lon).
-            </p>
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setAddressOpen(false)}>
-              Cancelar
-            </Button>
-            <Button type="button" disabled={submitting || !address.trim()} onClick={() => void patchDestination()}>
-              Guardar dirección
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </>
   )
 }

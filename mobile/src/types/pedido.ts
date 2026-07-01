@@ -8,7 +8,8 @@ export type OrderStatusType =
   | 'CANCELLED'
   | 'RETURNING'
   | 'AWAITING_ADDRESS_FIX'
-  | 'AWAITING_MERCHANT_REMEDIATION';
+  | 'AWAITING_MERCHANT_REMEDIATION'
+  | 'AWAITING_MERCHANT_CLOSED_CONFIRM';
 
 export const OrderStatus = {
   PENDING: 'PENDING',
@@ -20,6 +21,7 @@ export const OrderStatus = {
   RETURNING: 'RETURNING',
   AWAITING_ADDRESS_FIX: 'AWAITING_ADDRESS_FIX',
   AWAITING_MERCHANT_REMEDIATION: 'AWAITING_MERCHANT_REMEDIATION',
+  AWAITING_MERCHANT_CLOSED_CONFIRM: 'AWAITING_MERCHANT_CLOSED_CONFIRM',
 } as const;
 
 export interface BusinessInfo {
@@ -60,6 +62,7 @@ export interface PedidoResponse {
   return_confirmed_at?: string | null;
   address_correction_deadline_at?: string | null;
   merchant_remediation_deadline_at?: string | null;
+  merchant_closed_confirm_deadline_at?: string | null;
   return_marked_at_merchant_at?: string | null;
   incident_code?: string | null;
   incident_label?: string | null;
@@ -78,6 +81,19 @@ export function isRiderActiveStatus(status: OrderStatusType): boolean {
     status === OrderStatus.IN_TRAVEL ||
     status === OrderStatus.RETURNING ||
     status === OrderStatus.AWAITING_ADDRESS_FIX ||
-    status === OrderStatus.AWAITING_MERCHANT_REMEDIATION
+    status === OrderStatus.AWAITING_MERCHANT_REMEDIATION ||
+    status === OrderStatus.AWAITING_MERCHANT_CLOSED_CONFIRM
   );
+}
+
+export function isRiderWaitingOnMerchantStatus(status: OrderStatusType): boolean {
+  return (
+    status === OrderStatus.AWAITING_ADDRESS_FIX ||
+    status === OrderStatus.AWAITING_MERCHANT_REMEDIATION ||
+    status === OrderStatus.AWAITING_MERCHANT_CLOSED_CONFIRM
+  );
+}
+
+export function isRiderRouteOperationalStatus(status: OrderStatusType): boolean {
+  return status === OrderStatus.ASSIGNED || status === OrderStatus.IN_TRAVEL;
 }

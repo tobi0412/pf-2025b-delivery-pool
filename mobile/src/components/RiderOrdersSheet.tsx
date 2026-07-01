@@ -9,9 +9,13 @@ import {
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { PedidoResponse, OrderStatusType } from '../types/pedido';
-import { OrderStatus, pedidoAmount } from '../types/pedido';
+import { OrderStatus, pedidoAmount, isRiderWaitingOnMerchantStatus } from '../types/pedido';
 import type { OrderSnapshot } from '../offline/types';
 import { canReportIncident } from '../offline/status-rank';
+import {
+  riderAwaitingMerchantPanelBody,
+  riderAwaitingMerchantPanelTitle,
+} from '../constants/incident-codes';
 import type { Coordinates } from '../services/geocoding.service';
 import {
   isWithinStopRadius,
@@ -67,6 +71,15 @@ function SheetSectionTitle({
 
 function effectiveStatus(p: PedidoResponse | OrderSnapshot): OrderStatusType {
   return ('_localStatus' in p && p._localStatus) || p.status;
+}
+
+function formatCountdown(deadlineIso: string): string {
+  const ms = new Date(deadlineIso).getTime() - Date.now();
+  if (ms <= 0) return '0:00';
+  const totalSec = Math.ceil(ms / 1000);
+  const min = Math.floor(totalSec / 60);
+  const sec = totalSec % 60;
+  return `${min}:${sec.toString().padStart(2, '0')}`;
 }
 
 function IncidentLink({
@@ -126,6 +139,16 @@ export default function RiderOrdersSheet({
 }: Props) {
   const siguiente = plan?.siguienteParada ?? null;
   const inRange = isWithinStopRadius(repartidorLocation, siguiente);
+  const waitingOrders = pedidosActivos.filter((p) =>
+    isRiderWaitingOnMerchantStatus(effectiveStatus(p))
+  );
+  const enModoEsperaComercio = waitingOrders.length > 0 && !siguiente;
+  const primaryWaiting = waitingOrders[0] ?? null;
+  const waitingDeadline =
+    primaryWaiting?.address_correction_deadline_at ??
+    primaryWaiting?.merchant_remediation_deadline_at ??
+    primaryWaiting?.merchant_closed_confirm_deadline_at ??
+    null;
 
   const ctaLabel = (() => {
     if (!siguiente) return null;
@@ -169,18 +192,56 @@ export default function RiderOrdersSheet({
         <View style={styles.summaryTop}>
           <View style={styles.summaryIcon}>
             <MaterialCommunityIcons
-              name={siguiente?.kind === 'pickup' ? 'store' : 'home-map-marker'}
+              name={
+                enModoEsperaComercio
+                  ? 'clock-outline'
+                  : siguiente?.kind === 'pickup'
+                    ? 'store'
+                    : 'home-map-marker'
+              }
               size={22}
-              color={riderUi.accent}
+              color={enModoEsperaComercio ? '#d97706' : riderUi.accent}
             />
           </View>
           <View style={styles.summaryText}>
-            <Text style={styles.siguienteTitulo}>{plan?.siguienteTitulo ?? 'Sin paradas'}</Text>
-            {plan?.siguienteSubtitulo ? (
-              <Text style={styles.siguienteSub}>{plan.siguienteSubtitulo}</Text>
-            ) : null}
+            {enModoEsperaComercio && primaryWaiting ? (
+              <>
+                <Text style={styles.siguienteTitulo}>
+                  {riderAwaitingMerchantPanelTitle(effectiveStatus(primaryWaiting))}
+                </Text>
+                <Text style={styles.siguienteSub}>
+                  {riderAwaitingMerchantPanelBody(
+                    effectiveStatus(primaryWaiting),
+                    primaryWaiting.business.name
+                  )}
+                </Text>
+                {waitingDeadline ? (
+                  <Text style={styles.waitingDeadline}>
+                    Tiempo restante del comercio: {formatCountdown(waitingDeadline)}
+                  </Text>
+                ) : null}
+              </>
+            ) : (
+              <>
+                <Text style={styles.siguienteTitulo}>{plan?.siguienteTitulo ?? 'Sin paradas'}</Text>
+                {plan?.siguienteSubtitulo ? (
+                  <Text style={styles.siguienteSub}>{plan.siguienteSubtitulo}</Text>
+                ) : null}
+              </>
+            )}
           </View>
         </View>
+
+        {enModoEsperaComercio ? (
+          <View style={styles.waitingBanner}>
+            <MaterialCommunityIcons name="information-outline" size={18} color="#92400e" />
+            <Text style={styles.waitingBannerText}>
+              {waitingOrders.length === 1
+                ? 'Seguí en la app: cuando el comercio actualice el pedido, vas a ver la nueva dirección acá.'
+                : `Tenés ${waitingOrders.length} pedidos esperando respuesta del comercio.`}
+            </Text>
+          </View>
+        ) : null}
 
         {siguiente ? (
           <WhatsAppContactButton
@@ -189,7 +250,7 @@ export default function RiderOrdersSheet({
               pedidosActivos.find((p) => p.business.id === siguiente.businessId)?.business.phone
             }
             message={riderBusinessWhatsAppMessage(siguiente.businessName, siguiente.orderIds)}
-            label="WhatsApp comercio"
+            label="Comercio"
           />
         ) : null}
 
@@ -232,7 +293,7 @@ export default function RiderOrdersSheet({
           </View>
         </View>
 
-        {canNavigate && !navigationActive ? (
+        {canNavigate && !navigationActive && !enModoEsperaComercio ? (
           <TouchableOpacity style={styles.startNavBtn} onPress={onStartNavigation}>
             <MaterialCommunityIcons name="navigation" size={20} color="#fff" />
             <Text style={styles.startNavText}>Iniciar navegación</Text>
@@ -323,6 +384,11 @@ export default function RiderOrdersSheet({
                 {canReportIncident(effectiveStatus(p)) ? (
                   <IncidentLink pedidoId={p.id} onIncidencia={onIncidencia} />
                 ) : null}
+                {isRiderWaitingOnMerchantStatus(effectiveStatus(p)) ? (
+                  <Text style={styles.waitingCardHint}>
+                    {riderAwaitingMerchantPanelBody(effectiveStatus(p), p.business.name)}
+                  </Text>
+                ) : null}
               </View>
             );
           })}
@@ -386,6 +452,37 @@ const styles = StyleSheet.create({
   summaryText: { flex: 1 },
   siguienteTitulo: { fontSize: 17, fontWeight: '800', color: riderUi.ink },
   siguienteSub: { fontSize: 13, color: riderUi.inkMuted, marginTop: 4, lineHeight: 18 },
+  waitingDeadline: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#b45309',
+    marginTop: 8,
+  },
+  waitingBanner: {
+    marginTop: 12,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#fcd34d',
+    backgroundColor: '#fffbeb',
+    padding: 12,
+  },
+  waitingBannerText: {
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 18,
+    color: '#92400e',
+    fontWeight: '600',
+  },
+  waitingCardHint: {
+    marginTop: 8,
+    fontSize: 12,
+    lineHeight: 17,
+    color: '#92400e',
+    fontWeight: '600',
+  },
   previewMeta: {
     fontSize: 13,
     color: riderUi.ink,

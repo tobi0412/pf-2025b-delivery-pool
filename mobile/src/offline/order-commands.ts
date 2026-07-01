@@ -110,7 +110,8 @@ export class OrderCommandService {
   async reportIncident(
     currentOrder: PedidoResponse | OrderSnapshot,
     code: string,
-    notes: string
+    notes: string,
+    riderLocation?: { latitude: number; longitude: number } | null
   ): Promise<OrderCommandResult> {
     await this.store.init();
     const connectivity = await this.getConnectivity();
@@ -120,7 +121,7 @@ export class OrderCommandService {
 
     if (connectivity === 'online') {
       try {
-        await this.api!.reportarIncidencia(currentOrder.id, code, notes);
+        await this.api!.reportarIncidencia(currentOrder.id, code, notes, riderLocation);
         const updated = await pedidosApi.obtenerPorId(currentOrder.id);
         const snapshot: OrderSnapshot = { ...updated };
         this.engine.setSnapshot(currentOrder.id, snapshot);
@@ -138,7 +139,12 @@ export class OrderCommandService {
     const mutation = await this.store.enqueue({
       type: 'ORDER_INCIDENT',
       orderId: currentOrder.id,
-      payload: { code, notes },
+      payload: {
+        code,
+        notes,
+        riderLatitude: riderLocation?.latitude ?? null,
+        riderLongitude: riderLocation?.longitude ?? null,
+      },
       expectedStatusBefore: currentStatus,
     });
 

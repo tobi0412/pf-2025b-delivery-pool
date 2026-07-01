@@ -210,6 +210,24 @@ public class OrderController {
         return ResponseEntity.ok(OrderDTOMapper.map(updated));
     }
 
+    @PostMapping("/{id}/confirm-merchant-open")
+    public ResponseEntity<OrderDTO> confirmMerchantOpen(
+        @PathVariable long id,
+        Authentication authentication
+    ) {
+        Order updated = orderIncidentService.confirmMerchantOpen(id, authentication);
+        return ResponseEntity.ok(OrderDTOMapper.map(updated));
+    }
+
+    @PostMapping("/{id}/confirm-merchant-closed")
+    public ResponseEntity<OrderDTO> confirmMerchantClosed(
+        @PathVariable long id,
+        Authentication authentication
+    ) {
+        Order updated = orderIncidentService.confirmMerchantClosed(id, authentication);
+        return ResponseEntity.ok(OrderDTOMapper.map(updated));
+    }
+
     @PostMapping("/{id}/mark-at-merchant")
     public ResponseEntity<OrderDTO> markAtMerchant(
         @PathVariable long id,
