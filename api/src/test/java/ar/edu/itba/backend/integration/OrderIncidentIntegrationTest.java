@@ -1,5 +1,6 @@
 package ar.edu.itba.backend.integration;
 
+import ar.edu.itba.backend.dto.ConfirmReturnDTO;
 import ar.edu.itba.backend.dto.OrderIncidentCreateDTO;
 import ar.edu.itba.backend.model.IncidentCode;
 import ar.edu.itba.backend.model.OrderStatus;
@@ -18,12 +19,13 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @ActiveProfiles("test")
@@ -54,6 +56,97 @@ class OrderIncidentIntegrationTest {
     private TransactionTemplate transactionTemplate;
 
     @Test
+    void wrongAddressInTravelOpensAddressCorrectionWindow() {
+        var scenario = prepareInTravelScenario();
+
+        var incident = orderIncidentService.reportIncident(
+            scenario.orderId(),
+            new OrderIncidentCreateDTO(IncidentCode.WRONG_ADDRESS, "Dirección incorrecta"),
+            riderAuth()
+        );
+
+        assertEquals(IncidentCode.WRONG_ADDRESS, incident.code());
+        var order = orderDao.findById(scenario.orderId()).orElseThrow();
+        assertEquals(OrderStatus.AWAITING_ADDRESS_FIX, order.getStatus());
+        assertNotNull(order.getAddressCorrectionDeadlineAt());
+        assertNotNull(order.getRider());
+    }
+
+    @Test
+    void clientAbsentInTravelRequiresReturnToMerchant() {
+        var scenario = prepareInTravelScenario();
+
+        var incident = orderIncidentService.reportIncident(
+            scenario.orderId(),
+            new OrderIncidentCreateDTO(IncidentCode.CLIENT_ABSENT, "Cliente no atiende"),
+            riderAuth()
+        );
+
+        assertEquals(IncidentCode.CLIENT_ABSENT, incident.code());
+        var order = orderDao.findById(scenario.orderId()).orElseThrow();
+        assertEquals(OrderStatus.RETURNING, order.getStatus());
+        assertTrue(order.isReturnRequired());
+        assertNotNull(order.getRider());
+        assertNull(order.getCancelledDate());
+    }
+
+    @Test
+    void merchantClosedBeforePickupCancelsImmediately() {
+        var scenario = fixture.seedSingleRiderPendingOrder();
+        linkRiderAuth(scenario.riderId());
+        entityManager.flush();
+        orderService.assignRider(scenario.orderId(), scenario.riderId(), null);
+
+        orderIncidentService.reportIncident(
+            scenario.orderId(),
+            new OrderIncidentCreateDTO(IncidentCode.MERCHANT_CLOSED, "Local cerrado"),
+            riderAuth()
+        );
+
+        var order = orderDao.findById(scenario.orderId()).orElseThrow();
+        assertEquals(OrderStatus.CANCELLED, order.getStatus());
+        assertNotNull(order.getCancelledDate());
+        assertNull(order.getRider());
+    }
+
+    @Test
+    void orderDamagedBeforePickupWaitsForMerchantRemediation() {
+        var scenario = fixture.seedSingleRiderPendingOrder();
+        linkRiderAuth(scenario.riderId());
+        entityManager.flush();
+        orderService.assignRider(scenario.orderId(), scenario.riderId(), null);
+
+        orderIncidentService.reportIncident(
+            scenario.orderId(),
+            new OrderIncidentCreateDTO(IncidentCode.ORDER_DAMAGED, "Bolsa rota"),
+            riderAuth()
+        );
+
+        var order = orderDao.findById(scenario.orderId()).orElseThrow();
+        assertEquals(OrderStatus.AWAITING_MERCHANT_REMEDIATION, order.getStatus());
+        assertNotNull(order.getMerchantRemediationDeadlineAt());
+        assertNotNull(order.getRider());
+    }
+
+    @Test
+    void riderEmergencyBeforePickupRequeuesReady() {
+        var scenario = fixture.seedSingleRiderPendingOrder();
+        linkRiderAuth(scenario.riderId());
+        entityManager.flush();
+        orderService.assignRider(scenario.orderId(), scenario.riderId(), null);
+
+        orderIncidentService.reportIncident(
+            scenario.orderId(),
+            new OrderIncidentCreateDTO(IncidentCode.RIDER_EMERGENCY, "Pinchazo"),
+            riderAuth()
+        );
+
+        var order = orderDao.findById(scenario.orderId()).orElseThrow();
+        assertEquals(OrderStatus.READY, order.getStatus());
+        assertNull(order.getRider());
+    }
+
+    @Test
     void linkedRiderReportsIncidentWithoutRoleRiderInJwt() {
         var scenario = transactionTemplate.execute(status -> {
             var seeded = fixture.seedSingleRiderPendingOrder();
@@ -75,16 +168,84 @@ class OrderIncidentIntegrationTest {
 
         assertEquals(IncidentCode.WRONG_ADDRESS, incident.code());
         var order = orderDao.findById(scenario.orderId()).orElseThrow();
-        assertEquals(OrderStatus.CANCELLED, order.getStatus());
-        assertNull(order.getRider());
+        assertEquals(OrderStatus.AWAITING_ADDRESS_FIX, order.getStatus());
     }
 
     @Test
-    void riderReportsIncidentCancelsOrderAndFreesRider() {
+    void duplicateIncidentReportRejected() {
+        var scenario = prepareInTravelScenario();
+
+        orderIncidentService.reportIncident(
+            scenario.orderId(),
+            new OrderIncidentCreateDTO(IncidentCode.CLIENT_ABSENT, "Cliente no atiende"),
+            riderAuth()
+        );
+
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> orderIncidentService.reportIncident(
+                scenario.orderId(),
+                new OrderIncidentCreateDTO(IncidentCode.WRONG_ADDRESS, "Segundo reporte"),
+                riderAuth()
+            )
+        );
+    }
+
+    @Test
+    void confirmReturnRiderEmergencyRequeuesPriority() {
+        var scenario = prepareInTravelScenario();
+
+        orderIncidentService.reportIncident(
+            scenario.orderId(),
+            new OrderIncidentCreateDTO(IncidentCode.RIDER_EMERGENCY, "Pinchazo en ruta"),
+            riderAuth()
+        );
+
+        var returning = orderDao.findById(scenario.orderId()).orElseThrow();
+        assertEquals(OrderStatus.RETURNING, returning.getStatus());
+
+        var confirmed = orderIncidentService.confirmReturn(
+            scenario.orderId(),
+            new ConfirmReturnDTO(null),
+            adminAuth()
+        );
+
+        assertEquals(OrderStatus.READY, confirmed.getStatus());
+        assertNull(confirmed.getRider());
+        assertNull(confirmed.getPickedUpDate());
+    }
+
+    @Test
+    void toOrderDtoIncludesIncidentForReturningOrder() {
+        var scenario = prepareInTravelScenario();
+
+        orderIncidentService.reportIncident(
+            scenario.orderId(),
+            new OrderIncidentCreateDTO(IncidentCode.CLIENT_ABSENT, "Cliente no atiende"),
+            riderAuth()
+        );
+
+        var order = orderDao.findById(scenario.orderId()).orElseThrow();
+        var dto = orderService.toOrderDto(order);
+
+        assertEquals("CLIENT_ABSENT", dto.incidentCode());
+        assertEquals("Cliente ausente", dto.incidentLabel());
+    }
+
+    @Test
+    void setStatusCannotBypassToReturning() {
+        var scenario = prepareInTravelScenario();
+
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> orderService.setStatus(scenario.orderId(), OrderStatus.RETURNING, riderAuth())
+        );
+    }
+
+    private PlanningIntegrationFixture.Scenario prepareInTravelScenario() {
         var scenario = fixture.seedSingleRiderPendingOrder();
         linkRiderAuth(scenario.riderId());
         entityManager.flush();
-
         orderService.assignRider(scenario.orderId(), scenario.riderId(), null);
         orderService.setStatus(
             scenario.orderId(),
@@ -92,21 +253,7 @@ class OrderIncidentIntegrationTest {
             riderAuth()
         );
         entityManager.flush();
-
-        var incident = orderIncidentService.reportIncident(
-            scenario.orderId(),
-            new OrderIncidentCreateDTO(IncidentCode.CLIENT_ABSENT, "Cliente no atiende"),
-            riderAuth()
-        );
-
-        assertNotNull(incident.id());
-        assertEquals(IncidentCode.CLIENT_ABSENT, incident.code());
-        assertEquals(scenario.riderId(), incident.riderId());
-
-        var order = orderDao.findById(scenario.orderId()).orElseThrow();
-        assertEquals(OrderStatus.CANCELLED, order.getStatus());
-        assertNotNull(order.getCancelledDate());
-        assertNull(order.getRider());
+        return scenario;
     }
 
     private void linkRiderAuth(long riderId) {
@@ -127,6 +274,14 @@ class OrderIncidentIntegrationTest {
             RIDER_SUB,
             "n/a",
             List.of(new SimpleGrantedAuthority("ROLE_BUSINESS"))
+        );
+    }
+
+    private UsernamePasswordAuthenticationToken adminAuth() {
+        return new UsernamePasswordAuthenticationToken(
+            PlanningIntegrationFixture.DEFAULT_ADMIN_SUB,
+            "n/a",
+            List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))
         );
     }
 }

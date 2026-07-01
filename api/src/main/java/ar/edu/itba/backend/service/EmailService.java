@@ -189,6 +189,106 @@ public class EmailService {
         send(toEmail.trim(), subject, body);
     }
 
+    public void sendIncidentReported(
+        String toEmail,
+        String poolName,
+        long orderId,
+        String codeLabel,
+        String riderLabel,
+        String notes
+    ) {
+        if (toEmail == null || toEmail.isBlank()) {
+            return;
+        }
+        String subject = "Incidencia reportada — pedido #" + orderId;
+        String body =
+            "Se reportó una incidencia en el pedido #" + orderId + " del pool \""
+                + (poolName != null ? poolName : "")
+                + "\".\n\n"
+                + "Motivo: " + codeLabel + "\n"
+                + "Repartidor: " + riderLabel + "\n"
+                + (notes != null && !notes.isBlank() ? "Notas: " + notes + "\n\n" : "\n")
+                + "Revisá el panel de operaciones para las acciones disponibles.";
+        send(toEmail.trim(), subject, body);
+    }
+
+    public void sendIncidentReportedAdmin(
+        String toEmail,
+        String poolName,
+        long orderId,
+        String codeLabel,
+        String riderLabel,
+        String notes
+    ) {
+        if (toEmail == null || toEmail.isBlank()) {
+            return;
+        }
+        String subject = "Incidencia en pool — pedido #" + orderId;
+        String body =
+            "Incidencia \"" + codeLabel + "\" en pedido #" + orderId + " (pool \""
+                + (poolName != null ? poolName : "")
+                + "\").\n"
+                + "Repartidor: " + riderLabel + "\n"
+                + (notes != null && !notes.isBlank() ? "Notas: " + notes : "");
+        send(toEmail.trim(), subject, body);
+    }
+
+    public void sendOrderReturningPending(String toEmail, String poolName, long orderId) {
+        if (toEmail == null || toEmail.isBlank()) {
+            return;
+        }
+        String subject = "Esperando devolución — pedido #" + orderId;
+        String body =
+            "El pedido #" + orderId + " está en devolución al local.\n"
+                + "Confirmá la recepción en el panel cuando el repartidor entregue la mercadería.";
+        send(toEmail.trim(), subject, body);
+    }
+
+    public void sendAddressCorrectionNeeded(
+        String toEmail,
+        String poolName,
+        long orderId,
+        int windowMinutes
+    ) {
+        if (toEmail == null || toEmail.isBlank()) {
+            return;
+        }
+        String subject = "Corregí la dirección — pedido #" + orderId;
+        String body =
+            "Dirección incorrecta reportada en pedido #" + orderId + ".\n"
+                + "Tenés " + windowMinutes + " minutos para actualizar la dirección en el panel web.\n"
+                + "Si no corregís a tiempo, el pedido se cancelará"
+                + (windowMinutes > 0 ? " y puede requerir devolución." : ".");
+        send(toEmail.trim(), subject, body);
+    }
+
+    public void sendMerchantRemediationNeeded(
+        String toEmail,
+        String poolName,
+        long orderId,
+        int windowMinutes
+    ) {
+        if (toEmail == null || toEmail.isBlank()) {
+            return;
+        }
+        String subject = "Pedido dañado — acción requerida #" + orderId;
+        String body =
+            "Se reportó pedido dañado en #" + orderId + ".\n"
+                + "Tenés " + windowMinutes + " minutos para reemplazar el pedido y confirmarlo en el panel.";
+        send(toEmail.trim(), subject, body);
+    }
+
+    public void sendReturnConfirmed(String toEmail, String poolName, long orderId, String action) {
+        if (toEmail == null || toEmail.isBlank()) {
+            return;
+        }
+        String subject = "Devolución confirmada — pedido #" + orderId;
+        String body =
+            "Se confirmó la devolución del pedido #" + orderId + ".\n"
+                + "Acción: " + action;
+        send(toEmail.trim(), subject, body);
+    }
+
     private void send(String to, String subject, String text) {
         if (!emailProperties.isConfigured()) {
             log.debug("email omitido (SMTP no configurado): to={} subject={}", to, subject);

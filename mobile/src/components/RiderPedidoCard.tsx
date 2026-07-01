@@ -23,6 +23,8 @@ type Props = {
   onIniciar?: (id: number) => void;
   onCompletar?: (id: number) => void;
   onIncidencia?: (id: number) => void;
+  onMarcarDevolucion?: (id: number) => void;
+  returningHint?: string | null;
 };
 
 export default function RiderPedidoCard({
@@ -33,6 +35,8 @@ export default function RiderPedidoCard({
   onIniciar,
   onCompletar,
   onIncidencia,
+  onMarcarDevolucion,
+  returningHint,
 }: Props) {
   const pendingMutations = '_pendingMutations' in item ? (item._pendingMutations ?? 0) : 0;
   const status = effectiveStatus(item);
@@ -106,6 +110,21 @@ export default function RiderPedidoCard({
           <MaterialCommunityIcons name="check-circle-outline" size={18} color="#fff" />
           <Text style={styles.primaryBtnText}>Marcar como entregado</Text>
         </TouchableOpacity>
+      ) : null}
+
+      {returningHint ? (
+        <Text style={styles.returnHint}>{returningHint}</Text>
+      ) : null}
+
+      {status === OrderStatus.RETURNING && onMarcarDevolucion ? (
+        <TouchableOpacity style={styles.primaryBtn} onPress={() => onMarcarDevolucion(item.id)}>
+          <MaterialCommunityIcons name="store-outline" size={18} color="#fff" />
+          <Text style={styles.primaryBtnText}>Llegué al comercio con la devolución</Text>
+        </TouchableOpacity>
+      ) : null}
+
+      {status === OrderStatus.AWAITING_ADDRESS_FIX ? (
+        <Text style={styles.waitHint}>Esperá a que el comercio corrija la dirección.</Text>
       ) : null}
 
       {canReportIncident(status) && onIncidencia ? (
@@ -187,6 +206,21 @@ const styles = StyleSheet.create({
     borderRadius: riderUi.radiusSm,
   },
   primaryBtnText: { color: '#fff', fontSize: 15, fontWeight: '800' },
+  returnHint: {
+    marginTop: 8,
+    fontSize: 13,
+    color: '#9a3412',
+    lineHeight: 18,
+    backgroundColor: '#ffedd5',
+    padding: 10,
+    borderRadius: riderUi.radiusSm,
+  },
+  waitHint: {
+    marginTop: 8,
+    fontSize: 13,
+    color: riderUi.inkMuted,
+    lineHeight: 18,
+  },
   linkBtn: { marginTop: 8, alignItems: 'center', paddingVertical: 6 },
   linkBtnText: { fontSize: 13, color: riderUi.danger, fontWeight: '700' },
 });

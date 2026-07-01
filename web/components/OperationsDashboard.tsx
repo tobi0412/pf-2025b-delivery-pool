@@ -314,6 +314,8 @@ export function OperationsDashboard({
                   markingReadyOrderId={markingReadyOrderId}
                   onMarkReady={onMarkReady}
                   onCancelOrder={onCancelOrder}
+                  authFetch={authApiFetch}
+                  onOrdersRefetch={onOrdersRefetch}
                 />
               )}
             </div>

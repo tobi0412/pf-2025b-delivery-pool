@@ -8,5 +8,11 @@ public enum OrderStatus {
     ASSIGNED,
     IN_TRAVEL,
     DELIVERED,
-    CANCELLED
+    CANCELLED,
+    /** Devolución física al comercio pendiente (post-incidencia con retiro). */
+    RETURNING,
+    /** Ventana para que el comercio corrija dirección (WRONG_ADDRESS). */
+    AWAITING_ADDRESS_FIX,
+    /** Ventana para que el comercio confirme reemplazo (ORDER_DAMAGED en pickup). */
+    AWAITING_MERCHANT_REMEDIATION
 }

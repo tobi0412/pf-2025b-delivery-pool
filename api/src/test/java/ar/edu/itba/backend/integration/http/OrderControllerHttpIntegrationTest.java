@@ -192,7 +192,7 @@ class OrderControllerHttpIntegrationTest {
     }
 
     @Test
-    void reportIncident_cancelsInTravelOrder() throws Exception {
+    void reportIncident_wrongAddressOpensAddressCorrectionWindow() throws Exception {
         var scenario = transactionTemplate.execute(status -> {
             var seeded = fixture.seedSingleRiderPendingOrder();
             orderService.assignRider(seeded.orderId(), seeded.riderId(), null);
@@ -208,6 +208,12 @@ class OrderControllerHttpIntegrationTest {
                 .with(user(PlanningIntegrationFixture.DEFAULT_ADMIN_SUB).roles("ADMIN")))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.code").value("WRONG_ADDRESS"));
+
+        mockMvc.perform(get("/api/orders/{id}", scenario.orderId())
+                .with(user(PlanningIntegrationFixture.DEFAULT_ADMIN_SUB).roles("ADMIN")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("AWAITING_ADDRESS_FIX"))
+            .andExpect(jsonPath("$.incident_code").value("WRONG_ADDRESS"));
     }
 
     @Test

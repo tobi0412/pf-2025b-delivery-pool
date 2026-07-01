@@ -10,6 +10,7 @@ import ar.edu.itba.backend.model.ShiftReservation;
 import ar.edu.itba.backend.notifications.ExpoPushClient;
 import ar.edu.itba.backend.notifications.ExpoPushClient.ExpoPushMessage;
 import ar.edu.itba.backend.notifications.config.NotificationProperties;
+import ar.edu.itba.backend.service.incident.ConfirmReturnAction;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -256,6 +257,46 @@ public class NotificationService {
                 "Solicitud rechazada",
                 "Tu solicitud a " + pool.getName() + " fue rechazada.",
                 Map.of("type", "JOIN_REQUEST_REJECTED", "pool_id", pool.getId())
+            )
+        ));
+    }
+
+    public void notifyDestinationUpdated(Rider rider, Order order) {
+        if (rider == null || order == null) {
+            return;
+        }
+        String token = rider.getExpoPushToken();
+        if (token == null || token.isBlank()) {
+            return;
+        }
+        expoPushClient.sendMessages(List.of(
+            new ExpoPushMessage(
+                token.trim(),
+                "Nueva dirección de entrega",
+                "Pedido #" + order.getId() + ": " + order.getDestinationAddress(),
+                Map.of("type", "ORDER_DESTINATION_UPDATED", "order_id", order.getId())
+            )
+        ));
+    }
+
+    public void notifyReturnConfirmed(Rider rider, Order order, ConfirmReturnAction action) {
+        if (rider == null || order == null) {
+            return;
+        }
+        String token = rider.getExpoPushToken();
+        if (token == null || token.isBlank()) {
+            return;
+        }
+        String detail = switch (action) {
+            case CANCEL -> "El comercio confirmó la devolución. Pedido cancelado.";
+            case REQUEUE, REQUEUE_PRIORITY -> "Devolución confirmada. El pedido se reencolará para otro repartidor.";
+        };
+        expoPushClient.sendMessages(List.of(
+            new ExpoPushMessage(
+                token.trim(),
+                "Devolución confirmada",
+                detail,
+                Map.of("type", "ORDER_RETURN_CONFIRMED", "order_id", order.getId())
             )
         ));
     }

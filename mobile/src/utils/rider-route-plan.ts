@@ -1,6 +1,6 @@
 import type { Coordinates } from '../services/geocoding.service';
 import { geocodingService } from '../services/geocoding.service';
-import { PedidoResponse, OrderStatus } from '../types/pedido';
+import { PedidoResponse, isRiderActiveStatus } from '../types/pedido';
 import { coordinatesFromStored } from './coordinates';
 import { distanceMeters } from './geofence';
 
@@ -38,7 +38,7 @@ export interface ResolvedOrderCoords {
 }
 
 export function isActivePedido(p: PedidoResponse): boolean {
-  return p.status === OrderStatus.ASSIGNED || p.status === OrderStatus.IN_TRAVEL;
+  return isRiderActiveStatus(p.status);
 }
 
 export async function resolveActiveOrderCoordinates(

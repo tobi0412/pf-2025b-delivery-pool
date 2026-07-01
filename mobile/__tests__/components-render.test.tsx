@@ -166,6 +166,7 @@ describe('component render suite', () => {
           visible
           code="CLIENT_ABSENT"
           notes=""
+          orderStatus="IN_TRAVEL"
           submitting={false}
           onChangeCode={jest.fn()}
           onChangeNotes={jest.fn()}

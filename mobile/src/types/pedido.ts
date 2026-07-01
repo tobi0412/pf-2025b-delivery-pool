@@ -5,7 +5,10 @@ export type OrderStatusType =
   | 'ASSIGNED'
   | 'IN_TRAVEL'
   | 'DELIVERED'
-  | 'CANCELLED';
+  | 'CANCELLED'
+  | 'RETURNING'
+  | 'AWAITING_ADDRESS_FIX'
+  | 'AWAITING_MERCHANT_REMEDIATION';
 
 export const OrderStatus = {
   PENDING: 'PENDING',
@@ -14,6 +17,9 @@ export const OrderStatus = {
   IN_TRAVEL: 'IN_TRAVEL',
   DELIVERED: 'DELIVERED',
   CANCELLED: 'CANCELLED',
+  RETURNING: 'RETURNING',
+  AWAITING_ADDRESS_FIX: 'AWAITING_ADDRESS_FIX',
+  AWAITING_MERCHANT_REMEDIATION: 'AWAITING_MERCHANT_REMEDIATION',
 } as const;
 
 export interface BusinessInfo {
@@ -29,6 +35,7 @@ export interface BusinessInfo {
 export interface OrderRiderInfo {
   id: number;
   name: string;
+  phone?: string | null;
 }
 
 /**
@@ -49,10 +56,28 @@ export interface PedidoResponse {
   client_phone: string | null;
   estimated_ready_time: string | null;
   payment_method: string | null;
+  return_required?: boolean | null;
+  return_confirmed_at?: string | null;
+  address_correction_deadline_at?: string | null;
+  merchant_remediation_deadline_at?: string | null;
+  return_marked_at_merchant_at?: string | null;
+  incident_code?: string | null;
+  incident_label?: string | null;
+  incident_notes?: string | null;
 }
 
 export function pedidoAmount(p: PedidoResponse): number {
   const a = p.amount as unknown;
   if (typeof a === 'number') return a;
   return Number(a);
+}
+
+export function isRiderActiveStatus(status: OrderStatusType): boolean {
+  return (
+    status === OrderStatus.ASSIGNED ||
+    status === OrderStatus.IN_TRAVEL ||
+    status === OrderStatus.RETURNING ||
+    status === OrderStatus.AWAITING_ADDRESS_FIX ||
+    status === OrderStatus.AWAITING_MERCHANT_REMEDIATION
+  );
 }

@@ -79,6 +79,19 @@ public class RiderPayAdjustmentService {
         return RiderPayAdjustmentDTO.from(adjustment);
     }
 
+    public void recordIncidentPenalty(Rider rider, Order order, BigDecimal amount, String notes) {
+        if (rider == null || amount == null || amount.signum() <= 0) {
+            return;
+        }
+        createAutomatic(
+            rider,
+            RiderPayAdjustmentCode.MANUAL_PENALTY,
+            amount,
+            order,
+            notes != null ? notes : "Penalización por incidencia"
+        );
+    }
+
     @Transactional(readOnly = true)
     public List<RiderPayAdjustmentDTO> listForPoolPeriod(
         long poolId,

@@ -60,6 +60,28 @@ public class Order {
     @Column(name = "geocode_failed")
     private Boolean geocodeFailed;
 
+    @Column(name = "return_required", nullable = false)
+    private boolean returnRequired;
+
+    @Column(name = "return_confirmed_at")
+    private LocalDateTime returnConfirmedAt;
+
+    @Column(name = "active_incident_id")
+    private Long activeIncidentId;
+
+    @Column(name = "address_correction_deadline_at")
+    private LocalDateTime addressCorrectionDeadlineAt;
+
+    @Column(name = "merchant_remediation_deadline_at")
+    private LocalDateTime merchantRemediationDeadlineAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "pre_incident_status")
+    private OrderStatus preIncidentStatus;
+
+    @Column(name = "return_marked_at_merchant_at")
+    private LocalDateTime returnMarkedAtMerchantAt;
+
     public Order(){
     }
 
@@ -231,5 +253,61 @@ public class Order {
 
     public void setGeocodeFailed(Boolean geocodeFailed) {
         this.geocodeFailed = geocodeFailed;
+    }
+
+    public boolean isReturnRequired() {
+        return returnRequired;
+    }
+
+    public void setReturnRequired(boolean returnRequired) {
+        this.returnRequired = returnRequired;
+    }
+
+    public LocalDateTime getReturnConfirmedAt() {
+        return returnConfirmedAt;
+    }
+
+    public void setReturnConfirmedAt(LocalDateTime returnConfirmedAt) {
+        this.returnConfirmedAt = returnConfirmedAt;
+    }
+
+    public Long getActiveIncidentId() {
+        return activeIncidentId;
+    }
+
+    public void setActiveIncidentId(Long activeIncidentId) {
+        this.activeIncidentId = activeIncidentId;
+    }
+
+    public LocalDateTime getAddressCorrectionDeadlineAt() {
+        return addressCorrectionDeadlineAt;
+    }
+
+    public void setAddressCorrectionDeadlineAt(LocalDateTime addressCorrectionDeadlineAt) {
+        this.addressCorrectionDeadlineAt = addressCorrectionDeadlineAt;
+    }
+
+    public LocalDateTime getMerchantRemediationDeadlineAt() {
+        return merchantRemediationDeadlineAt;
+    }
+
+    public void setMerchantRemediationDeadlineAt(LocalDateTime merchantRemediationDeadlineAt) {
+        this.merchantRemediationDeadlineAt = merchantRemediationDeadlineAt;
+    }
+
+    public OrderStatus getPreIncidentStatus() {
+        return preIncidentStatus;
+    }
+
+    public void setPreIncidentStatus(OrderStatus preIncidentStatus) {
+        this.preIncidentStatus = preIncidentStatus;
+    }
+
+    public LocalDateTime getReturnMarkedAtMerchantAt() {
+        return returnMarkedAtMerchantAt;
+    }
+
+    public void setReturnMarkedAtMerchantAt(LocalDateTime returnMarkedAtMerchantAt) {
+        this.returnMarkedAtMerchantAt = returnMarkedAtMerchantAt;
     }
 }

@@ -58,6 +58,8 @@ import { riderUi } from '../theme/rider-ui';
 import { joinPoolRoute, parseJoinPoolUrl } from '../utils/join-pool-url';
 import { extractApiErrorMessage } from '../utils/api-error';
 import IncidentReportModal from '../components/IncidentReportModal';
+import { incidentCodesForOrder, returningPanelMessage } from '../constants/incident-codes';
+import { OrderStatus } from '../types/pedido';
 import PoolJoinEntryCard from '../components/PoolJoinEntryCard';
 import JoinRequestBanner from '../components/JoinRequestBanner';
 import type { PoolJoinRequest } from '../types/pool-discovery';
@@ -444,10 +446,22 @@ export default function PedidosScreen() {
   };
 
   const abrirIncidencia = (pedidoId: number) => {
+    const current = pedidos.find((p) => p.id === pedidoId);
+    const status = current?.status ?? OrderStatus.IN_TRAVEL;
+    const allowed = incidentCodesForOrder(status);
     setIncidentPedidoId(pedidoId);
-    setIncidentCode('CLIENT_ABSENT');
+    setIncidentCode(allowed[0]?.code ?? 'RIDER_EMERGENCY');
     setIncidentNotes('');
     setIncidentModalVisible(true);
+  };
+
+  const marcarDevolucionEnComercio = async (pedidoId: number) => {
+    try {
+      const updated = await pedidosApi.marcarDevolucionEnComercio(pedidoId);
+      setPedidos((prev) => prev.map((p) => (p.id === pedidoId ? { ...p, ...updated } : p)));
+    } catch (e) {
+      Alert.alert('Error', extractApiErrorMessage(e, 'No se pudo registrar la llegada al comercio'));
+    }
   };
 
   const enviarIncidencia = async () => {
@@ -654,6 +668,9 @@ export default function PedidosScreen() {
       READY: '#3b82f6',
       ASSIGNED: '#f59e0b',
       IN_TRAVEL: '#8b5cf6',
+      RETURNING: '#ea580c',
+      AWAITING_ADDRESS_FIX: '#d97706',
+      AWAITING_MERCHANT_REMEDIATION: '#7c3aed',
       DELIVERED: '#10b981',
       CANCELLED: '#ef4444',
     };
@@ -678,6 +695,9 @@ export default function PedidosScreen() {
       READY: 'Listo',
       ASSIGNED: 'Aceptado',
       IN_TRAVEL: 'En Camino',
+      RETURNING: 'Devolución pendiente',
+      AWAITING_ADDRESS_FIX: 'Corregir dirección',
+      AWAITING_MERCHANT_REMEDIATION: 'Esperando comercio',
       DELIVERED: 'Entregado',
       CANCELLED: 'Cancelado',
     };
@@ -700,6 +720,12 @@ export default function PedidosScreen() {
       onIniciar={iniciarEntrega}
       onCompletar={completarEntrega}
       onIncidencia={abrirIncidencia}
+      onMarcarDevolucion={marcarDevolucionEnComercio}
+      returningHint={
+        item.status === OrderStatus.RETURNING
+          ? returningPanelMessage(item.business.name)
+          : null
+      }
     />
   );
 
@@ -991,6 +1017,10 @@ export default function PedidosScreen() {
         visible={incidentModalVisible}
         code={incidentCode}
         notes={incidentNotes}
+        orderStatus={
+          pedidos.find((p) => p.id === incidentPedidoId)?.status ?? OrderStatus.IN_TRAVEL
+        }
+        clientPhone={pedidos.find((p) => p.id === incidentPedidoId)?.client_phone}
         submitting={incidentSubmitting}
         onChangeCode={setIncidentCode}
         onChangeNotes={setIncidentNotes}

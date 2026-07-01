@@ -25,9 +25,25 @@ export type ActiveOrder = {
   estimated_ready_time?: string | null
   payment_method?: string
   geocode_failed?: boolean | null
+  incident_code?: string | null
+  incident_label?: string | null
+  incident_notes?: string | null
+  return_required?: boolean | null
+  return_confirmed_at?: string | null
+  address_correction_deadline_at?: string | null
+  merchant_remediation_deadline_at?: string | null
+  return_marked_at_merchant_at?: string | null
 }
 
-const ACTIVE: OrderStatus[] = ["PENDING", "READY", "ASSIGNED", "IN_TRAVEL"]
+const ACTIVE: OrderStatus[] = [
+  "PENDING",
+  "READY",
+  "ASSIGNED",
+  "IN_TRAVEL",
+  "RETURNING",
+  "AWAITING_ADDRESS_FIX",
+  "AWAITING_MERCHANT_REMEDIATION",
+]
 
 export function isActiveOrderStatus(status: OrderStatus): boolean {
   return ACTIVE.includes(status)
@@ -38,8 +54,11 @@ const STATUS_ORDER: Record<OrderStatus, number> = {
   READY: 1,
   ASSIGNED: 2,
   IN_TRAVEL: 3,
-  DELIVERED: 4,
-  CANCELLED: 5,
+  AWAITING_ADDRESS_FIX: 4,
+  AWAITING_MERCHANT_REMEDIATION: 4,
+  RETURNING: 5,
+  DELIVERED: 6,
+  CANCELLED: 7,
 }
 
 export function sortActiveOrders(orders: ActiveOrder[]): ActiveOrder[] {

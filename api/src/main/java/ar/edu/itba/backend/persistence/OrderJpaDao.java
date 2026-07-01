@@ -243,7 +243,15 @@ public class OrderJpaDao {
                 ORDER BY o.creationDate ASC, o.id ASC
                 """, Order.class)
             .setParameter("pid", poolId)
-            .setParameter("sts", List.of(OrderStatus.PENDING, OrderStatus.READY, OrderStatus.ASSIGNED, OrderStatus.IN_TRAVEL))
+            .setParameter("sts", List.of(
+                OrderStatus.PENDING,
+                OrderStatus.READY,
+                OrderStatus.ASSIGNED,
+                OrderStatus.IN_TRAVEL,
+                OrderStatus.RETURNING,
+                OrderStatus.AWAITING_ADDRESS_FIX,
+                OrderStatus.AWAITING_MERCHANT_REMEDIATION
+            ))
             .setMaxResults(limit)
             .getResultList();
     }
@@ -268,7 +276,13 @@ public class OrderJpaDao {
             .setParameter("rid", riderId)
             .setParameter(
                 "sts",
-                List.of(OrderStatus.ASSIGNED, OrderStatus.IN_TRAVEL)
+                List.of(
+                    OrderStatus.ASSIGNED,
+                    OrderStatus.IN_TRAVEL,
+                    OrderStatus.RETURNING,
+                    OrderStatus.AWAITING_ADDRESS_FIX,
+                    OrderStatus.AWAITING_MERCHANT_REMEDIATION
+                )
             )
             .getSingleResult();
         return n != null ? n : 0L;
@@ -386,5 +400,39 @@ public class OrderJpaDao {
             .setParameter("end", end)
             .getSingleResult();
         return n != null ? n : 0L;
+    }
+
+    public List<Order> findAwaitingAddressFixExpired(LocalDateTime now, int limit) {
+        return em.createQuery(
+                """
+                SELECT o FROM Order o
+                WHERE o.status = :st
+                  AND o.addressCorrectionDeadlineAt IS NOT NULL
+                  AND o.addressCorrectionDeadlineAt < :now
+                ORDER BY o.addressCorrectionDeadlineAt ASC, o.id ASC
+                """,
+                Order.class
+            )
+            .setParameter("st", OrderStatus.AWAITING_ADDRESS_FIX)
+            .setParameter("now", now)
+            .setMaxResults(limit)
+            .getResultList();
+    }
+
+    public List<Order> findAwaitingMerchantRemediationExpired(LocalDateTime now, int limit) {
+        return em.createQuery(
+                """
+                SELECT o FROM Order o
+                WHERE o.status = :st
+                  AND o.merchantRemediationDeadlineAt IS NOT NULL
+                  AND o.merchantRemediationDeadlineAt < :now
+                ORDER BY o.merchantRemediationDeadlineAt ASC, o.id ASC
+                """,
+                Order.class
+            )
+            .setParameter("st", OrderStatus.AWAITING_MERCHANT_REMEDIATION)
+            .setParameter("now", now)
+            .setMaxResults(limit)
+            .getResultList();
     }
 }

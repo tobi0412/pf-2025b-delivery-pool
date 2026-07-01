@@ -9,7 +9,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.InitializingBean;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.sql.DataSource;
@@ -42,40 +41,29 @@ public class SchemaMigrationRunner implements InitializingBean {
         "V015__rider_honorario_adjustments_id.sql",
         "V016__rider_honorario_adjustments_clean.sql",
         "V017__planning_run_snapshots.sql",
-        "V018__admin_profiles_and_pool_admin_auth.sql"
+        "V018__admin_profiles_and_pool_admin_auth.sql",
+        "V019__order_incident_flow.sql"
     );
 
     private final JdbcTemplate jdbcTemplate;
     private final SqlMigrationExecutor sqlMigrationExecutor;
     private final TransactionTemplate transactionTemplate;
-    private final String ddlAuto;
 
-    public SchemaMigrationRunner(
-        DataSource dataSource,
-        @Value("${spring.jpa.hibernate.ddl-auto:create}") String ddlAuto
-    ) {
+    public SchemaMigrationRunner(DataSource dataSource) {
         this.jdbcTemplate = new JdbcTemplate(dataSource);
         this.sqlMigrationExecutor = new SqlMigrationExecutor(jdbcTemplate);
         this.transactionTemplate = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
-        this.ddlAuto = ddlAuto;
     }
 
-    /**
-     * En producción Hibernate usa validate: las migraciones deben correr antes de construir JPA.
-     * Con create/update se mantienen en ApplicationReady para que exista el esquema base.
-     */
+    /** Migraciones idempotentes antes de JPA (ver SchemaMigrationDependencyConfig). */
     @Override
     public void afterPropertiesSet() {
-        if (requiresPreJpaMigration()) {
-            migrate();
-        }
+        migrate();
     }
 
     @EventListener(ApplicationReadyEvent.class)
     public void migrateAfterStartup() {
-        if (!requiresPreJpaMigration()) {
-            migrate();
-        }
+        migrate();
     }
 
     public void migrate() {
@@ -97,10 +85,6 @@ public class SchemaMigrationRunner implements InitializingBean {
             markApplied(version);
             log.info("schema_migration: {} done", version);
         }
-    }
-
-    private boolean requiresPreJpaMigration() {
-        return "validate".equalsIgnoreCase(ddlAuto);
     }
 
     private void ensureMigrationsTable() {

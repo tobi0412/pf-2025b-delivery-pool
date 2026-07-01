@@ -2,6 +2,7 @@ package ar.edu.itba.backend;
 
 import ar.edu.itba.backend.config.CashSettlementProperties;
 import ar.edu.itba.backend.config.CashCompensationProperties;
+import ar.edu.itba.backend.config.IncidentProperties;
 import ar.edu.itba.backend.notifications.config.EmailProperties;
 import ar.edu.itba.backend.notifications.config.NotificationProperties;
 import ar.edu.itba.backend.planning.config.PlanningProperties;
@@ -19,7 +20,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
     NotificationProperties.class,
     EmailProperties.class,
     CashSettlementProperties.class,
-    CashCompensationProperties.class
+    CashCompensationProperties.class,
+    IncidentProperties.class
 })
 public class BackendApplication {
 

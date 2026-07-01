@@ -1,6 +1,7 @@
 package ar.edu.itba.backend.dto;
 
 import ar.edu.itba.backend.model.IncidentCode;
+import ar.edu.itba.backend.model.OrderStatus;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.time.LocalDateTime;
@@ -21,6 +22,12 @@ public record OrderIncidentDTO(
     @JsonProperty("created_at")
     LocalDateTime createdAt,
     @JsonProperty("resolved_by")
-    String resolvedBy
+    String resolvedBy,
+    @JsonProperty("outcome")
+    String outcome,
+    @JsonProperty("order_status_after")
+    OrderStatus orderStatusAfter,
+    @JsonProperty("requires_return")
+    Boolean requiresReturn
 ) {
 }

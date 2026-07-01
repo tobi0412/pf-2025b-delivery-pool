@@ -1,9 +1,12 @@
 package ar.edu.itba.backend.service;
 
+import ar.edu.itba.backend.dto.ConfirmReturnDTO;
 import ar.edu.itba.backend.dto.CursorPageDTO;
 import ar.edu.itba.backend.dto.CursorPages;
 import ar.edu.itba.backend.dto.OrderIncidentCreateDTO;
 import ar.edu.itba.backend.dto.OrderIncidentDTO;
+import ar.edu.itba.backend.dto.ResolveIncidentDTO;
+import ar.edu.itba.backend.dto.UpdateOrderDestinationDTO;
 import ar.edu.itba.backend.exception.NotFoundException;
 import ar.edu.itba.backend.model.Order;
 import ar.edu.itba.backend.model.OrderIncident;
@@ -15,6 +18,9 @@ import ar.edu.itba.backend.persistence.OrderJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
 import ar.edu.itba.backend.security.AuthUserIds;
 import ar.edu.itba.backend.security.PoolAuthorization;
+import ar.edu.itba.backend.service.incident.IncidentOutcome;
+import ar.edu.itba.backend.service.incident.IncidentResolutionPolicy;
+import ar.edu.itba.backend.service.incident.OrderIncidentFollowUpService;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,24 +43,37 @@ public class OrderIncidentService {
     private final OrderIncidentJpaDao incidentDao;
     private final PoolAuthorization poolAuthorization;
     private final PoolPlanningTriggerPublisher planningTriggerPublisher;
+    private final IncidentResolutionPolicy resolutionPolicy;
+    private final OrderIncidentFollowUpService followUpService;
 
     public OrderIncidentService(
         OrderJpaDao orderDao,
         RiderJpaDao riderDao,
         OrderIncidentJpaDao incidentDao,
         PoolAuthorization poolAuthorization,
-        PoolPlanningTriggerPublisher planningTriggerPublisher
+        PoolPlanningTriggerPublisher planningTriggerPublisher,
+        IncidentResolutionPolicy resolutionPolicy,
+        OrderIncidentFollowUpService followUpService
     ) {
         this.orderDao = orderDao;
         this.riderDao = riderDao;
         this.incidentDao = incidentDao;
         this.poolAuthorization = poolAuthorization;
         this.planningTriggerPublisher = planningTriggerPublisher;
+        this.resolutionPolicy = resolutionPolicy;
+        this.followUpService = followUpService;
     }
 
     public OrderIncidentDTO reportIncident(long orderId, OrderIncidentCreateDTO body, Authentication authentication) {
         Order order = orderDao.findById(orderId).orElseThrow(NotFoundException::new);
         assertCanReportIncident(order, authentication);
+
+        if (order.getStatus() == OrderStatus.RETURNING
+            || order.getStatus() == OrderStatus.AWAITING_ADDRESS_FIX
+            || order.getStatus() == OrderStatus.AWAITING_MERCHANT_REMEDIATION
+            || order.getStatus() == OrderStatus.CANCELLED) {
+            throw new IllegalArgumentException("El pedido ya tiene una incidencia en curso o está cerrado");
+        }
 
         if (!INCIDENT_ALLOWED_STATUSES.contains(order.getStatus())) {
             throw new IllegalArgumentException(
@@ -67,6 +86,8 @@ public class OrderIncidentService {
             throw new IllegalArgumentException("El pedido no tiene rider asignado");
         }
 
+        resolutionPolicy.validateAllowed(body.code(), order);
+
         OrderIncident incident = new OrderIncident();
         incident.setOrder(order);
         incident.setRider(rider);
@@ -75,14 +96,44 @@ public class OrderIncidentService {
         incident.setCreatedAt(LocalDateTime.now());
         incidentDao.save(incident);
 
-        LocalDateTime now = LocalDateTime.now();
-        order.setStatus(OrderStatus.CANCELLED);
-        order.setCancelledDate(now);
-        order.setRider(null);
-
+        IncidentOutcome outcome = resolutionPolicy.resolve(body.code(), order);
+        followUpService.applyOutcome(order, incident, outcome);
+        followUpService.notifyAfterIncidentReported(order, incident);
         planningTriggerPublisher.triggerForOrder(order);
 
-        return OrderIncidentDTOMapper.map(incident);
+        return OrderIncidentDTOMapper.map(incident, order);
+    }
+
+    public Order confirmReturn(long orderId, ConfirmReturnDTO body, Authentication authentication) {
+        return followUpService.confirmReturn(orderId, body, authentication);
+    }
+
+    public Order markAtMerchant(long orderId, Authentication authentication) {
+        return followUpService.markAtMerchant(orderId, authentication);
+    }
+
+    public Order updateDestination(long orderId, UpdateOrderDestinationDTO body, Authentication authentication) {
+        return followUpService.updateDestination(orderId, body, authentication);
+    }
+
+    public Order confirmRemediation(long orderId, Authentication authentication) {
+        return followUpService.confirmRemediation(orderId, authentication);
+    }
+
+    public Order resolveIncident(
+        long poolId,
+        long incidentId,
+        ResolveIncidentDTO body,
+        Authentication authentication
+    ) {
+        return followUpService.resolveIncident(
+            poolId,
+            incidentId,
+            body.applyPenalty(),
+            body.penaltyAmount(),
+            body.notes(),
+            authentication
+        );
     }
 
     @Transactional(readOnly = true)
@@ -103,7 +154,7 @@ public class OrderIncidentService {
             fetched,
             pageSize,
             i -> i.getId(),
-            OrderIncidentDTOMapper::map
+            incident -> OrderIncidentDTOMapper.map(incident, incident.getOrder())
         );
     }
 
@@ -120,8 +171,6 @@ public class OrderIncidentService {
             && poolAuthorization.canUpdatePool(authentication, order.getBusiness().getPool().getId())) {
             return;
         }
-        // Misma regla que AuthService.buildOrderAccessFilter: rider vinculado por auth_user_id,
-        // sin depender de ROLE_RIDER en el JWT (p. ej. app_role BUSINESS con cuenta enlazada).
         Optional<String> sub = AuthUserIds.jwtSubject(authentication);
         if (sub.isPresent()) {
             Optional<Rider> acting = riderDao.findByAuthUserId(sub.get());

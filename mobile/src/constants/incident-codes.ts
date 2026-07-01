@@ -1,3 +1,5 @@
+import { OrderStatus, type OrderStatusType } from '../types/pedido';
+
 /** Labels en español para códigos de incidencia (API mantiene el enum). */
 export const INCIDENT_CODES = [
   { code: 'CLIENT_ABSENT', label: 'Cliente ausente' },
@@ -9,6 +11,45 @@ export const INCIDENT_CODES = [
 
 export type IncidentCode = (typeof INCIDENT_CODES)[number]['code'];
 
+export const CLIENT_ABSENT_MIN_WAIT_SECONDS = 180;
+
 export function incidentCodeLabel(code: string): string {
   return INCIDENT_CODES.find((item) => item.code === code)?.label ?? code;
+}
+
+export function incidentCodesForOrder(status: OrderStatusType): typeof INCIDENT_CODES {
+  if (status === OrderStatus.IN_TRAVEL) {
+    return INCIDENT_CODES.filter((item) => item.code !== 'MERCHANT_CLOSED');
+  }
+  if (status === OrderStatus.ASSIGNED) {
+    return INCIDENT_CODES.filter((item) => item.code !== 'CLIENT_ABSENT');
+  }
+  return INCIDENT_CODES;
+}
+
+export function incidentReportSubtitle(code: string, status: OrderStatusType): string {
+  switch (code) {
+    case 'CLIENT_ABSENT':
+      return 'Deberás devolver el pedido al comercio cuando puedas. El comercio confirmará la recepción.';
+    case 'WRONG_ADDRESS':
+      return status === OrderStatus.IN_TRAVEL
+        ? 'El comercio tiene 5 minutos para corregir la dirección. Esperá la actualización.'
+        : 'El comercio tiene 5 minutos para corregir la dirección antes de cancelar el pedido.';
+    case 'MERCHANT_CLOSED':
+      return 'El pedido se cancelará sin penalización para vos.';
+    case 'ORDER_DAMAGED':
+      return status === OrderStatus.ASSIGNED
+        ? 'El comercio tiene 10 minutos para reemplazar el pedido en el local.'
+        : 'Deberás devolver el pedido al comercio cuando puedas.';
+    case 'RIDER_EMERGENCY':
+      return status === OrderStatus.ASSIGNED
+        ? 'Se reasignará otro repartidor de inmediato.'
+        : 'Devolvé el pedido al comercio cuando puedas; luego se reencolará prioritario.';
+    default:
+      return 'Seguí las instrucciones según el motivo elegido.';
+  }
+}
+
+export function returningPanelMessage(businessName: string): string {
+  return `Devolvé el pedido al comercio ${businessName} cuando puedas (podés terminar tus otras entregas primero).`;
 }

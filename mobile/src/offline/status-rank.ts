@@ -5,6 +5,9 @@ const RANK: Record<OrderStatusType, number> = {
   READY: 1,
   ASSIGNED: 2,
   IN_TRAVEL: 3,
+  AWAITING_ADDRESS_FIX: 3,
+  AWAITING_MERCHANT_REMEDIATION: 3,
+  RETURNING: 3,
   DELIVERED: 4,
   CANCELLED: 5,
 };

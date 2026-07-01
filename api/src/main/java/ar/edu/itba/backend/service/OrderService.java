@@ -128,13 +128,10 @@ public class OrderService {
 
     @Transactional(readOnly = true)
     public OrderDTO toOrderDto(Order order) {
-        if (order.getStatus() != OrderStatus.CANCELLED) {
+        if (!needsIncidentInDto(order.getStatus())) {
             return OrderDTOMapper.map(order);
         }
-        return OrderDTOMapper.map(
-            order,
-            orderIncidentDao.findLatestByOrderId(order.getId()).orElse(null)
-        );
+        return OrderDTOMapper.map(order, resolveIncidentForDto(order));
     }
 
     @Transactional(readOnly = true)
@@ -142,15 +139,46 @@ public class OrderService {
         if (orders.isEmpty()) {
             return List.of();
         }
-        List<Long> cancelledOrderIds = orders.stream()
-            .filter(order -> order.getStatus() == OrderStatus.CANCELLED)
+        List<Long> incidentOrderIds = orders.stream()
+            .filter(order -> needsIncidentInDto(order.getStatus()))
             .map(Order::getId)
             .toList();
         Map<Long, OrderIncident> incidentsByOrder =
-            orderIncidentDao.findLatestByOrderIds(cancelledOrderIds);
+            orderIncidentDao.findLatestByOrderIds(incidentOrderIds);
         return orders.stream()
-            .map(order -> OrderDTOMapper.map(order, incidentsByOrder.get(order.getId())))
+            .map(order -> {
+                OrderIncident incident = needsIncidentInDto(order.getStatus())
+                    ? resolveIncidentForDto(order, incidentsByOrder)
+                    : null;
+                return OrderDTOMapper.map(order, incident);
+            })
             .toList();
+    }
+
+    private static boolean needsIncidentInDto(OrderStatus status) {
+        return status == OrderStatus.CANCELLED
+            || status == OrderStatus.RETURNING
+            || status == OrderStatus.AWAITING_ADDRESS_FIX
+            || status == OrderStatus.AWAITING_MERCHANT_REMEDIATION;
+    }
+
+    private OrderIncident resolveIncidentForDto(Order order) {
+        return resolveIncidentForDto(order, Map.of());
+    }
+
+    private OrderIncident resolveIncidentForDto(Order order, Map<Long, OrderIncident> batchByOrderId) {
+        Long activeId = order.getActiveIncidentId();
+        if (activeId != null) {
+            Optional<OrderIncident> active = orderIncidentDao.findById(activeId);
+            if (active.isPresent()) {
+                return active.get();
+            }
+        }
+        OrderIncident fromBatch = batchByOrderId.get(order.getId());
+        if (fromBatch != null) {
+            return fromBatch;
+        }
+        return orderIncidentDao.findLatestByOrderId(order.getId()).orElse(null);
     }
 
     private static OrderPageDTO emptyPage(int page, int size) {
@@ -325,6 +353,12 @@ public class OrderService {
         OrderStatus current = order.getStatus();
         accessPolicy.assertTransition(current, newStatus);
         accessPolicy.assertRoleAllowsStatusChange(order, newStatus, authentication);
+
+        if (newStatus == OrderStatus.RETURNING
+            || newStatus == OrderStatus.AWAITING_ADDRESS_FIX
+            || newStatus == OrderStatus.AWAITING_MERCHANT_REMEDIATION) {
+            throw new IllegalArgumentException("Use los endpoints de incidencia para este cambio de estado");
+        }
 
         if (newStatus == OrderStatus.ASSIGNED && (current == OrderStatus.PENDING || current == OrderStatus.READY)) {
             throw new IllegalArgumentException("Use POST /api/orders/{id}/assign/{riderId} para asignar");

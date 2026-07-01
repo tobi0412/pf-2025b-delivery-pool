@@ -17,6 +17,7 @@ import ar.edu.itba.backend.dto.PoolJoinRequestCreateDTO;
 import ar.edu.itba.backend.dto.PoolJoinRequestDTO;
 import ar.edu.itba.backend.dto.PoolJoinRequestResolveDTO;
 import ar.edu.itba.backend.dto.PoolRemovalDTO;
+import ar.edu.itba.backend.dto.ResolveIncidentDTO;
 import ar.edu.itba.backend.planning.PlanningMetricsService;
 import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.model.PoolInviteeType;
@@ -263,6 +264,19 @@ public class PoolController {
         return ResponseEntity.ok(
             orderIncidentService.listByPoolPage(id, periodStart, periodEnd, beforeId, limit, authentication)
         );
+    }
+
+    @PostMapping("/{id}/incidents/{incidentId}/resolve")
+    @PreAuthorize("@poolAuthz.canUpdatePool(authentication, #id)")
+    public ResponseEntity<ar.edu.itba.backend.dto.OrderDTO> resolveIncident(
+        @PathVariable long id,
+        @PathVariable long incidentId,
+        @Valid @RequestBody(required = false) ResolveIncidentDTO body,
+        Authentication authentication
+    ) {
+        ResolveIncidentDTO payload = body != null ? body : new ResolveIncidentDTO(null, null, null);
+        var order = orderIncidentService.resolveIncident(id, incidentId, payload, authentication);
+        return ResponseEntity.ok(ar.edu.itba.backend.model.mapper.OrderDTOMapper.map(order));
     }
 
     @GetMapping("/{id}/cash-settlements/pending")

@@ -28,6 +28,7 @@ public class OrderReassignService {
     private static final Logger log = LoggerFactory.getLogger(OrderReassignService.class);
     static final String REASSIGN_REASON_ASSIGNED_STALE = "ASSIGNED_STALE";
     static final String REASSIGN_REASON_SETTLEMENT_GRACE = "SETTLEMENT_GRACE";
+    static final String REASSIGN_REASON_INCIDENT = "INCIDENT_REASSIGN";
 
     private final OrderJpaDao orderDao;
     private final OrderIncidentJpaDao incidentDao;

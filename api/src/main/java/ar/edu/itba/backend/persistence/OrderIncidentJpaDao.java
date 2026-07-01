@@ -23,6 +23,10 @@ public class OrderIncidentJpaDao {
         return incident;
     }
 
+    public Optional<OrderIncident> findById(long id) {
+        return Optional.ofNullable(em.find(OrderIncident.class, id));
+    }
+
     public Optional<OrderIncident> findLatestByOrderId(long orderId) {
         List<OrderIncident> list = em.createQuery(
                 """

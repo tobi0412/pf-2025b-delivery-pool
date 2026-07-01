@@ -46,7 +46,12 @@ public class OrderDTOMapper {
             order.getGeocodeFailed(),
             incident != null ? incident.getCode().name() : null,
             incident != null ? incident.getCode().displayName() : null,
-            incident != null ? incident.getNotes() : null
+            incident != null ? incident.getNotes() : null,
+            order.isReturnRequired(),
+            order.getReturnConfirmedAt(),
+            order.getAddressCorrectionDeadlineAt(),
+            order.getMerchantRemediationDeadlineAt(),
+            order.getReturnMarkedAtMerchantAt()
         );
     }
 }

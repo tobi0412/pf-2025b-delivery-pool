@@ -40,10 +40,7 @@ class SchemaMigrationRunnerEarlyTest {
             );
         }
 
-        SchemaMigrationRunner runner = new SchemaMigrationRunner(
-                dataSource,
-                "validate"
-        );
+        SchemaMigrationRunner runner = new SchemaMigrationRunner(dataSource);
 
         runner.afterPropertiesSet();
 

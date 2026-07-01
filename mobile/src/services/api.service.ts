@@ -104,6 +104,11 @@ export const pedidosApi = {
   ): Promise<void> => {
     await api.post(`/orders/${pedidoId}/incidents`, { code, notes: notes ?? '' });
   },
+
+  marcarDevolucionEnComercio: async (pedidoId: number): Promise<PedidoResponse> => {
+    const { data } = await api.post<PedidoResponse>(`/orders/${pedidoId}/mark-at-merchant`);
+    return data;
+  },
 };
 
 export default api;

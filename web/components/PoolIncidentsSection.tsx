@@ -18,6 +18,9 @@ type Incident = {
   code_label?: string | null
   notes: string | null
   created_at: string
+  outcome?: string | null
+  order_status_after?: string | null
+  requires_return?: boolean | null
 }
 
 type Props = {
@@ -88,6 +91,13 @@ export default function PoolIncidentsSection({ poolId, authFetch }: Props) {
                   {new Date(i.created_at).toLocaleString("es-AR")}
                 </span>
                 {i.notes ? <p className="w-full text-xs text-muted-foreground">{i.notes}</p> : null}
+                {i.outcome ? (
+                  <p className="w-full text-xs text-muted-foreground">
+                    Resultado: {i.outcome}
+                    {i.order_status_after ? ` → ${i.order_status_after}` : ""}
+                    {i.requires_return ? " · devolución pendiente" : ""}
+                  </p>
+                ) : null}
               </li>
             ))}
           </ul>

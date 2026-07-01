@@ -5,6 +5,9 @@ export type OrderStatus =
   | "IN_TRAVEL"
   | "DELIVERED"
   | "CANCELLED"
+  | "RETURNING"
+  | "AWAITING_ADDRESS_FIX"
+  | "AWAITING_MERCHANT_REMEDIATION"
 
 export function getStatusLabel(status: OrderStatus): string {
   switch (status) {
@@ -20,6 +23,12 @@ export function getStatusLabel(status: OrderStatus): string {
       return "Entregado"
     case "CANCELLED":
       return "Cancelado"
+    case "RETURNING":
+      return "Devolución pendiente"
+    case "AWAITING_ADDRESS_FIX":
+      return "Corregir dirección"
+    case "AWAITING_MERCHANT_REMEDIATION":
+      return "Esperando comercio"
   }
 }
 
@@ -37,6 +46,12 @@ export function getStatusBadgeColor(status: OrderStatus): string {
       return "bg-emerald-400/20 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200 border border-emerald-300/50"
     case "CANCELLED":
       return "bg-red-400/20 text-red-700 dark:bg-red-500/20 dark:text-red-300 border border-red-300/50"
+    case "RETURNING":
+      return "bg-orange-400/20 text-orange-900 dark:bg-orange-500/20 dark:text-orange-100 border border-orange-300/50"
+    case "AWAITING_ADDRESS_FIX":
+      return "bg-amber-400/20 text-amber-900 dark:bg-amber-500/20 dark:text-amber-100 border border-amber-300/50"
+    case "AWAITING_MERCHANT_REMEDIATION":
+      return "bg-purple-400/20 text-purple-900 dark:bg-purple-500/20 dark:text-purple-100 border border-purple-300/50"
   }
 }
 
@@ -62,6 +77,9 @@ export const ACTIVE_ORDER_STATUSES: OrderStatus[] = [
   "READY",
   "ASSIGNED",
   "IN_TRAVEL",
+  "RETURNING",
+  "AWAITING_ADDRESS_FIX",
+  "AWAITING_MERCHANT_REMEDIATION",
 ]
 
 export const ORDER_STATUSES: OrderStatus[] = [

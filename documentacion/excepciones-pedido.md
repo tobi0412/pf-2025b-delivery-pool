@@ -7,73 +7,61 @@ Reglas cuando el repartidor **no puede completar** un pedido asignado. Complemen
 ## 1. Principios
 
 - En pool cooperativo **no** hay “rechazar pedido” como acción válida.
-- Una **incidencia** documentada puede **liberar al rider sin penalización** de honorario.
-- La **cancelación** del pedido (`CANCELLED`) se hace **vía incidencia** (no botón genérico de cancelar en mobile rider).
+- Una **incidencia** documentada aplica un **outcome** según código y fase (`pickedUpDate`).
+- Si la comida ya salió del local → **devolución al comercio** (`RETURNING`), salvo ventanas de corrección (`WRONG_ADDRESS`, `ORDER_DAMAGED` en pickup).
+- Penalización **no** automática; admin puede aplicarla en casos excepcionales vía `POST /api/pools/{poolId}/incidents/{id}/resolve`.
 
 ---
 
-## 2. Tipos de incidencia (ejemplos)
+## 2. Tipos de incidencia
 
-| Código | Situación | Efecto típico |
-|--------|-----------|----------------|
-| `CLIENT_ABSENT` | Cliente no atiende | Cancelar pedido; rider libre |
-| `WRONG_ADDRESS` | Dirección incorrecta / inaccesible | Cancelar o devolver a `PENDING` con geo corregida (admin) |
-| `MERCHANT_CLOSED` | Comercio cerrado | Cancelar; no penalizar rider |
-| `ORDER_DAMAGED` | Producto dañado | Cancelar; admin define reintento |
-| `RIDER_EMERGENCY` | Fuerza mayor | Reassign + sin penalización |
-
-Catálogo extensible; cada incidencia genera `OrderIncident` (entidad futura) con `order_id`, `rider_id`, `code`, `notes`, `created_at`, `resolved_by`.
+| Código | Cuándo | Antes del retiro | Después del retiro |
+|--------|--------|------------------|---------------------|
+| `CLIENT_ABSENT` | Solo en destino (espera 3 min en app) | No aplica | `RETURNING` → comercio confirma → `CANCELLED` |
+| `WRONG_ADDRESS` | Dirección errónea | `AWAITING_ADDRESS_FIX` 5 min → cancel si vence | Ventana 5 min → corrige y sigue `IN_TRAVEL`, o vence → `RETURNING` |
+| `MERCHANT_CLOSED` | Local cerrado | `CANCELLED` inmediato | Rechazado (400) |
+| `ORDER_DAMAGED` | Producto dañado | `AWAITING_MERCHANT_REMEDIATION` 10 min | `RETURNING` |
+| `RIDER_EMERGENCY` | Fuerza mayor | `READY` + reassign | `RETURNING` → `confirm-return` default `REQUEUE_PRIORITY` |
 
 ---
 
-## 3. Flujo
+## 3. Endpoints
 
-```
-Rider con pedido ASSIGNED / IN_TRAVEL
-        │
-        ▼
-POST /api/orders/{id}/incidents  (app)
-        │
-        ├─► Validar: rider es el asignado, pool activo
-        ├─► Sin penalización automática (§6 honorario)
-        ├─► Pedido → CANCELLED (o PENDING si admin reencola)
-        └─► Opcional: PoolAutoAssignmentService → otro rider elegible
-```
-
-- **Reassign automático** tras incidencia: misma política que `ASSIGNED_STALE` (`honorario.md` §5.11).
-- Rider original: **no** pierde horas del slot por incidencia legítima.
+| Método | Ruta | Rol | Efecto |
+|--------|------|-----|--------|
+| POST | `/api/orders/{id}/incidents` | Rider asignado / admin | Aplica outcome según política |
+| PATCH | `/api/orders/{id}/destination` | Comercio / admin | Solo `AWAITING_ADDRESS_FIX` en plazo |
+| POST | `/api/orders/{id}/confirm-remediation` | Comercio / admin | `AWAITING_MERCHANT_REMEDIATION` → `ASSIGNED` |
+| POST | `/api/orders/{id}/confirm-return` | Comercio / admin | Cierra `RETURNING` (`CANCEL` / `REQUEUE` / `REQUEUE_PRIORITY`) |
+| POST | `/api/orders/{id}/mark-at-merchant` | Rider | Marca llegada al local (informativo) |
+| POST | `/api/pools/{poolId}/incidents/{id}/resolve` | Admin pool | Penalización opcional + cierre |
 
 ---
 
-## 4. Quién puede cancelar
+## 4. Devolución flexible
 
-| Rol | `CANCELLED` |
-|-----|-------------|
-| Rider (pool) | Solo mediante **incidencia** aprobada o auto-validada |
-| Comercio / admin pool | Sí, con motivo |
-| Sistema | SLA / timeout (futuro, mínimo) |
-
-Hoy `OrderService` impide cancelación directa por rider → alinear con endpoint de incidencia.
+El rider en `RETURNING` puede terminar otras entregas y devolver **cuando pase por el comercio**. El pedido permanece asignado hasta `confirm-return`.
 
 ---
 
 ## 5. Efectivo e incidencias
 
-- Si el pedido no se entregó → **no** `CASH_COLLECTED` por ese pedido.
-- Si ya se cobró y hay devolución → ajuste manual / `CASH_ADJUSTMENT` (admin).
+- Sin entrega → no `CASH_COLLECTED`.
+- Devolución confirmada con `CANCEL` → pedido cerrado sin cobro.
 
 ---
 
-## 6. Penalizaciones
+## 6. Notificaciones
 
-Incidencia **confirmada y válida** → **no** `ORDER_ABANDONED` ni `ORDER_NON_COMPLIANCE`.
-
-Incidencia **abusiva** (patrón detectado) → admin puede aplicar `INCIDENT_CONFIRMED` con monto (`honorario.md` §6.1).
+- Incidencia reportada → email comercio + admin.
+- `RETURNING` → email comercio “esperando devolución”.
+- Dirección corregida → push rider con nueva dirección.
+- Devolución confirmada → email comercio + push rider.
 
 ---
 
 ## 7. Referencias
 
 - `pool-operativa.md` — sin rechazo.
-- `honorario.md` — §5.11 reassign.
-- `notificaciones.md` — aviso a admin en incidencia grave.
+- `honorario.md` — §5.11 reassign; §6.1 penalización manual.
+- `specs/006-incidencias-y-cancelacion.md` — criterios E2E.

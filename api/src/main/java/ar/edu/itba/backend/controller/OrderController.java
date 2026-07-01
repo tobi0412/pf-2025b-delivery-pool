@@ -1,5 +1,6 @@
 package ar.edu.itba.backend.controller;
 
+import ar.edu.itba.backend.dto.ConfirmReturnDTO;
 import ar.edu.itba.backend.dto.OrderCreateDTO;
 import ar.edu.itba.backend.dto.OrderDTO;
 import ar.edu.itba.backend.dto.OrderPageDTO;
@@ -7,6 +8,7 @@ import ar.edu.itba.backend.dto.OrderIncidentCreateDTO;
 import ar.edu.itba.backend.dto.OrderIncidentDTO;
 import ar.edu.itba.backend.dto.OrderStatusPatchDTO;
 import ar.edu.itba.backend.dto.PersistGeocodedCoordsDTO;
+import ar.edu.itba.backend.dto.UpdateOrderDestinationDTO;
 import ar.edu.itba.backend.model.Order;
 import ar.edu.itba.backend.model.OrderStatus;
 import ar.edu.itba.backend.model.mapper.OrderDTOMapper;
@@ -186,6 +188,45 @@ public class OrderController {
     ) {
         Order reassigned = orderReassignService.reassignOrder(id, authentication);
         return ResponseEntity.ok(OrderDTOMapper.map(reassigned));
+    }
+
+    @PostMapping("/{id}/confirm-return")
+    public ResponseEntity<OrderDTO> confirmReturn(
+        @PathVariable long id,
+        @Valid @RequestBody(required = false) ConfirmReturnDTO body,
+        Authentication authentication
+    ) {
+        ConfirmReturnDTO payload = body != null ? body : new ConfirmReturnDTO(null);
+        Order updated = orderIncidentService.confirmReturn(id, payload, authentication);
+        return ResponseEntity.ok(OrderDTOMapper.map(updated));
+    }
+
+    @PostMapping("/{id}/confirm-remediation")
+    public ResponseEntity<OrderDTO> confirmRemediation(
+        @PathVariable long id,
+        Authentication authentication
+    ) {
+        Order updated = orderIncidentService.confirmRemediation(id, authentication);
+        return ResponseEntity.ok(OrderDTOMapper.map(updated));
+    }
+
+    @PostMapping("/{id}/mark-at-merchant")
+    public ResponseEntity<OrderDTO> markAtMerchant(
+        @PathVariable long id,
+        Authentication authentication
+    ) {
+        Order updated = orderIncidentService.markAtMerchant(id, authentication);
+        return ResponseEntity.ok(OrderDTOMapper.map(updated));
+    }
+
+    @PatchMapping("/{id}/destination")
+    public ResponseEntity<OrderDTO> updateDestination(
+        @PathVariable long id,
+        @Valid @RequestBody UpdateOrderDestinationDTO body,
+        Authentication authentication
+    ) {
+        Order updated = orderIncidentService.updateDestination(id, body, authentication);
+        return ResponseEntity.ok(OrderDTOMapper.map(updated));
     }
 
 }

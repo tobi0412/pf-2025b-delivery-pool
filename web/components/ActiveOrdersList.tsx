@@ -19,6 +19,7 @@ import {
 } from "@/lib/order-display"
 import type { ActiveOrder } from "@/lib/active-order"
 import WhatsAppContactButton from "@/components/WhatsAppContactButton"
+import { OrderIncidentActions } from "@/components/OrderIncidentActions"
 import { cn } from "@/lib/utils"
 
 const SECTIONS: {
@@ -30,6 +31,11 @@ const SECTIONS: {
   { id: "ready", title: "Listos para asignar", statuses: ["READY"] },
   { id: "assigned", title: "Asignados", statuses: ["ASSIGNED"] },
   { id: "travel", title: "En camino", statuses: ["IN_TRAVEL"] },
+  {
+    id: "incidents",
+    title: "Incidencias activas",
+    statuses: ["AWAITING_ADDRESS_FIX", "AWAITING_MERCHANT_REMEDIATION", "RETURNING"],
+  },
 ]
 
 function canCancelOrder(status: OrderStatus): boolean {
@@ -57,12 +63,16 @@ function OrderCard({
   markingReadyOrderId,
   onMarkReady,
   onCancelOrder,
+  authFetch,
+  onOrdersRefetch,
 }: {
   order: ActiveOrder
   showBusiness: boolean
   markingReadyOrderId?: number | null
   onMarkReady: (id: number) => void
   onCancelOrder: (order: ActiveOrder) => void
+  authFetch?: (path: string, init?: RequestInit) => Promise<Response>
+  onOrdersRefetch?: () => void | Promise<void>
 }) {
   const markingReady = markingReadyOrderId === order.id
   return (
@@ -128,6 +138,14 @@ function OrderCard({
           {order.notes ? (
             <p className="text-xs leading-relaxed text-muted-foreground">{order.notes}</p>
           ) : null}
+
+          {authFetch && onOrdersRefetch ? (
+            <OrderIncidentActions
+              order={order}
+              authFetch={authFetch}
+              onUpdated={onOrdersRefetch}
+            />
+          ) : null}
         </div>
 
         <div className="flex shrink-0 flex-row items-center gap-3 sm:flex-col sm:items-end">
@@ -177,6 +195,8 @@ type ActiveOrdersListProps = {
   markingReadyOrderId?: number | null
   onMarkReady: (orderId: number) => void
   onCancelOrder: (order: ActiveOrder) => void
+  authFetch?: (path: string, init?: RequestInit) => Promise<Response>
+  onOrdersRefetch?: () => void | Promise<void>
 }
 
 export function ActiveOrdersList({
@@ -185,6 +205,8 @@ export function ActiveOrdersList({
   markingReadyOrderId = null,
   onMarkReady,
   onCancelOrder,
+  authFetch,
+  onOrdersRefetch,
 }: ActiveOrdersListProps) {
   const sections = SECTIONS.map((section) => ({
     ...section,
@@ -217,6 +239,8 @@ export function ActiveOrdersList({
                 markingReadyOrderId={markingReadyOrderId}
                 onMarkReady={onMarkReady}
                 onCancelOrder={onCancelOrder}
+                authFetch={authFetch}
+                onOrdersRefetch={onOrdersRefetch}
               />
             ))}
           </div>

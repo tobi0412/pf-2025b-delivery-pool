@@ -145,7 +145,7 @@ export class OrderCommandService {
     const pending = this.store.pendingCountByOrder(currentOrder.id);
     const snapshot = this.buildOptimisticSnapshot(
       currentOrder,
-      'CANCELLED',
+      currentStatus,
       pending
     );
     this.engine.setSnapshot(currentOrder.id, snapshot);

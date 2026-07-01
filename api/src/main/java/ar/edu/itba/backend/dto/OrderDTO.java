@@ -59,7 +59,22 @@ public record OrderDTO(
     String incidentLabel,
 
     @JsonProperty("incident_notes")
-    String incidentNotes
+    String incidentNotes,
+
+    @JsonProperty("return_required")
+    Boolean returnRequired,
+
+    @JsonProperty("return_confirmed_at")
+    LocalDateTime returnConfirmedAt,
+
+    @JsonProperty("address_correction_deadline_at")
+    LocalDateTime addressCorrectionDeadlineAt,
+
+    @JsonProperty("merchant_remediation_deadline_at")
+    LocalDateTime merchantRemediationDeadlineAt,
+
+    @JsonProperty("return_marked_at_merchant_at")
+    LocalDateTime returnMarkedAtMerchantAt
 ) {
     // DTO interno para Rider (solo id y name)
     public record RiderDTO(
