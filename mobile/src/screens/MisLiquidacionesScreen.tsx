@@ -1,13 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import React, { useCallback, useEffect, useMemo, useReducer } from 'react';
+import { ActivityIndicator, FlatList, RefreshControl, ScrollView, StyleSheet, Text, View, type ListRenderItem } from 'react-native';
+import OpacityPressable from '../components/OpacityPressable';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useAuth } from '../contexts/AuthContext';
@@ -19,6 +12,10 @@ import {
 } from '../services/liquidation.service';
 import { formatAppError } from '../utils/errors';
 import { riderUi } from '../theme/rider-ui';
+import {
+  initialMisLiquidacionesState,
+  misLiquidacionesReducer,
+} from './mis-liquidaciones-state';
 
 type Props = {
   onBack: () => void;
@@ -66,16 +63,33 @@ function DetailRow({ label, value }: { label: string; value: string }) {
   );
 }
 
+function RefreshableScroll({
+  refreshing,
+  onRefresh,
+  children,
+}: {
+  refreshing: boolean;
+  onRefresh: () => void;
+  children: React.ReactNode;
+}) {
+  const refreshControl = useMemo(
+    () => <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />,
+    [refreshing, onRefresh],
+  );
+
+  return (
+    <ScrollView contentContainerStyle={styles.scroll} refreshControl={refreshControl}>
+      {children}
+    </ScrollView>
+  );
+}
+
 export default function MisLiquidacionesScreen({ onBack }: Props) {
   const { repartidor } = useAuth();
   const poolId = repartidor?.pool_id ?? null;
   const riderId = repartidor?.id ?? null;
-  const [liquidations, setLiquidations] = useState<LiquidationRow[]>([]);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [honorarios, setHonorarios] = useState<RiderPayPreview | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [state, dispatch] = useReducer(misLiquidacionesReducer, initialMisLiquidacionesState);
+  const { liquidations, selectedId, honorarios, loading, refreshing, error } = state;
 
   const selected = liquidations.find((l) => l.id === selectedId) ?? null;
   const riderLine = useMemo<RiderPayLine | null>(() => {
@@ -86,78 +100,103 @@ export default function MisLiquidacionesScreen({ onBack }: Props) {
   const load = useCallback(
     async (opts?: { refresh?: boolean }) => {
       if (!poolId) {
-        setLoading(false);
+        dispatch({ type: 'load_end' });
         return;
       }
       try {
-        if (opts?.refresh) setRefreshing(true);
-        else setLoading(true);
-        setError(null);
+        dispatch({ type: 'load_start', refresh: opts?.refresh === true });
         const rows = await liquidationApi.listByPool(poolId);
-        setLiquidations(rows);
         const nextId =
           selectedId && rows.some((row) => row.id === selectedId)
             ? selectedId
             : rows.find((row) => row.status === 'OPEN')?.id ?? rows[0]?.id ?? null;
-        setSelectedId(nextId);
+        let detail: RiderPayPreview | null = null;
         if (nextId != null) {
-          const detail = await liquidationApi.riderPay(nextId);
-          setHonorarios(detail);
-        } else {
-          setHonorarios(null);
+          detail = await liquidationApi.riderPay(nextId);
         }
+        dispatch({
+          type: 'load_success',
+          liquidations: rows,
+          selectedId: nextId,
+          honorarios: detail,
+        });
       } catch (err) {
-        setError(formatAppError(err) || 'No se pudieron cargar tus liquidaciones.');
+        dispatch({
+          type: 'set_error',
+          error: formatAppError(err) || 'No se pudieron cargar tus liquidaciones.',
+        });
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        dispatch({ type: 'load_end' });
       }
     },
-    [poolId, selectedId]
+    [poolId, selectedId],
   );
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  const selectLiquidation = async (id: number) => {
-    setSelectedId(id);
-    setError(null);
+  const selectLiquidation = useCallback(async (id: number) => {
+    dispatch({ type: 'select_start', id });
     try {
-      setHonorarios(await liquidationApi.riderPay(id));
+      dispatch({ type: 'select_success', honorarios: await liquidationApi.riderPay(id) });
     } catch (err) {
-      setError(formatAppError(err) || 'No se pudo cargar el detalle.');
+      dispatch({
+        type: 'select_error',
+        error: formatAppError(err) || 'No se pudo cargar el detalle.',
+      });
     }
-  };
+  }, []);
+
+  const renderPeriod = useCallback<ListRenderItem<LiquidationRow>>(
+    ({ item: row }) => {
+      const active = row.id === selectedId;
+      return (
+        <OpacityPressable
+          style={[styles.periodPill, active && styles.periodPillActive]}
+          onPress={() => void selectLiquidation(row.id)}
+        >
+          <Text style={[styles.periodText, active && styles.periodTextActive]}>
+            {periodLabel(row)}
+          </Text>
+          <Text style={[styles.periodStatus, active && styles.periodTextActive]}>
+            {statusLabel(row.status)}
+          </Text>
+        </OpacityPressable>
+      );
+    },
+    [selectedId, selectLiquidation],
+  );
+
+  const handleRefresh = useCallback(() => {
+    void load({ refresh: true });
+  }, [load]);
+
+  const noPoolContent = (
+    <ScrollView contentContainerStyle={styles.scroll}>
+      <OpacityPressable style={styles.backBtn} onPress={onBack}>
+        <MaterialCommunityIcons name="arrow-left" size={20} color={riderUi.accent} />
+        <Text style={styles.backText}>Volver</Text>
+      </OpacityPressable>
+      <View style={styles.emptyCard}>
+        <MaterialCommunityIcons name="wallet-outline" size={34} color={riderUi.inkSoft} />
+        <Text style={styles.emptyTitle}>Sin pool activo</Text>
+        <Text style={styles.emptyText}>Cuando te sumes a un pool vas a ver aca tus cobros.</Text>
+      </View>
+    </ScrollView>
+  );
 
   if (!poolId) {
-    return (
-      <SafeAreaView style={styles.safe}>
-        <ScrollView contentContainerStyle={styles.scroll}>
-          <TouchableOpacity style={styles.backBtn} onPress={onBack}>
-            <MaterialCommunityIcons name="arrow-left" size={20} color={riderUi.accent} />
-            <Text style={styles.backText}>Volver</Text>
-          </TouchableOpacity>
-          <View style={styles.emptyCard}>
-            <MaterialCommunityIcons name="wallet-outline" size={34} color={riderUi.inkSoft} />
-            <Text style={styles.emptyTitle}>Sin pool activo</Text>
-            <Text style={styles.emptyText}>Cuando te sumes a un pool vas a ver aca tus cobros.</Text>
-          </View>
-        </ScrollView>
-      </SafeAreaView>
-    );
+    return <SafeAreaView style={styles.safe}>{noPoolContent}</SafeAreaView>;
   }
 
   return (
     <SafeAreaView style={styles.safe}>
-      <ScrollView
-        contentContainerStyle={styles.scroll}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load({ refresh: true })} />}
-      >
-        <TouchableOpacity style={styles.backBtn} onPress={onBack}>
+      <RefreshableScroll refreshing={refreshing} onRefresh={handleRefresh}>
+        <OpacityPressable style={styles.backBtn} onPress={onBack}>
           <MaterialCommunityIcons name="arrow-left" size={20} color={riderUi.accent} />
           <Text style={styles.backText}>Volver</Text>
-        </TouchableOpacity>
+        </OpacityPressable>
         <Text style={styles.title}>Mis liquidaciones</Text>
         <Text style={styles.subtitle}>Cobro de honorarios y detalle del calculo por periodo.</Text>
 
@@ -172,23 +211,14 @@ export default function MisLiquidacionesScreen({ onBack }: Props) {
               </View>
             ) : null}
 
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.periodRail}>
-              {liquidations.map((row) => {
-                const active = row.id === selectedId;
-                return (
-                  <TouchableOpacity
-                    key={row.id}
-                    style={[styles.periodPill, active && styles.periodPillActive]}
-                    onPress={() => void selectLiquidation(row.id)}
-                  >
-                    <Text style={[styles.periodText, active && styles.periodTextActive]}>{periodLabel(row)}</Text>
-                    <Text style={[styles.periodStatus, active && styles.periodTextActive]}>
-                      {statusLabel(row.status)}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
+            <FlatList
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.periodRail}
+              data={liquidations}
+              keyExtractor={(row) => String(row.id)}
+              renderItem={renderPeriod}
+            />
 
             {!selected || !riderLine ? (
               <View style={styles.emptyCard}>
@@ -261,7 +291,7 @@ export default function MisLiquidacionesScreen({ onBack }: Props) {
             )}
           </>
         )}
-      </ScrollView>
+      </RefreshableScroll>
     </SafeAreaView>
   );
 }

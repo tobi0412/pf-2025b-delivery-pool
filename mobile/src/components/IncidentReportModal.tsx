@@ -1,10 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Text, StyleSheet, TouchableOpacity, TextInput, Linking } from 'react-native';
+import React, { useEffect, useMemo, useReducer } from 'react';
+import { Text, StyleSheet, TextInput, Linking } from 'react-native';
+import OpacityPressable from './OpacityPressable';
 import RiderFormSheet, {
   RiderFormField,
   RiderFormSheetFooter,
-  riderFormInputStyle,
 } from './RiderFormSheet';
+import { riderFormInputStyle } from './rider-form-field-styles';
 import {
   CLIENT_ABSENT_MIN_WAIT_SECONDS,
   incidentCodesForOrder,
@@ -43,19 +44,18 @@ export default function IncidentReportModal({
   const options = useMemo(() => incidentCodesForOrder(orderStatus), [orderStatus]);
   const subtitle = incidentReportSubtitle(code, orderStatus);
   const isClientAbsent = code === 'CLIENT_ABSENT' && orderStatus === OrderStatus.IN_TRAVEL;
-  const [waitRemaining, setWaitRemaining] = useState(CLIENT_ABSENT_MIN_WAIT_SECONDS);
+  const [waitRemaining, dispatchWait] = useReducer(
+    (_state: number, action: 'reset' | 'tick') => {
+      if (action === 'reset') return CLIENT_ABSENT_MIN_WAIT_SECONDS;
+      return Math.max(0, _state - 1);
+    },
+    CLIENT_ABSENT_MIN_WAIT_SECONDS,
+  );
 
   useEffect(() => {
-    if (!visible || !isClientAbsent) {
-      setWaitRemaining(CLIENT_ABSENT_MIN_WAIT_SECONDS);
-      return;
-    }
-    setWaitRemaining(CLIENT_ABSENT_MIN_WAIT_SECONDS);
-    const started = Date.now();
-    const timer = setInterval(() => {
-      const elapsed = Math.floor((Date.now() - started) / 1000);
-      setWaitRemaining(Math.max(0, CLIENT_ABSENT_MIN_WAIT_SECONDS - elapsed));
-    }, 1000);
+    dispatchWait('reset');
+    if (!visible || !isClientAbsent) return;
+    const timer = setInterval(() => dispatchWait('tick'), 1000);
     return () => clearInterval(timer);
   }, [visible, isClientAbsent, code]);
 
@@ -100,14 +100,14 @@ export default function IncidentReportModal({
       ) : null}
 
       {isClientAbsent && clientPhone ? (
-        <TouchableOpacity style={styles.contactBtn} onPress={dialClient} disabled={submitting}>
+        <OpacityPressable style={styles.contactBtn} onPress={dialClient} disabled={submitting}>
           <Text style={styles.contactBtnText}>Llamar al cliente ({clientPhone})</Text>
-        </TouchableOpacity>
+        </OpacityPressable>
       ) : null}
 
       <Text style={styles.sectionLabel}>Motivo</Text>
       {options.map((o) => (
-        <TouchableOpacity
+        <OpacityPressable
           key={o.code}
           style={[styles.option, code === o.code && styles.optionActive]}
           onPress={() => onChangeCode(o.code)}
@@ -116,7 +116,7 @@ export default function IncidentReportModal({
           <Text style={[styles.optionText, code === o.code && styles.optionTextActive]}>
             {o.label}
           </Text>
-        </TouchableOpacity>
+        </OpacityPressable>
       ))}
 
       <RiderFormField label="Notas (opcional)" hint="Detalle adicional para el comercio o el admin.">

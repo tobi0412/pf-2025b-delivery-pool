@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  View,
-  StyleSheet,
-  PanResponder,
-  Animated,
-  Dimensions,
-} from 'react-native';
+import { View, StyleSheet, useWindowDimensions } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, {
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { riderUi } from '../theme/rider-ui';
 
@@ -48,9 +49,10 @@ export default function RiderDraggableSheet({
   onSnapChange,
 }: Props) {
   const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
   const parentHeight = Math.max(
     stageHeightProp ?? 0,
-    Dimensions.get('window').height * 0.5,
+    windowHeight * 0.5,
   );
 
   const [snap, setSnap] = useState<SheetSnap>(initialSnap);
@@ -66,41 +68,56 @@ export default function RiderDraggableSheet({
   const initialIndex =
     initialSnap === 'half' ? 1 : initialSnap === 'expanded' ? 2 : 0;
 
-  const sheetHeight = useRef(
-    new Animated.Value(snapHeights[initialIndex] ?? snapHeights[0]),
-  ).current;
+  const initialHeight = snapHeights[initialIndex] ?? snapHeights[0];
+  const sheetHeight = useSharedValue(initialHeight);
+  const minHeight = useSharedValue(snapHeights[0] ?? initialHeight);
+  const maxHeight = useSharedValue(snapHeights[snapHeights.length - 1] ?? initialHeight);
+  const dragStartValue = useSharedValue(initialHeight);
   const dragStartHeight = useRef(snapHeights[initialIndex] ?? snapHeights[0]);
   const currentSnapIndex = useRef(initialIndex);
   const snapHeightsRef = useRef(snapHeights);
   snapHeightsRef.current = snapHeights;
+  minHeight.value = snapHeights[0] ?? initialHeight;
+  maxHeight.value = snapHeights[snapHeights.length - 1] ?? initialHeight;
+
+  const setSnapForIndex = useCallback(
+    (index: number) => {
+      const clamped = Math.min(
+        Math.max(index, 0),
+        snapHeightsRef.current.length - 1,
+      );
+      const next = snapIndexToName(clamped);
+      setSnap(next);
+      onSnapChange?.(next);
+    },
+    [onSnapChange],
+  );
 
   const applyHeight = useCallback(
     (index: number, animate: boolean) => {
       const heights = snapHeightsRef.current;
-      const h = heights[Math.min(Math.max(index, 0), heights.length - 1)];
-      currentSnapIndex.current = index;
+      const clamped = Math.min(Math.max(index, 0), heights.length - 1);
+      const h = heights[clamped];
+      currentSnapIndex.current = clamped;
       dragStartHeight.current = h;
       if (animate) {
-        const name = snapIndexToName(index);
-        setSnap(name);
-        onSnapChange?.(name);
-        Animated.spring(sheetHeight, {
-          toValue: h,
-          useNativeDriver: false,
-          friction: 9,
-          tension: 65,
-        }).start();
+        setSnapForIndex(clamped);
+        sheetHeight.value = withSpring(h, {
+          damping: 20,
+          stiffness: 240,
+        });
       } else {
-        sheetHeight.setValue(h);
+        setSnapForIndex(clamped);
+        sheetHeight.value = h;
       }
     },
-    [onSnapChange, sheetHeight],
+    [setSnapForIndex, sheetHeight],
   );
 
   useEffect(() => {
     const h = snapHeights[currentSnapIndex.current] ?? snapHeights[0];
     dragStartHeight.current = h;
-    sheetHeight.setValue(h);
+    sheetHeight.value = h;
   }, [parentHeight, snapHeights, sheetHeight]);
 
   const animateTo = useCallback(
@@ -115,46 +132,53 @@ export default function RiderDraggableSheet({
     animateTo(next);
   }, [animateTo]);
 
-  const panResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponder: (_, g) =>
-          Math.abs(g.dy) > Math.abs(g.dx) && Math.abs(g.dy) > 6,
-        onPanResponderGrant: () => {
-          sheetHeight.stopAnimation((v: number) => {
-            dragStartHeight.current = typeof v === 'number' ? v : dragStartHeight.current;
-          });
-        },
-        onPanResponderMove: (_, g) => {
-          const heights = snapHeightsRef.current;
-          const min = heights[0];
-          const max = heights[heights.length - 1];
-          const next = Math.min(max, Math.max(min, dragStartHeight.current - g.dy));
-          sheetHeight.setValue(next);
-        },
-        onPanResponderRelease: (_, g) => {
-          const heights = snapHeightsRef.current;
-          const projected = dragStartHeight.current - g.dy - g.vy * 0.08;
-          animateTo(nearestSnapIndex(projected, heights));
-        },
-      }),
-    [animateTo, sheetHeight],
+  const handleDragEnd = useCallback(
+    (translationY: number, velocityY: number) => {
+      const heights = snapHeightsRef.current;
+      const projected = dragStartHeight.current - translationY - velocityY * 0.08;
+      animateTo(nearestSnapIndex(projected, heights));
+    },
+    [animateTo],
   );
+
+  const panGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .activeOffsetY([-6, 6])
+        .onBegin(() => {
+          dragStartValue.value = sheetHeight.value;
+        })
+        .onUpdate((event) => {
+          const next = dragStartValue.value - event.translationY;
+          const clamped = Math.max(minHeight.value, Math.min(maxHeight.value, next));
+          sheetHeight.value = clamped;
+        })
+        .onEnd((event) => {
+          runOnJS(handleDragEnd)(event.translationY, event.velocityY);
+        }),
+    [dragStartValue, handleDragEnd, maxHeight, minHeight, sheetHeight],
+  );
+
+  const sheetAnimatedStyle = useAnimatedStyle(() => ({
+    height: sheetHeight.value,
+  }));
 
   return (
     <View style={styles.wrapper} pointerEvents="box-none">
       <Animated.View
         style={[
           styles.sheet,
+          sheetAnimatedStyle,
           {
-            height: sheetHeight,
             paddingBottom: Math.max(insets.bottom, 8),
           },
         ]}
       >
-        <View {...panResponder.panHandlers} style={styles.handleZone}>
-          <View style={styles.handle} />
-        </View>
+        <GestureDetector gesture={panGesture}>
+          <View style={styles.handleZone}>
+            <View style={styles.handle} />
+          </View>
+        </GestureDetector>
         <View style={styles.body}>{children({ cycleSnap, snap })}</View>
       </Animated.View>
     </View>
@@ -177,11 +201,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderBottomWidth: 0,
     borderColor: '#e2e8f0',
-    shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: -6 },
-    shadowOpacity: 0.14,
-    shadowRadius: 16,
-    elevation: 14,
+    boxShadow: '0px -6px 16px rgba(15, 23, 42, 0.14)',
     overflow: 'hidden',
   },
   handleZone: {

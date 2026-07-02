@@ -16,11 +16,7 @@ export const riderUi = {
   radius: 16,
   radiusSm: 10,
   shadow: {
-    shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.08,
-    shadowRadius: 16,
-    elevation: 4,
+    boxShadow: '0px 8px 16px rgba(15, 23, 42, 0.08)',
   },
   /** Padding horizontal del contenido dentro del sheet sobre el mapa */
   sheetPad: 16,

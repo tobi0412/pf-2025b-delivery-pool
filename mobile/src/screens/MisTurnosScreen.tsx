@@ -1,14 +1,6 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  FlatList,
-  ActivityIndicator,
-  Alert,
-  RefreshControl,
-} from 'react-native';
+import { View, Text, StyleSheet, FlatList, ActivityIndicator, Alert, RefreshControl, type ListRenderItem } from 'react-native';
+import OpacityPressable from '../components/OpacityPressable';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
@@ -26,7 +18,8 @@ import {
 import { checkoutShiftReservation } from '../utils/shift-checkout';
 import { useAuth } from '../contexts/AuthContext';
 import { useDeliverySync } from '../contexts/DeliverySyncContext';
-import ShiftDayTabs, { buildDayTabsFromWeekdays } from '../components/ShiftDayTabs';
+import ShiftDayTabs from '../components/ShiftDayTabs';
+import { buildDayTabsFromWeekdays } from '../utils/shift-day-tabs';
 import { riderUi } from '../theme/rider-ui';
 
 type Props = {
@@ -91,7 +84,7 @@ export default function MisTurnosScreen({ onBack }: Props) {
     return bookings.filter((b) => b.day_of_week === dayKey);
   }, [bookings, dayKey, dayTabs.length]);
 
-  const cancel = (b: ShiftReservation) => {
+  const cancel = useCallback((b: ShiftReservation) => {
     Alert.alert(
       'Cancelar turno',
       `¿Cancelar tu suscripción de los ${formatShiftWeekday(b.day_of_week, b.service_date)} de ${formatShiftTime(b.start_time)} a ${formatShiftTime(b.end_time)}? Perdés también las semanas futuras.`,
@@ -113,9 +106,24 @@ export default function MisTurnosScreen({ onBack }: Props) {
         },
       ]
     );
-  };
+  }, [load]);
 
-  const renderCard = (item: ShiftReservation) => {
+  const refreshControl = useMemo(
+    () => (
+      <RefreshControl
+        refreshing={refreshing}
+        tintColor={riderUi.accent}
+        onRefresh={() => {
+          setRefreshing(true);
+          void load({ force: true });
+        }}
+      />
+    ),
+    [refreshing, load],
+  );
+
+  const renderCard = useCallback<ListRenderItem<ShiftReservation>>(
+    ({ item }) => {
     const status = statusLabel(item);
     const checkInAvailability = getShiftCheckInAvailability(item);
     return (
@@ -157,7 +165,7 @@ export default function MisTurnosScreen({ onBack }: Props) {
         ) : null}
 
         {checkInAvailability.canCheckIn && (
-          <TouchableOpacity
+          <OpacityPressable
             style={styles.checkInBtn}
             onPress={() => {
               void (async () => {
@@ -190,8 +198,7 @@ export default function MisTurnosScreen({ onBack }: Props) {
                     }
                   }
                   await shiftApi.checkIn(item.id, loc);
-                  await recargarRepartidor();
-                  await load();
+                  await Promise.all([recargarRepartidor(), load()]);
                 } catch (e) {
                   Alert.alert('Error', e instanceof Error ? e.message : 'No se pudo iniciar el turno');
                 }
@@ -200,10 +207,10 @@ export default function MisTurnosScreen({ onBack }: Props) {
           >
             <MaterialCommunityIcons name="play-circle-outline" size={18} color="#fff" />
             <Text style={styles.checkInText}>Iniciar turno</Text>
-          </TouchableOpacity>
+          </OpacityPressable>
         )}
         {item.checked_in_at && !item.checked_out_at && (
-          <TouchableOpacity
+          <OpacityPressable
             style={styles.checkOutBtn}
             onPress={() => {
               void (async () => {
@@ -229,33 +236,35 @@ export default function MisTurnosScreen({ onBack }: Props) {
           >
             <MaterialCommunityIcons name="stop-circle-outline" size={18} color="#fff" />
             <Text style={styles.checkOutText}>Finalizar turno</Text>
-          </TouchableOpacity>
+          </OpacityPressable>
         )}
         {!item.checked_in_at && (
-          <TouchableOpacity style={styles.cancelBtn} onPress={() => cancel(item)}>
+          <OpacityPressable style={styles.cancelBtn} onPress={() => cancel(item)}>
             <Text style={styles.cancelText}>Cancelar suscripción</Text>
-          </TouchableOpacity>
+          </OpacityPressable>
         )}
       </View>
     );
-  };
+  },
+  [cancel, repartidor?.pool_id, recargarRepartidor, load],
+  );
 
   return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={onBack}>
+        <OpacityPressable style={styles.backBtn} onPress={onBack}>
           <MaterialCommunityIcons name="arrow-left" size={20} color={riderUi.accent} />
           <Text style={styles.back}>Volver</Text>
-        </TouchableOpacity>
+        </OpacityPressable>
         <Text style={styles.title}>Gestionar turnos</Text>
         <Text style={styles.sub}>Administrá tus compromisos semanales e iniciá el turno cuando corresponda.</Text>
-        <TouchableOpacity
+        <OpacityPressable
           style={styles.reserveBtn}
           onPress={() => router.push('/reservar-turno')}
         >
           <MaterialCommunityIcons name="plus" size={18} color="#fff" />
           <Text style={styles.reserveText}>Reservar turno</Text>
-        </TouchableOpacity>
+        </OpacityPressable>
       </View>
 
       {!loading && dayTabs.length > 1 ? (
@@ -268,16 +277,7 @@ export default function MisTurnosScreen({ onBack }: Props) {
         <FlatList
           data={filteredBookings}
           keyExtractor={(item) => String(item.id)}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              tintColor={riderUi.accent}
-              onRefresh={() => {
-                setRefreshing(true);
-                void load({ force: true });
-              }}
-            />
-          }
+          refreshControl={refreshControl}
           ListEmptyComponent={
             <View style={styles.emptyWrap}>
               <MaterialCommunityIcons name="calendar-blank-outline" size={40} color={riderUi.inkSoft} />
@@ -289,7 +289,7 @@ export default function MisTurnosScreen({ onBack }: Props) {
             </View>
           }
           contentContainerStyle={styles.list}
-          renderItem={({ item }) => renderCard(item)}
+          renderItem={renderCard}
         />
       )}
     </SafeAreaView>

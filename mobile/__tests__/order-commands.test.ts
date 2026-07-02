@@ -165,8 +165,8 @@ describe('OrderCommandService', () => {
       '',
     );
     expect(result.queued).toBe(true);
-    expect(result.order.status).toBe(OrderStatus.CANCELLED);
-    expect(result.order._localStatus).toBe('CANCELLED');
+    expect(result.order.status).toBe(OrderStatus.RETURNING);
+    expect(result.order._localStatus).toBe(OrderStatus.RETURNING);
   });
 
   it('error no-network en online se propaga', async () => {

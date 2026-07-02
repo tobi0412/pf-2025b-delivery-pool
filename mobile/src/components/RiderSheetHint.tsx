@@ -1,5 +1,6 @@
 import React from 'react';
-import { Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { Text, StyleSheet } from 'react-native';
+import OpacityPressable from './OpacityPressable';
 import { riderUi } from '../theme/rider-ui';
 
 type Props = {
@@ -9,9 +10,9 @@ type Props = {
 
 export default function RiderSheetHint({ label, onPress }: Props) {
   return (
-    <TouchableOpacity onPress={onPress} activeOpacity={0.7} style={styles.touch}>
+    <OpacityPressable onPress={onPress} activeOpacity={0.7} style={styles.touch}>
       <Text style={styles.text}>{label}</Text>
-    </TouchableOpacity>
+    </OpacityPressable>
   );
 }
 

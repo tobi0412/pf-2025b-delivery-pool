@@ -22,7 +22,12 @@ import {
 
 export interface OfflineApiAdapter {
   actualizarEstado: (orderId: number, status: OrderStatusType) => Promise<PedidoResponse>;
-  reportarIncidencia: (orderId: number, code: string, notes?: string) => Promise<void>;
+  reportarIncidencia: (
+    orderId: number,
+    code: string,
+    notes?: string,
+    riderLocation?: { latitude: number; longitude: number } | null,
+  ) => Promise<void>;
   obtenerPorId: (orderId: number) => Promise<PedidoResponse>;
   obtenerActivosPorRepartidor: (riderId: number) => Promise<PedidoResponse[]>;
 }
@@ -175,22 +180,19 @@ export class OfflineSyncEngine {
       await this.store.init();
       this.store.pruneAcked(this.now());
       const pending = this.store.sortForFlush(this.store.getPending());
+      const mutationsById = new Map(this.store.getAll().map((m) => [m.id, m]));
 
-      for (const mutation of pending) {
-        if (this.blockedOrders.has(mutation.orderId)) {
-          continue;
-        }
+      const flushMutation = async (mutation: OfflineMutation) => {
+        if (this.blockedOrders.has(mutation.orderId)) return;
 
         const current = this.store.getAll().find((m) => m.id === mutation.id);
-        if (
-          !current ||
-          (current.state !== 'pending' && current.state !== 'in_flight')
-        ) {
-          continue;
+        if (!current || (current.state !== 'pending' && current.state !== 'in_flight')) {
+          return;
         }
 
         processed += 1;
         await this.store.updateMutation(mutation.id, { state: 'in_flight' });
+        mutationsById.set(mutation.id, { ...current, state: 'in_flight' });
 
         const outcome = await this.executeMutation(current);
         const handled = await this.applyOutcome(current, outcome);
@@ -209,7 +211,12 @@ export class OfflineSyncEngine {
         if (isPermanentBlockForOrder(current, outcome)) {
           this.blockedOrders.add(mutation.orderId);
         }
-      }
+      };
+
+      await pending.reduce<Promise<void>>(
+        (chain, mutation) => chain.then(() => flushMutation(mutation)),
+        Promise.resolve(),
+      );
 
       if (this.riderId != null) {
         try {

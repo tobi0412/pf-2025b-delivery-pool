@@ -114,8 +114,12 @@ export class OfflineMutationStore {
   }
 
   async enqueue(input: EnqueueInput): Promise<OfflineMutation> {
-    await this.init();
-
+    if (this.loaded && this.countPending() >= MAX_PENDING_MUTATIONS) {
+      throw new QueueFullError();
+    }
+    if (!this.loaded) {
+      await this.init();
+    }
     if (this.countPending() >= MAX_PENDING_MUTATIONS) {
       throw new QueueFullError();
     }

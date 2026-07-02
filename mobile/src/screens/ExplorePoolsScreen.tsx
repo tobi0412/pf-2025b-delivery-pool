@@ -1,13 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  FlatList,
-  TouchableOpacity,
-  ActivityIndicator,
-  Alert,
-} from 'react-native';
+import { View, Text, StyleSheet, FlatList, ActivityIndicator, Alert } from 'react-native';
+import OpacityPressable from '../components/OpacityPressable';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../contexts/AuthContext';
@@ -68,7 +61,7 @@ export default function ExplorePoolsScreen({ onBack }: Props) {
     const disabled = !item.has_capacity || !item.open_for_requests;
     const status = item.my_request?.status;
     return (
-      <TouchableOpacity
+      <OpacityPressable
         style={[styles.card, disabled && styles.cardDisabled]}
         disabled={disabled && !status}
         onPress={() => router.push(`/explorar-pools/${item.pool_id}`)}
@@ -88,16 +81,16 @@ export default function ExplorePoolsScreen({ onBack }: Props) {
         ) : (
           <Text style={styles.badgeOk}>Cupos disponibles</Text>
         )}
-      </TouchableOpacity>
+      </OpacityPressable>
     );
   };
 
   return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={onBack}>
+        <OpacityPressable onPress={onBack}>
           <Text style={styles.link}>← Volver</Text>
-        </TouchableOpacity>
+        </OpacityPressable>
         <Text style={styles.title}>Pools cercanos</Text>
       </View>
       {loading ? (
@@ -105,9 +98,9 @@ export default function ExplorePoolsScreen({ onBack }: Props) {
       ) : error ? (
         <View style={styles.empty}>
           <Text style={styles.emptyText}>{error}</Text>
-          <TouchableOpacity style={styles.retryBtn} onPress={() => void load()}>
+          <OpacityPressable style={styles.retryBtn} onPress={() => void load()}>
             <Text style={styles.retryText}>Reintentar</Text>
-          </TouchableOpacity>
+          </OpacityPressable>
         </View>
       ) : pools.length === 0 ? (
         <View style={styles.empty}>

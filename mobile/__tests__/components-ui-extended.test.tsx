@@ -173,6 +173,7 @@ describe('components ui extended', () => {
       />,
     );
 
+    await findByText('Café');
     fireEvent.press(await findByText('Registrar rendición'));
     await waitFor(() => expect(paymentApi.createCashSettlement).toHaveBeenCalled());
     await waitFor(() => expect(onLiquidado).toHaveBeenCalled());

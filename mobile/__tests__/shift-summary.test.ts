@@ -1,5 +1,6 @@
 import { summarizeShiftBookings, upcomingShiftBookings } from '../src/utils/shift-summary';
 import { ShiftReservation } from '../src/services/shift.service';
+import { todayLocalIso } from '../src/utils/shift-format';
 
 function reservation(partial: Partial<ShiftReservation> & Pick<ShiftReservation, 'service_date'>): ShiftReservation {
   return {
@@ -31,7 +32,7 @@ describe('shift-summary', () => {
   });
 
   it('summarizeShiftBookings shows today check-in hint', () => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayLocalIso();
     const text = summarizeShiftBookings([
       reservation({ service_date: today, start_time: '10:00:00', end_time: '12:00:00' }),
     ]);

@@ -1,10 +1,37 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useEffect, useReducer } from 'react';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import OpacityPressable from '../src/components/OpacityPressable';
 import JoinPoolScreen from '../src/screens/JoinPoolScreen';
 import { shiftApi } from '../src/services/shift.service';
 import { formatAppError } from '../src/utils/errors';
 import { useAuth } from '../src/contexts/AuthContext';
+
+type PreviewState = {
+  resolvedPoolId: number | null;
+  loading: boolean;
+  error: string | null;
+};
+
+type PreviewAction =
+  | { type: 'start' }
+  | { type: 'success'; poolId: number }
+  | { type: 'error'; message: string };
+
+function previewReducer(state: PreviewState, action: PreviewAction): PreviewState {
+  switch (action.type) {
+    case 'start':
+      return { ...state, loading: true, error: null };
+    case 'success':
+      return { loading: false, error: null, resolvedPoolId: action.poolId };
+    case 'error':
+      return { ...state, loading: false, error: action.message };
+    default: {
+      const _exhaustive: never = action;
+      return state;
+    }
+  }
+}
 
 export default function JoinPoolRoute() {
   const router = useRouter();
@@ -12,28 +39,25 @@ export default function JoinPoolRoute() {
   const params = useLocalSearchParams<{ poolId?: string; token?: string }>();
   const initialPoolId = Number(params.poolId);
   const token = typeof params.token === 'string' ? params.token : '';
-  const [resolvedPoolId, setResolvedPoolId] = useState<number | null>(
-    initialPoolId || null
-  );
-  const [loading, setLoading] = useState(!!token && !initialPoolId);
-  const [error, setError] = useState<string | null>(null);
+  const [preview, dispatchPreview] = useReducer(previewReducer, {
+    resolvedPoolId: initialPoolId || null,
+    loading: !!token && !initialPoolId,
+    error: null,
+  });
+  const { resolvedPoolId, loading, error } = preview;
 
   useEffect(() => {
     if (authLoading || !session || !repartidor) return;
     if (!token || initialPoolId) return;
     let cancelled = false;
-    setLoading(true);
-    setError(null);
+    dispatchPreview({ type: 'start' });
     shiftApi
       .joinPreview(token)
-      .then((preview) => {
-        if (!cancelled) setResolvedPoolId(preview.pool_id);
+      .then((result) => {
+        if (!cancelled) dispatchPreview({ type: 'success', poolId: result.pool_id });
       })
       .catch((err) => {
-        if (!cancelled) setError(formatAppError(err));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) dispatchPreview({ type: 'error', message: formatAppError(err) });
       });
     return () => {
       cancelled = true;
@@ -45,9 +69,9 @@ export default function JoinPoolRoute() {
       <View style={styles.center}>
         <Text style={styles.title}>Invitación incompleta</Text>
         <Text style={styles.text}>Pegá el código de invitación desde la pantalla principal.</Text>
-        <TouchableOpacity style={styles.button} onPress={() => router.replace('/')}>
+        <OpacityPressable style={styles.button} onPress={() => router.replace('/')}>
           <Text style={styles.buttonText}>Volver</Text>
-        </TouchableOpacity>
+        </OpacityPressable>
       </View>
     );
   }
@@ -72,9 +96,9 @@ export default function JoinPoolRoute() {
         <View style={styles.tokenBox}>
           <Text selectable style={styles.tokenText}>{token}</Text>
         </View>
-        <TouchableOpacity style={styles.button} onPress={() => router.replace('/')}>
+        <OpacityPressable style={styles.button} onPress={() => router.replace('/')}>
           <Text style={styles.buttonText}>Ir a iniciar sesión</Text>
-        </TouchableOpacity>
+        </OpacityPressable>
       </View>
     );
   }
@@ -93,9 +117,9 @@ export default function JoinPoolRoute() {
       <View style={styles.center}>
         <Text style={styles.title}>No pudimos abrir la invitación</Text>
         <Text style={styles.text}>{error ?? 'Código inválido o vencido.'}</Text>
-        <TouchableOpacity style={styles.button} onPress={() => router.replace('/')}>
+        <OpacityPressable style={styles.button} onPress={() => router.replace('/')}>
           <Text style={styles.buttonText}>Volver</Text>
-        </TouchableOpacity>
+        </OpacityPressable>
       </View>
     );
   }

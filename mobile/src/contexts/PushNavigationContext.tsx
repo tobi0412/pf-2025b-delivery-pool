@@ -1,8 +1,9 @@
 import React, {
   createContext,
   useCallback,
-  useContext,
+  use,
   useEffect,
+  useMemo,
   useRef,
   useState,
   ReactNode,
@@ -60,15 +61,20 @@ export function PushNavigationProvider({ children }: { children: ReactNode }) {
     return current;
   }, [pendingIntent]);
 
+  const contextValue = useMemo(
+    () => ({ pendingIntent, consumeIntent }),
+    [pendingIntent, consumeIntent],
+  );
+
   return (
-    <PushNavigationContext.Provider value={{ pendingIntent, consumeIntent }}>
+    <PushNavigationContext.Provider value={contextValue}>
       {children}
     </PushNavigationContext.Provider>
   );
 }
 
 export function usePushNavigation() {
-  const ctx = useContext(PushNavigationContext);
+  const ctx = use(PushNavigationContext);
   if (!ctx) {
     throw new Error('usePushNavigation debe usarse dentro de PushNavigationProvider');
   }

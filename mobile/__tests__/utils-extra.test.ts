@@ -12,8 +12,8 @@ import {
   riderCashAmount,
   riderCashLimit,
 } from '../src/types/repartidor';
-import { buildDayTabsFromDates, buildDayTabsFromWeekdays } from '../src/components/ShiftDayTabs';
-import { pickActiveJoinRequest } from '../src/components/JoinRequestBanner';
+import { buildDayTabsFromDates, buildDayTabsFromWeekdays } from '../src/utils/shift-day-tabs';
+import { pickActiveJoinRequest } from '../src/utils/join-request-utils';
 
 describe('utils extra', () => {
   jest.useFakeTimers();

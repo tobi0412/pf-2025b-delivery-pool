@@ -134,19 +134,20 @@ class GeocodingService {
       const all = await AsyncStorage.getAllKeys();
       const keys = all.filter((k) => k.startsWith(DISK_PREFIX));
       if (keys.length <= MAX_DISK_ENTRIES) return;
-      const meta: { key: string; exp: number }[] = [];
-      for (const k of keys) {
-        const raw = await AsyncStorage.getItem(k);
-        let exp = 0;
-        if (raw) {
-          try {
-            exp = JSON.parse(raw).exp ?? 0;
-          } catch {
-            exp = 0;
+      const meta = await Promise.all(
+        keys.map(async (k) => {
+          const raw = await AsyncStorage.getItem(k);
+          let exp = 0;
+          if (raw) {
+            try {
+              exp = JSON.parse(raw).exp ?? 0;
+            } catch {
+              exp = 0;
+            }
           }
-        }
-        meta.push({ key: k, exp });
-      }
+          return { key: k, exp };
+        }),
+      );
       meta.sort((a, b) => a.exp - b.exp);
       const toRemove = meta.slice(0, Math.max(0, keys.length - MAX_DISK_ENTRIES)).map((m) => m.key);
       if (toRemove.length > 0) await AsyncStorage.multiRemove(toRemove);

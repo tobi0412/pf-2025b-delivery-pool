@@ -93,7 +93,10 @@ export function buildRiderRoutePlan(
   let origin: Coordinates | null = riderLocation;
 
   if (inTravel.length > 0) {
-    const latest = [...inTravel].sort((a, b) => b.id - a.id)[0];
+    let latest = inTravel[0];
+    for (let i = 1; i < inTravel.length; i++) {
+      if (inTravel[i].id > latest.id) latest = inTravel[i];
+    }
     const coords = resolved.get(latest.id);
     if (coords) origin = coords.destination;
   }
@@ -163,15 +166,17 @@ export function buildRiderRoutePlan(
     : deliveryEntries;
 
   for (const d of sortedDeliveries) {
+    const pedido = d.pedido;
+    const pedidoId = pedido.id;
     orderedStops.push({
-      key: `delivery-${d.pedido.id}`,
+      key: `delivery-${pedidoId}`,
       kind: 'delivery',
       coordinates: d.coords,
-      businessId: d.pedido.business.id,
-      businessName: d.pedido.business.name,
-      businessPhone: d.pedido.business.phone ?? null,
-      orderIds: [d.pedido.id],
-      label: `Entregar pedido #${d.pedido.id}`,
+      businessId: pedido.business.id,
+      businessName: pedido.business.name,
+      businessPhone: pedido.business.phone ?? null,
+      orderIds: [pedidoId],
+      label: `Entregar pedido #${pedidoId}`,
     });
     cursor = d.coords;
   }

@@ -1,19 +1,16 @@
 import React, { useEffect, useRef } from 'react';
-import {
-  Animated,
-  Dimensions,
-  Modal,
-  Pressable,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import OpacityPressable from './OpacityPressable';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Animated, {
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 import { riderUi } from '../theme/rider-ui';
-
-const DRAWER_WIDTH = Math.min(Dimensions.get('window').width * 0.82, 300);
 
 export type RiderDrawerItem = {
   key: string;
@@ -39,65 +36,63 @@ function initialsFromName(name: string): string {
 
 export default function RiderDrawerMenu({ visible, onClose, userName, items }: Props) {
   const insets = useSafeAreaInsets();
-  const slide = useRef(new Animated.Value(-DRAWER_WIDTH)).current;
-  const fade = useRef(new Animated.Value(0)).current;
+  const { width: windowWidth } = useWindowDimensions();
+  const drawerWidth = Math.min(windowWidth * 0.82, 300);
+  const closingRef = useRef(false);
+  const slide = useSharedValue(-drawerWidth);
+  const fade = useSharedValue(0);
 
   useEffect(() => {
     if (visible) {
-      Animated.parallel([
-        Animated.spring(slide, {
-          toValue: 0,
-          useNativeDriver: true,
-          damping: 22,
-          stiffness: 220,
-        }),
-        Animated.timing(fade, {
-          toValue: 1,
-          duration: 200,
-          useNativeDriver: true,
-        }),
-      ]).start();
+      closingRef.current = false;
+      slide.value = withSpring(0, {
+        damping: 22,
+        stiffness: 220,
+      });
+      fade.value = withTiming(1, { duration: 200 });
     } else {
-      slide.setValue(-DRAWER_WIDTH);
-      fade.setValue(0);
+      slide.value = -drawerWidth;
+      fade.value = 0;
     }
-  }, [visible, slide, fade]);
+  }, [visible, slide, fade, drawerWidth]);
+
+  const drawerAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: slide.value }],
+  }));
+  const backdropAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: fade.value,
+  }));
+  const finishClosing = (after?: () => void) => {
+    onClose();
+    after?.();
+    closingRef.current = false;
+  };
 
   const dismissDrawer = (after?: () => void) => {
-    Animated.parallel([
-      Animated.timing(slide, {
-        toValue: -DRAWER_WIDTH,
-        duration: 180,
-        useNativeDriver: true,
-      }),
-      Animated.timing(fade, {
-        toValue: 0,
-        duration: 160,
-        useNativeDriver: true,
-      }),
-    ]).start(({ finished }) => {
-      if (finished) {
-        onClose();
-        after?.();
-      }
+    if (closingRef.current) return;
+    closingRef.current = true;
+    slide.value = withTiming(-drawerWidth, { duration: 180 });
+    fade.value = withTiming(0, { duration: 160 }, (finished) => {
+      if (!finished) return;
+      runOnJS(finishClosing)(after);
     });
   };
 
   return (
     <Modal visible={visible} transparent animationType="none" onRequestClose={() => dismissDrawer()}>
       <View style={styles.root}>
-        <Animated.View style={[styles.backdrop, { opacity: fade }]}>
+        <Animated.View style={[styles.backdrop, backdropAnimatedStyle]}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => dismissDrawer()} accessibilityLabel="Cerrar menú" />
         </Animated.View>
 
         <Animated.View
           style={[
             styles.drawer,
+            drawerAnimatedStyle,
             {
-              width: DRAWER_WIDTH,
+              width: drawerWidth,
               paddingTop: insets.top + 12,
               paddingBottom: insets.bottom + 16,
-              transform: [{ translateX: slide }],
             },
           ]}
         >
@@ -120,7 +115,7 @@ export default function RiderDrawerMenu({ visible, onClose, userName, items }: P
 
           <View style={styles.nav}>
             {items.map((item, index) => (
-              <TouchableOpacity
+              <OpacityPressable
                 key={item.key}
                 style={[styles.navItem, index === items.length - 1 && styles.navItemLast]}
                 onPress={() => dismissDrawer(item.onPress)}
@@ -134,15 +129,15 @@ export default function RiderDrawerMenu({ visible, onClose, userName, items }: P
                   {item.hint ? <Text style={styles.navHint} numberOfLines={2}>{item.hint}</Text> : null}
                 </View>
                 <MaterialCommunityIcons name="chevron-right" size={22} color={riderUi.sidebarMuted} />
-              </TouchableOpacity>
+              </OpacityPressable>
             ))}
           </View>
 
           <View style={styles.footer}>
-            <TouchableOpacity style={styles.closeBtn} onPress={() => dismissDrawer()}>
+            <OpacityPressable style={styles.closeBtn} onPress={() => dismissDrawer()}>
               <MaterialCommunityIcons name="close" size={18} color={riderUi.sidebarInk} />
               <Text style={styles.closeBtnText}>Cerrar</Text>
-            </TouchableOpacity>
+            </OpacityPressable>
           </View>
         </Animated.View>
       </View>
@@ -166,11 +161,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 20,
     borderBottomRightRadius: 20,
     paddingHorizontal: 18,
-    shadowColor: '#000',
-    shadowOffset: { width: 4, height: 0 },
-    shadowOpacity: 0.25,
-    shadowRadius: 12,
-    elevation: 12,
+    boxShadow: '4px 0px 12px rgba(0, 0, 0, 0.25)',
   },
   brandRow: {
     flexDirection: 'row',

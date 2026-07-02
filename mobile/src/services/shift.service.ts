@@ -1,8 +1,11 @@
 import axios from 'axios';
 import { API_CONFIG } from '../config/api.config';
 import { supabase } from '../lib/supabaseClient';
+import type { ShiftSlotAvailability } from '../types/shift';
 import { uniqueBookingRequests } from '../utils/shift-format';
 import { cachedQuery, invalidateQuery, type CachedQueryOptions } from './query-cache';
+
+export type { ShiftSlotAvailability } from '../types/shift';
 
 const SHIFT_RESERVATIONS_KEY = 'shift-reservations';
 const SHIFT_HISTORY_KEY = 'shift-history';
@@ -22,19 +25,6 @@ api.interceptors.request.use(async (config) => {
   }
   return config;
 });
-
-export type ShiftSlotAvailability = {
-  slot_id: number;
-  pool_id: number;
-  service_date: string;
-  day_of_week?: string | null;
-  start_time: string;
-  end_time: string;
-  label: string | null;
-  max_motorcycles: number;
-  booked_count: number;
-  spots_remaining: number;
-};
 
 export type ShiftReservation = {
   id: number;

@@ -1,35 +1,31 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  ScrollView,
-  ActivityIndicator,
-  Alert,
-  TextInput,
-} from 'react-native';
+import React, { useCallback, useEffect, useReducer, useRef } from 'react';
+import { View, Text, StyleSheet, ScrollView, FlatList, ActivityIndicator, Alert, TextInput, type ListRenderItem } from 'react-native';
+import OpacityPressable from '../components/OpacityPressable';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useAuth } from '../contexts/AuthContext';
 import { poolApi, PoolInfo, ComplianceEvent } from '../services/pool.service';
 import { repartidorApi } from '../services/repartidor.service';
-import { shiftApi, ShiftReservation } from '../services/shift.service';
+import { shiftApi, type ShiftReservation } from '../services/shift.service';
 import { riderCashAmount } from '../types/repartidor';
 import { formatAppError } from '../utils/errors';
 import { joinPoolRoute, parseJoinPoolUrl } from '../utils/join-pool-url';
-import PoolJoinEntryCard from '../components/PoolJoinEntryCard';
-import JoinRequestBanner from '../components/JoinRequestBanner';
 import { complianceEventLabel } from '../utils/compliance-labels';
 import { appendCursorPage, parseCursorPage } from '../utils/cursor-page';
 import { getCachedQuery } from '../services/query-cache';
 import { useRouter } from 'expo-router';
 import { riderUi } from '../theme/rider-ui';
+import MiPoolNoPoolView from '../components/MiPoolNoPoolView';
+import PoolHeroCard from '../components/PoolHeroCard';
 import RiderFormSheet, {
   RiderFormField,
   RiderFormSheetFooter,
-  riderFormInputStyle,
 } from '../components/RiderFormSheet';
+import { riderFormInputStyle } from '../components/rider-form-field-styles';
+import {
+  initialMiPoolScreenState,
+  miPoolScreenReducer,
+} from './mi-pool-screen-state';
 
 const COMPLIANCE_PAGE_SIZE = 20;
 
@@ -43,55 +39,40 @@ function SectionDivider() {
   return <View style={styles.divider} />;
 }
 
-function StatChip({
-  icon,
-  label,
-  value,
-}: {
-  icon: keyof typeof MaterialCommunityIcons.glyphMap;
-  label: string;
-  value: string;
-}) {
-  return (
-    <View style={styles.statChip}>
-      <MaterialCommunityIcons name={icon} size={18} color={riderUi.accent} />
-      <Text style={styles.statLabel}>{label}</Text>
-      <Text style={styles.statValue}>{value}</Text>
-    </View>
-  );
-}
-
 function ScreenHeader({ onBack, title, subtitle }: { onBack: () => void; title: string; subtitle?: string }) {
   return (
     <>
-      <TouchableOpacity style={styles.backBtn} onPress={onBack}>
+      <OpacityPressable style={styles.backBtn} onPress={onBack}>
         <MaterialCommunityIcons name="arrow-left" size={20} color={riderUi.accent} />
         <Text style={styles.backText}>Volver</Text>
-      </TouchableOpacity>
+      </OpacityPressable>
       <Text style={styles.pageTitle}>{title}</Text>
       {subtitle ? <Text style={styles.pageSub}>{subtitle}</Text> : null}
     </>
   );
 }
 
-export default function MiPoolScreen({ onBack }: Props) {
+function useMiPoolScreenContent({ onBack }: Props) {
   const router = useRouter();
   const { repartidor, recargarRepartidor } = useAuth();
-  const [inviteInput, setInviteInput] = useState('');
+  const [state, dispatch] = useReducer(miPoolScreenReducer, initialMiPoolScreenState);
   const poolId = repartidor?.pool_id;
-  const [pool, setPool] = useState<PoolInfo | null>(null);
-  const [bookings, setBookings] = useState<ShiftReservation[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [termsModal, setTermsModal] = useState(false);
-  const [termsText, setTermsText] = useState<string | null>(null);
-  const [termsVersion, setTermsVersion] = useState<string | null>(null);
-  const [compliance, setCompliance] = useState<ComplianceEvent[]>([]);
-  const [complianceHasMore, setComplianceHasMore] = useState(false);
-  const [complianceLoadingMore, setComplianceLoadingMore] = useState(false);
+  const {
+    inviteInput,
+    pool,
+    bookings,
+    loading,
+    termsModal,
+    termsText,
+    termsVersion,
+    compliance,
+    complianceHasMore,
+    complianceLoadingMore,
+    leavingPool,
+    leaveConfirmModal,
+    leaveConfirmText,
+  } = state;
   const complianceCursorRef = useRef<number | null>(null);
-  const [leavingPool, setLeavingPool] = useState(false);
-  const [leaveConfirmModal, setLeaveConfirmModal] = useState(false);
-  const [leaveConfirmText, setLeaveConfirmText] = useState('');
 
   const leaveConfirmOk =
     leaveConfirmText.trim().toUpperCase() === LEAVE_CONFIRM_WORD;
@@ -104,7 +85,7 @@ export default function MiPoolScreen({ onBack }: Props) {
 
   const load = useCallback(async (opts?: { force?: boolean }) => {
     if (!poolId || !repartidor) {
-      setLoading(false);
+      dispatch({ type: 'set_loading', loading: false });
       return;
     }
     const poolCacheKey = `pool:${poolId}`;
@@ -112,18 +93,20 @@ export default function MiPoolScreen({ onBack }: Props) {
     const cachedShifts = getCachedQuery<ShiftReservation[]>('shift-reservations');
     const cachedEvents = getCachedQuery<unknown>('compliance-events');
     if (!opts?.force) {
-      if (cachedPool) setPool(cachedPool);
-      if (cachedShifts) setBookings(cachedShifts);
+      dispatch({
+        type: 'hydrate_cache',
+        pool: cachedPool ?? null,
+        bookings: cachedShifts ?? [],
+        compliance: cachedEvents ? parseCursorPage<ComplianceEvent>(cachedEvents).items : [],
+        complianceHasMore: cachedEvents ? parseCursorPage<ComplianceEvent>(cachedEvents).has_more : false,
+      });
       if (cachedEvents) {
         const page = parseCursorPage<ComplianceEvent>(cachedEvents);
-        setCompliance(page.items);
-        setComplianceHasMore(page.has_more);
         complianceCursorRef.current = page.next_cursor;
       }
-      if (cachedPool || cachedShifts) setLoading(false);
-      else setLoading(true);
+      dispatch({ type: 'set_loading', loading: !(cachedPool || cachedShifts) });
     } else {
-      setLoading(true);
+      dispatch({ type: 'set_loading', loading: true });
     }
     try {
       const [poolData, shifts, terms, eventsPage] = await Promise.all([
@@ -134,40 +117,44 @@ export default function MiPoolScreen({ onBack }: Props) {
           .myComplianceEventsPage(null, COMPLIANCE_PAGE_SIZE, { force: opts?.force })
           .catch(() => ({ items: [] as ComplianceEvent[], has_more: false, next_cursor: null })),
       ]);
-      setPool(poolData);
-      if (terms) {
-        setTermsVersion(terms.terms_version);
-      }
-      setBookings(shifts);
-      setCompliance(eventsPage.items);
-      setComplianceHasMore(eventsPage.has_more);
+      dispatch({
+        type: 'load_success',
+        pool: poolData,
+        bookings: shifts,
+        termsVersion: terms?.terms_version ?? null,
+        compliance: eventsPage.items,
+        complianceHasMore: eventsPage.has_more,
+      });
       complianceCursorRef.current = eventsPage.next_cursor;
     } catch (e) {
       if (!cachedPool && !cachedShifts) {
         Alert.alert('Error', e instanceof Error ? e.message : 'No se pudo cargar el pool');
       }
     } finally {
-      setLoading(false);
+      dispatch({ type: 'set_loading', loading: false });
     }
   }, [poolId, repartidor]);
 
   const loadMoreCompliance = useCallback(async () => {
     if (!complianceHasMore || complianceLoadingMore || complianceCursorRef.current == null) return;
-    setComplianceLoadingMore(true);
+    dispatch({ type: 'set_compliance_loading_more', loading: true });
     try {
       const page = await poolApi.myComplianceEventsPage(
         complianceCursorRef.current,
         COMPLIANCE_PAGE_SIZE
       );
-      setCompliance((current) => appendCursorPage(current, page));
-      setComplianceHasMore(page.has_more);
+      dispatch({
+        type: 'append_compliance',
+        compliance: appendCursorPage(compliance, page),
+        hasMore: page.has_more,
+      });
       complianceCursorRef.current = page.next_cursor;
     } catch {
       // Mantener lo ya cargado si falla una página extra.
     } finally {
-      setComplianceLoadingMore(false);
+      dispatch({ type: 'set_compliance_loading_more', loading: false });
     }
-  }, [complianceHasMore, complianceLoadingMore]);
+  }, [compliance, complianceHasMore, complianceLoadingMore]);
 
   const handleComplianceScroll = useCallback(
     (offsetY: number, viewportHeight: number, contentHeight: number) => {
@@ -175,7 +162,22 @@ export default function MiPoolScreen({ onBack }: Props) {
       const nearBottom = offsetY + viewportHeight >= contentHeight - 48;
       if (nearBottom) void loadMoreCompliance();
     },
-    [loadMoreCompliance]
+    [loadMoreCompliance],
+  );
+
+  const renderComplianceEvent = useCallback<ListRenderItem<ComplianceEvent>>(
+    ({ item }) => (
+      <View style={styles.eventCard}>
+        <MaterialCommunityIcons name="bell-alert-outline" size={18} color="#d97706" />
+        <View style={styles.eventBody}>
+          <Text style={styles.eventCode}>{complianceEventLabel(item.code)}</Text>
+          <Text style={styles.eventDate}>
+            {new Date(item.occurred_at).toLocaleString('es-AR')}
+          </Text>
+        </View>
+      </View>
+    ),
+    [],
   );
 
   useEffect(() => {
@@ -186,17 +188,18 @@ export default function MiPoolScreen({ onBack }: Props) {
     if (!poolId) return;
     try {
       const t = await poolApi.terms(poolId);
-      setTermsVersion(t.terms_version);
-      setTermsText(t.terms_text);
-      setTermsModal(true);
+      dispatch({
+        type: 'open_terms_modal',
+        text: t.terms_text,
+        version: t.terms_version,
+      });
     } catch (e) {
       Alert.alert('Error', e instanceof Error ? e.message : 'No se pudo cargar el reglamento');
     }
   };
 
   const cerrarModalAbandonar = () => {
-    setLeaveConfirmModal(false);
-    setLeaveConfirmText('');
+    dispatch({ type: 'close_leave_confirm' });
   };
 
   const handleAbandonarPool = () => {
@@ -214,14 +217,13 @@ export default function MiPoolScreen({ onBack }: Props) {
       );
       return;
     }
-    setLeaveConfirmText('');
-    setLeaveConfirmModal(true);
+    dispatch({ type: 'open_leave_confirm' });
   };
 
   const confirmarAbandonarPool = () => {
     if (!leaveConfirmOk || leavingPool || poolId == null) return;
     void (async () => {
-      setLeavingPool(true);
+      dispatch({ type: 'set_leaving_pool', leaving: true });
       try {
         await repartidorApi.leavePool();
         poolApi.invalidatePoolCache(poolId);
@@ -233,7 +235,7 @@ export default function MiPoolScreen({ onBack }: Props) {
       } catch (e) {
         Alert.alert('No se pudo abandonar', formatAppError(e));
       } finally {
-        setLeavingPool(false);
+        dispatch({ type: 'set_leaving_pool', leaving: false });
       }
     })();
   };
@@ -247,7 +249,7 @@ export default function MiPoolScreen({ onBack }: Props) {
       );
       return;
     }
-    setInviteInput('');
+    dispatch({ type: 'set_invite_input', value: '' });
     router.push(joinPoolRoute(parsed));
   };
 
@@ -261,28 +263,16 @@ export default function MiPoolScreen({ onBack }: Props) {
             subtitle="Unite a una cooperativa para recibir pedidos y reservar turnos."
           />
 
-          <View style={styles.emptyHeroCard}>
-            <View style={styles.emptyIconWrap}>
-              <MaterialCommunityIcons name="office-building-outline" size={32} color={riderUi.accent} />
-            </View>
-            <Text style={styles.emptyHeroTitle}>Sin pool asignado</Text>
-            <Text style={styles.emptyHeroText}>
-              Explorá pools cercanos o ingresá con un link de invitación del administrador.
-            </Text>
-          </View>
-
-          <JoinRequestBanner
-            onComplete={(pid, rid) =>
-              router.push(`/completar-ingreso-pool?poolId=${pid}&requestId=${rid}`)
-            }
-            onViewRequests={() => router.push('/explorar-pools')}
-          />
-          <PoolJoinEntryCard
+          <MiPoolNoPoolView
             inviteInput={inviteInput}
-            onInviteInputChange={setInviteInput}
+            onInviteInputChange={(value) => dispatch({ type: 'set_invite_input', value })}
             onExplore={() => router.push('/explorar-pools')}
             onJoinInvite={handleUnirsePool}
             blocked={repartidor?.pool_join_blocked === true}
+            onCompleteJoinRequest={(pid, rid) =>
+              router.push(`/completar-ingreso-pool?poolId=${pid}&requestId=${rid}`)
+            }
+            onViewRequests={() => router.push('/explorar-pools')}
           />
         </ScrollView>
       </SafeAreaView>
@@ -311,56 +301,16 @@ export default function MiPoolScreen({ onBack }: Props) {
             )}
 
             <View style={styles.unifiedCard}>
-              <View style={styles.hero}>
-                <View style={styles.heroIcon}>
-                  <MaterialCommunityIcons name="office-building" size={28} color="#fff" />
-                </View>
-                <View style={styles.heroText}>
-                  <Text style={styles.heroName}>{poolDisplayName}</Text>
-                  <View
-                    style={[
-                      styles.statusPill,
-                      activeBooking ? styles.statusPillActive : styles.statusPillIdle,
-                    ]}
-                  >
-                    <View
-                      style={[
-                        styles.statusDot,
-                        activeBooking ? styles.statusDotActive : styles.statusDotIdle,
-                      ]}
-                    />
-                    <Text
-                      style={[
-                        styles.statusPillText,
-                        activeBooking ? styles.statusPillTextActive : styles.statusPillTextIdle,
-                      ]}
-                    >
-                      {activeBooking ? 'En turno activo' : 'Sin check-in ahora'}
-                    </Text>
-                  </View>
-                </View>
-              </View>
-
-              <View style={styles.statsRow}>
-                {pool?.hourly_rate != null ? (
-                  <StatChip
-                    icon="cash"
-                    label="Tarifa"
-                    value={`$${pool.hourly_rate}/h`}
-                  />
-                ) : null}
-                {pool?.operation_radius_meters != null ? (
-                  <StatChip
-                    icon="map-marker-radius"
-                    label="Zona"
-                    value={`${pool.operation_radius_meters} m`}
-                  />
-                ) : null}
-              </View>
+              <PoolHeroCard
+                poolDisplayName={poolDisplayName}
+                activeBooking={!!activeBooking}
+                hourlyRate={pool?.hourly_rate}
+                operationRadiusMeters={pool?.operation_radius_meters}
+              />
 
               <SectionDivider />
 
-              <TouchableOpacity style={styles.termsRow} onPress={() => void openTerms()}>
+              <OpacityPressable style={styles.termsRow} onPress={() => void openTerms()}>
                 <View style={styles.termsIcon}>
                   <MaterialCommunityIcons name="file-document-outline" size={20} color={riderUi.accent} />
                 </View>
@@ -371,7 +321,7 @@ export default function MiPoolScreen({ onBack }: Props) {
                   </Text>
                 </View>
                 <MaterialCommunityIcons name="chevron-right" size={22} color={riderUi.inkSoft} />
-              </TouchableOpacity>
+              </OpacityPressable>
 
               {compliance.length > 0 ? (
                 <>
@@ -385,12 +335,20 @@ export default function MiPoolScreen({ onBack }: Props) {
                       </Text>
                     </View>
                   </View>
-                  <ScrollView
+                  <FlatList
                     style={styles.complianceScroll}
                     contentContainerStyle={styles.complianceScrollContent}
                     nestedScrollEnabled
                     showsVerticalScrollIndicator
                     scrollEventThrottle={16}
+                    data={compliance}
+                    keyExtractor={(item) => String(item.id)}
+                    renderItem={renderComplianceEvent}
+                    ListFooterComponent={
+                      complianceLoadingMore ? (
+                        <ActivityIndicator size="small" color="#d97706" style={styles.complianceLoader} />
+                      ) : null
+                    }
                     onContentSizeChange={(_, contentHeight) => {
                       if (contentHeight <= 220 && complianceHasMore && !complianceLoadingMore) {
                         void loadMoreCompliance();
@@ -401,29 +359,10 @@ export default function MiPoolScreen({ onBack }: Props) {
                       handleComplianceScroll(
                         contentOffset.y,
                         layoutMeasurement.height,
-                        contentSize.height
+                        contentSize.height,
                       );
                     }}
-                  >
-                    {compliance.map((item) => (
-                      <View key={item.id} style={styles.eventCard}>
-                        <MaterialCommunityIcons
-                          name="bell-alert-outline"
-                          size={18}
-                          color="#d97706"
-                        />
-                        <View style={styles.eventBody}>
-                          <Text style={styles.eventCode}>{complianceEventLabel(item.code)}</Text>
-                          <Text style={styles.eventDate}>
-                            {new Date(item.occurred_at).toLocaleString('es-AR')}
-                          </Text>
-                        </View>
-                      </View>
-                    ))}
-                    {complianceLoadingMore ? (
-                      <ActivityIndicator size="small" color="#d97706" style={styles.complianceLoader} />
-                    ) : null}
-                  </ScrollView>
+                  />
                 </>
               ) : null}
             </View>
@@ -433,7 +372,7 @@ export default function MiPoolScreen({ onBack }: Props) {
               <Text style={styles.dangerHint}>
                 Al abandonar el pool se cancelan tus turnos y dejás de recibir pedidos.
               </Text>
-              <TouchableOpacity
+              <OpacityPressable
                 style={[styles.leaveBtn, (!canLeavePool || leavingPool) && styles.leaveBtnDisabled]}
                 onPress={handleAbandonarPool}
                 disabled={leavingPool}
@@ -442,7 +381,7 @@ export default function MiPoolScreen({ onBack }: Props) {
                 <Text style={styles.leaveBtnText}>
                   {leavingPool ? 'Abandonando…' : 'Abandonar pool'}
                 </Text>
-              </TouchableOpacity>
+              </OpacityPressable>
               {!canLeavePool && (
                 <Text style={styles.leaveHint}>
                   Necesitás $0 de efectivo en mano para salir (ahora tenés ${cashAmount.toFixed(2)}).
@@ -485,7 +424,7 @@ export default function MiPoolScreen({ onBack }: Props) {
           <TextInput
             style={riderFormInputStyle()}
             value={leaveConfirmText}
-            onChangeText={setLeaveConfirmText}
+            onChangeText={(value) => dispatch({ type: 'set_leave_confirm_text', value })}
             placeholder={LEAVE_CONFIRM_WORD}
             placeholderTextColor={riderUi.inkSoft}
             autoCapitalize="characters"
@@ -497,14 +436,14 @@ export default function MiPoolScreen({ onBack }: Props) {
 
       <RiderFormSheet
         visible={termsModal}
-        onClose={() => setTermsModal(false)}
+        onClose={() => dispatch({ type: 'close_terms_modal' })}
         title="Reglamento del pool"
         subtitle={termsVersion ? `Versión ${termsVersion}` : 'Normas de la cooperativa'}
         icon="file-document-outline"
         footer={
           <RiderFormSheetFooter
             primaryLabel="Cerrar"
-            onPrimary={() => setTermsModal(false)}
+            onPrimary={() => dispatch({ type: 'close_terms_modal' })}
             showSecondary={false}
           />
         }
@@ -517,6 +456,10 @@ export default function MiPoolScreen({ onBack }: Props) {
       </RiderFormSheet>
     </SafeAreaView>
   );
+}
+
+export default function MiPoolScreen(props: Props) {
+  return useMiPoolScreenContent(props);
 }
 
 const styles = StyleSheet.create({

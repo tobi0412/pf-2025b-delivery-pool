@@ -1,20 +1,15 @@
-import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  StyleSheet,
-  ActivityIndicator,
-  Alert,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-} from 'react-native';
+import React, { useReducer } from 'react';
+import { View, Text, TextInput, StyleSheet, ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
+import OpacityPressable from '../components/OpacityPressable';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../contexts/AuthContext';
 import { VehicleType } from '../types/repartidor';
 import { formatAppError } from '../utils/errors';
+import {
+  initialRegisterFormState,
+  registerFormReducer,
+  type RegisterFormField,
+} from './register-screen-state';
 
 type Props = {
   onIrALogin: () => void;
@@ -28,17 +23,24 @@ const VEHICLE_OPTIONS: { value: VehicleType; label: string }[] = [
 
 export default function RegisterScreen({ onIrALogin }: Props) {
   const { registrar } = useAuth();
-  const [firstName, setFirstName] = useState('');
-  const [surname, setSurname] = useState('');
-  const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
-  const [identification, setIdentification] = useState('');
-  const [licensePlate, setLicensePlate] = useState('');
-  const [payoutCbu, setPayoutCbu] = useState('');
-  const [payoutAlias, setPayoutAlias] = useState('');
-  const [password, setPassword] = useState('');
-  const [type, setType] = useState<VehicleType>('MOTORCYCLE');
-  const [loading, setLoading] = useState(false);
+  const [form, dispatch] = useReducer(registerFormReducer, initialRegisterFormState);
+  const {
+    firstName,
+    surname,
+    email,
+    phone,
+    identification,
+    licensePlate,
+    payoutCbu,
+    payoutAlias,
+    password,
+    type,
+    loading,
+  } = form;
+
+  const setField = (field: RegisterFormField, value: string) => {
+    dispatch({ type: 'set_field', field, value });
+  };
 
   const onSubmit = async () => {
     if (
@@ -64,7 +66,7 @@ export default function RegisterScreen({ onIrALogin }: Props) {
     }
 
     try {
-      setLoading(true);
+      dispatch({ type: 'set_loading', loading: true });
       const { needsEmailConfirmation } = await registrar({
         first_name: firstName.trim(),
         surname: surname.trim(),
@@ -91,7 +93,7 @@ export default function RegisterScreen({ onIrALogin }: Props) {
     } catch (error) {
       Alert.alert('No se pudo registrar', formatAppError(error));
     } finally {
-      setLoading(false);
+      dispatch({ type: 'set_loading', loading: false });
     }
   };
 
@@ -112,19 +114,19 @@ export default function RegisterScreen({ onIrALogin }: Props) {
             style={styles.input}
             placeholder="Nombre"
             value={firstName}
-            onChangeText={setFirstName}
+            onChangeText={(value) => setField('firstName', value)}
           />
           <TextInput
             style={styles.input}
             placeholder="Apellido"
             value={surname}
-            onChangeText={setSurname}
+            onChangeText={(value) => setField('surname', value)}
           />
           <TextInput
             style={styles.input}
             placeholder="Email"
             value={email}
-            onChangeText={setEmail}
+            onChangeText={(value) => setField('email', value)}
             autoCapitalize="none"
             keyboardType="email-address"
           />
@@ -132,20 +134,20 @@ export default function RegisterScreen({ onIrALogin }: Props) {
             style={styles.input}
             placeholder="Teléfono"
             value={phone}
-            onChangeText={setPhone}
+            onChangeText={(value) => setField('phone', value)}
             keyboardType="phone-pad"
           />
           <TextInput
             style={styles.input}
             placeholder="DNI / identificación"
             value={identification}
-            onChangeText={setIdentification}
+            onChangeText={(value) => setField('identification', value)}
           />
           <TextInput
             style={styles.input}
             placeholder="Patente"
             value={licensePlate}
-            onChangeText={setLicensePlate}
+            onChangeText={(value) => setField('licensePlate', value)}
             autoCapitalize="characters"
           />
 
@@ -153,7 +155,7 @@ export default function RegisterScreen({ onIrALogin }: Props) {
             style={styles.input}
             placeholder="CBU de cobro"
             value={payoutCbu}
-            onChangeText={setPayoutCbu}
+            onChangeText={(value) => setField('payoutCbu', value)}
             keyboardType="number-pad"
             maxLength={22}
           />
@@ -161,7 +163,7 @@ export default function RegisterScreen({ onIrALogin }: Props) {
             style={styles.input}
             placeholder="Alias de cobro (opcional)"
             value={payoutAlias}
-            onChangeText={setPayoutAlias}
+            onChangeText={(value) => setField('payoutAlias', value)}
             autoCapitalize="none"
             autoCorrect={false}
           />
@@ -169,15 +171,15 @@ export default function RegisterScreen({ onIrALogin }: Props) {
           <Text style={styles.label}>Vehículo</Text>
           <View style={styles.vehicleRow}>
             {VEHICLE_OPTIONS.map((opt) => (
-              <TouchableOpacity
+              <OpacityPressable
                 key={opt.value}
                 style={[styles.chip, type === opt.value && styles.chipActive]}
-                onPress={() => setType(opt.value)}
+                onPress={() => dispatch({ type: 'set_type', value: opt.value })}
               >
                 <Text style={[styles.chipText, type === opt.value && styles.chipTextActive]}>
                   {opt.label}
                 </Text>
-              </TouchableOpacity>
+              </OpacityPressable>
             ))}
           </View>
 
@@ -185,11 +187,11 @@ export default function RegisterScreen({ onIrALogin }: Props) {
             style={styles.input}
             placeholder="Contraseña (mín. 8)"
             value={password}
-            onChangeText={setPassword}
+            onChangeText={(value) => setField('password', value)}
             secureTextEntry
           />
 
-          <TouchableOpacity
+          <OpacityPressable
             style={[styles.button, loading && styles.buttonDisabled]}
             onPress={onSubmit}
             disabled={loading}
@@ -199,13 +201,13 @@ export default function RegisterScreen({ onIrALogin }: Props) {
             ) : (
               <Text style={styles.buttonText}>Registrarme</Text>
             )}
-          </TouchableOpacity>
+          </OpacityPressable>
 
-          <TouchableOpacity style={styles.linkWrap} onPress={onIrALogin}>
+          <OpacityPressable style={styles.linkWrap} onPress={onIrALogin}>
             <Text style={styles.link}>
               ¿Ya tenés cuenta? <Text style={styles.linkBold}>Iniciar sesión</Text>
             </Text>
-          </TouchableOpacity>
+          </OpacityPressable>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

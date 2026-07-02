@@ -1,5 +1,6 @@
 import React from 'react';
-import { Modal, View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { Modal, View, Text, StyleSheet } from 'react-native';
+import OpacityPressable from './OpacityPressable';
 import { useOfflineSync } from '../contexts/DeliverySyncContext';
 
 interface OfflineConflictModalProps {
@@ -26,9 +27,9 @@ export default function OfflineConflictModal({ onRefreshOrders }: OfflineConflic
           <Text style={styles.hint}>
             El pedido fue actualizado en el servidor. Revisá tu lista de pedidos.
           </Text>
-          <TouchableOpacity style={styles.btn} onPress={handleDismiss}>
+          <OpacityPressable style={styles.btn} onPress={handleDismiss}>
             <Text style={styles.btnText}>Entendido</Text>
-          </TouchableOpacity>
+          </OpacityPressable>
         </View>
       </View>
     </Modal>

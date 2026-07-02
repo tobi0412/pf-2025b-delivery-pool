@@ -53,6 +53,11 @@ export async function obtenerRepartidorActual(): Promise<RepartidorResponse> {
   return response.data;
 }
 
+async function vincularYRecargarPerfil(): Promise<RepartidorResponse> {
+  await vincularCuentaRepartidor();
+  return obtenerRepartidorActual();
+}
+
 async function crearPerfilRepartidor(input: RegisterRiderInput): Promise<void> {
   await api.post('/riders', {
     first_name: input.first_name.trim(),
@@ -84,8 +89,7 @@ export async function asegurarPerfilYVincular(
   }
 
   try {
-    await vincularCuentaRepartidor();
-    const linked = await obtenerRepartidorActual();
+    const linked = await vincularYRecargarPerfil();
     await clearPendingRegistration();
     return linked;
   } catch (linkErr: unknown) {
@@ -104,8 +108,7 @@ export async function asegurarPerfilYVincular(
           throw createErr;
         }
       }
-      await vincularCuentaRepartidor();
-      const created = await obtenerRepartidorActual();
+      const created = await vincularYRecargarPerfil();
       await clearPendingRegistration();
       return created;
     }

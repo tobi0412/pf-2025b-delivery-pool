@@ -1,46 +1,30 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  ScrollView,
-  ActivityIndicator,
-  Alert,
-  TextInput,
-} from 'react-native';
+import React, { useCallback, useEffect, useReducer } from 'react';
+import { View, Text, StyleSheet, ScrollView, ActivityIndicator, Alert, TextInput } from 'react-native';
+import OpacityPressable from '../components/OpacityPressable';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../contexts/AuthContext';
-import { shiftApi, ShiftReservation } from '../services/shift.service';
+import { shiftApi, type ShiftReservation } from '../services/shift.service';
 import { repartidorNombreCompleto } from '../types/repartidor';
 import api from '../services/api.service';
 import { formatBookingSlot, upcomingShiftBookings } from '../utils/shift-summary';
 import { getCachedQuery } from '../services/query-cache';
 import { riderUi } from '../theme/rider-ui';
+import ProfileHero from '../components/ProfileHero';
 import RiderFormSheet, {
   RiderFormField,
   RiderFormSheetFooter,
-  riderFormInputStyle,
 } from '../components/RiderFormSheet';
+import { riderFormInputStyle } from '../components/rider-form-field-styles';
+import {
+  initialMiPerfilScreenState,
+  miPerfilScreenReducer,
+} from './mi-perfil-screen-state';
 
 type Props = {
   onBack: () => void;
 };
-
-const VEHICLE_LABELS: Record<string, string> = {
-  BIKE: 'Bicicleta',
-  MOTORCYCLE: 'Moto',
-  CAR: 'Auto',
-};
-
-function profileInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return '?';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-}
 
 function SectionDivider() {
   return <View style={styles.divider} />;
@@ -80,9 +64,9 @@ function SectionHeader({
   return (
     <View style={styles.sectionHeader}>
       <Text style={styles.sectionTitle}>{title}</Text>
-      <TouchableOpacity onPress={onAction} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+      <OpacityPressable onPress={onAction} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
         <Text style={styles.sectionAction}>{actionLabel}</Text>
-      </TouchableOpacity>
+      </OpacityPressable>
     </View>
   );
 }
@@ -91,44 +75,48 @@ export default function MiPerfilScreen({ onBack }: Props) {
   const router = useRouter();
   const { repartidor, recargarRepartidor, cerrarSesion } = useAuth();
   const poolId = repartidor?.pool_id;
-  const [bookings, setBookings] = useState<ShiftReservation[]>([]);
-  const [loading, setLoading] = useState(!!poolId);
-  const [cbu, setCbu] = useState('');
-  const [alias, setAlias] = useState('');
-  const [editModal, setEditModal] = useState(false);
-  const [payoutModal, setPayoutModal] = useState(false);
-  const [editPhone, setEditPhone] = useState('');
-  const [editLicensePlate, setEditLicensePlate] = useState('');
-  const [editCbu, setEditCbu] = useState('');
-  const [editAlias, setEditAlias] = useState('');
-  const [savingEdit, setSavingEdit] = useState(false);
-  const [savingPayout, setSavingPayout] = useState(false);
-
+  const [state, dispatch] = useReducer(miPerfilScreenReducer, {
+    ...initialMiPerfilScreenState,
+    loading: !!poolId,
+  });
+  const {
+    bookings,
+    loading,
+    cbu,
+    alias,
+    editModal,
+    payoutModal,
+    editPhone,
+    editLicensePlate,
+    editCbu,
+    editAlias,
+    savingEdit,
+    savingPayout,
+  } = state;
   const franjas = upcomingShiftBookings(bookings);
   const displayName = repartidor ? repartidorNombreCompleto(repartidor) : 'Repartidor';
 
   const load = useCallback(async (opts?: { force?: boolean }) => {
     if (!poolId) {
-      setLoading(false);
+      dispatch({ type: 'set_loading', loading: false });
       return;
     }
     const cachedShifts = getCachedQuery<ShiftReservation[]>('shift-reservations');
     if (!opts?.force) {
-      if (cachedShifts) setBookings(cachedShifts);
-      if (cachedShifts) setLoading(false);
-      else setLoading(true);
+      if (cachedShifts) dispatch({ type: 'set_bookings', bookings: cachedShifts });
+      dispatch({ type: 'set_loading', loading: !cachedShifts });
     } else {
-      setLoading(true);
+      dispatch({ type: 'set_loading', loading: true });
     }
     try {
       const shifts = await shiftApi.myReservations({ force: opts?.force });
-      setBookings(shifts);
+      dispatch({ type: 'set_bookings', bookings: shifts });
     } catch (e) {
       if (!cachedShifts) {
         Alert.alert('Error', e instanceof Error ? e.message : 'No se pudo cargar el perfil');
       }
     } finally {
-      setLoading(false);
+      dispatch({ type: 'set_loading', loading: false });
     }
   }, [poolId]);
 
@@ -137,25 +125,28 @@ export default function MiPerfilScreen({ onBack }: Props) {
   }, [load]);
 
   useEffect(() => {
-    setCbu(repartidor?.payout_cbu ?? '');
-    setAlias(repartidor?.payout_alias ?? '');
+    dispatch({
+      type: 'hydrate_payout',
+      cbu: repartidor?.payout_cbu ?? '',
+      alias: repartidor?.payout_alias ?? '',
+    });
   }, [repartidor?.payout_cbu, repartidor?.payout_alias]);
 
   const openEditModal = () => {
-    setEditPhone(repartidor?.phone ?? '');
-    setEditLicensePlate(repartidor?.license_plate ?? '');
-    setEditModal(true);
+    dispatch({
+      type: 'open_edit_modal',
+      phone: repartidor?.phone ?? '',
+      licensePlate: repartidor?.license_plate ?? '',
+    });
   };
 
   const openPayoutModal = () => {
-    setEditCbu(cbu);
-    setEditAlias(alias);
-    setPayoutModal(true);
+    dispatch({ type: 'open_payout_modal', cbu, alias });
   };
 
   const guardarEdicion = async () => {
     if (!repartidor) return;
-    setSavingEdit(true);
+    dispatch({ type: 'set_saving_edit', saving: true });
     try {
       await api.put(`/riders/${repartidor.id}`, {
         first_name: repartidor.first_name,
@@ -172,13 +163,13 @@ export default function MiPerfilScreen({ onBack }: Props) {
         payout_cbu: repartidor.payout_cbu ?? undefined,
         payout_alias: repartidor.payout_alias ?? undefined,
       });
-      setEditModal(false);
+      dispatch({ type: 'close_edit_modal' });
       Alert.alert('Guardado', 'Tu perfil fue actualizado.');
       await recargarRepartidor();
     } catch (e) {
       Alert.alert('Error', e instanceof Error ? e.message : 'No se pudo guardar');
     } finally {
-      setSavingEdit(false);
+      dispatch({ type: 'set_saving_edit', saving: false });
     }
   };
 
@@ -188,21 +179,20 @@ export default function MiPerfilScreen({ onBack }: Props) {
       Alert.alert('CBU inválido', 'El CBU debe tener 22 dígitos.');
       return;
     }
-    setSavingPayout(true);
+    dispatch({ type: 'set_saving_payout', saving: true });
     try {
       await api.patch('/riders/me/payout-details', {
         payout_cbu: normalizedCbu,
         payout_alias: editAlias.trim() || null,
       });
-      setPayoutModal(false);
+      dispatch({ type: 'close_payout_modal' });
       Alert.alert('Guardado', 'Tus datos de cobro fueron actualizados.');
-      setCbu(normalizedCbu);
-      setAlias(editAlias.trim());
+      dispatch({ type: 'set_saved_payout', cbu: normalizedCbu, alias: editAlias.trim() });
       await recargarRepartidor();
     } catch (e) {
       Alert.alert('Error', e instanceof Error ? e.message : 'No se pudo guardar');
     } finally {
-      setSavingPayout(false);
+      dispatch({ type: 'set_saving_payout', saving: false });
     }
   };
 
@@ -216,10 +206,10 @@ export default function MiPerfilScreen({ onBack }: Props) {
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        <TouchableOpacity style={styles.backBtn} onPress={onBack}>
+        <OpacityPressable style={styles.backBtn} onPress={onBack}>
           <MaterialCommunityIcons name="arrow-left" size={20} color={riderUi.accent} />
           <Text style={styles.backText}>Volver</Text>
-        </TouchableOpacity>
+        </OpacityPressable>
         <Text style={styles.pageTitle}>Mi perfil</Text>
 
         {loading ? (
@@ -227,33 +217,11 @@ export default function MiPerfilScreen({ onBack }: Props) {
         ) : (
           <>
             <View style={styles.unifiedCard}>
-              <View style={styles.hero}>
-                <View style={styles.heroAvatar}>
-                  <Text style={styles.heroAvatarText}>{profileInitials(displayName)}</Text>
-                </View>
-                <View style={styles.heroText}>
-                  <Text style={styles.heroName}>{displayName}</Text>
-                  <Text style={styles.heroEmail}>{repartidor?.email ?? '—'}</Text>
-                  {repartidor ? (
-                    <View style={styles.vehiclePill}>
-                      <MaterialCommunityIcons
-                        name={
-                          repartidor.type === 'BIKE'
-                            ? 'bike'
-                            : repartidor.type === 'MOTORCYCLE'
-                              ? 'motorbike'
-                              : 'car-side'
-                        }
-                        size={14}
-                        color={riderUi.accent}
-                      />
-                      <Text style={styles.vehiclePillText}>
-                        {VEHICLE_LABELS[repartidor.type] ?? repartidor.type}
-                      </Text>
-                    </View>
-                  ) : null}
-                </View>
-              </View>
+              <ProfileHero
+                displayName={displayName}
+                email={repartidor?.email ?? '—'}
+                vehicleType={repartidor?.type ?? null}
+              />
 
               <SectionDivider />
 
@@ -313,17 +281,17 @@ export default function MiPerfilScreen({ onBack }: Props) {
               )}
             </View>
 
-            <TouchableOpacity style={styles.logoutBtn} onPress={handleCerrarSesion}>
+            <OpacityPressable style={styles.logoutBtn} onPress={handleCerrarSesion}>
               <MaterialCommunityIcons name="logout" size={18} color={riderUi.danger} />
               <Text style={styles.logoutText}>Cerrar sesión</Text>
-            </TouchableOpacity>
+            </OpacityPressable>
           </>
         )}
       </ScrollView>
 
       <RiderFormSheet
         visible={editModal}
-        onClose={() => setEditModal(false)}
+        onClose={() => dispatch({ type: 'close_edit_modal' })}
         title="Editar perfil"
         subtitle="Actualizá teléfono y patente. Nombre y email los gestiona el administrador."
         icon="account-edit-outline"
@@ -333,7 +301,7 @@ export default function MiPerfilScreen({ onBack }: Props) {
             onPrimary={() => void guardarEdicion()}
             primaryDisabled={savingEdit}
             primaryLoading={savingEdit}
-            onSecondary={() => setEditModal(false)}
+            onSecondary={() => dispatch({ type: 'close_edit_modal' })}
             secondaryDisabled={savingEdit}
           />
         }
@@ -342,7 +310,7 @@ export default function MiPerfilScreen({ onBack }: Props) {
           <TextInput
             style={riderFormInputStyle()}
             value={editPhone}
-            onChangeText={setEditPhone}
+            onChangeText={(value) => dispatch({ type: 'set_edit_phone', value })}
             keyboardType="phone-pad"
             placeholder="Ej. 11 2345 6789"
             placeholderTextColor={riderUi.inkSoft}
@@ -352,7 +320,7 @@ export default function MiPerfilScreen({ onBack }: Props) {
           <TextInput
             style={riderFormInputStyle()}
             value={editLicensePlate}
-            onChangeText={setEditLicensePlate}
+            onChangeText={(value) => dispatch({ type: 'set_edit_license_plate', value })}
             placeholder="Ej. AB 123 CD"
             placeholderTextColor={riderUi.inkSoft}
             autoCapitalize="characters"
@@ -362,7 +330,7 @@ export default function MiPerfilScreen({ onBack }: Props) {
 
       <RiderFormSheet
         visible={payoutModal}
-        onClose={() => setPayoutModal(false)}
+        onClose={() => dispatch({ type: 'close_payout_modal' })}
         title="Datos de cobro"
         subtitle="El administrador del pool usa estos datos para transferirte honorarios."
         icon="bank-outline"
@@ -372,7 +340,7 @@ export default function MiPerfilScreen({ onBack }: Props) {
             onPrimary={() => void guardarCobro()}
             primaryDisabled={savingPayout}
             primaryLoading={savingPayout}
-            onSecondary={() => setPayoutModal(false)}
+            onSecondary={() => dispatch({ type: 'close_payout_modal' })}
             secondaryDisabled={savingPayout}
           />
         }
@@ -381,7 +349,7 @@ export default function MiPerfilScreen({ onBack }: Props) {
           <TextInput
             style={riderFormInputStyle()}
             value={editCbu}
-            onChangeText={setEditCbu}
+            onChangeText={(value) => dispatch({ type: 'set_edit_cbu', value })}
             keyboardType="number-pad"
             placeholder="0000000000000000000000"
             placeholderTextColor={riderUi.inkSoft}
@@ -392,7 +360,7 @@ export default function MiPerfilScreen({ onBack }: Props) {
           <TextInput
             style={riderFormInputStyle()}
             value={editAlias}
-            onChangeText={setEditAlias}
+            onChangeText={(value) => dispatch({ type: 'set_edit_alias', value })}
             placeholder="mi.alias.mp"
             placeholderTextColor={riderUi.inkSoft}
             autoCapitalize="none"
@@ -417,39 +385,6 @@ const styles = StyleSheet.create({
     padding: 18,
     ...riderUi.shadow,
   },
-  hero: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-  },
-  heroAvatar: {
-    width: 64,
-    height: 64,
-    borderRadius: 20,
-    backgroundColor: riderUi.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  heroAvatarText: {
-    color: '#fff',
-    fontSize: 22,
-    fontWeight: '800',
-  },
-  heroText: { flex: 1, gap: 4 },
-  heroName: { fontSize: 20, fontWeight: '800', color: riderUi.ink },
-  heroEmail: { fontSize: 14, color: riderUi.inkMuted },
-  vehiclePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    alignSelf: 'flex-start',
-    marginTop: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 20,
-    backgroundColor: riderUi.accentSoft,
-  },
-  vehiclePillText: { fontSize: 12, fontWeight: '600', color: riderUi.accent },
   divider: {
     height: 1,
     backgroundColor: '#e2e8f0',

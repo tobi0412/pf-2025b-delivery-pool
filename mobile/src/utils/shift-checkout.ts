@@ -8,7 +8,7 @@ export type CheckOutShiftResult =
   | { ok: false; reason: 'blocked'; message: string }
   | { ok: false; reason: 'error'; message: string };
 
-export function checkoutBlockedByActiveOrders(message: string): boolean {
+function checkoutBlockedByActiveOrders(message: string): boolean {
   return /pedido|check-in|finalizar el turno|conflicto/i.test(message);
 }
 

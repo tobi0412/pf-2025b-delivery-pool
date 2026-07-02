@@ -1,12 +1,6 @@
-import React from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  ScrollView,
-  RefreshControl,
-} from 'react-native';
+import React, { useMemo } from 'react';
+import { View, Text, StyleSheet, ScrollView, RefreshControl } from 'react-native';
+import OpacityPressable from './OpacityPressable';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import type { PedidoResponse } from '../types/pedido';
@@ -77,9 +71,9 @@ function StepRow({ step, index }: { step: StepItem; index: number }) {
 
   if (step.onPress) {
     return (
-      <TouchableOpacity style={styles.stepRow} onPress={step.onPress} activeOpacity={0.85}>
+      <OpacityPressable style={styles.stepRow} onPress={step.onPress} activeOpacity={0.85}>
         {content}
-      </TouchableOpacity>
+      </OpacityPressable>
     );
   }
 
@@ -102,6 +96,13 @@ export default function RiderIdleHome({
   const router = useRouter();
   const enTurno = turnosHint.startsWith('En turno');
   const pendientesCount = pendientes.length;
+
+  const refreshControl = useMemo(
+    () => (
+      <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={riderUi.accent} />
+    ),
+    [refreshing, onRefresh],
+  );
 
   const poolSteps: StepItem[] = enTurno
     ? [
@@ -203,9 +204,7 @@ export default function RiderIdleHome({
       style={styles.scroll}
       contentContainerStyle={styles.scrollContent}
       showsVerticalScrollIndicator={false}
-      refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={riderUi.accent} />
-      }
+      refreshControl={refreshControl}
     >
       {header}
 
@@ -246,27 +245,27 @@ export default function RiderIdleHome({
       {activityPanel}
 
       <View style={styles.quickGrid}>
-        <TouchableOpacity style={styles.quickTile} onPress={() => router.push('/mi-perfil')}>
+        <OpacityPressable style={styles.quickTile} onPress={() => router.push('/mi-perfil')}>
           <MaterialCommunityIcons name="account-circle-outline" size={22} color={riderUi.accent} />
           <Text style={styles.quickLabel}>Mi perfil</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
+        </OpacityPressable>
+        <OpacityPressable
           style={styles.quickTile}
           onPress={() => router.push(enPool ? '/mi-pool' : '/explorar-pools')}
         >
           <MaterialCommunityIcons name="office-building-outline" size={22} color={riderUi.accent} />
           <Text style={styles.quickLabel}>{enPool ? 'Mi pool' : 'Buscar pool'}</Text>
-        </TouchableOpacity>
+        </OpacityPressable>
         {enPool ? (
-          <TouchableOpacity style={styles.quickTile} onPress={() => router.push('/mis-turnos')}>
+          <OpacityPressable style={styles.quickTile} onPress={() => router.push('/mis-turnos')}>
             <MaterialCommunityIcons name="calendar-clock" size={22} color={riderUi.accent} />
             <Text style={styles.quickLabel}>Turnos</Text>
-          </TouchableOpacity>
+          </OpacityPressable>
         ) : null}
-        <TouchableOpacity style={styles.quickTile} onPress={onRefresh}>
+        <OpacityPressable style={styles.quickTile} onPress={onRefresh}>
           <MaterialCommunityIcons name="refresh" size={22} color={riderUi.accent} />
           <Text style={styles.quickLabel}>Refrescar</Text>
-        </TouchableOpacity>
+        </OpacityPressable>
       </View>
 
       <View style={styles.stepsCard}>

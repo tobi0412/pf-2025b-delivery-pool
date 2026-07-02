@@ -1,10 +1,11 @@
 import React, {
   createContext,
   useCallback,
-  useContext,
+  use,
   useEffect,
+  useReducer,
   useRef,
-  useState,
+  useMemo,
   type ReactNode,
 } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
@@ -15,11 +16,19 @@ import {
 } from '../services/supabase-realtime.service';
 import {
   offlineSyncEngine,
+} from '../offline/sync-engine';
+import {
   subscribeConnectivity,
-  type ConnectivityMode,
-  type FlushResult,
-  type OfflineConflict,
-} from '../offline';
+} from '../offline/connectivity';
+import type {
+  ConnectivityMode,
+  FlushResult,
+  OfflineConflict,
+} from '../offline/types';
+import {
+  deliverySyncOfflineReducer,
+  initialDeliverySyncOfflineState,
+} from './delivery-sync-offline-state';
 import { useAuth } from './AuthContext';
 
 const POLL_INTERVAL_MS = 15_000;
@@ -54,13 +63,15 @@ const DeliverySyncContext = createContext<DeliverySyncContextValue | undefined>(
 
 export function DeliverySyncProvider({ children }: { children: ReactNode }) {
   const { repartidor, recargarRepartidor } = useAuth();
-  const [realtimeStatus, setRealtimeStatus] =
-    useState<RealtimeConnectionStatus>('unconfigured');
-  const [connectivity, setConnectivity] = useState<ConnectivityMode>('online');
-  const [offlinePendingCount, setOfflinePendingCount] = useState(0);
-  const [isFlushing, setIsFlushing] = useState(false);
-  const [lastFlushError, setLastFlushError] = useState<string | null>(null);
-  const [conflicts, setConflicts] = useState<OfflineConflict[]>([]);
+  const [realtimeStatus, dispatchRealtimeStatus] = useReducer(
+    (_state: RealtimeConnectionStatus, status: RealtimeConnectionStatus) => status,
+    'unconfigured',
+  );
+  const [offlineSync, dispatchOfflineSync] = useReducer(
+    deliverySyncOfflineReducer,
+    initialDeliverySyncOfflineState,
+  );
+  const { connectivity, offlinePendingCount, isFlushing, lastFlushError, conflicts } = offlineSync;
 
   const listenersRef = useRef<SyncListener[]>([]);
   const realtimeConnectedRef = useRef(false);
@@ -116,20 +127,19 @@ export function DeliverySyncProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const dismissConflict = useCallback((id: string) => {
-    setConflicts((prev) => prev.filter((c) => c.id !== id));
+    dispatchOfflineSync({ type: 'dismiss_conflict', id });
   }, []);
 
   useEffect(() => {
     offlineSyncEngine.setListeners({
-      onPendingCountChange: setOfflinePendingCount,
-      onFlushingChange: setIsFlushing,
-      onLastErrorChange: setLastFlushError,
-      onConflict: (conflict) => {
-        setConflicts((prev) => {
-          if (prev.some((c) => c.id === conflict.id)) return prev;
-          return [...prev, conflict];
-        });
-      },
+      onPendingCountChange: (count) =>
+        dispatchOfflineSync({ type: 'set_pending_count', count }),
+      onFlushingChange: (flushing) =>
+        dispatchOfflineSync({ type: 'set_flushing', flushing }),
+      onLastErrorChange: (error) =>
+        dispatchOfflineSync({ type: 'set_last_error', error }),
+      onConflict: (conflict) =>
+        dispatchOfflineSync({ type: 'add_conflict', conflict }),
       onOrdersMerged: () => emitOrdersRef.current(),
       onDeliveredAcked: () => {
         void recargarRepartidor().catch((err) =>
@@ -142,13 +152,16 @@ export function DeliverySyncProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const riderId = repartidor?.id ?? null;
     void offlineSyncEngine.init(riderId).then(() => {
-      setOfflinePendingCount(offlineSyncEngine.getPendingCount());
+      dispatchOfflineSync({
+        type: 'set_pending_count',
+        count: offlineSyncEngine.getPendingCount(),
+      });
     });
   }, [repartidor?.id]);
 
   useEffect(() => {
     const unsub = subscribeConnectivity((mode) => {
-      setConnectivity(mode);
+      dispatchOfflineSync({ type: 'set_connectivity', connectivity: mode });
       offlineSyncEngine.setConnectivity(mode);
     });
     return unsub;
@@ -176,7 +189,7 @@ export function DeliverySyncProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const riderId = repartidor?.id;
     if (riderId == null) {
-      setRealtimeStatus('unconfigured');
+      dispatchRealtimeStatus('unconfigured');
       realtimeConnectedRef.current = false;
       return;
     }
@@ -224,7 +237,7 @@ export function DeliverySyncProvider({ children }: { children: ReactNode }) {
       onShiftBookingsChange: () => emitShiftBookingsRef.current(),
       onCashSettlementsChange: () => emitCashSettlementsRef.current(),
       onConnectionStatus: (status) => {
-        setRealtimeStatus(status);
+        dispatchRealtimeStatus(status);
         realtimeConnectedRef.current = status === 'connected';
         if (status === 'connected') {
           if (connectTimeout) {
@@ -241,12 +254,9 @@ export function DeliverySyncProvider({ children }: { children: ReactNode }) {
       },
     });
 
-    if (!sub.isConfigured) {
-      setRealtimeStatus('unconfigured');
-      restartPolling();
-    } else {
-      setRealtimeStatus('disconnected');
-      restartPolling();
+    dispatchRealtimeStatus(sub.isConfigured ? 'disconnected' : 'unconfigured');
+    restartPolling();
+    if (sub.isConfigured) {
       connectTimeout = setTimeout(() => {
         if (!realtimeConnectedRef.current) {
           restartPolling();
@@ -273,28 +283,42 @@ export function DeliverySyncProvider({ children }: { children: ReactNode }) {
     };
   }, [repartidor?.id, repartidor?.pool_id, connectivity]);
 
+  const contextValue = useMemo(
+    () => ({
+      realtimeStatus,
+      connectivity,
+      offlinePendingCount,
+      isFlushing,
+      lastFlushError,
+      conflicts,
+      registerListener,
+      setOrdersPollingMode,
+      flushOfflineQueue,
+      dismissConflict,
+    }),
+    [
+      realtimeStatus,
+      connectivity,
+      offlinePendingCount,
+      isFlushing,
+      lastFlushError,
+      conflicts,
+      registerListener,
+      setOrdersPollingMode,
+      flushOfflineQueue,
+      dismissConflict,
+    ],
+  );
+
   return (
-    <DeliverySyncContext.Provider
-      value={{
-        realtimeStatus,
-        connectivity,
-        offlinePendingCount,
-        isFlushing,
-        lastFlushError,
-        conflicts,
-        registerListener,
-        setOrdersPollingMode,
-        flushOfflineQueue,
-        dismissConflict,
-      }}
-    >
+    <DeliverySyncContext.Provider value={contextValue}>
       {children}
     </DeliverySyncContext.Provider>
   );
 }
 
 export function useDeliveryOrdersPollingMode(mode: 'normal' | 'waiting' | 'idle') {
-  const ctx = useContext(DeliverySyncContext);
+  const ctx = use(DeliverySyncContext);
   if (!ctx) {
     throw new Error('useDeliveryOrdersPollingMode debe usarse dentro de DeliverySyncProvider');
   }
@@ -310,7 +334,7 @@ export function useDeliverySync(options: {
   onShiftBookingsChange?: () => void;
   onCashSettlementsChange?: () => void;
 }) {
-  const ctx = useContext(DeliverySyncContext);
+  const ctx = use(DeliverySyncContext);
   if (!ctx) {
     throw new Error('useDeliverySync debe usarse dentro de DeliverySyncProvider');
   }
@@ -335,7 +359,7 @@ export function useDeliverySync(options: {
 }
 
 export function useDeliveryRealtimeStatus(): RealtimeConnectionStatus {
-  const ctx = useContext(DeliverySyncContext);
+  const ctx = use(DeliverySyncContext);
   if (!ctx) {
     throw new Error('useDeliveryRealtimeStatus debe usarse dentro de DeliverySyncProvider');
   }
@@ -343,7 +367,7 @@ export function useDeliveryRealtimeStatus(): RealtimeConnectionStatus {
 }
 
 export function useOfflineSync() {
-  const ctx = useContext(DeliverySyncContext);
+  const ctx = use(DeliverySyncContext);
   if (!ctx) {
     throw new Error('useOfflineSync debe usarse dentro de DeliverySyncProvider');
   }

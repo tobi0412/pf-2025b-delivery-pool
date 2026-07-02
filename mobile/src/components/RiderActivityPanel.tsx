@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
+import OpacityPressable from './OpacityPressable';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { CashSettlementRecord } from '../services/payment.service';
 import type { PedidoResponse } from '../types/pedido';
@@ -87,7 +88,7 @@ export default function RiderActivityPanel({
       ) : null}
 
       <View style={styles.block}>
-        <TouchableOpacity style={styles.blockHeader} onPress={onToggleHistorial} activeOpacity={0.8}>
+        <OpacityPressable style={styles.blockHeader} onPress={onToggleHistorial} activeOpacity={0.8}>
           <MaterialCommunityIcons name="package-variant-closed" size={20} color={riderUi.accent} />
           <Text style={styles.blockTitle}>Entregas recientes</Text>
           <View style={styles.countBadge}>
@@ -100,7 +101,7 @@ export default function RiderActivityPanel({
             size={22}
             color={riderUi.inkSoft}
           />
-        </TouchableOpacity>
+        </OpacityPressable>
 
         {historialExpanded ? (
           historial.length === 0 ? (

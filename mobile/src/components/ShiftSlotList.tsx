@@ -1,15 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  ScrollView,
-} from 'react-native';
+import { View, Text, StyleSheet, ScrollView } from 'react-native';
+import OpacityPressable from './OpacityPressable';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { ShiftSlotAvailability } from '../services/shift.service';
 import { formatShiftTime, formatShiftWeekday, shiftSlotKey } from '../utils/shift-format';
-import ShiftDayTabs, { buildDayTabsFromWeekdays } from './ShiftDayTabs';
+import ShiftDayTabs from './ShiftDayTabs';
+import { buildDayTabsFromWeekdays } from '../utils/shift-day-tabs';
 import { riderUi } from '../theme/rider-ui';
 
 type Props = {
@@ -53,7 +49,7 @@ export default function ShiftSlotList({ slots, selected, onToggle }: Props) {
             const key = shiftSlotKey(s);
             const on = selected.has(key);
             return (
-              <TouchableOpacity
+              <OpacityPressable
                 key={key}
                 style={[styles.card, on && styles.cardOn]}
                 onPress={() => onToggle(s)}
@@ -85,7 +81,7 @@ export default function ShiftSlotList({ slots, selected, onToggle }: Props) {
                     Cupo libre: {s.spots_remaining} de {s.max_motorcycles}
                   </Text>
                 </View>
-              </TouchableOpacity>
+              </OpacityPressable>
             );
           })
         )}

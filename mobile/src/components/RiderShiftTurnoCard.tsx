@@ -1,12 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  ActivityIndicator,
-  Alert,
-} from 'react-native';
+import { View, Text, StyleSheet, ActivityIndicator, Alert } from 'react-native';
+import OpacityPressable from './OpacityPressable';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { useRouter } from 'expo-router';
@@ -175,7 +169,7 @@ export default function RiderShiftTurnoCard({ poolId, onShiftChanged }: Props) {
 
   return (
     <View style={[styles.card, { borderColor: accentBorder, backgroundColor: accentBg }]}>
-      <TouchableOpacity
+      <OpacityPressable
         style={styles.topRow}
         onPress={() => router.push('/mis-turnos')}
         activeOpacity={0.85}
@@ -194,14 +188,14 @@ export default function RiderShiftTurnoCard({ poolId, onShiftChanged }: Props) {
           {windowHint ? <Text style={styles.windowHint}>{windowHint}</Text> : null}
         </View>
         <MaterialCommunityIcons name="chevron-right" size={22} color={riderUi.inkSoft} />
-      </TouchableOpacity>
+      </OpacityPressable>
 
       {loading ? (
         <ActivityIndicator color={riderUi.accent} style={styles.loader} />
       ) : (
         <View style={styles.actionsRow}>
           {action === 'check_in' && booking ? (
-            <TouchableOpacity
+            <OpacityPressable
               style={[styles.primaryBtn, busy && styles.btnDisabled]}
               onPress={confirmCheckIn}
               disabled={busy || !inWindow}
@@ -210,10 +204,10 @@ export default function RiderShiftTurnoCard({ poolId, onShiftChanged }: Props) {
               <Text style={styles.primaryBtnText}>
                 {busy ? 'Iniciando…' : 'Iniciar turno'}
               </Text>
-            </TouchableOpacity>
+            </OpacityPressable>
           ) : null}
           {action === 'check_out' && booking ? (
-            <TouchableOpacity
+            <OpacityPressable
               style={[styles.outBtn, busy && styles.btnDisabled]}
               onPress={confirmCheckOut}
               disabled={busy}
@@ -222,15 +216,15 @@ export default function RiderShiftTurnoCard({ poolId, onShiftChanged }: Props) {
               <Text style={styles.outBtnText}>
                 {busy ? 'Finalizando…' : 'Finalizar turno'}
               </Text>
-            </TouchableOpacity>
+            </OpacityPressable>
           ) : null}
           {action === 'none' ? (
-            <TouchableOpacity
+            <OpacityPressable
               style={styles.secondaryBtn}
               onPress={() => router.push('/mis-turnos')}
             >
               <Text style={styles.secondaryBtnText}>Gestionar turnos</Text>
-            </TouchableOpacity>
+            </OpacityPressable>
           ) : null}
         </View>
       )}

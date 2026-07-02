@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
+import OpacityPressable from './OpacityPressable';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { riderUi } from '../theme/rider-ui';
 
@@ -20,7 +21,7 @@ export default function RiderQuickLinkGrid({ items }: Props) {
   return (
     <View style={styles.row}>
       {items.map((item) => (
-        <TouchableOpacity
+        <OpacityPressable
           key={item.key}
           style={styles.btn}
           onPress={item.onPress}
@@ -32,7 +33,7 @@ export default function RiderQuickLinkGrid({ items }: Props) {
           <Text style={styles.label} numberOfLines={1}>
             {item.label}
           </Text>
-        </TouchableOpacity>
+        </OpacityPressable>
       ))}
     </View>
   );

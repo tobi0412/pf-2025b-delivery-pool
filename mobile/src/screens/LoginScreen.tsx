@@ -1,16 +1,6 @@
 import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  StyleSheet,
-  ActivityIndicator,
-  Alert,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-} from 'react-native';
+import { View, Text, TextInput, StyleSheet, ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
+import OpacityPressable from '../components/OpacityPressable';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../contexts/AuthContext';
 import { formatAppError } from '../utils/errors';
@@ -71,7 +61,7 @@ export default function LoginScreen({ onIrARegistro }: Props) {
             autoComplete="password"
           />
 
-          <TouchableOpacity
+          <OpacityPressable
             style={[styles.button, loading && styles.buttonDisabled]}
             onPress={onSubmit}
             disabled={loading}
@@ -81,13 +71,13 @@ export default function LoginScreen({ onIrARegistro }: Props) {
             ) : (
               <Text style={styles.buttonText}>Iniciar sesión</Text>
             )}
-          </TouchableOpacity>
+          </OpacityPressable>
 
-          <TouchableOpacity style={styles.linkWrap} onPress={onIrARegistro}>
+          <OpacityPressable style={styles.linkWrap} onPress={onIrARegistro}>
             <Text style={styles.link}>
               ¿No tenés cuenta? <Text style={styles.linkBold}>Registrate</Text>
             </Text>
-          </TouchableOpacity>
+          </OpacityPressable>
 
           <Text style={styles.hint}>
             Si el admin te dio de alta en el pool, usá el mismo email. También podés

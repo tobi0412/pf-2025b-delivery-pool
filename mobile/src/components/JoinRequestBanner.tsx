@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
+import OpacityPressable from './OpacityPressable';
 import { useFocusEffect } from '@react-navigation/native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { poolApi } from '../services/pool.service';
 import { riderUi } from '../theme/rider-ui';
 import type { PoolJoinRequest } from '../types/pool-discovery';
+import { pickActiveJoinRequest } from '../utils/join-request-utils';
 
 type Props = {
   onComplete: (poolId: number, requestId: number) => void;
@@ -12,12 +14,6 @@ type Props = {
   onRequestChange?: (request: PoolJoinRequest | null) => void;
   compact?: boolean;
 };
-
-export function pickActiveJoinRequest(requests: PoolJoinRequest[]): PoolJoinRequest | null {
-  return (
-    requests.find((r) => r.status === 'PENDING' || r.status === 'ACCEPTED') ?? null
-  );
-}
 
 export default function JoinRequestBanner({
   onComplete,
@@ -66,7 +62,7 @@ export default function JoinRequestBanner({
 
   if (request.status === 'ACCEPTED') {
     return (
-      <TouchableOpacity
+      <OpacityPressable
         style={[styles.card, styles.accepted, compact && styles.compact]}
         onPress={() => onComplete(request.pool_id, request.id)}
       >
@@ -76,12 +72,12 @@ export default function JoinRequestBanner({
           <Text style={styles.hint}>Tu solicitud fue aprobada. Elegí los turnos en los que vas a trabajar.</Text>
           <Text style={styles.cta}>Elegir turnos →</Text>
         </View>
-      </TouchableOpacity>
+      </OpacityPressable>
     );
   }
 
   return (
-    <TouchableOpacity
+    <OpacityPressable
       style={[styles.card, styles.pending, compact && styles.compact]}
       onPress={onViewRequests}
     >
@@ -90,7 +86,7 @@ export default function JoinRequestBanner({
         <Text style={styles.title}>Solicitud pendiente — {request.pool_name}</Text>
         <Text style={styles.hint}>El administrador del pool está revisando tu solicitud.</Text>
       </View>
-    </TouchableOpacity>
+    </OpacityPressable>
   );
 }
 

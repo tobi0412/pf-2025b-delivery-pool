@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, TextInput } from 'react-native';
+import { View, Text, StyleSheet, TextInput } from 'react-native';
+import OpacityPressable from './OpacityPressable';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { riderUi } from '../theme/rider-ui';
 
@@ -33,10 +34,10 @@ export default function PoolJoinEntryCard({
           <Text style={styles.hint}>
             Explorá pools cercanos o usá un link de invitación del administrador.
           </Text>
-          <TouchableOpacity style={styles.primaryBtn} onPress={onExplore}>
+          <OpacityPressable style={styles.primaryBtn} onPress={onExplore}>
             <MaterialCommunityIcons name="map-search-outline" size={18} color="#fff" />
             <Text style={styles.primaryBtnText}>Explorar pools cercanos</Text>
-          </TouchableOpacity>
+          </OpacityPressable>
           <Text style={styles.secondaryLabel}>¿Tenés invitación?</Text>
           <TextInput
             style={styles.input}
@@ -47,9 +48,9 @@ export default function PoolJoinEntryCard({
             autoCapitalize="none"
             autoCorrect={false}
           />
-          <TouchableOpacity style={styles.secondaryBtn} onPress={onJoinInvite}>
+          <OpacityPressable style={styles.secondaryBtn} onPress={onJoinInvite}>
             <Text style={styles.secondaryBtnText}>Continuar con invitación</Text>
-          </TouchableOpacity>
+          </OpacityPressable>
         </>
       )}
     </View>

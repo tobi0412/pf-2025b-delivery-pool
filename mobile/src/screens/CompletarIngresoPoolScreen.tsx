@@ -1,13 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  ScrollView,
-  ActivityIndicator,
-  Alert,
-} from 'react-native';
+import { View, Text, StyleSheet, ScrollView, ActivityIndicator, Alert } from 'react-native';
+import OpacityPressable from '../components/OpacityPressable';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { shiftApi, ShiftSlotAvailability } from '../services/shift.service';
 import { poolApi } from '../services/pool.service';
@@ -96,9 +89,9 @@ export default function CompletarIngresoPoolScreen({ poolId, requestId, onDone, 
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.scroll}>
-        <TouchableOpacity onPress={onBack}>
+        <OpacityPressable onPress={onBack}>
           <Text style={styles.link}>← Volver</Text>
-        </TouchableOpacity>
+        </OpacityPressable>
         <Text style={styles.title}>Completar ingreso</Text>
         <Text style={styles.hint}>
           Tu solicitud fue aprobada. Elegí los turnos en los que vas a trabajar.
@@ -111,7 +104,7 @@ export default function CompletarIngresoPoolScreen({ poolId, requestId, onDone, 
             const on = selected.has(key);
             const full = s.spots_remaining <= 0;
             return (
-              <TouchableOpacity
+              <OpacityPressable
                 key={key}
                 style={[styles.slot, on && styles.slotOn, full && styles.slotDisabled]}
                 disabled={full}
@@ -123,17 +116,17 @@ export default function CompletarIngresoPoolScreen({ poolId, requestId, onDone, 
                 <Text style={styles.slotMeta}>
                   {s.label ?? 'Turno'} · cupo {s.spots_remaining}
                 </Text>
-              </TouchableOpacity>
+              </OpacityPressable>
             );
           })
         )}
-        <TouchableOpacity
+        <OpacityPressable
           style={[styles.btn, busy && styles.btnDisabled]}
           disabled={busy}
           onPress={() => void confirm()}
         >
           <Text style={styles.btnText}>{busy ? 'Guardando…' : 'Confirmar turnos'}</Text>
-        </TouchableOpacity>
+        </OpacityPressable>
       </ScrollView>
     </SafeAreaView>
   );

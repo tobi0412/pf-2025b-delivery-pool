@@ -1,21 +1,12 @@
-import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
-import {
-  View,
-  Text,
-  FlatList,
-  StyleSheet,
-  TouchableOpacity,
-  RefreshControl,
-  Alert,
-  ScrollView,
-} from 'react-native';
+import React, { useEffect, useState, useCallback, useMemo, useReducer } from 'react';
+import { View, Text, StyleSheet, Alert, type ListRenderItem } from 'react-native';
+import OpacityPressable from '../components/OpacityPressable';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useFocusEffect } from '@react-navigation/native';
-import { MaterialCommunityIcons, Ionicons } from '@expo/vector-icons';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { PedidoResponse, OrderStatus, pedidoAmount, isRiderActiveStatus } from '../types/pedido';
 import { pedidosApi } from '../services/api.service';
-import { repartidorApi } from '../services/repartidor.service';
 import { useAuth } from '../contexts/AuthContext';
 import {
   useDeliverySync,
@@ -29,20 +20,16 @@ import RiderMapView, { type RiderNavInstruction } from '../components/RiderMapVi
 import RiderOrdersSheet from '../components/RiderOrdersSheet';
 import RiderInicioPanel from '../components/RiderInicioPanel';
 import RiderIdleHome from '../components/RiderIdleHome';
-import RiderShiftTurnoCard from '../components/RiderShiftTurnoCard';
 import RiderActivityPanel from '../components/RiderActivityPanel';
 import RiderDraggableSheet from '../components/RiderDraggableSheet';
 import ModalLiquidarEfectivo from '../components/ModalLiquidarEfectivo';
 import RiderDrawerMenu, { type RiderDrawerItem } from '../components/RiderDrawerMenu';
 import OfflineSyncBanner from '../components/OfflineSyncBanner';
 import OfflineConflictModal from '../components/OfflineConflictModal';
-import {
-  orderCommandService,
-  offlineSyncEngine,
-  fetchConnectivity,
-  QueueFullError,
-  type OrderSnapshot,
-} from '../offline';
+import { orderCommandService } from '../offline/order-commands';
+import { offlineSyncEngine } from '../offline/sync-engine';
+import { fetchConnectivity } from '../offline/connectivity';
+import { QueueFullError, type OrderSnapshot } from '../offline/types';
 import { isAxiosNetworkError } from '../utils/dev-api-hint';
 import {
   isActivePedido,
@@ -50,8 +37,7 @@ import {
   type RiderRoutePlan,
 } from '../utils/rider-route-plan';
 import { locationService } from '../services/location.service';
-import { Coordinates, type RiderPosition } from '../services/geocoding.service';
-import { shiftApi, ShiftReservation } from '../services/shift.service';
+import { shiftApi, type ShiftReservation } from '../services/shift.service';
 import { getCachedQuery } from '../services/query-cache';
 import { summarizeShiftBookings } from '../utils/shift-summary';
 import { routeService } from '../services/route.service';
@@ -64,47 +50,167 @@ import { STOP_ACTION_RADIUS_M } from '../utils/rider-route-plan';
 import IncidentReportModal from '../components/IncidentReportModal';
 import { incidentCodesForOrder, returningPanelMessage, riderAwaitingMerchantPanelTitle } from '../constants/incident-codes';
 import { isRiderRouteOperationalStatus, isRiderWaitingOnMerchantStatus } from '../types/pedido';
-import PoolJoinEntryCard from '../components/PoolJoinEntryCard';
 import JoinRequestBanner from '../components/JoinRequestBanner';
-import type { PoolJoinRequest } from '../types/pool-discovery';
 import RiderPedidoCard from '../components/RiderPedidoCard';
 import RiderMapPendingSection from '../components/RiderMapPendingSection';
 import RiderQuickLinkGrid from '../components/RiderQuickLinkGrid';
+import {
+  initialPedidosScreenState,
+  pedidosScreenReducer,
+} from './pedidos-screen-state';
+import { usePedidosLocation } from './pedidos/usePedidosLocation';
+import PedidosHeaderTop from './pedidos/PedidosHeaderTop';
+import PedidosVistaToggle from './pedidos/PedidosVistaToggle';
+import PedidosHomeBlocks from './pedidos/PedidosHomeBlocks';
 
-export default function PedidosScreen() {
+type NavUiState = {
+  navigationActive: boolean;
+  navInstruction: RiderNavInstruction | null;
+};
+
+type NavUiAction =
+  | { type: 'reset_parada' }
+  | { type: 'set_instruction'; instruction: RiderNavInstruction | null }
+  | { type: 'start_navigation' }
+  | { type: 'end_navigation' }
+  | { type: 'set_instruction_if_active'; instruction: RiderNavInstruction | null };
+
+function navUiReducer(state: NavUiState, action: NavUiAction): NavUiState {
+  switch (action.type) {
+    case 'reset_parada':
+      return { navigationActive: false, navInstruction: null };
+    case 'set_instruction':
+      return { ...state, navInstruction: action.instruction };
+    case 'start_navigation':
+      return { ...state, navigationActive: true };
+    case 'end_navigation':
+      return { ...state, navigationActive: false };
+    case 'set_instruction_if_active':
+      return state.navigationActive
+        ? { ...state, navInstruction: action.instruction }
+        : state;
+    default: {
+      const _exhaustive: never = action;
+      return state;
+    }
+  }
+}
+
+function formatGraceCountdown(iso: string) {
+  const ms = new Date(iso).getTime() - Date.now();
+  if (ms <= 0) return 'gracia vencida';
+  const totalMin = Math.ceil(ms / 60000);
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  return h > 0 ? `${h}h ${m}m` : `${m} min`;
+}
+
+function isCashOrder(order: OrderSnapshot | PedidoResponse) {
+  return (order.payment_method ?? '').trim().toUpperCase() === 'CASH';
+}
+
+function getEstadoColor(estado: string) {
+  const colores: Record<string, string> = {
+    PENDING: '#eab308',
+    READY: '#3b82f6',
+    ASSIGNED: '#f59e0b',
+    IN_TRAVEL: '#8b5cf6',
+    RETURNING: '#ea580c',
+    AWAITING_ADDRESS_FIX: '#d97706',
+    AWAITING_MERCHANT_REMEDIATION: '#7c3aed',
+    AWAITING_MERCHANT_CLOSED_CONFIRM: '#be123c',
+    DELIVERED: '#10b981',
+    CANCELLED: '#ef4444',
+  };
+  return colores[estado] || '#666';
+}
+
+function getEstadoBorderColor(estado: string) {
+  const colores: Record<string, string> = {
+    PENDING: '#fef08a',
+    READY: '#bfdbfe',
+    ASSIGNED: '#fde68a',
+    IN_TRAVEL: '#ddd6fe',
+    DELIVERED: '#d1fae5',
+    CANCELLED: '#fecaca',
+  };
+  return colores[estado] || '#e5e7eb';
+}
+
+function getEstadoTexto(estado: string) {
+  const textos: Record<string, string> = {
+    PENDING: 'En preparación',
+    READY: 'Listo',
+    ASSIGNED: 'Aceptado',
+    IN_TRAVEL: 'En Camino',
+    RETURNING: 'Devolución pendiente',
+    AWAITING_ADDRESS_FIX: 'Esperando dirección',
+    AWAITING_MERCHANT_REMEDIATION: 'Esperando comercio',
+    AWAITING_MERCHANT_CLOSED_CONFIRM: 'Esperando confirmación',
+    DELIVERED: 'Entregado',
+    CANCELLED: 'Cancelado',
+  };
+  return textos[estado] || estado;
+}
+
+function getOrderStatusLabel(item: OrderSnapshot) {
+  if (item._syncPendingDelivered) {
+    return 'Entregado (pendiente de sync)';
+  }
+  return getEstadoTexto(item.status);
+}
+
+async function applyOrderMutationsSequentially(
+  orderIds: readonly number[],
+  applyMutation: (orderId: number) => Promise<void>,
+) {
+  await orderIds.reduce<Promise<void>>(
+    (chain, orderId) => chain.then(() => applyMutation(orderId)),
+    Promise.resolve(),
+  );
+}
+
+function usePedidosScreenContent() {
   const router = useRouter();
   const { repartidor, recargarRepartidor } = useAuth();
   const { pendingIntent, consumeIntent } = usePushNavigation();
   const enPool = repartidor?.pool_id != null;
-  const recargarRepartidorRef = useRef(recargarRepartidor);
-  const lastLocationSyncRef = useRef(0);
-  const repartidorIdRef = useRef<number | null>(null);
   const [pedidos, setPedidos] = useState<OrderSnapshot[]>([]);
   const [pendientes, setPendientes] = useState<PedidoResponse[]>([]);
-  const [incidentModalVisible, setIncidentModalVisible] = useState(false);
-  const [incidentPedidoId, setIncidentPedidoId] = useState<number | null>(null);
-  const [incidentCode, setIncidentCode] = useState('CLIENT_ABSENT');
-  const [incidentNotes, setIncidentNotes] = useState('');
-  const [incidentSubmitting, setIncidentSubmitting] = useState(false);
   const [historial, setHistorial] = useState<PedidoResponse[]>([]);
-  const [mostrarHistorial, setMostrarHistorial] = useState(false);
-  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const realtimeStatus = useDeliveryRealtimeStatus();
   const connected = realtimeStatus === 'connected';
-  const [vistaOperativa, setVistaOperativa] = useState<'ruta' | 'inicio'>('ruta');
+  const [screenState, dispatchScreen] = useReducer(
+    pedidosScreenReducer,
+    initialPedidosScreenState,
+  );
+  const {
+    incidentModalVisible,
+    incidentPedidoId,
+    incidentCode,
+    incidentNotes,
+    incidentSubmitting,
+    mostrarHistorial,
+    vistaOperativa,
+    mostrarModalEfectivo,
+    menuVisible,
+    inviteInput,
+    activeJoinRequest,
+  } = screenState;
   const [routePlan, setRoutePlan] = useState<RiderRoutePlan | null>(null);
-  const [navigationActive, setNavigationActive] = useState(false);
-  const [navInstruction, setNavInstruction] = useState<RiderNavInstruction | null>(null);
+  const [navUi, dispatchNavUi] = useReducer(navUiReducer, {
+    navigationActive: false,
+    navInstruction: null,
+  });
+  const { navigationActive, navInstruction } = navUi;
   const [mapStageHeight, setMapStageHeight] = useState(0);
-  const [mostrarModalEfectivo, setMostrarModalEfectivo] = useState(false);
   const [cashSettlements, setCashSettlements] = useState<CashSettlementRecord[]>([]);
-  const [repartidorLocation, setRepartidorLocation] = useState<RiderPosition | null>(null);
+  const repartidorLocation = usePedidosLocation({
+    repartidorId: repartidor?.id,
+    navigationActive,
+  });
   const [turnosHint, setTurnosHint] = useState('');
-  const [menuVisible, setMenuVisible] = useState(false);
-  const [inviteInput, setInviteInput] = useState('');
-  const [activeJoinRequest, setActiveJoinRequest] = useState<PoolJoinRequest | null>(null);
-  const locationSubscriptionRef = useRef<any>(null);
 
   const blockedSettlement = repartidor?.cash_settlement_blocked === true;
   const settlementRequired =
@@ -117,14 +223,6 @@ export default function PedidosScreen() {
   const inSettlementGrace =
     settlementRequired && settlementDueBusinessId != null && settlementDueDeadline != null;
 
-  const formatGraceCountdown = (iso: string) => {
-    const ms = new Date(iso).getTime() - Date.now();
-    if (ms <= 0) return 'gracia vencida';
-    const totalMin = Math.ceil(ms / 60000);
-    const h = Math.floor(totalMin / 60);
-    const m = totalMin % 60;
-    return h > 0 ? `${h}h ${m}m` : `${m} min`;
-  };
   const pendingSettlement = useMemo(
     () => cashSettlements.find((s) => s.status === 'PENDING') ?? null,
     [cashSettlements],
@@ -143,7 +241,7 @@ export default function PedidosScreen() {
     }
   }, [repartidor?.id]);
 
-  const cerrarMenu = () => setMenuVisible(false);
+  const cerrarMenu = () => dispatchScreen({ type: 'set_menu_visible', visible: false });
 
   const menuItems = useMemo((): RiderDrawerItem[] => {
     const items: RiderDrawerItem[] = [
@@ -178,7 +276,7 @@ export default function PedidosScreen() {
     return items;
   }, [enPool, router, turnosHint]);
 
-  const handleUnirsePool = () => {
+  const handleUnirsePool = useCallback(() => {
     const parsed = parseJoinPoolUrl(inviteInput);
     if (!parsed) {
       Alert.alert(
@@ -187,18 +285,9 @@ export default function PedidosScreen() {
       );
       return;
     }
-    setInviteInput('');
+    dispatchScreen({ type: 'set_invite_input', value: '' });
     router.push(joinPoolRoute(parsed));
-  };
-
-  // Mantener la referencia actualizada de recargarRepartidor
-  useEffect(() => {
-    recargarRepartidorRef.current = recargarRepartidor;
-  }, [recargarRepartidor]);
-
-  useEffect(() => {
-    repartidorIdRef.current = repartidor?.id ?? null;
-  }, [repartidor?.id]);
+  }, [inviteInput, router]);
 
   const cargarResumenTurnos = useCallback(async (opts?: { force?: boolean }) => {
     if (!enPool) {
@@ -225,68 +314,6 @@ export default function PedidosScreen() {
     void cargarRendiciones();
   }, [cargarRendiciones]);
 
-  // Iniciar seguimiento de ubicación cuando se monta el componente
-  useEffect(() => {
-    let mounted = true;
-
-    const iniciarSeguimientoUbicacion = async () => {
-      if (!mounted) return;
-
-      try {
-        console.log('📍 Iniciando seguimiento de ubicación del repartidor...');
-        
-        // Obtener ubicación inicial
-        const ubicacionInicial = await locationService.getCurrentLocation();
-        if (mounted && ubicacionInicial) {
-          setRepartidorLocation(ubicacionInicial);
-          const riderId = repartidorIdRef.current;
-          if (riderId) {
-            void repartidorApi
-              .actualizarUbicacion(riderId, ubicacionInicial.latitude, ubicacionInicial.longitude)
-              .catch((err) => console.warn('No se pudo sincronizar ubicación inicial:', err));
-          }
-        }
-
-        // Iniciar seguimiento continuo
-        const subscription = await locationService.watchPosition(
-          (coords) => {
-            if (mounted) {
-              setRepartidorLocation(coords);
-              const now = Date.now();
-              const riderId = repartidorIdRef.current;
-              if (riderId && now - lastLocationSyncRef.current >= 15000) {
-                lastLocationSyncRef.current = now;
-                void repartidorApi
-                  .actualizarUbicacion(riderId, coords.latitude, coords.longitude)
-                  .catch((err) => console.warn('No se pudo sincronizar ubicación:', err));
-              }
-            }
-          },
-          { highFrequency: navigationActive },
-        );
-
-        if (subscription) {
-          locationSubscriptionRef.current = subscription;
-          console.log('📍 Seguimiento de ubicación activo');
-        }
-      } catch (error) {
-        console.error('Error iniciando seguimiento de ubicación:', error);
-      }
-    };
-
-    iniciarSeguimientoUbicacion();
-
-    return () => {
-      mounted = false;
-      // Detener seguimiento al desmontar
-      if (locationSubscriptionRef.current) {
-        console.log('📍 Deteniendo seguimiento de ubicación...');
-        locationSubscriptionRef.current.remove();
-        locationSubscriptionRef.current = null;
-      }
-    };
-  }, [repartidor?.id, navigationActive]);
-
   const riderId = repartidor?.id;
 
   const cargarPedidos = useCallback(
@@ -300,8 +327,6 @@ export default function PedidosScreen() {
         if (!silent) {
           if (refresh) {
             setRefreshing(true);
-          } else {
-            setLoading(true);
           }
         }
 
@@ -341,7 +366,6 @@ export default function PedidosScreen() {
         return [];
       } finally {
         if (!silent) {
-          setLoading(false);
           setRefreshing(false);
         }
       }
@@ -351,18 +375,18 @@ export default function PedidosScreen() {
 
   useEffect(() => {
     if (riderId == null) return;
-    void recargarRepartidorRef.current().catch((err) =>
+    void recargarRepartidor().catch((err) =>
       console.error('Error cargando saldo de efectivo:', err)
     );
     void cargarPedidos();
-  }, [riderId, cargarPedidos]);
+  }, [riderId, cargarPedidos, recargarRepartidor]);
 
   const refrescarEfectivoYPerfil = useCallback(() => {
-    void recargarRepartidorRef.current().catch((err) =>
+    void recargarRepartidor().catch((err) =>
       console.error('Error recargando repartidor:', err)
     );
     void cargarRendiciones();
-  }, [cargarRendiciones]);
+  }, [cargarRendiciones, recargarRepartidor]);
 
   useDeliverySync({
     onOrdersChange: () => {
@@ -371,7 +395,7 @@ export default function PedidosScreen() {
     onRiderProfileChange: refrescarEfectivoYPerfil,
     onCashSettlementsChange: () => {
       void cargarRendiciones();
-      void recargarRepartidorRef.current().catch((err) =>
+      void recargarRepartidor().catch((err) =>
         console.error('Error recargando repartidor tras rendición:', err)
       );
     },
@@ -407,7 +431,7 @@ export default function PedidosScreen() {
       void (async () => {
         try {
           await cargarPedidos({ silent: true });
-          setVistaOperativa('ruta');
+          dispatchScreen({ type: 'set_vista', vista: 'ruta' });
         } catch (e) {
           console.error('No se pudo abrir pedido desde push:', e);
         }
@@ -419,8 +443,8 @@ export default function PedidosScreen() {
       void (async () => {
         try {
           await cargarPedidos({ silent: true });
-          setVistaOperativa('ruta');
-          setNavigationActive(false);
+          dispatchScreen({ type: 'set_vista', vista: 'ruta' });
+          dispatchNavUi({ type: 'end_navigation' });
           Alert.alert(
             'Dirección actualizada',
             `El comercio corrigió la dirección del pedido #${intent.orderId}. Ya podés continuar la entrega.`
@@ -458,22 +482,23 @@ export default function PedidosScreen() {
   };
 
   const iniciarEntregasEnComercio = async (businessId: number, orderIds: number[]) => {
-    for (const id of orderIds) {
-      const p = pedidos.find((o) => o.id === id);
-      if (p?.status === OrderStatus.ASSIGNED && p.business.id === businessId) {
-        await iniciarEntrega(id);
-      }
-    }
+    const pedidosById = new Map(pedidos.map((p) => [p.id, p]));
+    const eligibleOrderIds = orderIds.filter((id) => {
+      const pedido = pedidosById.get(id);
+      return pedido?.status === OrderStatus.ASSIGNED && pedido.business.id === businessId;
+    });
+    await applyOrderMutationsSequentially(eligibleOrderIds, iniciarEntrega);
   };
 
   const abrirIncidencia = (pedidoId: number) => {
     const current = pedidos.find((p) => p.id === pedidoId);
     const status = current?.status ?? OrderStatus.IN_TRAVEL;
     const allowed = incidentCodesForOrder(status);
-    setIncidentPedidoId(pedidoId);
-    setIncidentCode(allowed[0]?.code ?? 'RIDER_EMERGENCY');
-    setIncidentNotes('');
-    setIncidentModalVisible(true);
+    dispatchScreen({
+      type: 'open_incident',
+      pedidoId,
+      code: allowed[0]?.code ?? 'RIDER_EMERGENCY',
+    });
   };
 
   const marcarDevolucionEnComercio = async (pedidoId: number) => {
@@ -490,7 +515,7 @@ export default function PedidosScreen() {
     const current = pedidos.find((p) => p.id === incidentPedidoId);
     if (!current) return;
 
-    setIncidentSubmitting(true);
+    dispatchScreen({ type: 'set_incident_submitting', submitting: true });
     try {
       let riderLocation: { latitude: number; longitude: number } | null = null;
       if (incidentCode === 'MERCHANT_CLOSED') {
@@ -522,7 +547,7 @@ export default function PedidosScreen() {
         const others = prev.filter((p) => p.id !== result.order.id);
         return isRiderActiveStatus(result.order.status) ? [...others, result.order] : others;
       });
-      setIncidentModalVisible(false);
+      dispatchScreen({ type: 'close_incident' });
       void cargarPedidos({ silent: true });
     } catch (e) {
       if (e instanceof QueueFullError) {
@@ -534,7 +559,7 @@ export default function PedidosScreen() {
         );
       }
     } finally {
-      setIncidentSubmitting(false);
+      dispatchScreen({ type: 'set_incident_submitting', submitting: false });
     }
   };
 
@@ -581,7 +606,7 @@ export default function PedidosScreen() {
     });
   };
 
-  const handleLiquidarEfectivo = () => {
+  const handleLiquidarEfectivo = useCallback(() => {
     if (pendingSettlement) {
       Alert.alert(
         'Rendición pendiente',
@@ -589,11 +614,8 @@ export default function PedidosScreen() {
       );
       return;
     }
-    setMostrarModalEfectivo(true);
-  };
-
-  const isCashOrder = (order: OrderSnapshot | PedidoResponse) =>
-    (order.payment_method ?? '').trim().toUpperCase() === 'CASH';
+    dispatchScreen({ type: 'set_modal_efectivo', visible: true });
+  }, [pendingSettlement]);
 
   const guardCashAction = (order: OrderSnapshot | PedidoResponse, action: () => void | Promise<void>) => {
     if (!settlementRequired || !isCashOrder(order)) {
@@ -677,14 +699,22 @@ export default function PedidosScreen() {
   }, []);
 
   useEffect(() => {
-    setNavigationActive(false);
+    dispatchNavUi({ type: 'reset_parada' });
   }, [routePlan?.siguienteParada?.key]);
+
+  const nextRouteStop = routePlan?.siguienteParada ?? null;
+  const nextRouteStopKey = nextRouteStop?.key ?? null;
+  const nextRouteStopLat = nextRouteStop?.coordinates.latitude ?? null;
+  const nextRouteStopLng = nextRouteStop?.coordinates.longitude ?? null;
+  const riderLat = repartidorLocation?.latitude ?? null;
+  const riderLng = repartidorLocation?.longitude ?? null;
+  const riderSpeed = repartidorLocation?.speed ?? null;
 
   useEffect(() => {
     if (navigationActive) return;
-    const stop = routePlan?.siguienteParada;
+    const stop = nextRouteStop;
     if (!stop || !repartidorLocation) {
-      setNavInstruction(null);
+      dispatchNavUi({ type: 'set_instruction', instruction: null });
       return;
     }
     let cancelled = false;
@@ -692,34 +722,42 @@ export default function PedidosScreen() {
       .calculateRoute(repartidorLocation, stop.coordinates)
       .then((route) => {
         if (cancelled) return;
-        setNavInstruction({
-          instruction: 'Vista general del recorrido',
-          distanceLabel: routeService.formatDistance(route.distance),
-          durationLabel: routeService.formatDuration(route.duration),
-          stepDistanceLabel: routeService.formatDistance(route.distance),
-          distanceToManeuverLabel: routeService.formatDistance(route.distance),
-          maneuverLine: 'Iniciá navegación para ver giros paso a paso',
-          thenLine: null,
+        dispatchNavUi({
+          type: 'set_instruction',
+          instruction: {
+            instruction: 'Vista general del recorrido',
+            distanceLabel: routeService.formatDistance(route.distance),
+            durationLabel: routeService.formatDuration(route.duration),
+            stepDistanceLabel: routeService.formatDistance(route.distance),
+            distanceToManeuverLabel: routeService.formatDistance(route.distance),
+            maneuverLine: 'Iniciá navegación para ver giros paso a paso',
+            thenLine: null,
+          },
         });
       })
       .catch(() => {
-        if (!cancelled) setNavInstruction(null);
+        if (!cancelled) dispatchNavUi({ type: 'set_instruction', instruction: null });
       });
     return () => {
       cancelled = true;
     };
   }, [
     navigationActive,
-    routePlan?.siguienteParada?.key,
-    repartidorLocation?.latitude,
-    repartidorLocation?.longitude,
+    nextRouteStop,
+    nextRouteStopKey,
+    nextRouteStopLat,
+    nextRouteStopLng,
+    repartidorLocation,
+    riderLat,
+    riderLng,
+    riderSpeed,
   ]);
 
   const handleNavInstruction = useCallback(
     (info: RiderNavInstruction | null) => {
-      if (navigationActive) setNavInstruction(info);
+      dispatchNavUi({ type: 'set_instruction_if_active', instruction: info });
     },
-    [navigationActive],
+    [],
   );
 
   const handleShiftChanged = useCallback(() => {
@@ -728,58 +766,7 @@ export default function PedidosScreen() {
     void cargarPedidos({ refresh: true });
   }, [recargarRepartidor, cargarResumenTurnos, cargarPedidos]);
 
-  const getEstadoColor = (estado: string) => {
-    const colores: Record<string, string> = {
-      PENDING: '#eab308',
-      READY: '#3b82f6',
-      ASSIGNED: '#f59e0b',
-      IN_TRAVEL: '#8b5cf6',
-      RETURNING: '#ea580c',
-      AWAITING_ADDRESS_FIX: '#d97706',
-      AWAITING_MERCHANT_REMEDIATION: '#7c3aed',
-      AWAITING_MERCHANT_CLOSED_CONFIRM: '#be123c',
-      DELIVERED: '#10b981',
-      CANCELLED: '#ef4444',
-    };
-    return colores[estado] || '#666';
-  };
-
-  const getEstadoBorderColor = (estado: string) => {
-    const colores: Record<string, string> = {
-      PENDING: '#fef08a',
-      READY: '#bfdbfe',
-      ASSIGNED: '#fde68a',
-      IN_TRAVEL: '#ddd6fe',
-      DELIVERED: '#d1fae5',
-      CANCELLED: '#fecaca',
-    };
-    return colores[estado] || '#e5e7eb';
-  };
-
-  const getEstadoTexto = (estado: string) => {
-    const textos: Record<string, string> = {
-      PENDING: 'En preparación',
-      READY: 'Listo',
-      ASSIGNED: 'Aceptado',
-      IN_TRAVEL: 'En Camino',
-      RETURNING: 'Devolución pendiente',
-      AWAITING_ADDRESS_FIX: 'Esperando dirección',
-      AWAITING_MERCHANT_REMEDIATION: 'Esperando comercio',
-      AWAITING_MERCHANT_CLOSED_CONFIRM: 'Esperando confirmación',
-      DELIVERED: 'Entregado',
-      CANCELLED: 'Cancelado',
-    };
-    return textos[estado] || estado;
-  };
-
-  const getOrderStatusLabel = (item: OrderSnapshot) => {
-    if (item._syncPendingDelivered) {
-      return 'Entregado (pendiente de sync)';
-    }
-    return getEstadoTexto(item.status);
-  };
-
-  const renderPedido = ({ item }: { item: OrderSnapshot }) => (
+  const renderPedido: ListRenderItem<OrderSnapshot> = ({ item }) => (
     <RiderPedidoCard
       item={item}
       borderColor={getEstadoBorderColor(item.status)}
@@ -797,111 +784,31 @@ export default function PedidosScreen() {
     />
   );
 
-  const renderHeaderTop = (compact?: boolean) => (
-    <View style={styles.headerTop}>
-      <TouchableOpacity
-        style={styles.menuBtn}
-        onPress={() => setMenuVisible(true)}
-        accessibilityLabel="Menú"
-      >
-        <Ionicons name="menu" size={26} color="#374151" />
-      </TouchableOpacity>
-      <View style={styles.headerCenter}>
-        {!compact && <Text style={styles.welcomeText}>Bienvenido,</Text>}
-        <Text style={compact ? styles.courierNameCompact : styles.courierName}>
-          {repartidor?.first_name} {repartidor?.surname}
-        </Text>
-      </View>
-      <View style={styles.connectionIndicator}>
-        <Ionicons
-          name={connected ? 'wifi' : 'wifi-outline'}
-          size={24}
-          color={connected ? '#10b981' : '#ef4444'}
-        />
-      </View>
-    </View>
-  );
-
-  const renderVistaToggle = () => (
-    <View style={styles.vistaToggle}>
-      <TouchableOpacity
-        style={[styles.vistaToggleBtn, vistaOperativa === 'ruta' && styles.vistaToggleBtnActive]}
-        onPress={() => setVistaOperativa('ruta')}
-      >
-        <Text
-          style={[
-            styles.vistaToggleText,
-            vistaOperativa === 'ruta' && styles.vistaToggleTextActive,
-          ]}
-        >
-          Ruta
-        </Text>
-      </TouchableOpacity>
-      <TouchableOpacity
-        style={[styles.vistaToggleBtn, vistaOperativa === 'inicio' && styles.vistaToggleBtnActive]}
-        onPress={() => setVistaOperativa('inicio')}
-      >
-        <Text
-          style={[
-            styles.vistaToggleText,
-            vistaOperativa === 'inicio' && styles.vistaToggleTextActive,
-          ]}
-        >
-          Inicio
-        </Text>
-      </TouchableOpacity>
-    </View>
-  );
-
-  const renderHomeBlocks = () => (
-    <>
-      <View style={styles.cashBalanceCard}>
-          <View style={styles.cashIconContainer}>
-            <MaterialCommunityIcons name="wallet" size={24} color={riderUi.accent} />
-          </View>
-          <View style={styles.cashInfo}>
-            <Text style={styles.cashLabel}>Efectivo en Mano</Text>
-            <Text style={styles.cashAmount}>
-              ${riderCashAmount(repartidor).toFixed(2)} / ${riderCashLimit(repartidor).toFixed(2)}
-            </Text>
-          </View>
-          <TouchableOpacity
-            style={styles.updateCashBtn}
-            onPress={handleLiquidarEfectivo}
-          >
-            <Text style={styles.updateCashBtnText}>Liquidar</Text>
-          </TouchableOpacity>
-        </View>
-
-        {!enPool && !activeJoinRequest && (
-            <PoolJoinEntryCard
-              inviteInput={inviteInput}
-              onInviteInputChange={setInviteInput}
-              onExplore={() => router.push('/explorar-pools')}
-              onJoinInvite={handleUnirsePool}
-              blocked={repartidor?.pool_join_blocked === true}
-            />
-          )}
-
-        {enPool && repartidor?.cash_settlement_blocked && (
-          <TouchableOpacity
-            style={styles.blockedBanner}
-            onPress={() => router.push('/mi-pool')}
-          >
-            <Ionicons name="warning-outline" size={18} color="#b91c1c" />
-            <Text style={styles.blockedBannerText}>
-              Liquidación de efectivo bloqueada. No recibirás pedidos hasta regularizar. Tocá para ver detalles.
-            </Text>
-          </TouchableOpacity>
-        )}
-
-        {enPool && !repartidor?.cash_settlement_blocked ? (
-          <RiderShiftTurnoCard
-            poolId={repartidor?.pool_id}
-            onShiftChanged={handleShiftChanged}
-          />
-        ) : null}
-    </>
+  const homeBlocks = useMemo(
+    () => (
+      <PedidosHomeBlocks
+        repartidor={repartidor}
+        enPool={enPool}
+        activeJoinRequest={activeJoinRequest}
+        inviteInput={inviteInput}
+        onInviteInputChange={(value) => dispatchScreen({ type: 'set_invite_input', value })}
+        onExplorePools={() => router.push('/explorar-pools')}
+        onJoinInvite={handleUnirsePool}
+        onOpenMiPool={() => router.push('/mi-pool')}
+        onLiquidarEfectivo={handleLiquidarEfectivo}
+        onShiftChanged={handleShiftChanged}
+      />
+    ),
+    [
+      repartidor,
+      enPool,
+      activeJoinRequest,
+      inviteInput,
+      router,
+      handleUnirsePool,
+      handleLiquidarEfectivo,
+      handleShiftChanged,
+    ],
   );
 
   const idleActivityPanel =
@@ -914,41 +821,53 @@ export default function PedidosScreen() {
           if (!mostrarHistorial && historial.length === 0 && riderId != null) {
             void pedidosApi.obtenerHistorialEntregados(riderId).then(setHistorial);
           }
-          setMostrarHistorial((v) => !v);
+          dispatchScreen({ type: 'toggle_historial' });
         }}
         formatPedidoAmount={pedidoAmount}
       />
     ) : null;
 
-  const toggleHistorial = () => {
+  const toggleHistorial = useCallback(() => {
     if (!mostrarHistorial && historial.length === 0 && riderId != null) {
       void pedidosApi.obtenerHistorialEntregados(riderId).then(setHistorial);
     }
-    setMostrarHistorial((v) => !v);
-  };
+    dispatchScreen({ type: 'toggle_historial' });
+  }, [mostrarHistorial, historial.length, riderId]);
 
-  const listHeaderExtras = (
-    <>
-      {enPool ? <RiderMapPendingSection pendientes={pendientes} /> : null}
-      <RiderActivityPanel
-        embedded
-        settlements={cashSettlements}
-        historial={historial}
-        historialExpanded={mostrarHistorial}
-        onToggleHistorial={toggleHistorial}
-        formatPedidoAmount={pedidoAmount}
-      />
-    </>
+  const listHeaderExtras = useMemo(
+    () => (
+      <>
+        {enPool ? <RiderMapPendingSection pendientes={pendientes} /> : null}
+        <RiderActivityPanel
+          embedded
+          settlements={cashSettlements}
+          historial={historial}
+          historialExpanded={mostrarHistorial}
+          onToggleHistorial={toggleHistorial}
+          formatPedidoAmount={pedidoAmount}
+        />
+      </>
+    ),
+    [enPool, pendientes, cashSettlements, historial, mostrarHistorial, toggleHistorial],
   );
 
-  const mapQuickLinks = enPool
-    ? [
-        { key: 'pool', label: 'Mi pool', icon: 'account-group-outline' as const, onPress: () => router.push('/mi-pool') },
-        { key: 'turnos', label: 'Mis turnos', icon: 'calendar-clock-outline' as const, onPress: () => router.push('/mis-turnos') },
-        { key: 'liquidaciones', label: 'Cobros', icon: 'script-text-outline' as const, onPress: () => router.push('/liquidaciones') },
-        { key: 'perfil', label: 'Mi perfil', icon: 'account-outline' as const, onPress: () => router.push('/mi-perfil') },
-      ]
-    : [];
+  const mapQuickLinks = useMemo(
+    () =>
+      enPool
+        ? [
+            { key: 'pool', label: 'Mi pool', icon: 'account-group-outline' as const, onPress: () => router.push('/mi-pool') },
+            { key: 'turnos', label: 'Mis turnos', icon: 'calendar-clock-outline' as const, onPress: () => router.push('/mis-turnos') },
+            { key: 'liquidaciones', label: 'Cobros', icon: 'script-text-outline' as const, onPress: () => router.push('/liquidaciones') },
+            { key: 'perfil', label: 'Mi perfil', icon: 'account-outline' as const, onPress: () => router.push('/mi-perfil') },
+          ]
+        : [],
+    [enPool, router],
+  );
+
+  const quickLinksGrid = useMemo(
+    () => (mapQuickLinks.length > 0 ? <RiderQuickLinkGrid items={mapQuickLinks} /> : null),
+    [mapQuickLinks],
+  );
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
@@ -962,7 +881,7 @@ export default function PedidosScreen() {
         </View>
       ) : null}
       {enPool && settlementRequired && !pendingSettlement && !blockedSettlement ? (
-        <TouchableOpacity style={styles.settlementRequiredBanner} onPress={handleLiquidarEfectivo}>
+        <OpacityPressable style={styles.settlementRequiredBanner} onPress={handleLiquidarEfectivo}>
           <MaterialCommunityIcons name="alert-circle-outline" size={18} color="#b45309" />
           <Text style={styles.settlementRequiredText}>
             {inSettlementGrace && settlementDueDeadline
@@ -971,7 +890,7 @@ export default function PedidosScreen() {
                 ? `Alcanzaste el tope. Rendí en ${repartidor.settlement_hint_business_name} antes de seguir con pedidos en efectivo.`
                 : 'Alcanzaste el tope de efectivo. Rendí antes de seguir con pedidos en efectivo.'}
           </Text>
-        </TouchableOpacity>
+        </OpacityPressable>
       ) : null}
       {soloEsperandoComercio ? (
         <View style={styles.awaitingMerchantBanner}>
@@ -987,7 +906,9 @@ export default function PedidosScreen() {
       {!enPool ? (
         <JoinRequestBanner
           compact
-          onRequestChange={setActiveJoinRequest}
+          onRequestChange={(request) =>
+            dispatchScreen({ type: 'set_active_join_request', request })
+          }
           onComplete={(poolId, requestId) =>
             router.push(`/completar-ingreso-pool?poolId=${poolId}&requestId=${requestId}`)
           }
@@ -998,15 +919,24 @@ export default function PedidosScreen() {
       {tieneActivos ? (
         <View style={styles.mapModeRoot}>
           <View style={styles.headerCompact}>
-            {renderHeaderTop(true)}
+            <PedidosHeaderTop
+              compact
+              firstName={repartidor?.first_name}
+              surname={repartidor?.surname}
+              connected={connected}
+              onOpenMenu={() => dispatchScreen({ type: 'set_menu_visible', visible: true })}
+            />
             <View style={styles.headerCompactRow}>
-              <TouchableOpacity style={styles.cashChip} onPress={handleLiquidarEfectivo}>
+              <OpacityPressable style={styles.cashChip} onPress={handleLiquidarEfectivo}>
                 <MaterialCommunityIcons name="wallet" size={16} color="#3b82f6" />
                 <Text style={styles.cashChipText}>
                   ${riderCashAmount(repartidor).toFixed(0)}
                 </Text>
-              </TouchableOpacity>
-              {renderVistaToggle()}
+              </OpacityPressable>
+              <PedidosVistaToggle
+                vistaOperativa={vistaOperativa}
+                onChangeVista={(vista) => dispatchScreen({ type: 'set_vista', vista })}
+              />
             </View>
           </View>
 
@@ -1042,8 +972,8 @@ export default function PedidosScreen() {
                     repartidorLocation={repartidorLocation}
                     navigationActive={navigationActive}
                     navInstruction={navInstruction}
-                    onStartNavigation={() => setNavigationActive(true)}
-                    onEndNavigation={() => setNavigationActive(false)}
+                    onStartNavigation={() => dispatchNavUi({ type: 'start_navigation' })}
+                    onEndNavigation={() => dispatchNavUi({ type: 'end_navigation' })}
                     onRetirarEnComercio={(businessId, orderIds) =>
                       void iniciarEntregasEnComercio(businessId, orderIds)
                     }
@@ -1058,10 +988,10 @@ export default function PedidosScreen() {
                   <RiderInicioPanel
                     snap={snap}
                     cycleSnap={cycleSnap}
-                    homeBlocks={renderHomeBlocks()}
-                    quickLinks={<RiderQuickLinkGrid items={mapQuickLinks} />}
+                    homeBlocks={homeBlocks}
+                    quickLinks={quickLinksGrid}
                     pedidosActivos={pedidosActivos}
-                    renderPedido={(item) => renderPedido({ item })}
+                    renderPedido={renderPedido}
                     listExtras={listHeaderExtras}
                     onRefresh={() => {
             void cargarPedidos({ refresh: true });
@@ -1081,9 +1011,18 @@ export default function PedidosScreen() {
           turnosHint={turnosHint}
           pendientes={pendientes}
           activeJoinRequest={activeJoinRequest}
-          homeBlocks={renderHomeBlocks()}
+          homeBlocks={homeBlocks}
           activityPanel={idleActivityPanel}
-          header={<View style={styles.idleHeaderWrap}>{renderHeaderTop()}</View>}
+          header={
+            <View style={styles.idleHeaderWrap}>
+              <PedidosHeaderTop
+                firstName={repartidor?.first_name}
+                surname={repartidor?.surname}
+                connected={connected}
+                onOpenMenu={() => dispatchScreen({ type: 'set_menu_visible', visible: true })}
+              />
+            </View>
+          }
           refreshing={refreshing}
           onRefresh={() => {
             void cargarPedidos({ refresh: true });
@@ -1101,17 +1040,17 @@ export default function PedidosScreen() {
         }
         clientPhone={pedidos.find((p) => p.id === incidentPedidoId)?.client_phone}
         submitting={incidentSubmitting}
-        onChangeCode={setIncidentCode}
-        onChangeNotes={setIncidentNotes}
+        onChangeCode={(code) => dispatchScreen({ type: 'set_incident_code', code })}
+        onChangeNotes={(notes) => dispatchScreen({ type: 'set_incident_notes', notes })}
         onConfirm={() => void enviarIncidencia()}
-        onClose={() => setIncidentModalVisible(false)}
+        onClose={() => dispatchScreen({ type: 'close_incident' })}
       />
 
       <ModalLiquidarEfectivo
         visible={mostrarModalEfectivo}
         repartidor={repartidor}
         hasPendingSettlement={pendingSettlement != null}
-        onClose={() => setMostrarModalEfectivo(false)}
+        onClose={() => dispatchScreen({ type: 'set_modal_efectivo', visible: false })}
         onLiquidado={async () => {
           await recargarRepartidor();
           await cargarRendiciones();
@@ -1127,6 +1066,10 @@ export default function PedidosScreen() {
       />
     </SafeAreaView>
   );
+}
+
+export default function PedidosScreen() {
+  return usePedidosScreenContent();
 }
 
 const styles = StyleSheet.create({
@@ -1501,11 +1444,6 @@ const styles = StyleSheet.create({
     marginBottom: 14,
     borderWidth: 2,
     ...riderUi.shadow,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 2,
   },
   pedidoHeader: {
     flexDirection: 'row',
@@ -1670,11 +1608,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     flexDirection: 'row',
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 3,
+    boxShadow: '0px 2px 4px rgba(0, 0, 0, 0.05)',
   },
   backButton: {
     width: 40,
@@ -1703,11 +1637,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 2,
+    boxShadow: '0px 1px 2px rgba(0, 0, 0, 0.05)',
   },
   statusBadge: {
     flex: 1,
@@ -1741,11 +1671,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     overflow: 'hidden',
     backgroundColor: '#e5e7eb',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 4,
+    boxShadow: '0px 2px 4px rgba(0, 0, 0, 0.1)',
   },
   locationDetails: {
     flex: 1,
@@ -1770,11 +1696,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 16,
     flexDirection: 'row',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 2,
+    boxShadow: '0px 1px 2px rgba(0, 0, 0, 0.05)',
   },
   locationIconContainer: {
     marginRight: 12,
@@ -1817,11 +1739,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 16,
     marginBottom: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 2,
+    boxShadow: '0px 1px 2px rgba(0, 0, 0, 0.05)',
   },
   orderSummaryTitle: {
     fontSize: 16,

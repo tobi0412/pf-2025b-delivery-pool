@@ -1,12 +1,8 @@
-import React from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useMemo, useCallback } from 'react';
+import { FlatList, StyleSheet, Text, View, type ListRenderItem } from 'react-native';
+import OpacityPressable from './OpacityPressable';
 import { riderUi } from '../theme/rider-ui';
-
-export type ShiftDayTab = {
-  key: string;
-  label: string;
-  sublabel?: string;
-};
+import type { ShiftDayTab } from '../utils/shift-day-tabs';
 
 type Props = {
   tabs: ShiftDayTab[];
@@ -15,34 +11,9 @@ type Props = {
   allLabel?: string;
 };
 
-export function buildDayTabsFromDates(dates: string[]): ShiftDayTab[] {
-  const unique = [...new Set(dates)].sort();
-  return unique.map((iso) => {
-    const d = new Date(iso + 'T12:00:00');
-    return {
-      key: iso,
-      label: d.toLocaleDateString('es-AR', { weekday: 'short' }),
-      sublabel: d.toLocaleDateString('es-AR', { day: 'numeric', month: 'short' }),
-    };
-  });
-}
-
-const WEEKDAYS = [
-  ['MONDAY', 'Lun'],
-  ['TUESDAY', 'Mar'],
-  ['WEDNESDAY', 'Mié'],
-  ['THURSDAY', 'Jue'],
-  ['FRIDAY', 'Vie'],
-  ['SATURDAY', 'Sáb'],
-  ['SUNDAY', 'Dom'],
-] as const;
-
-export function buildDayTabsFromWeekdays(days: (string | null | undefined)[]): ShiftDayTab[] {
-  const present = new Set(days.filter((day): day is string => Boolean(day)));
-  return WEEKDAYS
-    .filter(([key]) => present.has(key))
-    .map(([key, label]) => ({ key, label }));
-}
+type TabRowItem =
+  | { kind: 'all'; key: '__all__' }
+  | { kind: 'tab'; key: string; tab: ShiftDayTab };
 
 export default function ShiftDayTabs({
   tabs,
@@ -50,43 +21,58 @@ export default function ShiftDayTabs({
   onSelect,
   allLabel = 'Todos',
 }: Props) {
-  if (tabs.length === 0) return null;
-
   const showAll = tabs.length > 1;
+  const data = useMemo<TabRowItem[]>(() => {
+    const rows: TabRowItem[] = [];
+    if (showAll) rows.push({ kind: 'all', key: '__all__' });
+    for (const tab of tabs) {
+      rows.push({ kind: 'tab', key: tab.key, tab });
+    }
+    return rows;
+  }, [showAll, tabs]);
+
+  const renderTab = useCallback<ListRenderItem<TabRowItem>>(
+    ({ item }) => {
+      if (item.kind === 'all') {
+        const on = selectedKey === '__all__';
+        return (
+          <OpacityPressable
+            style={[styles.chip, on && styles.chipOn]}
+            onPress={() => onSelect('__all__')}
+          >
+            <Text style={[styles.chipLabel, on && styles.chipLabelOn]}>{allLabel}</Text>
+          </OpacityPressable>
+        );
+      }
+
+      const on = selectedKey === item.tab.key;
+      return (
+        <OpacityPressable
+          style={[styles.chip, on && styles.chipOn]}
+          onPress={() => onSelect(item.tab.key)}
+        >
+          <Text style={[styles.chipLabel, on && styles.chipLabelOn]}>{item.tab.label}</Text>
+          {item.tab.sublabel ? (
+            <Text style={[styles.chipSub, on && styles.chipSubOn]}>{item.tab.sublabel}</Text>
+          ) : null}
+        </OpacityPressable>
+      );
+    },
+    [allLabel, onSelect, selectedKey],
+  );
+
+  if (tabs.length === 0) return null;
 
   return (
     <View style={styles.wrap}>
-      <ScrollView
+      <FlatList
         horizontal
+        data={data}
+        keyExtractor={(item) => item.key}
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.row}
-      >
-        {showAll ? (
-          <TouchableOpacity
-            style={[styles.chip, selectedKey === '__all__' && styles.chipOn]}
-            onPress={() => onSelect('__all__')}
-          >
-            <Text style={[styles.chipLabel, selectedKey === '__all__' && styles.chipLabelOn]}>
-              {allLabel}
-            </Text>
-          </TouchableOpacity>
-        ) : null}
-        {tabs.map((tab) => {
-          const on = selectedKey === tab.key;
-          return (
-            <TouchableOpacity
-              key={tab.key}
-              style={[styles.chip, on && styles.chipOn]}
-              onPress={() => onSelect(tab.key)}
-            >
-              <Text style={[styles.chipLabel, on && styles.chipLabelOn]}>{tab.label}</Text>
-              {tab.sublabel ? (
-                <Text style={[styles.chipSub, on && styles.chipSubOn]}>{tab.sublabel}</Text>
-              ) : null}
-            </TouchableOpacity>
-          );
-        })}
-      </ScrollView>
+        renderItem={renderTab}
+      />
     </View>
   );
 }

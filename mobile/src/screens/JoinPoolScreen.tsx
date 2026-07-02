@@ -1,18 +1,15 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  ScrollView,
-  ActivityIndicator,
-  Alert,
-} from 'react-native';
+import React, { useCallback, useEffect, useReducer } from 'react';
+import { View, Text, StyleSheet, FlatList, ScrollView, ActivityIndicator, Alert, type ListRenderItem } from 'react-native';
+import OpacityPressable from '../components/OpacityPressable';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { shiftApi, ShiftSlotAvailability } from '../services/shift.service';
 import { useAuth } from '../contexts/AuthContext';
 import { formatAppError } from '../utils/errors';
 import { formatLocalDate, formatShiftWeekday, uniqueBookingRequests } from '../utils/shift-format';
+import {
+  initialJoinPoolScreenState,
+  joinPoolScreenReducer,
+} from './join-pool-screen-state';
 
 type Props = {
   poolId: number;
@@ -31,31 +28,33 @@ function slotKey(s: ShiftSlotAvailability): string {
 
 export default function JoinPoolScreen({ poolId, invitationToken, onDone, onBack }: Props) {
   const { recargarRepartidor } = useAuth();
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [slots, setSlots] = useState<ShiftSlotAvailability[]>([]);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [termsVersion, setTermsVersion] = useState<string | null>(null);
-  const [termsText, setTermsText] = useState<string | null>(null);
-  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [state, dispatch] = useReducer(joinPoolScreenReducer, initialJoinPoolScreenState);
+  const { loading, busy, slots, selected, termsVersion, termsText, termsAccepted } = state;
 
   const load = useCallback(async () => {
-    setLoading(true);
+    dispatch({ type: 'load_start' });
     try {
       const terms = await shiftApi.poolTerms(poolId, invitationToken);
-      setTermsVersion(terms.terms_version);
-      setTermsText(terms.terms_text);
       const from = new Date();
       const to = new Date();
       to.setDate(to.getDate() + 14);
       const fromStr = formatLocalDate(from);
       const toStr = formatLocalDate(to);
       const list = await shiftApi.availability(poolId, fromStr, toStr, invitationToken);
-      setSlots(list.filter((slot) => slot.day_of_week != null));
+      const weeklySlots: ShiftSlotAvailability[] = [];
+      for (const slot of list) {
+        if (slot.day_of_week != null) weeklySlots.push(slot);
+      }
+      dispatch({
+        type: 'load_success',
+        slots: weeklySlots,
+        termsVersion: terms.terms_version,
+        termsText: terms.terms_text,
+      });
     } catch (e) {
       Alert.alert('Error', formatAppError(e));
     } finally {
-      setLoading(false);
+      dispatch({ type: 'load_end' });
     }
   }, [poolId, invitationToken]);
 
@@ -63,15 +62,34 @@ export default function JoinPoolScreen({ poolId, invitationToken, onDone, onBack
     void load();
   }, [load]);
 
-  const toggle = (s: ShiftSlotAvailability) => {
-    const key = slotKey(s);
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  };
+  const toggle = useCallback((s: ShiftSlotAvailability) => {
+    dispatch({ type: 'toggle_slot', key: slotKey(s) });
+  }, []);
+
+  const renderSlot = useCallback<ListRenderItem<ShiftSlotAvailability>>(
+    ({ item: s }) => {
+      const key = slotKey(s);
+      const on = selected.has(key);
+      return (
+        <OpacityPressable
+          style={[styles.card, on && styles.cardOn]}
+          onPress={() => toggle(s)}
+        >
+          <Text style={styles.cardTitle}>
+            {s.label?.trim() ? s.label.trim() : 'Turno'}
+          </Text>
+          <Text style={styles.cardSubtitle}>
+            {formatShiftWeekday(s.day_of_week, s.service_date)}{' '}
+            {formatTime(s.start_time)}–{formatTime(s.end_time)}
+          </Text>
+          <Text style={styles.cardMeta}>
+            Cupo libre: {s.spots_remaining} de {s.max_motorcycles}
+          </Text>
+        </OpacityPressable>
+      );
+    },
+    [selected, toggle],
+  );
 
   const confirm = async () => {
     if (selected.size === 0) {
@@ -82,13 +100,15 @@ export default function JoinPoolScreen({ poolId, invitationToken, onDone, onBack
       Alert.alert('Reglamento', 'Debés aceptar el reglamento del pool para continuar.');
       return;
     }
-    setBusy(true);
+    dispatch({ type: 'set_busy', busy: true });
     try {
-      const requests = uniqueBookingRequests(
-        slots
-          .filter((s) => selected.has(slotKey(s)))
-          .map((s) => ({ slot_id: s.slot_id }))
-      );
+      const bookingRequests: { slot_id: number }[] = [];
+      for (const slot of slots) {
+        if (selected.has(slotKey(slot))) {
+          bookingRequests.push({ slot_id: slot.slot_id });
+        }
+      }
+      const requests = uniqueBookingRequests(bookingRequests);
       await shiftApi.joinPool(
         invitationToken,
         requests,
@@ -102,7 +122,7 @@ export default function JoinPoolScreen({ poolId, invitationToken, onDone, onBack
     } catch (e) {
       Alert.alert('Error', axiosMessage(e) || formatAppError(e));
     } finally {
-      setBusy(false);
+      dispatch({ type: 'set_busy', busy: false });
     }
   };
 
@@ -110,9 +130,9 @@ export default function JoinPoolScreen({ poolId, invitationToken, onDone, onBack
     <SafeAreaView style={styles.safe}>
       <View style={styles.header}>
         {onBack ? (
-          <TouchableOpacity onPress={onBack}>
+          <OpacityPressable onPress={onBack}>
             <Text style={styles.back}>← Volver</Text>
-          </TouchableOpacity>
+          </OpacityPressable>
         ) : null}
         <Text style={styles.title}>Elegí tus turnos</Text>
         <Text style={styles.sub}>
@@ -125,30 +145,12 @@ export default function JoinPoolScreen({ poolId, invitationToken, onDone, onBack
       ) : slots.length === 0 ? (
         <Text style={styles.empty}>No hay franjas semanales con cupo disponibles.</Text>
       ) : (
-        <ScrollView contentContainerStyle={styles.list}>
-          {slots.map((s) => {
-            const key = slotKey(s);
-            const on = selected.has(key);
-            return (
-              <TouchableOpacity
-                key={key}
-                style={[styles.card, on && styles.cardOn]}
-                onPress={() => toggle(s)}
-              >
-                <Text style={styles.cardTitle}>
-                  {s.label?.trim() ? s.label.trim() : 'Turno'}
-                </Text>
-                <Text style={styles.cardSubtitle}>
-                  {formatShiftWeekday(s.day_of_week, s.service_date)}{' '}
-                  {formatTime(s.start_time)}–{formatTime(s.end_time)}
-                </Text>
-                <Text style={styles.cardMeta}>
-                  Cupo libre: {s.spots_remaining} de {s.max_motorcycles}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
+        <FlatList
+          contentContainerStyle={styles.list}
+          data={slots}
+          keyExtractor={(s) => slotKey(s)}
+          renderItem={renderSlot}
+        />
       )}
 
       {termsText ? (
@@ -158,24 +160,24 @@ export default function JoinPoolScreen({ poolId, invitationToken, onDone, onBack
       ) : null}
 
       {termsVersion ? (
-        <TouchableOpacity
+        <OpacityPressable
           style={styles.termsRow}
-          onPress={() => setTermsAccepted((v) => !v)}
+          onPress={() => dispatch({ type: 'set_terms_accepted', accepted: !termsAccepted })}
         >
           <Text style={styles.termsCheck}>{termsAccepted ? '☑' : '☐'}</Text>
           <Text style={styles.termsLabel}>
             Acepto el reglamento del pool (v{termsVersion})
           </Text>
-        </TouchableOpacity>
+        </OpacityPressable>
       ) : null}
 
-      <TouchableOpacity
+      <OpacityPressable
         style={[styles.btn, (busy || selected.size === 0) && styles.btnDisabled]}
         disabled={busy || selected.size === 0}
         onPress={() => void confirm()}
       >
         <Text style={styles.btnText}>{busy ? 'Confirmando…' : 'Confirmar ingreso al pool'}</Text>
-      </TouchableOpacity>
+      </OpacityPressable>
     </SafeAreaView>
   );
 }

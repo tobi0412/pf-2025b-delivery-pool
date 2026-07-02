@@ -51,9 +51,14 @@ export function resolveShiftTurnoCard(bookings: ShiftReservation[]): ShiftTurnoC
     };
   }
 
-  const upcoming = bookings
-    .filter((b) => b.service_date >= today && !isActiveShiftReservation(b))
-    .sort((a, b) => a.service_date.localeCompare(b.service_date))[0];
+  let upcoming: ShiftReservation | undefined;
+  for (const b of bookings) {
+    if (b.service_date >= today && !isActiveShiftReservation(b)) {
+      if (!upcoming || b.service_date.localeCompare(upcoming.service_date) < 0) {
+        upcoming = b;
+      }
+    }
+  }
 
   if (upcoming) {
     return {

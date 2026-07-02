@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Pressable } from 'react-native';
+import { View, Text, StyleSheet, Pressable } from 'react-native';
+import OpacityPressable from './OpacityPressable';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { OrderStatus, pedidoAmount, isRiderActiveStatus } from '../types/pedido';
 import {
@@ -101,17 +102,17 @@ export default function RiderPedidoCard({
       </View>
 
       {status === OrderStatus.ASSIGNED && onIniciar ? (
-        <TouchableOpacity style={styles.primaryBtn} onPress={() => onIniciar(item.id)}>
+        <OpacityPressable style={styles.primaryBtn} onPress={() => onIniciar(item.id)}>
           <MaterialCommunityIcons name="truck-delivery-outline" size={18} color="#fff" />
           <Text style={styles.primaryBtnText}>Iniciar entrega</Text>
-        </TouchableOpacity>
+        </OpacityPressable>
       ) : null}
 
       {status === OrderStatus.IN_TRAVEL && onCompletar ? (
-        <TouchableOpacity style={styles.successBtn} onPress={() => onCompletar(item.id)}>
+        <OpacityPressable style={styles.successBtn} onPress={() => onCompletar(item.id)}>
           <MaterialCommunityIcons name="check-circle-outline" size={18} color="#fff" />
           <Text style={styles.primaryBtnText}>Marcar como entregado</Text>
-        </TouchableOpacity>
+        </OpacityPressable>
       ) : null}
 
       {returningHint ? (
@@ -119,10 +120,10 @@ export default function RiderPedidoCard({
       ) : null}
 
       {status === OrderStatus.RETURNING && onMarcarDevolucion ? (
-        <TouchableOpacity style={styles.primaryBtn} onPress={() => onMarcarDevolucion(item.id)}>
+        <OpacityPressable style={styles.primaryBtn} onPress={() => onMarcarDevolucion(item.id)}>
           <MaterialCommunityIcons name="store-outline" size={18} color="#fff" />
           <Text style={styles.primaryBtnText}>Llegué al comercio con la devolución</Text>
-        </TouchableOpacity>
+        </OpacityPressable>
       ) : null}
 
       {(status === OrderStatus.AWAITING_ADDRESS_FIX ||

@@ -1,5 +1,6 @@
 import React from 'react';
-import { Linking, StyleSheet, Text, TouchableOpacity } from 'react-native';
+import { Linking, StyleSheet, Text } from 'react-native';
+import OpacityPressable from './OpacityPressable';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { buildWhatsAppUrl } from '../utils/whatsapp';
 import { riderUi } from '../theme/rider-ui';
@@ -21,7 +22,7 @@ export default function WhatsAppContactButton({
   if (!url) return null;
 
   return (
-    <TouchableOpacity
+    <OpacityPressable
       style={[styles.btn, compact && styles.btnCompact]}
       accessibilityRole="button"
       accessibilityLabel="Contactar por WhatsApp (fuera de la app)"
@@ -34,7 +35,7 @@ export default function WhatsAppContactButton({
       <Text style={[styles.text, compact && styles.textCompact]} numberOfLines={1}>
         {label}
       </Text>
-    </TouchableOpacity>
+    </OpacityPressable>
   );
 }
 
@@ -52,11 +53,7 @@ const styles = StyleSheet.create({
     minHeight: 36,
     borderRadius: 999,
     maxWidth: '100%',
-    shadowColor: '#0f7a34',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.18,
-    shadowRadius: 4,
-    elevation: 3,
+    boxShadow: '0px 2px 4px rgba(15, 122, 52, 0.18)',
   },
   btnCompact: {
     paddingHorizontal: 10,

@@ -1,12 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  ActivityIndicator,
-  Alert,
-} from 'react-native';
+import { View, Text, StyleSheet, ActivityIndicator, Alert } from 'react-native';
+import OpacityPressable from '../components/OpacityPressable';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { shiftApi, ShiftSlotAvailability } from '../services/shift.service';
@@ -69,11 +63,13 @@ export default function ReservarTurnoScreen({ onBack, onDone }: Props) {
     }
     setBusy(true);
     try {
-      const requests = uniqueBookingRequests(
-        slots
-          .filter((s) => selected.has(shiftSlotKey(s)))
-          .map((s) => ({ slot_id: s.slot_id }))
-      );
+      const slotRequests: { slot_id: number }[] = [];
+      for (const s of slots) {
+        if (selected.has(shiftSlotKey(s))) {
+          slotRequests.push({ slot_id: s.slot_id });
+        }
+      }
+      const requests = uniqueBookingRequests(slotRequests);
       await shiftApi.createReservations(poolId, requests);
       Alert.alert('Listo', 'Turnos reservados correctamente.');
       onDone();
@@ -88,10 +84,10 @@ export default function ReservarTurnoScreen({ onBack, onDone }: Props) {
     return (
       <SafeAreaView style={styles.safe}>
         <View style={styles.header}>
-          <TouchableOpacity style={styles.backBtn} onPress={onBack}>
+          <OpacityPressable style={styles.backBtn} onPress={onBack}>
             <MaterialCommunityIcons name="arrow-left" size={20} color={riderUi.accent} />
             <Text style={styles.back}>Volver</Text>
-          </TouchableOpacity>
+          </OpacityPressable>
           <Text style={styles.title}>Reservar turno</Text>
         </View>
         <Text style={styles.empty}>Unite a un pool para reservar turnos.</Text>
@@ -102,10 +98,10 @@ export default function ReservarTurnoScreen({ onBack, onDone }: Props) {
   return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={onBack}>
+        <OpacityPressable style={styles.backBtn} onPress={onBack}>
           <MaterialCommunityIcons name="arrow-left" size={20} color={riderUi.accent} />
           <Text style={styles.back}>Volver</Text>
-        </TouchableOpacity>
+        </OpacityPressable>
         <Text style={styles.title}>Reservar turno</Text>
         <Text style={styles.sub}>
           Elegí tus franjas semanales. La reserva se repite hasta que la canceles.
@@ -127,7 +123,7 @@ export default function ReservarTurnoScreen({ onBack, onDone }: Props) {
       )}
 
       <View style={styles.footer}>
-        <TouchableOpacity
+        <OpacityPressable
           style={[styles.btn, (busy || selected.size === 0) && styles.btnDisabled]}
           disabled={busy || selected.size === 0}
           onPress={() => void confirm()}
@@ -135,7 +131,7 @@ export default function ReservarTurnoScreen({ onBack, onDone }: Props) {
           <Text style={styles.btnText}>
             {busy ? 'Reservando…' : `Confirmar reserva${selected.size > 0 ? ` (${selected.size})` : ''}`}
           </Text>
-        </TouchableOpacity>
+        </OpacityPressable>
       </View>
     </SafeAreaView>
   );

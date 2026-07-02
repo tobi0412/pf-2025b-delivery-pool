@@ -1,4 +1,5 @@
 import type { OrderStatusType, PedidoResponse } from '../types/pedido';
+import { optimisticStatusForIncident } from '../constants/incident-codes';
 import { pedidosApi } from '../services/api.service';
 import { OfflineMutationStore, offlineMutationStore } from './mutation-store';
 import { OfflineSyncEngine, offlineSyncEngine } from './sync-engine';
@@ -149,9 +150,10 @@ export class OrderCommandService {
     });
 
     const pending = this.store.pendingCountByOrder(currentOrder.id);
+    const optimisticStatus = optimisticStatusForIncident(code, currentStatus);
     const snapshot = this.buildOptimisticSnapshot(
       currentOrder,
-      currentStatus,
+      optimisticStatus,
       pending
     );
     this.engine.setSnapshot(currentOrder.id, snapshot);

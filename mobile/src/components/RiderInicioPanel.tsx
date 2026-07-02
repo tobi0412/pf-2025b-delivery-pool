@@ -1,13 +1,8 @@
 import React from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  ScrollView,
-} from 'react-native';
+import { View, Text, StyleSheet, ScrollView, FlatList, type ListRenderItem } from 'react-native';
+import OpacityPressable from './OpacityPressable';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import type { PedidoResponse } from '../types/pedido';
+import type { OrderSnapshot } from '../offline';
 import type { SheetSnap } from './RiderDraggableSheet';
 import RiderSheetHint from './RiderSheetHint';
 import { riderUi } from '../theme/rider-ui';
@@ -17,8 +12,8 @@ type Props = {
   cycleSnap: () => void;
   homeBlocks: React.ReactNode;
   quickLinks: React.ReactNode;
-  pedidosActivos: PedidoResponse[];
-  renderPedido: (item: PedidoResponse) => React.ReactNode;
+  pedidosActivos: OrderSnapshot[];
+  renderPedido: ListRenderItem<OrderSnapshot>;
   listExtras: React.ReactNode;
   onRefresh: () => void;
 };
@@ -79,17 +74,20 @@ export default function RiderInicioPanel({
                 </View>
               ) : null}
             </View>
-            <TouchableOpacity style={styles.refreshButton} onPress={onRefresh}>
+            <OpacityPressable style={styles.refreshButton} onPress={onRefresh}>
               <MaterialCommunityIcons name="refresh" size={18} color={riderUi.accent} />
               <Text style={styles.refreshText}>Actualizar</Text>
-            </TouchableOpacity>
+            </OpacityPressable>
           </View>
           {pedidosActivos.length === 0 ? (
             <Text style={styles.emptyOrders}>No tenés pedidos activos en este momento.</Text>
           ) : (
-            pedidosActivos.map((item) => (
-              <View key={item.id}>{renderPedido(item)}</View>
-            ))
+            <FlatList
+              data={pedidosActivos}
+              keyExtractor={(item) => String(item.id)}
+              renderItem={renderPedido}
+              scrollEnabled={false}
+            />
           )}
           {listExtras}
         </>

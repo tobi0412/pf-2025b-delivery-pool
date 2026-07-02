@@ -1,19 +1,11 @@
 import React from 'react';
-import {
-  Modal,
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  ScrollView,
-  KeyboardAvoidingView,
-  Platform,
-  type StyleProp,
-  type ViewStyle,
-} from 'react-native';
+import { Modal, View, Text, StyleSheet, ScrollView, KeyboardAvoidingView, Platform, type StyleProp, type ViewStyle } from 'react-native';
+import OpacityPressable from './OpacityPressable';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { riderUi } from '../theme/rider-ui';
+
+export { RiderFormField } from './RiderFormField';
 
 type SheetVariant = 'default' | 'danger';
 
@@ -30,28 +22,6 @@ type Props = {
   scrollable?: boolean;
   contentContainerStyle?: StyleProp<ViewStyle>;
 };
-
-export function RiderFormField({
-  label,
-  hint,
-  children,
-}: {
-  label: string;
-  hint?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <View style={fieldStyles.wrap}>
-      <Text style={fieldStyles.label}>{label}</Text>
-      {hint ? <Text style={fieldStyles.hint}>{hint}</Text> : null}
-      {children}
-    </View>
-  );
-}
-
-export function riderFormInputStyle() {
-  return fieldStyles.input;
-}
 
 type FooterProps = {
   primaryLabel: string;
@@ -83,7 +53,7 @@ export function RiderFormSheetFooter({
 
   return (
     <View style={footerStyles.wrap}>
-      <TouchableOpacity
+      <OpacityPressable
         style={[
           footerStyles.primary,
           primaryVariant === 'danger' && footerStyles.primaryDanger,
@@ -95,15 +65,15 @@ export function RiderFormSheetFooter({
         <Text style={footerStyles.primaryText}>
           {primaryLoading ? primaryLoadingLabel : primaryLabel}
         </Text>
-      </TouchableOpacity>
+      </OpacityPressable>
       {showCancel ? (
-        <TouchableOpacity
+        <OpacityPressable
           style={footerStyles.secondary}
           onPress={onSecondary}
           disabled={secondaryDisabled || primaryLoading}
         >
           <Text style={footerStyles.secondaryText}>{secondaryLabel}</Text>
-        </TouchableOpacity>
+        </OpacityPressable>
       ) : null}
     </View>
   );
@@ -154,14 +124,14 @@ export default function RiderFormSheet({
                 {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
               </View>
             </View>
-            <TouchableOpacity
+            <OpacityPressable
               style={styles.closeBtn}
               onPress={onClose}
               accessibilityLabel="Cerrar"
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
               <MaterialCommunityIcons name="close" size={22} color={riderUi.inkMuted} />
-            </TouchableOpacity>
+            </OpacityPressable>
           </View>
 
           {body}
@@ -217,22 +187,6 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: '#e2e8f0',
     backgroundColor: riderUi.surface,
-  },
-});
-
-const fieldStyles = StyleSheet.create({
-  wrap: { marginBottom: 18 },
-  label: { fontSize: 14, fontWeight: '700', color: riderUi.ink, marginBottom: 4 },
-  hint: { fontSize: 13, color: riderUi.inkMuted, marginBottom: 8, lineHeight: 18 },
-  input: {
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 16,
-    color: riderUi.ink,
-    backgroundColor: '#f8fafc',
   },
 });
 

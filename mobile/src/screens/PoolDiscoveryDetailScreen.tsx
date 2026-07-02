@@ -1,17 +1,13 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  ActivityIndicator,
-  Alert,
-  TextInput,
-  ScrollView,
-} from 'react-native';
+import React, { useCallback, useEffect, useReducer } from 'react';
+import { View, Text, StyleSheet, ActivityIndicator, Alert, TextInput, ScrollView } from 'react-native';
+import OpacityPressable from '../components/OpacityPressable';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { poolApi } from '../services/pool.service';
 import { formatAppError } from '../utils/errors';
+import {
+  initialPoolDiscoveryDetailState,
+  poolDiscoveryDetailReducer,
+} from './pool-discovery-detail-state';
 
 type Props = {
   poolId: number;
@@ -20,29 +16,27 @@ type Props = {
 };
 
 export default function PoolDiscoveryDetailScreen({ poolId, onBack, onSubmitted }: Props) {
-  const [loading, setLoading] = useState(true);
-  const [poolName, setPoolName] = useState('');
-  const [termsVersion, setTermsVersion] = useState('1');
-  const [termsText, setTermsText] = useState<string | null>(null);
-  const [termsAccepted, setTermsAccepted] = useState(false);
-  const [message, setMessage] = useState('');
-  const [submitting, setSubmitting] = useState(false);
+  const [state, dispatch] = useReducer(poolDiscoveryDetailReducer, initialPoolDiscoveryDetailState);
+  const { loading, poolName, termsVersion, termsText, termsAccepted, message, submitting } = state;
 
   const load = useCallback(async () => {
-    setLoading(true);
+    dispatch({ type: 'load_start' });
     try {
       const [pool, terms] = await Promise.all([
         poolApi.get(poolId, { force: true }),
         poolApi.terms(poolId, { force: true }),
       ]);
-      setPoolName(pool.name);
-      setTermsVersion(terms.terms_version);
-      setTermsText(terms.terms_text);
+      dispatch({
+        type: 'load_success',
+        poolName: pool.name,
+        termsVersion: terms.terms_version,
+        termsText: terms.terms_text,
+      });
     } catch (e) {
       Alert.alert('Error', formatAppError(e));
       onBack();
     } finally {
-      setLoading(false);
+      dispatch({ type: 'load_end' });
     }
   }, [poolId, onBack]);
 
@@ -55,7 +49,7 @@ export default function PoolDiscoveryDetailScreen({ poolId, onBack, onSubmitted 
       Alert.alert('Términos', 'Debés aceptar el reglamento del pool.');
       return;
     }
-    setSubmitting(true);
+    dispatch({ type: 'set_submitting', submitting: true });
     try {
       const result = await poolApi.createJoinRequest(poolId, {
         message: message.trim() || undefined,
@@ -71,7 +65,7 @@ export default function PoolDiscoveryDetailScreen({ poolId, onBack, onSubmitted 
     } catch (e) {
       Alert.alert('Error', formatAppError(e));
     } finally {
-      setSubmitting(false);
+      dispatch({ type: 'set_submitting', submitting: false });
     }
   };
 
@@ -86,33 +80,33 @@ export default function PoolDiscoveryDetailScreen({ poolId, onBack, onSubmitted 
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.scroll}>
-        <TouchableOpacity onPress={onBack}>
+        <OpacityPressable onPress={onBack}>
           <Text style={styles.link}>← Volver</Text>
-        </TouchableOpacity>
+        </OpacityPressable>
         <Text style={styles.title}>{poolName}</Text>
         {termsText ? <Text style={styles.terms}>{termsText}</Text> : null}
-        <TouchableOpacity
+        <OpacityPressable
           style={styles.checkRow}
-          onPress={() => setTermsAccepted((v) => !v)}
+          onPress={() => dispatch({ type: 'set_terms_accepted', accepted: !termsAccepted })}
         >
           <Text style={styles.checkBox}>{termsAccepted ? '☑' : '☐'}</Text>
           <Text style={styles.checkLabel}>Acepto el reglamento del pool</Text>
-        </TouchableOpacity>
+        </OpacityPressable>
         <Text style={styles.label}>Mensaje opcional</Text>
         <TextInput
           style={styles.input}
           value={message}
-          onChangeText={setMessage}
+          onChangeText={(value) => dispatch({ type: 'set_message', message: value })}
           placeholder="Contanos brevemente tu zona o experiencia"
           multiline
         />
-        <TouchableOpacity
+        <OpacityPressable
           style={[styles.btn, submitting && styles.btnDisabled]}
           disabled={submitting}
           onPress={() => void submit()}
         >
-          <Text style={styles.btnText}>{submitting ? 'Enviando…' : 'Solicitar ingreso'}</Text>
-        </TouchableOpacity>
+          <Text style={styles.btnText}>{submitting ? 'Enviando…' : 'Enviar solicitud'}</Text>
+        </OpacityPressable>
       </ScrollView>
     </SafeAreaView>
   );
@@ -120,31 +114,32 @@ export default function PoolDiscoveryDetailScreen({ poolId, onBack, onSubmitted 
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#f8fafc' },
-  scroll: { padding: 16, gap: 12 },
-  link: { color: '#667eea', fontWeight: '600' },
-  title: { fontSize: 22, fontWeight: '700', color: '#111827' },
-  terms: { fontSize: 13, color: '#4b5563', lineHeight: 20 },
-  checkRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  checkBox: { fontSize: 18 },
-  checkLabel: { flex: 1, fontSize: 14, color: '#374151' },
-  label: { fontSize: 13, fontWeight: '600', color: '#374151' },
+  loader: { marginTop: 48 },
+  scroll: { padding: 20, paddingBottom: 40 },
+  link: { color: '#667eea', fontWeight: '600', marginBottom: 16 },
+  title: { fontSize: 24, fontWeight: '800', color: '#1e293b', marginBottom: 16 },
+  terms: { fontSize: 14, color: '#475569', lineHeight: 22, marginBottom: 16 },
+  checkRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 20 },
+  checkBox: { fontSize: 20 },
+  checkLabel: { flex: 1, fontSize: 15, color: '#334155' },
+  label: { fontSize: 14, fontWeight: '600', color: '#475569', marginBottom: 8 },
   input: {
     borderWidth: 1,
-    borderColor: '#d1d5db',
-    borderRadius: 8,
-    padding: 12,
-    minHeight: 80,
-    backgroundColor: '#fff',
+    borderColor: '#e2e8f0',
+    borderRadius: 12,
+    padding: 14,
+    minHeight: 100,
     textAlignVertical: 'top',
+    fontSize: 15,
+    marginBottom: 20,
+    backgroundColor: '#fff',
   },
   btn: {
     backgroundColor: '#667eea',
-    padding: 14,
-    borderRadius: 10,
+    paddingVertical: 14,
+    borderRadius: 12,
     alignItems: 'center',
-    marginTop: 8,
   },
   btnDisabled: { opacity: 0.6 },
-  btnText: { color: '#fff', fontWeight: '700' },
-  loader: { marginTop: 40 },
+  btnText: { color: '#fff', fontWeight: '700', fontSize: 16 },
 });

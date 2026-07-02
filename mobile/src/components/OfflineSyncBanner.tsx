@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
+import OpacityPressable from './OpacityPressable';
 import { Ionicons } from '@expo/vector-icons';
 import { useOfflineSync } from '../contexts/DeliverySyncContext';
 
@@ -42,9 +43,9 @@ export default function OfflineSyncBanner() {
       <View style={[styles.banner, styles.error]}>
         <Ionicons name="warning-outline" size={18} color="#b91c1c" />
         <Text style={[styles.text, styles.errorText]}>{lastFlushError}</Text>
-        <TouchableOpacity onPress={() => void flushOfflineQueue()} style={styles.retryBtn}>
+        <OpacityPressable onPress={() => void flushOfflineQueue()} style={styles.retryBtn}>
           <Text style={styles.retryText}>Reintentar</Text>
-        </TouchableOpacity>
+        </OpacityPressable>
       </View>
     );
   }
@@ -56,9 +57,9 @@ export default function OfflineSyncBanner() {
         Sin conexión · {offlinePendingCount} pendiente{offlinePendingCount !== 1 ? 's' : ''}
       </Text>
       {connectivity !== 'offline' && offlinePendingCount > 0 && (
-        <TouchableOpacity onPress={() => void flushOfflineQueue()} style={styles.retryBtn}>
+        <OpacityPressable onPress={() => void flushOfflineQueue()} style={styles.retryBtn}>
           <Text style={styles.retryText}>Reintentar</Text>
-        </TouchableOpacity>
+        </OpacityPressable>
       )}
     </View>
   );

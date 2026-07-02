@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useReducer } from 'react';
 import {
   View,
   Text,
@@ -14,8 +14,8 @@ import type { CashSettlementRecord } from '../services/payment.service';
 import RiderFormSheet, {
   RiderFormField,
   RiderFormSheetFooter,
-  riderFormInputStyle,
 } from './RiderFormSheet';
+import { riderFormInputStyle } from './rider-form-field-styles';
 import { riderUi } from '../theme/rider-ui';
 
 interface ModalLiquidarEfectivoProps {
@@ -27,6 +27,63 @@ interface ModalLiquidarEfectivoProps {
   onSettlementRequested?: (record: CashSettlementRecord) => void;
 }
 
+type FormState = {
+  amount: string;
+  loading: boolean;
+  error: string;
+  suggestion: SettlementSuggestion | null;
+  loadingSuggestion: boolean;
+};
+
+type FormAction =
+  | { type: 'open'; amount: string }
+  | { type: 'suggestion_loaded'; suggestion: SettlementSuggestion }
+  | { type: 'suggestion_failed' }
+  | { type: 'set_amount'; amount: string }
+  | { type: 'set_error'; error: string }
+  | { type: 'submit_start' }
+  | { type: 'submit_end' };
+
+const initialFormState: FormState = {
+  amount: '',
+  loading: false,
+  error: '',
+  suggestion: null,
+  loadingSuggestion: false,
+};
+
+function formReducer(state: FormState, action: FormAction): FormState {
+  switch (action.type) {
+    case 'open':
+      return {
+        ...initialFormState,
+        amount: action.amount,
+        loadingSuggestion: true,
+      };
+    case 'suggestion_loaded':
+      return { ...state, suggestion: action.suggestion, loadingSuggestion: false };
+    case 'suggestion_failed':
+      return {
+        ...state,
+        suggestion: null,
+        loadingSuggestion: false,
+        error: 'No se pudo obtener el comercio indicado para rendir.',
+      };
+    case 'set_amount':
+      return { ...state, amount: action.amount };
+    case 'set_error':
+      return { ...state, error: action.error };
+    case 'submit_start':
+      return { ...state, loading: true, error: '' };
+    case 'submit_end':
+      return { ...state, loading: false };
+    default: {
+      const _exhaustive: never = action;
+      return state;
+    }
+  }
+}
+
 export default function ModalLiquidarEfectivo({
   visible,
   repartidor,
@@ -35,28 +92,17 @@ export default function ModalLiquidarEfectivo({
   onLiquidado,
   onSettlementRequested,
 }: ModalLiquidarEfectivoProps) {
-  const [amount, setAmount] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [suggestion, setSuggestion] = useState<SettlementSuggestion | null>(null);
-  const [loadingSuggestion, setLoadingSuggestion] = useState(false);
+  const [form, dispatchForm] = useReducer(formReducer, initialFormState);
+  const { amount, loading, error, suggestion, loadingSuggestion } = form;
 
   useEffect(() => {
-    if (visible && repartidor) {
-      const saldo = riderCashAmount(repartidor);
-      setAmount(saldo > 0 ? saldo.toString() : '');
-      setError('');
-      setSuggestion(null);
-      setLoadingSuggestion(true);
-      paymentApi
-        .getSettlementSuggestion()
-        .then((s) => setSuggestion(s))
-        .catch(() => {
-          setSuggestion(null);
-          setError('No se pudo obtener el comercio indicado para rendir.');
-        })
-        .finally(() => setLoadingSuggestion(false));
-    }
+    if (!visible || !repartidor) return;
+    const saldo = riderCashAmount(repartidor);
+    dispatchForm({ type: 'open', amount: saldo > 0 ? saldo.toString() : '' });
+    paymentApi
+      .getSettlementSuggestion()
+      .then((s) => dispatchForm({ type: 'suggestion_loaded', suggestion: s }))
+      .catch(() => dispatchForm({ type: 'suggestion_failed' }));
   }, [visible, repartidor]);
 
   if (!repartidor) return null;
@@ -88,21 +134,23 @@ export default function ModalLiquidarEfectivo({
       return;
     }
     if (!suggestion) {
-      setError('No hay comercio indicado para rendir. Contactá al administrador del pool.');
+      dispatchForm({
+        type: 'set_error',
+        error: 'No hay comercio indicado para rendir. Contactá al administrador del pool.',
+      });
       return;
     }
     const numAmount = parseFloat(amount);
     if (isNaN(numAmount) || numAmount <= 0) {
-      setError('Ingresá un monto válido mayor a cero');
+      dispatchForm({ type: 'set_error', error: 'Ingresá un monto válido mayor a cero' });
       return;
     }
     if (numAmount > currentBalance) {
-      setError('El monto supera el efectivo en mano');
+      dispatchForm({ type: 'set_error', error: 'El monto supera el efectivo en mano' });
       return;
     }
 
-    setLoading(true);
-    setError('');
+    dispatchForm({ type: 'submit_start' });
     try {
       const record = await paymentApi.createCashSettlement({
         rider_id: repartidor.id,
@@ -121,9 +169,9 @@ export default function ModalLiquidarEfectivo({
       const msg =
         (err as { response?: { data?: { message?: string } } })?.response?.data?.message ??
         (err instanceof Error ? err.message : 'No se pudo liquidar el efectivo');
-      setError(msg);
+      dispatchForm({ type: 'set_error', error: msg });
     } finally {
-      setLoading(false);
+      dispatchForm({ type: 'submit_end' });
     }
   };
 
@@ -205,7 +253,7 @@ export default function ModalLiquidarEfectivo({
       <RiderFormField label="Monto a entregar" hint="No puede superar tu efectivo en mano.">
         <TextInput
           value={amount}
-          onChangeText={setAmount}
+          onChangeText={(value) => dispatchForm({ type: 'set_amount', amount: value })}
           placeholder="0.00"
           keyboardType="decimal-pad"
           style={[riderFormInputStyle(), error ? styles.inputError : null]}

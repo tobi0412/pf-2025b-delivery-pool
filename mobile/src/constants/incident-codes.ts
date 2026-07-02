@@ -17,6 +17,28 @@ export function incidentCodeLabel(code: string): string {
   return INCIDENT_CODES.find((item) => item.code === code)?.label ?? code;
 }
 
+/** Estado local esperado al encolar una incidencia offline (alineado con IncidentResolutionPolicy). */
+export function optimisticStatusForIncident(
+  code: string,
+  currentStatus: OrderStatusType,
+): OrderStatusType {
+  switch (code) {
+    case 'CLIENT_ABSENT':
+    case 'ORDER_DAMAGED':
+      return OrderStatus.RETURNING;
+    case 'WRONG_ADDRESS':
+      return OrderStatus.AWAITING_ADDRESS_FIX;
+    case 'MERCHANT_CLOSED':
+      return OrderStatus.AWAITING_MERCHANT_CLOSED_CONFIRM;
+    case 'RIDER_EMERGENCY':
+      return currentStatus === OrderStatus.IN_TRAVEL
+        ? OrderStatus.RETURNING
+        : currentStatus;
+    default:
+      return currentStatus;
+  }
+}
+
 export function incidentCodesForOrder(status: OrderStatusType): typeof INCIDENT_CODES {
   if (status === OrderStatus.IN_TRAVEL) {
     return INCIDENT_CODES.filter((item) => item.code !== 'MERCHANT_CLOSED');
