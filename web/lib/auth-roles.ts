@@ -1,4 +1,4 @@
-import type { User } from "@supabase/supabase-js"
+import type { AuthUser as User } from "@/lib/supabase/browser-auth-types"
 
 /** Clave en `user.user_metadata` (Supabase). */
 export const APP_ROLE_METADATA_KEY = "app_role" as const

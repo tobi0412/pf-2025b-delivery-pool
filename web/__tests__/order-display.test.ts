@@ -31,7 +31,7 @@ describe('order-display', () => {
 
   it('constantes y isHistoryOrder', () => {
     expect(ACTIVE_ORDER_STATUSES).toContain('ASSIGNED')
-    expect(ORDER_STATUSES).toHaveLength(9)
+    expect(ORDER_STATUSES).toHaveLength(10)
     expect(ORDER_STATUSES).toContain('RETURNING')
     expect(HISTORY_ORDER_STATUSES).toEqual(['DELIVERED', 'CANCELLED'])
     expect(isHistoryOrder('DELIVERED')).toBe(true)

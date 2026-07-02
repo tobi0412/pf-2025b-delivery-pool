@@ -1,65 +1,24 @@
-import { createClient, SupabaseClient, type Session } from "@supabase/supabase-js"
+export type {
+  AuthChangeEvent,
+  AuthError,
+  AuthSession,
+  AuthUser,
+} from "@/lib/supabase/browser-auth-types"
 
-let browserClient: SupabaseClient | null = null
+export {
+  getSupabaseBrowserClient,
+  getSupabaseSession,
+  refreshSupabaseSession,
+  resetBrowserAuthClientForTests,
+} from "@/lib/supabase/browser-auth"
 
-function isInvalidRefreshTokenError(error: unknown) {
-  if (!(error instanceof Error)) return false
-  const message = error.message.toLowerCase()
-  return message.includes("invalid refresh token") || message.includes("refresh token not found")
-}
+export type { BrowserAuthClient } from "@/lib/supabase/browser-auth"
 
-async function clearLocalAuthSession(client: SupabaseClient) {
-  await client.auth.signOut({ scope: "local" }).catch(() => undefined)
-}
+/** @deprecated Use AuthSession */
+export type Session = import("@/lib/supabase/browser-auth-types").AuthSession
 
-export function getSupabaseBrowserClient(): SupabaseClient | null {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-  if (!url || !anonKey) {
-    return null
-  }
-  if (!browserClient) {
-    browserClient = createClient(url, anonKey)
-  }
-  return browserClient
-}
+/** @deprecated Use AuthUser */
+export type User = import("@/lib/supabase/browser-auth-types").AuthUser
 
-export async function getSupabaseSession(client: SupabaseClient): Promise<Session | null> {
-  try {
-    const { data, error } = await client.auth.getSession()
-    if (error) {
-      if (isInvalidRefreshTokenError(error)) {
-        await clearLocalAuthSession(client)
-        return null
-      }
-      throw error
-    }
-    return data.session
-  } catch (error) {
-    if (isInvalidRefreshTokenError(error)) {
-      await clearLocalAuthSession(client)
-      return null
-    }
-    throw error
-  }
-}
-
-export async function refreshSupabaseSession(client: SupabaseClient): Promise<Session | null> {
-  try {
-    const { data, error } = await client.auth.refreshSession()
-    if (error) {
-      if (isInvalidRefreshTokenError(error)) {
-        await clearLocalAuthSession(client)
-        return null
-      }
-      throw error
-    }
-    return data.session
-  } catch (error) {
-    if (isInvalidRefreshTokenError(error)) {
-      await clearLocalAuthSession(client)
-      return null
-    }
-    throw error
-  }
-}
+/** @deprecated Use BrowserAuthClient */
+export type SupabaseClient = import("@/lib/supabase/browser-auth").BrowserAuthClient

@@ -8,7 +8,7 @@ import {
   isCommerceAccount,
   isRiderAccount,
 } from '@/lib/auth-roles'
-import type { User } from '@supabase/supabase-js'
+import type { AuthUser as User } from '@/lib/supabase/browser-auth-types'
 
 function userWithRole(role: string | undefined): User {
   return {

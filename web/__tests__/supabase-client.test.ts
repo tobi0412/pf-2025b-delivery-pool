@@ -2,68 +2,65 @@ import { vi } from 'vitest'
 
 vi.unmock('@/lib/supabase/client')
 
-vi.mock('@supabase/supabase-js', () => ({
-  createClient: vi.fn(),
-}))
-
-import { createClient } from '@supabase/supabase-js'
 import {
   getSupabaseBrowserClient,
   getSupabaseSession,
   refreshSupabaseSession,
+  resetBrowserAuthClientForTests,
 } from '@/lib/supabase/client'
 
-const createClientMock = vi.mocked(createClient)
-
-describe('supabase client', () => {
+describe('supabase browser auth client', () => {
   const env = process.env
 
-  beforeEach(async () => {
+  beforeEach(() => {
     process.env = { ...env }
-    createClientMock.mockReset()
-    vi.resetModules()
+    resetBrowserAuthClientForTests()
+    vi.restoreAllMocks()
     vi.unmock('@/lib/supabase/client')
+    window.localStorage.clear()
   })
 
   afterAll(() => {
     process.env = env
   })
 
-  it('getSupabaseBrowserClient null sin env', async () => {
+  it('getSupabaseBrowserClient null sin env', () => {
     delete process.env.NEXT_PUBLIC_SUPABASE_URL
     delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-    const mod = await import('@/lib/supabase/client')
-    expect(mod.getSupabaseBrowserClient()).toBeNull()
+    expect(getSupabaseBrowserClient()).toBeNull()
   })
 
-  it('getSupabaseSession devuelve sesión', async () => {
-    const session = { access_token: 't' }
-    const client = {
-      auth: {
-        getSession: vi.fn().mockResolvedValue({ data: { session }, error: null }),
-        signOut: vi.fn().mockResolvedValue({}),
-      },
-    }
-    expect(await getSupabaseSession(client as never)).toEqual(session)
+  it('getSupabaseSession devuelve sesión almacenada', async () => {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://abc.supabase.co'
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon'
+    const payload = btoa(JSON.stringify({ sub: 'user-1', email: 'a@test.com', exp: 9999999999 }))
+    const token = `header.${payload}.sig`
+    window.localStorage.setItem(
+      'sb-abc-auth-token',
+      JSON.stringify({ access_token: token, refresh_token: 'refresh', user: { id: 'user-1', email: 'a@test.com' } }),
+    )
+    const client = getSupabaseBrowserClient()
+    expect(client).not.toBeNull()
+    expect(await getSupabaseSession(client!)).toMatchObject({ access_token: token })
   })
 
   it('getSupabaseSession limpia refresh inválido', async () => {
-    const signOut = vi.fn().mockResolvedValue({})
+    const signOut = vi.fn().mockResolvedValue({ data: {}, error: null })
     const client = {
       auth: {
         getSession: vi.fn().mockResolvedValue({
           data: { session: null },
-          error: new Error('Invalid refresh token'),
+          error: { message: 'Invalid refresh token' },
         }),
         signOut,
       },
     }
     expect(await getSupabaseSession(client as never)).toBeNull()
-    expect(signOut).toHaveBeenCalled()
+    expect(signOut).toHaveBeenCalledWith({ scope: 'local' })
   })
 
   it('refreshSupabaseSession devuelve sesión refrescada', async () => {
-    const session = { access_token: 'new' }
+    const session = { access_token: 'new', refresh_token: 'r2' }
     const client = {
       auth: {
         refreshSession: vi.fn().mockResolvedValue({ data: { session }, error: null }),
@@ -73,16 +70,12 @@ describe('supabase client', () => {
     expect(await refreshSupabaseSession(client as never)).toEqual(session)
   })
 
-  it('getSupabaseBrowserClient crea cliente singleton', async () => {
-    process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://sb.test'
+  it('getSupabaseBrowserClient crea cliente singleton', () => {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://sb.test.supabase.co'
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon'
-    const fakeClient = { auth: {} }
-    createClientMock.mockReturnValue(fakeClient as never)
-    const mod = await import('@/lib/supabase/client')
-    const a = mod.getSupabaseBrowserClient()
-    const b = mod.getSupabaseBrowserClient()
-    expect(a).toBe(fakeClient)
-    expect(b).toBe(a)
-    expect(createClientMock).toHaveBeenCalledTimes(1)
+    const a = getSupabaseBrowserClient()
+    const b = getSupabaseBrowserClient()
+    expect(a).toBe(b)
+    expect(a?.auth.signInWithPassword).toBeTypeOf('function')
   })
 })

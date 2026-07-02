@@ -25,7 +25,7 @@ import { readPendingBusiness, clearPendingBusiness } from "@/lib/pending-busines
 import { isAdminAccount, isRiderAccount } from "@/lib/auth-roles"
 import type { ActiveOrder, ActiveOrderBusiness } from "@/lib/active-order"
 import { isActiveOrderStatus } from "@/lib/active-order"
-import type { User } from "@supabase/supabase-js"
+import type { AuthUser as User } from "@/lib/supabase/browser-auth-types"
 import { CommerceAppHeader } from "@/components/CommerceAppHeader"
 import { CommerceContextBar } from "@/components/CommerceContextBar"
 import { CreateOrderSheet } from "@/components/CreateOrderSheet"
