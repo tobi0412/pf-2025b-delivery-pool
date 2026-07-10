@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import time
 from dataclasses import dataclass, field
-from typing import Callable, Dict, List, Optional, Protocol, Tuple, runtime_checkable
+from pathlib import Path
+from typing import Callable, Dict, List, Optional, Protocol, Tuple, Union, runtime_checkable
 
 import httpx
 
@@ -40,11 +42,16 @@ class GeoapifyRouter:
     api_key: str = ""
     timeout_sec: float = 10.0
     min_interval_sec: float = 0.25
+    max_retries: int = 6
+    retry_backoff_sec: float = 0.75
+    retry_backoff_cap_sec: float = 8.0
+    allow_straight_fallback: bool = False
     _cache: Dict[str, List[LatLon]] = field(default_factory=dict)
     _distance_cache: Dict[str, float] = field(default_factory=dict)
     _warnings: List[str] = field(default_factory=list)
     _last_request_at: float = 0.0
     _fetch: Optional[Callable[[str], dict]] = None
+    _sleep: Callable[[float], None] = time.sleep
 
     def __post_init__(self) -> None:
         if not self.api_key:
@@ -53,14 +60,49 @@ class GeoapifyRouter:
     def warnings(self) -> List[str]:
         return list(self._warnings)
 
+    def load_cache(self, path: Union[str, Path]) -> int:
+        """Carga caché de rutas/distancias desde disco. No-op si el archivo no existe."""
+        p = Path(path)
+        if not p.exists():
+            return 0
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError) as exc:
+            logger.warning("No se pudo leer la caché de routing %s: %s", p, exc)
+            return 0
+        routes = data.get("routes") or {}
+        for key, pts in routes.items():
+            self._cache[key] = [(float(lat), float(lon)) for lat, lon in pts]
+        for key, dist in (data.get("distances") or {}).items():
+            self._distance_cache[key] = float(dist)
+        return len(routes)
+
+    def save_cache(self, path: Union[str, Path]) -> None:
+        """Persiste caché de rutas/distancias a disco (JSON)."""
+        p = Path(path)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "routes": {key: [list(pt) for pt in pts] for key, pts in self._cache.items()},
+            "distances": dict(self._distance_cache),
+        }
+        p.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+
     def route(self, start: LatLon, end: LatLon) -> List[LatLon]:
         key = _cache_key(start, end)
         if key in self._cache:
             return self._cache[key]
-        data = self._fetch_route_data(start, end)
-        path = parse_geoapify_route(data)
+        try:
+            data = self._fetch_route_data(start, end)
+            path = parse_geoapify_route(data)
+            dist = _distance_from_feature(data)
+        except GeoapifyRoutingError:
+            if not self.allow_straight_fallback:
+                raise
+            self._warnings.append(f"fallback recto {start}->{end}")
+            logger.warning("Geoapify sin ruta %s->%s; uso recta (fallback)", start, end)
+            path = [start, end]
+            dist = self.path_length_m(path)
         self._cache[key] = path
-        dist = _distance_from_feature(data)
         if dist is not None:
             self._distance_cache[key] = dist
         return path
@@ -71,10 +113,18 @@ class GeoapifyRouter:
             return self._distance_cache[key]
         if key in self._cache:
             return self.path_length_m(self._cache[key])
-        data = self._fetch_route_data(start, end)
-        path = parse_geoapify_route(data)
+        try:
+            data = self._fetch_route_data(start, end)
+            path = parse_geoapify_route(data)
+            dist = _distance_from_feature(data)
+        except GeoapifyRoutingError:
+            if not self.allow_straight_fallback:
+                raise
+            self._warnings.append(f"fallback recto {start}->{end}")
+            logger.warning("Geoapify sin ruta %s->%s; uso recta (fallback)", start, end)
+            path = [start, end]
+            dist = None
         self._cache[key] = path
-        dist = _distance_from_feature(data)
         if dist is None or dist <= 0:
             dist = self.path_length_m(path)
         self._distance_cache[key] = dist
@@ -89,25 +139,39 @@ class GeoapifyRouter:
         return total
 
     def _fetch_route_data(self, start: LatLon, end: LatLon) -> dict:
-        self._throttle()
+        """Pide la ruta a Geoapify con reintentos ante respuestas vacías o transitorias.
+
+        El tier free a veces responde 200 con `features: []` (rate-limit). En ese caso
+        reintentamos con backoff exponencial antes de fallar.
+        """
         waypoints = f"{start[0]},{start[1]}|{end[0]},{end[1]}"
         url = (
             f"{GEOAPIFY_ROUTING_BASE}"
             f"?waypoints={waypoints}&mode=drive&apiKey={self.api_key}"
         )
-        try:
-            if self._fetch is not None:
-                return self._fetch(url)
-            with httpx.Client(timeout=self.timeout_sec) as client:
-                response = client.get(url)
-                response.raise_for_status()
-                return response.json()
-        except GeoapifyRoutingError:
-            raise
-        except Exception as exc:
-            msg = f"Geoapify routing falló ({start}→{end}): {exc}"
-            logger.error(msg)
-            raise GeoapifyRoutingError(msg) from exc
+        last_exc: Optional[Exception] = None
+        for attempt in range(self.max_retries + 1):
+            self._throttle()
+            try:
+                if self._fetch is not None:
+                    data = self._fetch(url)
+                else:
+                    with httpx.Client(timeout=self.timeout_sec) as client:
+                        response = client.get(url)
+                        response.raise_for_status()
+                        data = response.json()
+                if data.get("features"):
+                    return data
+                last_exc = GeoapifyRoutingError("Geoapify devolvió features vacío")
+            except GeoapifyRoutingError as exc:
+                last_exc = exc
+            except Exception as exc:  # noqa: BLE001
+                last_exc = exc
+            if attempt < self.max_retries:
+                self._sleep(min(self.retry_backoff_sec * (2 ** attempt), self.retry_backoff_cap_sec))
+        msg = f"Geoapify routing falló ({start}→{end}): {last_exc}"
+        logger.error(msg)
+        raise GeoapifyRoutingError(msg)
 
     def _throttle(self) -> None:
         if self._fetch is not None:
@@ -119,12 +183,18 @@ class GeoapifyRouter:
         self._last_request_at = time.monotonic()
 
 
-def create_router() -> GeoapifyRouter:
-    """Factory usada por app, métricas y visualizaciones."""
+def create_router(cache_path: Optional[Union[str, Path]] = None) -> GeoapifyRouter:
+    """Factory usada por app, métricas y visualizaciones.
+
+    Si se pasa `cache_path`, precarga la caché de routing desde disco (reuso entre corridas).
+    """
     try:
-        return GeoapifyRouter()
+        router = GeoapifyRouter()
     except GeoapifyConfigError:
         raise
+    if cache_path is not None:
+        router.load_cache(cache_path)
+    return router
 
 
 def _flatten_coordinates(coords: object) -> List[Tuple[float, float]]:

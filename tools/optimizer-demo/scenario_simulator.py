@@ -10,7 +10,7 @@ from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 from baselines.eligibility import OrderState, PoolContext, RiderState
 from baselines.random_assigner import Assignment
 from delivery_timeline import LatLon, position_on_path
-from geo_utils import distance_meters
+from geo_utils import distance_meters, path_from
 from geoapify_routing import RouteProvider
 from scenario_builder import ScenarioDef
 from snapshot import ScenarioSnapshot
@@ -33,15 +33,6 @@ class MotionParams:
             pickup_stop_min=float(scenario.pickup_stop_seconds) / 60.0,
             delivery_stop_min=float(scenario.delivery_stop_seconds) / 60.0,
         )
-
-
-def _path_from(start: LatLon, end: LatLon, routed: List[LatLon]) -> List[LatLon]:
-    """Asegura que la polilínea arranque en `start` (evita saltos al interpolar p=0)."""
-    if not routed:
-        return [start, end]
-    if distance_meters(start[0], start[1], routed[0][0], routed[0][1]) > 80.0:
-        return [start] + routed
-    return routed
 
 
 def _travel_minutes(distance_m: float, speed_kmh: float) -> float:
@@ -78,8 +69,8 @@ class SimTrip:
 
     def refresh_paths_from(self, start: LatLon, router: RouteProvider) -> None:
         """Recalcula rutas desde la posición actual (p. ej. al sacar un viaje de la cola)."""
-        self.pickup_path = _path_from(start, self.pickup, router.route(start, self.pickup))
-        self.delivery_path = _path_from(
+        self.pickup_path = path_from(start, self.pickup, router.route(start, self.pickup))
+        self.delivery_path = path_from(
             self.pickup, self.dest, router.route(self.pickup, self.dest)
         )
         self.phase = TripPhase.TO_PICKUP
@@ -199,6 +190,7 @@ class SimWorld:
     assignments: List[Assignment] = field(default_factory=list)
     assigned_keys: Set[str] = field(default_factory=set)
     routed_km_by_spec: Dict[str, float] = field(default_factory=dict)
+    busy_min_by_rider: Dict[int, float] = field(default_factory=dict)
     events: List[SimEvent] = field(default_factory=list)
     _pending_events: List[SimEvent] = field(default_factory=list)
 
@@ -326,6 +318,10 @@ class SimWorld:
             use = min(delta_min, need) if need > 0 else delta_min
             trip.phase_elapsed_min += use
             delta_min -= use
+            if use > 0:
+                self.busy_min_by_rider[rider.rider_id] = (
+                    self.busy_min_by_rider.get(rider.rider_id, 0.0) + use
+                )
             lat, lon = trip.position()
             rider.lat, rider.lon = lat, lon
             self._emit_location(rider.rider_id, lat, lon)
@@ -349,9 +345,7 @@ class SimWorld:
             self._emit_status(trip, "IN_TRAVEL")
             trip.phase = TripPhase.TO_DEST
             trip.phase_elapsed_min = 0.0
-            trip.delivery_path = _path_from(
-                trip.pickup, trip.dest, trip.delivery_path
-            )
+            trip.delivery_path = path_from(trip.pickup, trip.dest, trip.delivery_path)
             trip._set_phase_duration(self.motion)
         elif trip.phase == TripPhase.TO_DEST:
             trip.phase = TripPhase.DELIVERY_STOP

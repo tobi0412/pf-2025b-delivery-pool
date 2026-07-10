@@ -1,0 +1,53 @@
+# Experimento Pool vs Silo - perfil COMPLETO (correr largo / overnight)
+# Preset mediano: 5 comercios, 4 niveles de carga, 5 seeds.
+name: experiment-full
+
+seeds: [1, 2, 3, 4, 5]
+window_minutes: 180
+spread_km: 4.5
+
+# Centro tierra adentro (Caballito, CABA) para que el disco quede sobre calles ruteables.
+center:
+  lat: -34.6180
+  lon: -58.4430
+
+peak:
+  start_min: 60
+  end_min: 120
+
+businesses:
+  - { key: b0, name: "Comercio Caliente", lat: -34.6180, lon: -58.4430 }
+  - { key: b1, name: "Comercio Medio", lat: -34.6100, lon: -58.4350 }
+  - { key: b2, name: "Comercio Tranquilo 1", lat: -34.6250, lon: -58.4500 }
+  - { key: b3, name: "Comercio Tranquilo 2", lat: -34.6050, lon: -58.4550 }
+  - { key: b4, name: "Comercio Tranquilo 3", lat: -34.6300, lon: -58.4350 }
+
+scenarios:
+  - name: desbalanceado
+    demand:
+      b0: { lambda_per_min: 0.16, peak_multiplier: 4.0 }
+      b1: { lambda_per_min: 0.08, peak_multiplier: 1.5 }
+      b2: { lambda_per_min: 0.03 }
+      b3: { lambda_per_min: 0.03 }
+      b4: { lambda_per_min: 0.03 }
+  - name: neutro
+    demand:
+      b0: { lambda_per_min: 0.07 }
+      b1: { lambda_per_min: 0.07 }
+      b2: { lambda_per_min: 0.07 }
+      b3: { lambda_per_min: 0.07 }
+      b4: { lambda_per_min: 0.07 }
+
+loads:
+  - { name: holgado, riders: 16 }
+  - { name: medio, riders: 12 }
+  - { name: ajustado, riders: 9 }
+  - { name: saturado, riders: 6 }
+
+rider:
+  cash_options: [0, 50000, 200000]
+  cash_limit: 500000
+  speed_kmh: 28
+
+backend_strategies: [local, fifo]
+python_baselines: [random, nearest, round_robin, stalest, fifo_py]

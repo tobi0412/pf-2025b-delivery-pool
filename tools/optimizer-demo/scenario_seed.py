@@ -36,6 +36,38 @@ def _service_date_utc() -> str:
     return datetime.now(timezone.utc).date().isoformat()
 
 
+def _max_business_id(api: ApiClient) -> int:
+    """Máximo id visible en el listado (cap 100) o 0 si está vacío."""
+    listed = api.list_businesses()
+    return max((int(b["id"]) for b in listed), default=0)
+
+
+def _find_business_by_email(api: ApiClient, email: str, *, min_id: int = 0) -> dict:
+    """Resuelve un comercio recién creado por email.
+
+    GET /api/businesses devuelve como máximo 100 filas (orden ASC por id); en experimentos
+    largos el comercio nuevo puede quedar fuera de esa ventana. Si se pasa ``min_id``
+    (id máximo conocido *antes* del create), se busca solo ids mayores.
+    """
+    for b in api.list_businesses():
+        if b.get("email") == email:
+            return b
+    start = max(min_id, _max_business_id(api)) + 1
+    misses = 0
+    for bid in range(start, start + 2000):
+        try:
+            b = api.get_json(f"/api/businesses/{bid}")
+        except RuntimeError:
+            misses += 1
+            if misses >= 30:
+                break
+            continue
+        misses = 0
+        if b.get("email") == email:
+            return b
+    raise RuntimeError(f"No se encontró comercio creado ({email})")
+
+
 def _ensure_checked_in(api: ApiClient, reservation: dict) -> None:
     """El backend suele auto check-in al reservar turnos 00:00–23:59 en curso."""
     if reservation.get("checked_in") or reservation.get("checked_in_at"):
@@ -52,6 +84,7 @@ def seed_scenario(api: ApiClient, scenario: ScenarioDef) -> SeedResult:
     business_ids: Dict[str, int] = {}
     for b in scenario.businesses:
         email = _unique_email(f"biz-{b.key}")
+        before_id = _max_business_id(api)
         api.create_business(
             {
                 "name": b.name,
@@ -64,10 +97,7 @@ def seed_scenario(api: ApiClient, scenario: ScenarioDef) -> SeedResult:
             }
         )
         time.sleep(0.05)
-        found = next((x for x in api.list_businesses() if x.get("email") == email), None)
-        if not found:
-            raise RuntimeError(f"No se encontró comercio creado ({email})")
-        business_ids[b.key] = int(found["id"])
+        business_ids[b.key] = int(_find_business_by_email(api, email, min_id=before_id)["id"])
 
     admin_id = business_ids[scenario.businesses[0].key]
     pool = api.create_pool(

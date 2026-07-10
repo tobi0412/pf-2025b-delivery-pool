@@ -83,6 +83,50 @@ def run_cmd(
     raise SystemExit(code)
 
 
+@main.command("experiment")
+@click.argument("config", type=click.Path(exists=True, path_type=Path))
+@click.option("--out", "out_root", type=click.Path(path_type=Path), default=Path("reports"))
+@click.option(
+    "--cache",
+    "cache_path",
+    type=click.Path(path_type=Path),
+    default=None,
+    help="Archivo de caché de routing (default: reports/.routing-cache.json)",
+)
+@click.option("--log-level", default="INFO", show_default=True)
+def experiment_cmd(
+    config: Path,
+    out_root: Path,
+    cache_path: Path | None,
+    log_level: str,
+) -> None:
+    """Experimento Pool-vs-Silo + optimizador-vs-baselines (tablas CSV + Markdown)."""
+    assert_no_supabase_env()
+    base_url = api_base_url()
+    validate_api_base_url(base_url)
+    require_geoapify_api_key()
+    require_backend_reachable()
+
+    from optimizer_bench.experiment import execute_experiment
+
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
+    out_dir = out_root / f"{stamp}-{config.stem}"
+    _setup_logging(log_level, out_dir / "experiment.log")
+
+    if cache_path is None:
+        out_root.mkdir(parents=True, exist_ok=True)
+        cache_path = out_root / ".routing-cache.json"
+
+    api = ApiClient(base_url=base_url)
+    try:
+        code = execute_experiment(api, config, out_dir, cache_path=cache_path)
+    finally:
+        api.close()
+    click.echo(f"Reporte: {out_dir / 'report.md'}")
+    click.echo(f"CSV: {out_dir / 'summary.csv'}")
+    raise SystemExit(code)
+
+
 @main.command("validate-env")
 def validate_env_cmd() -> None:
     """Comprueba .env del bench, API_BASE_URL y GEOAPIFY_API_KEY."""

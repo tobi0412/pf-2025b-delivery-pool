@@ -23,8 +23,8 @@ services:
       - EXPO_NO_DOTENV=1
       - EXPO_NO_TELEMETRY=1
       - EXPO_NO_DOCTOR=1
-      # tunnel = QR exp.host (recomendado en Docker). lan = exp://TU_IP:8081 (misma Wi‑Fi)
-      - EXPO_MODE=${EXPO_MODE:-tunnel}
+      # tunnel = QR exp.host. lan = exp://TU_IP:8081 (misma Wi‑Fi; definir EXPO_PACKAGER_HOSTNAME en mobile/.env)
+      - EXPO_MODE=${EXPO_MODE:-lan}
       # URL del backend API - se obtiene de la variable de entorno del sistema
       - EXPO_PUBLIC_API_URL=${EXPO_PUBLIC_API_URL:-}
       # Geoapify (misma variable que en web). Metro inyecta EXPO_PUBLIC_*; se copia desde NEXT_PUBLIC del host.

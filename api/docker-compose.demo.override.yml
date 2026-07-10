@@ -1,0 +1,8 @@
+# Override temporal para el experimento pool-vs-silo:
+# El backend usa costo de viaje HAVERSINE (no Geoapify), para no competir por el
+# rate-limit del tier free de Geoapify con el router del bench. El bench sigue usando
+# rutas reales de Geoapify (throttle + caché) para movimiento y km.
+services:
+  backend:
+    environment:
+      PLANNING_TRAVEL_COST_PROVIDER: local

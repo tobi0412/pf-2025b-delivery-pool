@@ -43,7 +43,8 @@ def test_parse_multi_line_string():
 
 
 def test_strict_error_on_failure():
-    router = GeoapifyRouter(api_key="test-key", min_interval_sec=0)
+    router = GeoapifyRouter(api_key="test-key", min_interval_sec=0, max_retries=1)
+    router._sleep = lambda _s: None
 
     def boom(_url: str) -> dict:
         raise RuntimeError("offline")

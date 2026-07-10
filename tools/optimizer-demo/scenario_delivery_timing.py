@@ -47,6 +47,8 @@ def collect_delivery_timing(
     """
     rows: List[Dict[str, Any]] = []
     latencies: List[float] = []
+    creation_latencies: List[float] = []
+    ready_to_assigned: List[float] = []
 
     for key in sorted(world.orders.keys()):
         o = world.orders[key]
@@ -66,12 +68,29 @@ def collect_delivery_timing(
             row["ready_to_delivered_min"] = round(latency, 2)
             row["ready_to_delivered_label"] = format_duration_minutes(latency)
             latencies.append(latency)
+            # Creación → entrega: el pedido se crea en t0 (sim 0).
+            row["creation_to_delivered_min"] = round(delivered_at, 2)
+            creation_latencies.append(delivered_at)
         else:
             row["ready_to_delivered_min"] = None
             row["ready_to_delivered_label"] = "—"
+            row["creation_to_delivered_min"] = None
+        assigned_at = o.assigned_at_sim_min
+        if assigned_at is not None and assigned_at >= ready_at:
+            wait = assigned_at - ready_at
+            row["ready_to_assigned_min"] = round(wait, 2)
+            ready_to_assigned.append(wait)
+        else:
+            row["ready_to_assigned_min"] = None
         rows.append(row)
 
     mean_lat = sum(latencies) / len(latencies) if latencies else None
+    mean_creation = (
+        sum(creation_latencies) / len(creation_latencies) if creation_latencies else None
+    )
+    mean_wait_assign = (
+        sum(ready_to_assigned) / len(ready_to_assigned) if ready_to_assigned else None
+    )
     last_delivered = world.last_delivered_at_sim_min()
     first_ready = min(
         (o.ready_at_sim_min for o in world.orders.values() if o.ready_at_sim_min is not None),
@@ -83,6 +102,14 @@ def collect_delivery_timing(
         if last_delivered is not None and first_ready is not None
         else None
     )
+
+    busy_by_rider = getattr(world, "busy_min_by_rider", {}) or {}
+    rider_ids = list(world.riders.keys())
+    if rider_ids and scenario_span > 0:
+        utils = [min(1.0, busy_by_rider.get(rid, 0.0) / scenario_span) for rid in rider_ids]
+        mean_util = sum(utils) / len(utils)
+    else:
+        mean_util = None
 
     return {
         "wall_elapsed_sec": round(wall_elapsed_sec, 2),
@@ -101,5 +128,15 @@ def collect_delivery_timing(
         "mean_ready_to_delivered_label": (
             format_duration_minutes(mean_lat) if mean_lat is not None else "—"
         ),
+        "mean_creation_to_delivered_min": (
+            round(mean_creation, 2) if mean_creation is not None else None
+        ),
+        "mean_creation_to_delivered_label": (
+            format_duration_minutes(mean_creation) if mean_creation is not None else "—"
+        ),
+        "mean_ready_to_assigned_min": (
+            round(mean_wait_assign, 2) if mean_wait_assign is not None else None
+        ),
+        "mean_rider_utilization": round(mean_util, 4) if mean_util is not None else None,
         "orders": rows,
     }

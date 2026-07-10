@@ -58,6 +58,29 @@ Cada corrida usa `scenario_simulator` + `scenario_sim_run` **sin dormir** entre 
 
 **Tiempo wall aproximado (caba-small, 3 perfiles):** ~15–40 min según Geoapify y planning (antes eran horas por `sleep`).
 
+## Experimento Pool vs Silo
+
+Demuestra el **beneficio del pool compartido** comparando dos modelos con el **optimizador real**:
+
+- **Experimento A — Pool vs Silo:** *Pool* = 1 pool con todos los comercios + todos los riders; *Silo* = N pools (1 comercio + sus riders dedicados, partición equitativa). Mismos pedidos, posiciones, tiempos y total de riders.
+- **Experimento B — Optimizador vs baselines:** solo en modo pool (`local`/`fifo` + baselines Python).
+
+Demanda **Poisson con hora pico** (con seed reproducible), **sweep de carga** (nº de riders), **agregación multi-seed** (media ± desvío) y salida en **tablas** (`summary.csv` + `report.md`). Sin GIF/mapas.
+
+```bash
+# Perfil rápido (~15-30 min con backend demo)
+optimizer-bench experiment profiles/experiment-quick.yaml --out reports/
+
+# Perfil completo (correr largo / overnight)
+optimizer-bench experiment profiles/experiment-full.yaml --out reports/
+```
+
+Salida en `reports/<ts>-experiment-quick/`: `summary.csv`, `report.md` (Tabla A pool-vs-silo con % de mejora del pool + Tabla B optimizador-vs-baselines), `records.json`, `events.jsonl`, `manifest.json`.
+
+El **routing se cachea en disco** (`reports/.routing-cache.json` por defecto): la primera corrida llena la caché vía Geoapify; las siguientes la reutilizan (más rápido y reproducible). Configurable con `--cache`.
+
+Editá `profiles/experiment-*.yaml` para cambiar comercios, λ por comercio, ventana de pico, niveles de carga y seeds. Requiere `APP_PLANNING_BENCH_MODE=true` en el backend (igual que `run`).
+
 ## Estrategias
 
 | ID | Motor |

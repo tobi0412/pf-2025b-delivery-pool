@@ -5,11 +5,15 @@ from __future__ import annotations
 import io
 import json
 import logging
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 import click
+
+# Backend sin GUI para CLI, tests y servidores headless
+os.environ.setdefault("MPLBACKEND", "Agg")
 
 import imageio.v2 as imageio
 import matplotlib.pyplot as plt
@@ -30,7 +34,18 @@ from metrics import StrategyResult
 from geoapify_routing import RouteProvider, create_router
 from routing_config import geoapify_api_key
 from snapshot import ScenarioSnapshot
-from viz_labels import strategy_heading
+from viz_labels import strategy_caption, strategy_heading
+from viz_theme import (
+    COLOR_DEST_ASSIGNED,
+    COLOR_DEST_ASSIGNED_EDGE,
+    COLOR_DEST_PENDING,
+    COLOR_DEST_PENDING_EDGE,
+    COLOR_PICKUP,
+    COLOR_PICKUP_EDGE,
+    COLOR_POOL_CENTER,
+    RIDER_COLORS,
+    rider_color,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +58,6 @@ except ImportError:  # pragma: no cover
 
 LatLon = Tuple[float, float]
 TRANSFORMER = Transformer.from_crs("EPSG:4326", "EPSG:3857", always_xy=True)
-RIDER_COLORS = ["#27ae60", "#2980b9", "#d35400", "#8e44ad", "#16a085", "#c0392b"]
 # Misma capa base que web/components/Map.tsx (Geoapify osm-bright)
 GEOAPIFY_TILE_STYLE = "osm-bright"
 GIF_PLAYBACK_SPEED = 2.0
@@ -223,8 +237,8 @@ def _legend_handles(rider_ids: List[int], rider_labels: Dict[int, str]) -> List[
             [0],
             marker="s",
             color="w",
-            markerfacecolor="#e67e22",
-            markeredgecolor="#d35400",
+            markerfacecolor=COLOR_PICKUP,
+            markeredgecolor=COLOR_PICKUP_EDGE,
             markeredgewidth=0.6,
             markersize=9,
             linestyle="None",
@@ -235,8 +249,8 @@ def _legend_handles(rider_ids: List[int], rider_labels: Dict[int, str]) -> List[
             [0],
             marker="o",
             color="w",
-            markerfacecolor="#c0392b",
-            markeredgecolor="#922b21",
+            markerfacecolor=COLOR_DEST_ASSIGNED,
+            markeredgecolor=COLOR_DEST_ASSIGNED_EDGE,
             markeredgewidth=0.6,
             markersize=8,
             linestyle="None",
@@ -247,8 +261,8 @@ def _legend_handles(rider_ids: List[int], rider_labels: Dict[int, str]) -> List[
             [0],
             marker="o",
             color="w",
-            markerfacecolor="#95a5a6",
-            markeredgecolor="#7f8c8d",
+            markerfacecolor=COLOR_DEST_PENDING,
+            markeredgecolor=COLOR_DEST_PENDING_EDGE,
             markeredgewidth=0.6,
             markersize=8,
             linestyle="None",
@@ -259,7 +273,7 @@ def _legend_handles(rider_ids: List[int], rider_labels: Dict[int, str]) -> List[
             [0],
             marker="*",
             color="w",
-            markerfacecolor="#2c3e50",
+            markerfacecolor=COLOR_POOL_CENTER,
             markeredgecolor="white",
             markeredgewidth=0.5,
             markersize=11,
@@ -268,7 +282,7 @@ def _legend_handles(rider_ids: List[int], rider_labels: Dict[int, str]) -> List[
         ),
     ]
     for j, rid in enumerate(rider_ids):
-        color = RIDER_COLORS[j % len(RIDER_COLORS)]
+        color = rider_color(j)
         label = rider_labels.get(rid, f"R{rid}")
         handles.append(
             Line2D(
@@ -297,8 +311,10 @@ def build_gif_from_positions(
         raise RuntimeError("Falta contextily: pip install contextily")
     meta, frames = load_position_frames(positions_dir)
     dense = interpolate_frames(meta, frames, fps=fps, watch_sec=watch_sec)
-    title = strategy_heading(str(meta.get("strategy", "sim")))
-    rendered = _render_position_frames(meta, dense, title)
+    strategy_key = str(meta.get("strategy", "sim"))
+    title = strategy_heading(strategy_key)
+    caption = strategy_caption(strategy_key)
+    rendered = _render_position_frames(meta, dense, title, caption=caption)
     frame_duration_sec = (1.0 / fps) / GIF_PLAYBACK_SPEED
     buf = io.BytesIO()
     imageio.mimsave(buf, rendered, format="GIF", duration=frame_duration_sec, loop=0)
@@ -315,6 +331,8 @@ def _render_position_frames(
     meta: Dict[str, Any],
     frames: List[Dict[str, Any]],
     title: str,
+    *,
+    caption: str = "",
 ) -> List[np.ndarray]:
     geo = _geo_bounds_from_run(meta, frames)
     min_x, min_y, max_x, max_y = _padded_mercator_limits(geo)
@@ -322,12 +340,14 @@ def _render_position_frames(
     rider_labels = _rider_spec_keys(frames)
 
     fig, ax = plt.subplots(figsize=(10.5, 8.8), dpi=72)
-    fig.subplots_adjust(bottom=0.16, top=0.92)
+    fig.subplots_adjust(bottom=0.18, top=0.88)
     ax.set_xlim(min_x, max_x)
     ax.set_ylim(min_y, max_y)
     ax.set_aspect("equal")
     ax.axis("off")
-    ax.set_title(title, fontsize=12, pad=6, fontweight="bold")
+    fig.suptitle(title, fontsize=13, fontweight="bold", y=0.96)
+    if caption:
+        fig.text(0.5, 0.91, caption, ha="center", va="top", fontsize=8, color="#64748b", wrap=True)
     ncol = min(4, max(1, len(rider_ids) + 2))
     fig.legend(
         handles=_legend_handles(rider_ids, rider_labels),
@@ -357,7 +377,7 @@ def _render_position_frames(
         ax.scatter(
             [cx_pt],
             [cy_pt],
-            c="#2c3e50",
+            c=COLOR_POOL_CENTER,
             s=70,
             marker="*",
             zorder=3,
@@ -418,11 +438,11 @@ def _draw_positions_frame(
         sc = ax.scatter(
             px,
             py,
-            c="#e67e22",
+            c=COLOR_PICKUP,
             s=65,
             marker="s",
             zorder=4,
-            edgecolors="#d35400",
+            edgecolors=COLOR_PICKUP_EDGE,
             linewidths=0.5,
         )
         dynamic.append(sc)
@@ -431,11 +451,11 @@ def _draw_positions_frame(
         sc = ax.scatter(
             dx,
             dy,
-            c="#c0392b",
+            c=COLOR_DEST_ASSIGNED,
             s=58,
             marker="o",
             zorder=4,
-            edgecolors="#922b21",
+            edgecolors=COLOR_DEST_ASSIGNED_EDGE,
             linewidths=0.5,
         )
         dynamic.append(sc)
@@ -444,11 +464,11 @@ def _draw_positions_frame(
         sc = ax.scatter(
             dx,
             dy,
-            c="#95a5a6",
+            c=COLOR_DEST_PENDING,
             s=52,
             marker="o",
             zorder=3,
-            edgecolors="#7f8c8d",
+            edgecolors=COLOR_DEST_PENDING_EDGE,
             linewidths=0.5,
         )
         dynamic.append(sc)
@@ -458,7 +478,7 @@ def _draw_positions_frame(
         r = riders_by_id.get(rid)
         if not r:
             continue
-        color = RIDER_COLORS[j % len(RIDER_COLORS)]
+        color = rider_color(j)
         mx, my = _merc_point((float(r["lat"]), float(r["lon"])))
         sc = ax.scatter(
             [mx],
@@ -526,7 +546,8 @@ def build_delivery_gif(
     )
 
     warnings = list(timeline.routing_warnings)
-    frames = _render_frames(timeline, strategy_heading(result.strategy))
+    caption = strategy_caption(result.strategy)
+    frames = _render_frames(timeline, strategy_heading(result.strategy), caption=caption)
     if not frames:
         raise ValueError("No se generaron frames")
 
@@ -547,17 +568,32 @@ def build_delivery_gif(
     return buf.getvalue(), warnings, meta
 
 
-def _render_frames(timeline: DeliveryTimeline, title: str) -> List[np.ndarray]:
+def _render_frames(timeline: DeliveryTimeline, title: str, *, caption: str = "") -> List[np.ndarray]:
     b = timeline.bounds
     min_x, min_y = TRANSFORMER.transform(b["min_lon"], b["min_lat"])
     max_x, max_y = TRANSFORMER.transform(b["max_lon"], b["max_lat"])
 
-    fig, ax = plt.subplots(figsize=(9, 7), dpi=72)
+    fig, ax = plt.subplots(figsize=(10.5, 8.8), dpi=72)
+    fig.subplots_adjust(bottom=0.14, top=0.88)
     ax.set_xlim(min_x, max_x)
     ax.set_ylim(min_y, max_y)
     ax.set_aspect("equal")
     ax.axis("off")
-    ax.set_title(title, fontsize=11, pad=8)
+    fig.suptitle(title, fontsize=13, fontweight="bold", y=0.96)
+    if caption:
+        fig.text(0.5, 0.91, caption, ha="center", va="top", fontsize=8, color="#64748b")
+    rider_ids = sorted(timeline.rider_starts.keys())
+    ncol = min(4, max(1, len(rider_ids) + 2))
+    fig.legend(
+        handles=_legend_handles(rider_ids, {rid: f"R{rid}" for rid in rider_ids}),
+        loc="lower center",
+        bbox_to_anchor=(0.5, 0.02),
+        ncol=ncol,
+        fontsize=7,
+        framealpha=0.95,
+        title="Leyenda",
+        title_fontsize=8,
+    )
 
     try:
         cx.add_basemap(
@@ -612,7 +648,7 @@ def _draw_frame(
     _draw_orders(ax, visible, timeline.assigned_spec_keys, dynamic)
 
     for j, rid in enumerate(rider_ids):
-        color = RIDER_COLORS[j % len(RIDER_COLORS)]
+        color = rider_color(j)
         vis = rider_visual_at(timeline, rid, t_sec)
         pos = vis.position
         if pos == (0.0, 0.0):

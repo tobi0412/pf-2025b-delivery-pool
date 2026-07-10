@@ -1,0 +1,39 @@
+# Solo escenario desbalanceado · 8 seeds (~30-45 min).
+# Correr en BD demo limpia (down -v) para no chocar el cap de 100 comercios.
+name: experiment-stable-desbalanceado
+
+seeds: [1, 2, 3, 4, 5, 6, 7, 8]
+window_minutes: 120
+spread_km: 3.5
+
+center:
+  lat: -34.6180
+  lon: -58.4430
+
+peak:
+  start_min: 40
+  end_min: 90
+
+businesses:
+  - { key: b0, name: "Comercio Caliente", lat: -34.6180, lon: -58.4430 }
+  - { key: b1, name: "Comercio Tranquilo 1", lat: -34.6100, lon: -58.4350 }
+  - { key: b2, name: "Comercio Tranquilo 2", lat: -34.6250, lon: -58.4500 }
+
+scenarios:
+  - name: desbalanceado
+    demand:
+      b0: { lambda_per_min: 0.12, peak_multiplier: 3.0 }
+      b1: { lambda_per_min: 0.03 }
+      b2: { lambda_per_min: 0.03 }
+
+loads:
+  - { name: ajustado, riders: 4 }
+  - { name: medio, riders: 6 }
+
+rider:
+  cash_options: [0, 50000, 200000]
+  cash_limit: 500000
+  speed_kmh: 28
+
+backend_strategies: [local, fifo]
+python_baselines: [random, nearest, round_robin, stalest, fifo_py]

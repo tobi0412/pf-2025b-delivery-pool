@@ -1,4 +1,4 @@
-"""Mapa real (OSM) con motos animadas — misma simulación para las 3 estrategias."""
+"""Mapas Plotly animados — misma identidad visual que web (Geoapify osm-bright)."""
 
 from __future__ import annotations
 
@@ -9,15 +9,24 @@ from typing import Any, Dict, List, Optional, Tuple
 import plotly.graph_objects as go
 
 from delivery_timeline import position_on_path
+from geo_utils import path_from
 from geoapify_routing import RouteProvider, create_router
 from metrics import StrategyResult
 from snapshot import ScenarioSnapshot
 from viz_labels import strategy_heading
+from viz_theme import (
+    COLOR_DEST_ASSIGNED,
+    COLOR_DEST_PENDING,
+    COLOR_PICKUP,
+    COLOR_POOL_CENTER,
+    COLOR_ROUTE,
+    COLOR_ROUTE_OPACITY,
+    mapbox_layout,
+    plotly_font,
+    rider_color,
+)
 
 LatLon = Tuple[float, float]
-
-MAPBOX_STYLE = "open-street-map"
-RIDER_COLORS = ["#27ae60", "#2980b9", "#d35400", "#8e44ad", "#16a085", "#c0392b"]
 
 
 @dataclass
@@ -26,13 +35,15 @@ class DeliveryLeg:
     rider_label: str
     order_label: str
     spec_key: str
+    pickup: LatLon
+    dest: LatLon
     waypoints: List[LatLon]
     pickup_path_length_m: float
     duration_m: float
 
 
 def shared_map_view(snapshot: ScenarioSnapshot) -> Dict[str, Any]:
-    """Centro y zoom idénticos para comparar estrategias (más acercado)."""
+    """Centro y zoom idénticos para comparar estrategias side-by-side."""
     lats = [snapshot.pool_center_lat]
     lons = [snapshot.pool_center_lon]
     for o in snapshot.orders:
@@ -75,10 +86,7 @@ def build_delivery_legs(
     result: StrategyResult,
     router: Optional[RouteProvider] = None,
 ) -> List[DeliveryLeg]:
-    """
-    Rutas por calle (Geoapify): posición inicial → comercio → cliente.
-    Solo cambian las asignaciones (optimizador); el escenario geográfico es el mismo.
-    """
+    """Rutas por calle (Geoapify): posición inicial → comercio → cliente."""
     if result.error or not result.assignments:
         return []
 
@@ -96,8 +104,8 @@ def build_delivery_legs(
             continue
         pickup = (order.pickup_lat, order.pickup_lon)
         dest = (order.dest_lat, order.dest_lon)
-        pickup_path = router.route(start, pickup)
-        delivery_path = router.route(pickup, dest)
+        pickup_path = path_from(start, pickup, router.route(start, pickup))
+        delivery_path = path_from(pickup, dest, router.route(pickup, dest))
         wps = pickup_path + delivery_path[1:]
         pickup_m = router.path_length_m(pickup_path)
         delivery_m = router.path_length_m(delivery_path)
@@ -106,6 +114,8 @@ def build_delivery_legs(
             rider_label=str(a.get("rider_name") or _rider_label(snapshot, rid)),
             order_label=str(a.get("order_id", order.spec_key)),
             spec_key=order.spec_key,
+            pickup=pickup,
+            dest=dest,
             waypoints=wps,
             pickup_path_length_m=pickup_m,
             duration_m=pickup_m + delivery_m,
@@ -137,7 +147,6 @@ def _rider_position_at_seconds(
     rider_id: int,
     t_sec: float,
 ) -> Tuple[LatLon, str, List[LatLon]]:
-    """Posición actual y trazo ya recorrido."""
     my_legs = [lg for lg in legs if lg.rider_id == rider_id]
     if not my_legs:
         return (0.0, 0.0), "idle", []
@@ -156,7 +165,7 @@ def _rider_position_at_seconds(
         acc += leg.duration_m
         trail.extend(leg.waypoints)
     last = my_legs[-1]
-    return last.waypoints[-1], "done", trail
+    return last.dest, "done", trail
 
 
 def _global_duration(legs: List[DeliveryLeg]) -> float:
@@ -168,6 +177,36 @@ def _global_duration(legs: List[DeliveryLeg]) -> float:
     return max(by_rider.values()) or 1.0
 
 
+def _route_plan_traces(
+    legs: List[DeliveryLeg],
+    rider_ids: List[int],
+) -> List[go.Scattermapbox]:
+    """Rutas planificadas (Geoapify) como líneas tenues de referencia."""
+    traces: List[go.Scattermapbox] = []
+    for j, rid in enumerate(rider_ids):
+        color = rider_color(j)
+        for leg in legs:
+            if leg.rider_id != rid or len(leg.waypoints) < 2:
+                continue
+            traces.append(
+                go.Scattermapbox(
+                    lat=[p[0] for p in leg.waypoints],
+                    lon=[p[1] for p in leg.waypoints],
+                    mode="lines",
+                    name=f"Ruta {leg.order_label}",
+                    legendgroup="rutas",
+                    showlegend=False,
+                    line=dict(width=2, color=color),
+                    opacity=COLOR_ROUTE_OPACITY,
+                    hovertext=[
+                        f"Pedido {leg.order_label} · repartidor {leg.rider_label} · por calle (Geoapify)"
+                    ],
+                    hoverinfo="text",
+                )
+            )
+    return traces
+
+
 def _rider_traces_at_time(
     legs: List[DeliveryLeg],
     rider_ids: List[int],
@@ -175,20 +214,25 @@ def _rider_traces_at_time(
 ) -> List[go.Scattermapbox]:
     traces: List[go.Scattermapbox] = []
     for j, rid in enumerate(rider_ids):
-        color = RIDER_COLORS[j % len(RIDER_COLORS)]
+        color = rider_color(j)
         pos, phase, trail = _rider_position_at_seconds(legs, rid, t_sec)
         if pos == (0.0, 0.0):
             continue
         label = next((lg.rider_label for lg in legs if lg.rider_id == rid), f"R{rid}")
-        status = {"pickup": "Yendo al comercio", "delivery": "Entregando", "done": "Entregado"}.get(phase, "")
+        status = {
+            "pickup": "Yendo al comercio",
+            "delivery": "Entregando al cliente",
+            "done": "Entregado",
+            "idle": "Disponible",
+        }.get(phase, "")
         if len(trail) >= 2:
             traces.append(
                 go.Scattermapbox(
                     lat=[p[0] for p in trail],
                     lon=[p[1] for p in trail],
                     mode="lines",
-                    line=dict(width=3, color=color),
-                    opacity=0.85,
+                    line=dict(width=4, color=color),
+                    opacity=0.9,
                     showlegend=False,
                     hoverinfo="skip",
                 )
@@ -198,38 +242,17 @@ def _rider_traces_at_time(
                 lat=[pos[0]],
                 lon=[pos[1]],
                 mode="markers+text",
-                name=label,
-                marker=dict(size=16, color=color),
-                text=["🏍"],
+                name=f"Repartidor {label}",
+                legendgroup=f"rider_{rid}",
+                marker=dict(size=18, color=color, opacity=0.95),
+                text=["🛵"],
                 textposition="top center",
-                textfont=dict(size=18),
-                hovertext=[f"Moto {label} — {status}"],
+                textfont=dict(size=16),
+                hovertext=[f"Repartidor {label} — {status}"],
                 hoverinfo="text",
             )
         )
     return traces
-
-
-def _build_static_final_map(
-    snapshot: ScenarioSnapshot,
-    result: StrategyResult,
-    legs: List[DeliveryLeg],
-    rider_ids: List[int],
-    duration: float,
-    static: List[go.Scattermapbox],
-    map_view: Dict[str, Any],
-) -> Tuple[go.Figure, str]:
-    data = list(static) + _rider_traces_at_time(legs, rider_ids, duration)
-    fig = go.Figure(data=data)
-    fig.update_layout(
-        title=dict(text=f"{strategy_heading(result.strategy)} — rutas finales", x=0.5, xanchor="center"),
-        mapbox=dict(style=MAPBOX_STYLE, **map_view),
-        margin=dict(l=0, r=0, t=48, b=0),
-        height=680,
-        showlegend=True,
-        legend=dict(orientation="h", yanchor="top", y=1.02, x=0.5, xanchor="center"),
-    )
-    return fig, ""
 
 
 def _static_map_traces(
@@ -245,7 +268,7 @@ def _static_map_traces(
     for o in snapshot.orders:
         pickup_lats.append(o.pickup_lat)
         pickup_lons.append(o.pickup_lon)
-        pickup_txt.append(f"🏪 Retiro · {o.spec_key}")
+        pickup_txt.append(f"🏪 Retiro · pedido {o.spec_key}")
         if o.spec_key in assigned_spec_keys:
             dest_assigned_lats.append(o.dest_lat)
             dest_assigned_lons.append(o.dest_lon)
@@ -261,7 +284,8 @@ def _static_map_traces(
             lon=pickup_lons,
             mode="markers+text",
             name="Comercios (retiro)",
-            marker=dict(size=16, color="#e67e22"),
+            legendgroup="pickup",
+            marker=dict(size=17, color=COLOR_PICKUP, opacity=0.95),
             text=["🏪"] * len(pickup_lats),
             textposition="top center",
             textfont=dict(size=14),
@@ -275,8 +299,9 @@ def _static_map_traces(
                 lat=dest_assigned_lats,
                 lon=dest_assigned_lons,
                 mode="markers+text",
-                name="Clientes asignados",
-                marker=dict(size=15, color="#c0392b"),
+                name="Clientes (asignados)",
+                legendgroup="dest",
+                marker=dict(size=16, color=COLOR_DEST_ASSIGNED),
                 text=["📦"] * len(dest_assigned_lats),
                 textposition="bottom center",
                 textfont=dict(size=13),
@@ -291,7 +316,8 @@ def _static_map_traces(
                 lon=dest_pending_lons,
                 mode="markers+text",
                 name="Sin asignar",
-                marker=dict(size=13, color="#95a5a6"),
+                legendgroup="pending",
+                marker=dict(size=14, color=COLOR_DEST_PENDING),
                 text=["⏳"] * len(dest_pending_lats),
                 textposition="bottom center",
                 textfont=dict(size=12),
@@ -304,95 +330,64 @@ def _static_map_traces(
             lat=[snapshot.pool_center_lat],
             lon=[snapshot.pool_center_lon],
             mode="markers+text",
-            name="Centro pool",
-            marker=dict(size=12, color="#8e44ad"),
+            name="Centro del pool",
+            legendgroup="pool",
+            marker=dict(size=13, color=COLOR_POOL_CENTER),
             text=["🎯"],
             textposition="top center",
-            hovertext=["Centro del pool"],
+            hovertext=["Centro operativo del pool"],
             hoverinfo="text",
         )
     )
     return traces
 
 
-def build_plotly_delivery_map(
-    snapshot: ScenarioSnapshot,
-    result: StrategyResult,
-    map_view: Optional[Dict[str, Any]] = None,
+def _figure_layout(
+    title: str,
+    map_view: Dict[str, Any],
     *,
-    n_frames: int = 48,
+    height: int = 620,
+    show_play: bool = False,
+    frames: Optional[List[go.Frame]] = None,
     frame_ms: int = 90,
-    router: Optional[RouteProvider] = None,
-) -> Tuple[Optional[go.Figure], str]:
-    """Mapa OSM interactivo con botón Play; misma escala para todas las estrategias."""
-    if result.error:
-        return None, result.error
-    legs = build_delivery_legs(snapshot, result, router=router)
-    if not legs:
-        return None, "No hay asignaciones para animar."
-
-    map_view = map_view or shared_map_view(snapshot)
-    rider_ids = sorted({lg.rider_id for lg in legs})
-    duration = _global_duration(legs)
-    assigned_keys = {lg.spec_key for lg in legs}
-    static = _static_map_traces(snapshot, assigned_keys)
-
-    if n_frames <= 1:
-        return _build_static_final_map(snapshot, result, legs, rider_ids, duration, static, map_view)
-
-    frames: List[go.Frame] = []
-    for i in range(n_frames):
-        if n_frames == 1:
-            t_sec = duration
-        else:
-            t_sec = (i / max(n_frames - 1, 1)) * duration
-        frame_data = list(static) + _rider_traces_at_time(legs, rider_ids, t_sec)
-        frames.append(go.Frame(data=frame_data, name=str(i)))
-
-    first_t = 0.0
-    initial_riders: List[go.Scattermapbox] = []
-    for j, rid in enumerate(rider_ids):
-        color = RIDER_COLORS[j % len(RIDER_COLORS)]
-        pos, phase, trail = _rider_position_at_seconds(legs, rid, first_t)
-        label = next((lg.rider_label for lg in legs if lg.rider_id == rid), f"R{rid}")
-        initial_riders.append(
-            go.Scattermapbox(
-                lat=[pos[0]],
-                lon=[pos[1]],
-                mode="markers+text",
-                name=label,
-                marker=dict(size=16, color=color),
-                text=[f"🏍 {label}"],
-                textposition="top center",
-                hoverinfo="text",
-            )
-        )
-
-    fig = go.Figure(data=static + initial_riders, frames=frames)
-    fig.update_layout(
-        title=dict(text=strategy_heading(result.strategy), x=0.5, xanchor="center"),
-        mapbox=dict(style=MAPBOX_STYLE, **map_view),
-        margin=dict(l=0, r=0, t=56, b=0),
-        height=680,
+) -> Dict[str, Any]:
+    layout: Dict[str, Any] = dict(
+        title=dict(text=title, x=0.5, xanchor="center", font=dict(size=14)),
+        mapbox=mapbox_layout(map_view),
+        margin=dict(l=0, r=0, t=52, b=36),
+        height=height,
+        font=plotly_font(),
         showlegend=True,
-        legend=dict(orientation="h", yanchor="top", y=1.02, x=0.5, xanchor="center", font=dict(size=11)),
+        legend=dict(
+            orientation="h",
+            yanchor="bottom",
+            y=1.01,
+            x=0.5,
+            xanchor="center",
+            font=dict(size=10),
+            bgcolor="rgba(248,250,252,0.92)",
+            bordercolor="#e2e8f0",
+            borderwidth=1,
+        ),
         annotations=[
             dict(
-                text="🏍 moto · 🏪 retiro · 📦 entrega · ⏳ pendiente",
+                text="🛵 repartidor · 🏪 retiro · 📦 entrega · ⏳ pendiente · línea tenue = ruta por calle",
                 showarrow=False,
                 x=0.5,
-                y=-0.06,
+                y=-0.04,
                 xref="paper",
                 yref="paper",
-                font=dict(size=11, color="#555"),
+                font=dict(size=10, color="#64748b"),
             )
         ],
-        updatemenus=[
+    )
+    if show_play and frames:
+        layout["updatemenus"] = [
             {
                 "type": "buttons",
                 "showactive": False,
-                "x": 0.12,
-                "y": 1.02,
+                "x": 0.02,
+                "y": 1.08,
                 "buttons": [
                     {
                         "label": "▶ Reproducir",
@@ -406,15 +401,21 @@ def build_plotly_delivery_map(
                             },
                         ],
                     },
+                    {
+                        "label": "⏸ Pausa",
+                        "method": "animate",
+                        "args": [[str(len(frames) - 1)], {"frame": {"duration": 0}, "mode": "immediate"}],
+                    },
                 ],
             }
-        ],
-        sliders=[
+        ]
+        layout["sliders"] = [
             {
                 "active": 0,
-                "x": 0.12,
-                "len": 0.85,
+                "x": 0.08,
+                "len": 0.88,
                 "y": -0.02,
+                "currentvalue": {"prefix": "Progreso: ", "visible": False},
                 "steps": [
                     {
                         "args": [[f.name], {"frame": {"duration": 0, "redraw": True}, "mode": "immediate"}],
@@ -424,7 +425,72 @@ def build_plotly_delivery_map(
                     for f in frames
                 ],
             }
-        ],
+        ]
+    return layout
+
+
+def _build_static_final_map(
+    snapshot: ScenarioSnapshot,
+    result: StrategyResult,
+    legs: List[DeliveryLeg],
+    rider_ids: List[int],
+    duration: float,
+    static: List[go.Scattermapbox],
+    route_traces: List[go.Scattermapbox],
+    map_view: Dict[str, Any],
+) -> Tuple[go.Figure, str]:
+    data = route_traces + static + _rider_traces_at_time(legs, rider_ids, duration)
+    fig = go.Figure(data=data)
+    fig.update_layout(
+        **_figure_layout(f"{strategy_heading(result.strategy)} — rutas finales", map_view)
+    )
+    return fig, ""
+
+
+def build_plotly_delivery_map(
+    snapshot: ScenarioSnapshot,
+    result: StrategyResult,
+    map_view: Optional[Dict[str, Any]] = None,
+    *,
+    n_frames: int = 48,
+    frame_ms: int = 90,
+    router: Optional[RouteProvider] = None,
+) -> Tuple[Optional[go.Figure], str]:
+    """Mapa OSM interactivo; misma escala para todas las estrategias."""
+    if result.error:
+        return None, result.error
+    legs = build_delivery_legs(snapshot, result, router=router)
+    if not legs:
+        return None, "No hay asignaciones para animar."
+
+    map_view = map_view or shared_map_view(snapshot)
+    rider_ids = sorted({lg.rider_id for lg in legs})
+    duration = _global_duration(legs)
+    assigned_keys = {lg.spec_key for lg in legs}
+    static = _static_map_traces(snapshot, assigned_keys)
+    route_traces = _route_plan_traces(legs, rider_ids)
+
+    if n_frames <= 1:
+        return _build_static_final_map(
+            snapshot, result, legs, rider_ids, duration, static, route_traces, map_view
+        )
+
+    frames: List[go.Frame] = []
+    for i in range(n_frames):
+        t_sec = (i / max(n_frames - 1, 1)) * duration
+        frame_data = route_traces + static + _rider_traces_at_time(legs, rider_ids, t_sec)
+        frames.append(go.Frame(data=frame_data, name=str(i)))
+
+    initial = route_traces + static + _rider_traces_at_time(legs, rider_ids, 0.0)
+    fig = go.Figure(data=initial, frames=frames)
+    fig.update_layout(
+        **_figure_layout(
+            strategy_heading(result.strategy),
+            map_view,
+            show_play=True,
+            frames=frames,
+            frame_ms=frame_ms,
+        )
     )
     return fig, ""
 

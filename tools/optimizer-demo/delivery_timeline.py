@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-from geo_utils import distance_meters
+from geo_utils import distance_meters, path_from
 from metrics import StrategyResult
 from geoapify_routing import RouteProvider
 from snapshot import ScenarioSnapshot
@@ -38,6 +38,8 @@ class TimelineLeg:
     spec_key: str
     rider_id: int
     rider_label: str
+    pickup: LatLon
+    dest: LatLon
     pickup_path: List[LatLon]
     delivery_path: List[LatLon]
     start_sec: float
@@ -140,8 +142,8 @@ def build_delivery_timeline(
             start_pos = rider_cursor.get(rid, rider_starts.get(rid, (0.0, 0.0)))
             pickup = (order.pickup_lat, order.pickup_lon)
             dest = (order.dest_lat, order.dest_lon)
-            pickup_path = router.route(start_pos, pickup)
-            delivery_path = router.route(pickup, dest)
+            pickup_path = path_from(start_pos, pickup, router.route(start_pos, pickup))
+            delivery_path = path_from(pickup, dest, router.route(pickup, dest))
             pickup_m = router.path_length_m(pickup_path)
             delivery_m = router.path_length_m(delivery_path)
             label = str(a.get("rider_name") or _rider_label(snapshot, rid))
@@ -150,6 +152,8 @@ def build_delivery_timeline(
                     spec_key=order.spec_key,
                     rider_id=rid,
                     rider_label=label,
+                    pickup=pickup,
+                    dest=dest,
                     pickup_path=pickup_path,
                     delivery_path=delivery_path,
                     start_sec=0.0,
@@ -181,6 +185,8 @@ def build_delivery_timeline(
                     spec_key=lg.spec_key,
                     rider_id=lg.rider_id,
                     rider_label=lg.rider_label,
+                    pickup=lg.pickup,
+                    dest=lg.dest,
                     pickup_path=lg.pickup_path,
                     delivery_path=lg.delivery_path,
                     start_sec=leg_start,
@@ -201,6 +207,7 @@ def build_delivery_timeline(
     else:
         final_duration = max(MIN_GIF_DURATION_SEC, computed_duration)
     final_duration = min(final_duration, MAX_GIF_DURATION_SEC)
+    final_duration = max(final_duration, computed_duration)
 
     bounds = _compute_bounds(snapshot, legs)
     return DeliveryTimeline(
@@ -365,28 +372,28 @@ def rider_visual_at(
             ps = leg.pickup_stop_sec
             dt = leg.delivery_travel_sec
             if elapsed <= pt:
-                p = elapsed / pt if pt > 0 else 1.0
+                p = elapsed / pt if pt > 0 else 0.0
                 seg = path_prefix(leg.pickup_path, p)
                 if len(seg) >= 2:
                     lines.append(seg)
                 pos = seg[-1] if seg else start
                 return RiderVisual(pos, lines, "pickup")
             if elapsed <= pt + ps:
-                pos = leg.pickup_path[-1]
+                pos = leg.pickup
                 if len(leg.pickup_path) >= 2:
                     lines.append(list(leg.pickup_path))
                 return RiderVisual(pos, lines, "at_pickup")
             rem = elapsed - pt - ps
             if rem <= dt:
-                p = rem / dt if dt > 0 else 1.0
+                p = rem / dt if dt > 0 else 0.0
                 if len(leg.pickup_path) >= 2:
                     lines.append(list(leg.pickup_path))
                 seg = path_prefix(leg.delivery_path, p)
                 if len(seg) >= 2:
                     lines.append(seg)
-                pos = seg[-1] if seg else leg.delivery_path[-1]
+                pos = seg[-1] if seg else leg.dest
                 return RiderVisual(pos, lines, "delivery")
-            pos = leg.delivery_path[-1]
+            pos = leg.dest
             if len(leg.pickup_path) >= 2:
                 lines.append(list(leg.pickup_path))
             if len(leg.delivery_path) >= 2:
@@ -397,7 +404,7 @@ def rider_visual_at(
         if len(leg.delivery_path) >= 2:
             lines.append(list(leg.delivery_path))
 
-    last = my_legs[-1].delivery_path[-1]
+    last = my_legs[-1].dest
     return RiderVisual(last, lines, "done")
 
 

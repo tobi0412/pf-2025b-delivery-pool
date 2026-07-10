@@ -19,10 +19,14 @@ dependencies = [
   "imageio>=2.34",
   "pyproj>=3.6",
   "xyzservices",
+  "plotly>=5.18",
+  "pandas>=2.0",
+  "streamlit>=1.57",
 ]
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
+ui = ["streamlit>=1.57", "plotly>=5.18", "pandas>=2.0"]
 
 [project.scripts]
 optimizer-demo = "optimizer_demo.cli:main"
@@ -56,6 +60,7 @@ py-modules = [
   "viz_gif",
   "viz_labels",
   "viz_maps",
+  "viz_theme",
 ]
 
 [tool.pytest.ini_options]

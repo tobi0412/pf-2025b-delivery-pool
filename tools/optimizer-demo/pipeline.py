@@ -14,6 +14,7 @@ from result_io import (
     summary_row,
     write_manifest,
     write_result_json,
+    write_snapshot_json,
     write_summary_json,
 )
 from scenario_builder import ScenarioDef
@@ -72,6 +73,7 @@ def run_demo_pipeline(
         "started_at": datetime.now(timezone.utc).isoformat(),
     }
     write_manifest(run_dir / "manifest.json", manifest)
+    write_snapshot_json(run_dir / "snapshot.json", snap)
 
     backend_runs = (
         ("local", "local", "local-matching"),
