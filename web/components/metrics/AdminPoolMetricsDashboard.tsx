@@ -233,195 +233,235 @@ export function AdminPoolMetricsDashboard({
             ) : null}
           </MetricsOverviewStrip>
 
-          <Tabs defaultValue="operations" className="space-y-4">
-            <TabsList className="grid h-auto w-full grid-cols-2 gap-1 bg-muted/40 p-1 sm:grid-cols-3 lg:grid-cols-5">
-              {TAB_ITEMS.map(({ value, label, icon: Icon }) => (
-                <TabsTrigger
-                  key={value}
-                  value={value}
-                  className="gap-1.5 data-[state=active]:shadow-sm"
-                >
-                  <Icon className="h-4 w-4 shrink-0" />
-                  <span className="truncate">{label}</span>
-                  <TabLoadingDot
-                    active={
-                      (value === "operations" && loadingOperations) ||
-                      (value === "capacity" && loadingCapacity) ||
-                      (value === "quality" && (loadingQuality || loadingEquity)) ||
-                      (value === "financial" && loadingFinancial) ||
-                      (value === "governance" && loadingGovernance)
-                    }
-                  />
-                </TabsTrigger>
-              ))}
-            </TabsList>
-
-            <TabsContent value="operations" className="mt-0 space-y-4">
-              {loadingOperations && !operations ? (
-                <TabLoadingSkeleton />
-              ) : operations ? (
-                <MetricsTabPanel
-                  title="Demanda y presión operativa"
-                  subtitle="Entregas por hora y cola de pedidos listos"
-                  icon={BarChart3}
-                >
-                  <MetricGrid cols="three">
-                    <MetricCard label="Backlog READY" value={operations.ready_backlog_count} icon={Timer} tone={operations.ready_backlog_count > 0 ? "warning" : "default"} />
-                    <MetricCard label={METRICS_PLANNING_WAIT.typicalLabel} value={formatMinutes(operations.planning_wait_p50_minutes)} icon={Clock} />
-                    <MetricCard label={METRICS_PLANNING_WAIT.slowLabel} value={formatMinutes(operations.planning_wait_p95_minutes)} icon={Clock} />
-                  </MetricGrid>
-                  <OrdersByHourChart data={operations.orders_by_hour} />
-                </MetricsTabPanel>
-              ) : null}
-            </TabsContent>
-
-            <TabsContent value="capacity" className="mt-0 space-y-4">
-              {loadingCapacity && !capacity ? (
-                <TabLoadingSkeleton />
-              ) : capacity ? (
-                <MetricsTabPanel
-                  title="Flota y turnos"
-                  subtitle="Cumplimiento de turnos y disponibilidad de repartidores"
-                  icon={Gauge}
-                >
-                  <MetricGrid cols="auto">
-                    <QuotaBar
-                      label="Turnos cumplidos"
-                      current={capacity.shift_completed_count}
-                      max={capacity.shift_reserved_count || null}
-                    />
-                    <MetricCard label="No-shows" value={capacity.shift_no_show_count} icon={Ban} tone={capacity.shift_no_show_count > 0 ? "warning" : "default"} />
-                    <MetricCard label="Cumplimiento" value={formatPct(capacity.shift_completion_rate)} icon={TrendingUp} />
-                    <MetricCard label="Entregas / moto" value={capacity.orders_per_active_rider?.toFixed(1) ?? "—"} icon={Package} />
-                    <MetricCard label="Motos activas" value={capacity.riders_active_count} icon={Users} />
-                    <MetricCard label="En turno ahora" value={capacity.riders_on_shift_now} icon={Users} />
-                    <MetricCard label="Bloqueados" value={capacity.riders_cash_blocked_count} icon={Ban} tone={capacity.riders_cash_blocked_count > 0 ? "warning" : "default"} />
-                  </MetricGrid>
-                </MetricsTabPanel>
-              ) : null}
-            </TabsContent>
-
-            <TabsContent value="quality" className="mt-0 space-y-4">
-              {loadingQuality && !quality ? (
-                <TabLoadingSkeleton />
-              ) : quality ? (
-                <>
-                  <MetricsTabPanel
-                    title="Calidad por comercio"
-                    subtitle="Entregas, tiempos e incidentes por socio"
-                    icon={Building2}
-                  >
-                    <QualityTable rows={quality.businesses} />
-                  </MetricsTabPanel>
-                  {loadingEquity && !equity ? (
-                    <TabLoadingSkeleton />
-                  ) : equity ? (
-                    <MetricsTabPanel
-                      title="Equidad de uso"
-                      subtitle="Participación en entregas y costo por comercio"
-                      icon={Scale}
-                      actions={
-                        equity.top_business_usage_share_pct != null ? (
-                          <Badge variant="secondary">
-                            Top: {formatPct(equity.top_business_usage_share_pct)}
-                          </Badge>
-                        ) : null
-                      }
-                    >
-                      <div className="grid gap-6 xl:grid-cols-2 xl:items-start">
-                        <BusinessShareBarChart
-                          data={equity.businesses.map((row) => ({
-                            name: row.business_name,
-                            value: row.delivered_count,
-                            sharePct: row.usage_share_pct,
-                          }))}
-                        />
-                        <EquityTable rows={equity.businesses} />
-                      </div>
-                    </MetricsTabPanel>
-                  ) : null}
-                </>
-              ) : null}
-            </TabsContent>
-
-            <TabsContent value="financial" className="mt-0 space-y-4">
-              {loadingFinancial && !financial ? (
-                <TabLoadingSkeleton />
-              ) : financial ? (
-                <>
-                  <MetricsTabPanel
-                    title="Resumen financiero"
-                    subtitle="Honorarios, penalizaciones y efectivo del pool"
-                    icon={Wallet}
-                    actions={
-                      <Button variant="outline" size="sm" asChild>
-                        <Link href="/liquidaciones">Liquidaciones</Link>
-                      </Button>
-                    }
-                  >
-                    <MetricGrid cols="six">
-                      <MetricCard label="Honorarios" value={formatMoney(financial.pool_total_cost)} icon={Wallet} />
-                      <MetricCard label="Penalizaciones" value={formatMoney(financial.penalties_total)} icon={Ban} />
-                      <MetricCard label="Efectivo cobrado" value={formatMoney(financial.cash_collected_total)} icon={Wallet} />
-                      <MetricCard label="Efectivo rendido" value={formatMoney(financial.cash_settled_total)} icon={Wallet} />
-                      <MetricCard label="Comp. pendiente" value={financial.pending_daily_compensation_cycles} icon={Clock} tone={financial.pending_daily_compensation_cycles > 0 ? "warning" : "default"} />
-                      <MetricCard label="Riders bloqueados" value={financial.riders_cash_blocked_count} icon={Ban} tone={financial.riders_cash_blocked_count > 0 ? "warning" : "default"} />
-                    </MetricGrid>
-                    {financial.cash_collected_total !== financial.cash_settled_total ? (
-                      <MetricsCallout>
-                        Diferencia cobrado vs rendido:{" "}
-                        {formatMoney(financial.cash_collected_total - financial.cash_settled_total)}. Revisá
-                        rendiciones en liquidaciones.
-                      </MetricsCallout>
-                    ) : null}
-                  </MetricsTabPanel>
-                  <MetricsTabPanel title="Costo por comercio" subtitle="Distribución de honorarios" icon={Scale}>
-                    <EquityTable rows={financial.business_balances} hideShare />
-                  </MetricsTabPanel>
-                </>
-              ) : null}
-            </TabsContent>
-
-            <TabsContent value="governance" className="mt-0 space-y-4">
-              {loadingGovernance && !governance ? (
-                <TabLoadingSkeleton />
-              ) : governance ? (
-                <MetricsTabPanel
-                  title="Gobierno del pool"
-                  subtitle="Membresía, solicitudes y radio operativo"
-                  icon={Shield}
-                  actions={
-                    poolId ? (
-                      <Button variant="outline" size="sm" asChild>
-                        <Link href={`/pools/${poolId}/admin`}>Configuración</Link>
-                      </Button>
-                    ) : null
-                  }
-                >
-                  <MetricGrid cols="four">
-                    <QuotaBar label="Comercios" current={governance.businesses_count} max={governance.max_businesses} />
-                    <QuotaBar label="Repartidores" current={governance.riders_count} max={governance.max_riders} />
-                    <MetricCard label="Solic. pendientes" value={governance.join_requests_pending} icon={Shield} tone={governance.join_requests_pending > 0 ? "warning" : "default"} />
-                    <MetricCard label="Fuera del radio" value={governance.orders_outside_radius_count} icon={MapPin} tone={governance.orders_outside_radius_count > 0 ? "warning" : "default"} />
-                  </MetricGrid>
-                  <MetricsSubheading>Solicitudes de ingreso</MetricsSubheading>
-                  <MetricGrid cols="three">
-                    <MetricCard label="Aceptadas" value={governance.join_requests_accepted} icon={Shield} />
-                    <MetricCard label="Rechazadas" value={governance.join_requests_rejected} icon={Ban} />
-                    <MetricCard label="Expulsiones fraude" value={governance.pool_removals_fraud} icon={Ban} />
-                  </MetricGrid>
-                  <div className="flex flex-wrap gap-2">
-                    <Button variant="outline" size="sm" asChild>
-                      <Link href="/pools?tab=solicitudes">Gestionar solicitudes</Link>
-                    </Button>
-                  </div>
-                </MetricsTabPanel>
-              ) : null}
-            </TabsContent>
-          </Tabs>
+          <AdminMetricsTabs
+            poolId={poolId}
+            operations={operations}
+            capacity={capacity}
+            quality={quality}
+            equity={equity}
+            financial={financial}
+            governance={governance}
+            loadingOperations={loadingOperations}
+            loadingCapacity={loadingCapacity}
+            loadingQuality={loadingQuality}
+            loadingEquity={loadingEquity}
+            loadingFinancial={loadingFinancial}
+            loadingGovernance={loadingGovernance}
+          />
         </>
       )}
     </div>
+  )
+}
+
+function AdminMetricsTabs({
+  poolId,
+  operations,
+  capacity,
+  quality,
+  equity,
+  financial,
+  governance,
+  loadingOperations,
+  loadingCapacity,
+  loadingQuality,
+  loadingEquity,
+  loadingFinancial,
+  loadingGovernance,
+}: Pick<
+  Props,
+  | "operations"
+  | "capacity"
+  | "quality"
+  | "equity"
+  | "financial"
+  | "governance"
+  | "loadingOperations"
+  | "loadingCapacity"
+  | "loadingQuality"
+  | "loadingEquity"
+  | "loadingFinancial"
+  | "loadingGovernance"
+> & { poolId: number }) {
+  return (
+    <Tabs defaultValue="operations" className="space-y-4">
+      <TabsList className="grid h-auto w-full grid-cols-2 gap-1 bg-muted/40 p-1 sm:grid-cols-3 lg:grid-cols-5">
+        {TAB_ITEMS.map(({ value, label, icon: Icon }) => (
+          <TabsTrigger key={value} value={value} className="gap-1.5 data-[state=active]:shadow-sm">
+            <Icon className="h-4 w-4 shrink-0" />
+            <span className="truncate">{label}</span>
+            <TabLoadingDot
+              active={
+                (value === "operations" && loadingOperations) ||
+                (value === "capacity" && loadingCapacity) ||
+                (value === "quality" && (loadingQuality || loadingEquity)) ||
+                (value === "financial" && loadingFinancial) ||
+                (value === "governance" && loadingGovernance)
+              }
+            />
+          </TabsTrigger>
+        ))}
+      </TabsList>
+
+      <TabsContent value="operations" className="mt-0 space-y-4">
+        {loadingOperations && !operations ? (
+          <TabLoadingSkeleton />
+        ) : operations ? (
+          <MetricsTabPanel
+            title="Demanda y presión operativa"
+            subtitle="Entregas por hora y cola de pedidos listos"
+            icon={BarChart3}
+          >
+            <MetricGrid cols="three">
+              <MetricCard
+                label="Backlog READY"
+                value={operations.ready_backlog_count}
+                icon={Timer}
+                tone={operations.ready_backlog_count > 0 ? "warning" : "default"}
+              />
+              <MetricCard
+                label={METRICS_PLANNING_WAIT.typicalLabel}
+                value={formatMinutes(operations.planning_wait_p50_minutes)}
+                icon={Clock}
+              />
+              <MetricCard
+                label={METRICS_PLANNING_WAIT.slowLabel}
+                value={formatMinutes(operations.planning_wait_p95_minutes)}
+                icon={Clock}
+              />
+            </MetricGrid>
+            <OrdersByHourChart data={operations.orders_by_hour} />
+          </MetricsTabPanel>
+        ) : null}
+      </TabsContent>
+
+      <TabsContent value="capacity" className="mt-0 space-y-4">
+        {loadingCapacity && !capacity ? (
+          <TabLoadingSkeleton />
+        ) : capacity ? (
+          <MetricsTabPanel title="Flota y turnos" subtitle="Cumplimiento de turnos y disponibilidad de repartidores" icon={Gauge}>
+            <MetricGrid cols="auto">
+              <QuotaBar label="Turnos cumplidos" current={capacity.shift_completed_count} max={capacity.shift_reserved_count || null} />
+              <MetricCard label="No-shows" value={capacity.shift_no_show_count} icon={Ban} tone={capacity.shift_no_show_count > 0 ? "warning" : "default"} />
+              <MetricCard label="Cumplimiento" value={formatPct(capacity.shift_completion_rate)} icon={TrendingUp} />
+              <MetricCard label="Entregas / moto" value={capacity.orders_per_active_rider?.toFixed(1) ?? "-"} icon={Package} />
+              <MetricCard label="Motos activas" value={capacity.riders_active_count} icon={Users} />
+              <MetricCard label="En turno ahora" value={capacity.riders_on_shift_now} icon={Users} />
+              <MetricCard label="Bloqueados" value={capacity.riders_cash_blocked_count} icon={Ban} tone={capacity.riders_cash_blocked_count > 0 ? "warning" : "default"} />
+            </MetricGrid>
+          </MetricsTabPanel>
+        ) : null}
+      </TabsContent>
+
+      <TabsContent value="quality" className="mt-0 space-y-4">
+        {loadingQuality && !quality ? (
+          <TabLoadingSkeleton />
+        ) : quality ? (
+          <>
+            <MetricsTabPanel title="Calidad por comercio" subtitle="Entregas, tiempos e incidentes por socio" icon={Building2}>
+              <QualityTable rows={quality.businesses} />
+            </MetricsTabPanel>
+            {loadingEquity && !equity ? (
+              <TabLoadingSkeleton />
+            ) : equity ? (
+              <MetricsTabPanel
+                title="Equidad de uso"
+                subtitle="Participación en entregas y costo por comercio"
+                icon={Scale}
+                actions={
+                  equity.top_business_usage_share_pct != null ? (
+                    <Badge variant="secondary">Top: {formatPct(equity.top_business_usage_share_pct)}</Badge>
+                  ) : null
+                }
+              >
+                <div className="grid gap-6 xl:grid-cols-2 xl:items-start">
+                  <BusinessShareBarChart
+                    data={equity.businesses.map((row) => ({
+                      name: row.business_name,
+                      value: row.delivered_count,
+                      sharePct: row.usage_share_pct,
+                    }))}
+                  />
+                  <EquityTable rows={equity.businesses} />
+                </div>
+              </MetricsTabPanel>
+            ) : null}
+          </>
+        ) : null}
+      </TabsContent>
+
+      <TabsContent value="financial" className="mt-0 space-y-4">
+        {loadingFinancial && !financial ? (
+          <TabLoadingSkeleton />
+        ) : financial ? (
+          <>
+            <MetricsTabPanel
+              title="Resumen financiero"
+              subtitle="Honorarios, penalizaciones y efectivo del pool"
+              icon={Wallet}
+              actions={
+                <Button variant="outline" size="sm" asChild>
+                  <Link href="/liquidaciones">Liquidaciones</Link>
+                </Button>
+              }
+            >
+              <MetricGrid cols="six">
+                <MetricCard label="Honorarios" value={formatMoney(financial.pool_total_cost)} icon={Wallet} />
+                <MetricCard label="Penalizaciones" value={formatMoney(financial.penalties_total)} icon={Ban} />
+                <MetricCard label="Efectivo cobrado" value={formatMoney(financial.cash_collected_total)} icon={Wallet} />
+                <MetricCard label="Efectivo rendido" value={formatMoney(financial.cash_settled_total)} icon={Wallet} />
+                <MetricCard label="Comp. pendiente" value={financial.pending_daily_compensation_cycles} icon={Clock} tone={financial.pending_daily_compensation_cycles > 0 ? "warning" : "default"} />
+                <MetricCard label="Riders bloqueados" value={financial.riders_cash_blocked_count} icon={Ban} tone={financial.riders_cash_blocked_count > 0 ? "warning" : "default"} />
+              </MetricGrid>
+              {financial.cash_collected_total !== financial.cash_settled_total ? (
+                <MetricsCallout>
+                  Diferencia cobrado vs rendido: {formatMoney(financial.cash_collected_total - financial.cash_settled_total)}. Revisá
+                  rendiciones en liquidaciones.
+                </MetricsCallout>
+              ) : null}
+            </MetricsTabPanel>
+            <MetricsTabPanel title="Costo por comercio" subtitle="Distribución de honorarios" icon={Scale}>
+              <EquityTable rows={financial.business_balances} hideShare />
+            </MetricsTabPanel>
+          </>
+        ) : null}
+      </TabsContent>
+
+      <TabsContent value="governance" className="mt-0 space-y-4">
+        {loadingGovernance && !governance ? (
+          <TabLoadingSkeleton />
+        ) : governance ? (
+          <MetricsTabPanel
+            title="Gobierno del pool"
+            subtitle="Membresía, solicitudes y radio operativo"
+            icon={Shield}
+            actions={
+              <Button variant="outline" size="sm" asChild>
+                <Link href={`/pools/${poolId}/admin`}>Configuración</Link>
+              </Button>
+            }
+          >
+            <MetricGrid cols="four">
+              <QuotaBar label="Comercios" current={governance.businesses_count} max={governance.max_businesses} />
+              <QuotaBar label="Repartidores" current={governance.riders_count} max={governance.max_riders} />
+              <MetricCard label="Solic. pendientes" value={governance.join_requests_pending} icon={Shield} tone={governance.join_requests_pending > 0 ? "warning" : "default"} />
+              <MetricCard label="Fuera del radio" value={governance.orders_outside_radius_count} icon={MapPin} tone={governance.orders_outside_radius_count > 0 ? "warning" : "default"} />
+            </MetricGrid>
+            <MetricsSubheading>Solicitudes de ingreso</MetricsSubheading>
+            <MetricGrid cols="three">
+              <MetricCard label="Aceptadas" value={governance.join_requests_accepted} icon={Shield} />
+              <MetricCard label="Rechazadas" value={governance.join_requests_rejected} icon={Ban} />
+              <MetricCard label="Expulsiones fraude" value={governance.pool_removals_fraud} icon={Ban} />
+            </MetricGrid>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" size="sm" asChild>
+                <Link href="/pools?tab=solicitudes">Gestionar solicitudes</Link>
+              </Button>
+            </div>
+          </MetricsTabPanel>
+        ) : null}
+      </TabsContent>
+    </Tabs>
   )
 }
 

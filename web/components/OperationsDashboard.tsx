@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useEffectEvent, useReducer } from "react"
 import { ChevronDown, ChevronUp, Map as MapIcon, Package, Plus, RefreshCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
@@ -20,6 +20,12 @@ import {
 import type { ActiveOrder } from "@/lib/active-order"
 import { sortActiveOrders } from "@/lib/active-order"
 import { cn } from "@/lib/utils"
+import {
+  initialOperationsDashboardPlanningState,
+  initialOperationsDashboardUiState,
+  operationsDashboardPlanningReducer,
+  operationsDashboardUiReducer,
+} from "@/components/operations-dashboard-state"
 
 type OperationsDashboardProps = {
   orders: ActiveOrder[]
@@ -35,16 +41,6 @@ type OperationsDashboardProps = {
   onCreateOrder: () => void
   authApiFetch: (path: string, init?: RequestInit) => Promise<Response>
   onOrdersRefetch: () => Promise<void>
-}
-
-type PlanningDiagnostics = {
-  ready_orders: number
-  riders_in_pool: number
-  riders_on_shift: number
-  riders_eligible: number
-  riders_plannable: number
-  can_assign: boolean
-  hints: string[]
 }
 
 function MapPanel({
@@ -126,34 +122,32 @@ export function OperationsDashboard({
   authApiFetch,
   onOrdersRefetch,
 }: OperationsDashboardProps) {
-  const [mapOpen, setMapOpen] = useState(false)
-  const [addressFixOrder, setAddressFixOrder] = useState<ActiveOrder | null>(null)
-  const [planningDiagnostics, setPlanningDiagnostics] = useState<PlanningDiagnostics | null>(null)
-  const [planningDiagnosticsLoaded, setPlanningDiagnosticsLoaded] = useState(false)
-  const [planningRetrying, setPlanningRetrying] = useState(false)
+  const [ui, dispatchUi] = useReducer(operationsDashboardUiReducer, initialOperationsDashboardUiState)
+  const [planning, dispatchPlanning] = useReducer(
+    operationsDashboardPlanningReducer,
+    initialOperationsDashboardPlanningState,
+  )
   const sorted = sortActiveOrders(orders)
   const pendingCount = orders.filter((o) => o.status === "PENDING").length
   const readyCount = orders.filter((o) => o.status === "READY").length
 
   const loadPlanningDiagnostics = useCallback(async () => {
     if (poolId == null || readyCount === 0) {
-      setPlanningDiagnostics(null)
-      setPlanningDiagnosticsLoaded(false)
+      dispatchPlanning({ type: "reset" })
       return
     }
-    setPlanningDiagnosticsLoaded(false)
+    dispatchPlanning({ type: "load_start" })
     try {
       const res = await authApiFetch(`/api/pools/${poolId}/planning/diagnostics`)
       if (!res.ok) {
-        setPlanningDiagnostics(null)
+        dispatchPlanning({ type: "load_success", diagnostics: null })
         return
       }
-      const body = (await res.json()) as PlanningDiagnostics
-      setPlanningDiagnostics(body)
+      dispatchPlanning({ type: "load_success", diagnostics: await res.json() })
     } catch {
-      setPlanningDiagnostics(null)
+      dispatchPlanning({ type: "load_success", diagnostics: null })
     } finally {
-      setPlanningDiagnosticsLoaded(true)
+      dispatchPlanning({ type: "load_end" })
     }
   }, [authApiFetch, poolId, readyCount])
 
@@ -161,26 +155,30 @@ export function OperationsDashboard({
     void loadPlanningDiagnostics()
   }, [loadPlanningDiagnostics])
 
+  const pollForOrderUpdates = useEffectEvent(() => {
+    void onOrdersRefetch()
+    if (readyCount > 0) {
+      void loadPlanningDiagnostics()
+    }
+  })
+
   useEffect(() => {
     if (selectedBusinessId <= 0) return
     const timer = setInterval(() => {
-      void onOrdersRefetch()
-      if (readyCount > 0) {
-        void loadPlanningDiagnostics()
-      }
+      pollForOrderUpdates()
     }, 10_000)
     return () => clearInterval(timer)
-  }, [selectedBusinessId, readyCount, onOrdersRefetch, loadPlanningDiagnostics])
+  }, [selectedBusinessId])
 
   const handleRetryPlanning = async () => {
     if (poolId == null) return
-    setPlanningRetrying(true)
+    dispatchPlanning({ type: "set_retrying", retrying: true })
     try {
       await authApiFetch(`/api/pools/${poolId}/planning/run`, { method: "POST" })
       await onOrdersRefetch()
       await loadPlanningDiagnostics()
     } finally {
-      setPlanningRetrying(false)
+      dispatchPlanning({ type: "set_retrying", retrying: false })
     }
   }
 
@@ -224,7 +222,7 @@ export function OperationsDashboard({
               </div>
             ) : null}
 
-            {readyCount > 0 && planningDiagnostics ? (
+            {readyCount > 0 && planning.diagnostics ? (
               <div className="mx-5 mt-4 flex shrink-0 flex-col gap-3 rounded-xl border border-amber-300/50 bg-amber-50/80 px-4 py-3 dark:border-amber-500/30 dark:bg-amber-950/20 sm:mx-6">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 space-y-1">
@@ -234,14 +232,14 @@ export function OperationsDashboard({
                         : `${readyCount} pedidos listos esperando repartidor`}
                     </p>
                     <ul className="list-inside list-disc space-y-0.5 text-sm text-amber-900/90 dark:text-amber-100/90">
-                      {planningDiagnostics.hints.map((hint) => (
+                      {planning.diagnostics.hints.map((hint) => (
                         <li key={hint}>{hint}</li>
                       ))}
                     </ul>
                     <p className="text-xs text-amber-800/80 dark:text-amber-200/70">
-                      Repartidores en pool: {planningDiagnostics.riders_in_pool} · en turno:{" "}
-                      {planningDiagnostics.riders_on_shift} · con GPS:{" "}
-                      {planningDiagnostics.riders_plannable}
+                      Repartidores en pool: {planning.diagnostics.riders_in_pool} · en turno:{" "}
+                      {planning.diagnostics.riders_on_shift} · con GPS:{" "}
+                      {planning.diagnostics.riders_plannable}
                     </p>
                   </div>
                   <Button
@@ -249,11 +247,11 @@ export function OperationsDashboard({
                     size="sm"
                     variant="outline"
                     className="shrink-0 border-amber-400/60 bg-background/80 text-sm font-semibold"
-                    disabled={planningRetrying}
+                    disabled={planning.retrying}
                     onClick={() => void handleRetryPlanning()}
                   >
-                    <RefreshCw className={cn("mr-1.5 h-3.5 w-3.5", planningRetrying && "animate-spin")} />
-                    {planningRetrying ? "Asignando…" : "Reintentar asignación"}
+                    <RefreshCw className={cn("mr-1.5 h-3.5 w-3.5", planning.retrying && "animate-spin")} />
+                    {planning.retrying ? "Asignando…" : "Reintentar asignación"}
                   </Button>
                 </div>
               </div>
@@ -261,8 +259,8 @@ export function OperationsDashboard({
 
             {readyCount > 0 &&
             poolId != null &&
-            planningDiagnosticsLoaded &&
-            !planningDiagnostics ? (
+            planning.loaded &&
+            !planning.diagnostics ? (
               <div className="mx-5 mt-4 flex shrink-0 flex-col gap-3 rounded-xl border border-amber-300/50 bg-amber-50/80 px-4 py-3 dark:border-amber-500/30 dark:bg-amber-950/20 sm:mx-6">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 space-y-1">
@@ -281,17 +279,20 @@ export function OperationsDashboard({
                     size="sm"
                     variant="outline"
                     className="shrink-0 border-amber-400/60 bg-background/80 text-sm font-semibold"
-                    disabled={planningRetrying}
+                    disabled={planning.retrying}
                     onClick={() => void handleRetryPlanning()}
                   >
-                    <RefreshCw className={cn("mr-1.5 h-3.5 w-3.5", planningRetrying && "animate-spin")} />
-                    {planningRetrying ? "Asignando…" : "Reintentar asignación"}
+                    <RefreshCw className={cn("mr-1.5 h-3.5 w-3.5", planning.retrying && "animate-spin")} />
+                    {planning.retrying ? "Asignando…" : "Reintentar asignación"}
                   </Button>
                 </div>
               </div>
             ) : null}
 
-            <AddressFixAlertBanner orders={sorted} onCorrect={setAddressFixOrder} />
+            <AddressFixAlertBanner
+              orders={sorted}
+              onCorrect={(order) => dispatchUi({ type: "set_address_fix_order", order })}
+            />
 
             <div className="px-5 py-4 sm:px-6 sm:py-5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
               {selectedBusinessId <= 0 ? (
@@ -326,7 +327,7 @@ export function OperationsDashboard({
                   onCancelOrder={onCancelOrder}
                   authFetch={authApiFetch}
                   onOrdersRefetch={onOrdersRefetch}
-                  onOpenAddressFix={setAddressFixOrder}
+                  onOpenAddressFix={(order) => dispatchUi({ type: "set_address_fix_order", order })}
                 />
               )}
             </div>
@@ -334,10 +335,10 @@ export function OperationsDashboard({
         </div>
 
         <div className="mt-3 shrink-0 lg:hidden">
-          <Collapsible open={mapOpen} onOpenChange={setMapOpen}>
+          <Collapsible open={ui.mapOpen} onOpenChange={(open) => dispatchUi({ type: "set_map_open", open })}>
             <CollapsibleTrigger asChild>
               <Button type="button" variant="outline" size="sm" className="w-full gap-2 font-semibold">
-                {mapOpen ? (
+                {ui.mapOpen ? (
                   <>
                     <ChevronUp className="h-4 w-4" />
                     Ocultar mapa
@@ -351,7 +352,7 @@ export function OperationsDashboard({
               </Button>
             </CollapsibleTrigger>
             <CollapsibleContent className="mt-3">
-              {mapOpen ? (
+              {ui.mapOpen ? (
                 <MapPanel
                   apiBaseUrl={apiBaseUrl}
                   selectedBusinessId={selectedBusinessId}
@@ -379,12 +380,12 @@ export function OperationsDashboard({
       </div>
     </div>
 
-    {addressFixOrder ? (
+    {ui.addressFixOrder ? (
       <CorrectOrderAddressDialog
-        order={addressFixOrder}
+        order={ui.addressFixOrder}
         open
         onOpenChange={(open) => {
-          if (!open) setAddressFixOrder(null)
+          if (!open) dispatchUi({ type: "set_address_fix_order", order: null })
         }}
         authFetch={authApiFetch}
         onUpdated={onOrdersRefetch}

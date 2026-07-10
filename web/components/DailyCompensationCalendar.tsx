@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
 import {
   Select,
@@ -62,14 +62,8 @@ export default function DailyCompensationCalendar({
     return monthStart(new Date())
   }, [cycles, selectedCycleId])
 
-  const [viewMonth, setViewMonth] = useState(initialMonth)
-
-  useEffect(() => {
-    const selected = cycles.find((c) => c.id === selectedCycleId)
-    if (selected) {
-      setViewMonth(monthStart(new Date(selected.period_start)))
-    }
-  }, [cycles, selectedCycleId])
+  const [viewMonthOverride, setViewMonthOverride] = useState<Date | null>(null)
+  const viewMonth = viewMonthOverride ?? initialMonth
 
   const monthOptions = useMemo(() => {
     const keys = new Set<string>()
@@ -107,16 +101,17 @@ export default function DailyCompensationCalendar({
   const currentMonthKey = monthKey(viewMonth)
 
   const shiftMonth = (delta: number) => {
-    setViewMonth(new Date(viewMonth.getFullYear(), viewMonth.getMonth() + delta, 1))
+    setViewMonthOverride(new Date(viewMonth.getFullYear(), viewMonth.getMonth() + delta, 1))
   }
 
   const goToToday = () => {
     const cycle = cycleByDay.get(today)
     if (cycle) {
+      setViewMonthOverride(monthStart(new Date(cycle.period_start)))
       onSelectCycle(cycle.id)
       return
     }
-    setViewMonth(monthStart(new Date()))
+    setViewMonthOverride(monthStart(new Date()))
   }
 
   return (
@@ -150,7 +145,7 @@ export default function DailyCompensationCalendar({
             value={currentMonthKey}
             onValueChange={(value) => {
               const [y, m] = value.split("-").map(Number)
-              setViewMonth(new Date(y, m - 1, 1))
+              setViewMonthOverride(new Date(y, m - 1, 1))
             }}
           >
             <SelectTrigger className="h-9 min-w-[10rem] border-0 bg-background/80 capitalize shadow-sm">
@@ -202,7 +197,11 @@ export default function DailyCompensationCalendar({
                 key={cell.key}
                 type="button"
                 disabled={!hasCycle}
-                onClick={() => cycle && onSelectCycle(cycle.id)}
+                onClick={() => {
+                  if (!cycle) return
+                  setViewMonthOverride(monthStart(new Date(cycle.period_start)))
+                  onSelectCycle(cycle.id)
+                }}
                 className={cn(
                   "relative flex aspect-square flex-col items-center justify-center rounded-lg text-sm font-semibold transition-all",
                   hasCycle && "cursor-pointer hover:-translate-y-0.5 hover:shadow-md",

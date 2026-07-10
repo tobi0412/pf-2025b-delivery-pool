@@ -1,5 +1,5 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderHook, waitFor } from '@testing-library/react'
-import { vi } from 'vitest'
 import { useCommerceAppShell } from '@/lib/use-commerce-app-shell'
 
 const push = vi.fn()
@@ -32,13 +32,13 @@ describe('useCommerceAppShell', () => {
     signOut.mockReset()
   })
 
-  it('redirige a login sin sesión', async () => {
+  it('no redirige desde el hook sin sesión', async () => {
     getSupabaseBrowserClient.mockReturnValue({ auth: { signOut } })
     getSupabaseSession.mockResolvedValue(null)
 
     renderHook(() => useCommerceAppShell())
 
-    await waitFor(() => expect(replace).toHaveBeenCalledWith('/login'))
+    await waitFor(() => expect(replace).not.toHaveBeenCalled())
   })
 
   it('carga comercios para cuenta business', async () => {

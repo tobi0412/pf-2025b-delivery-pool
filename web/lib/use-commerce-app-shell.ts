@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { getSupabaseBrowserClient, getSupabaseSession } from "@/lib/supabase/client"
 import { apiFetch } from "@/lib/api-client"
-import { isAdminAccount, isRiderAccount } from "@/lib/auth-roles"
+import { isAdminAccount } from "@/lib/auth-roles"
 
 const API_BASE =
   typeof window !== "undefined"
@@ -48,11 +48,7 @@ export function useCommerceAppShell() {
       }
       const session = await getSupabaseSession(sb)
       if (!session) {
-        router.replace("/login")
-        return
-      }
-      if (isRiderAccount(session.user)) {
-        router.replace("/")
+        setLoading(false)
         return
       }
       const admin = isAdminAccount(session.user)
@@ -78,7 +74,7 @@ export function useCommerceAppShell() {
       setLoading(false)
     }
     void run()
-  }, [authFetch, router])
+  }, [authFetch])
 
   return {
     loading,

@@ -1,11 +1,15 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useReducer } from "react"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Checkbox } from "@/components/ui/checkbox"
+import {
+  initialPoolDiscoveryConfigState,
+  poolDiscoveryConfigReducer,
+} from "@/components/pool-discovery-config-section-state"
 
 type PoolDetail = {
   open_for_requests: boolean | null
@@ -19,24 +23,22 @@ type Props = {
 }
 
 export default function PoolDiscoveryConfigSection({ poolId, authFetch }: Props) {
-  const [openForRequests, setOpenForRequests] = useState(true)
-  const [maxRiders, setMaxRiders] = useState("")
-  const [maxBusinesses, setMaxBusinesses] = useState("")
-  const [loading, setLoading] = useState(true)
-  const [saving, setSaving] = useState(false)
-  const [message, setMessage] = useState<string | null>(null)
+  const [state, dispatch] = useReducer(poolDiscoveryConfigReducer, initialPoolDiscoveryConfigState)
 
   const load = useCallback(async () => {
-    setLoading(true)
+    dispatch({ type: "load_start" })
     try {
       const res = await authFetch(`/api/pools/${poolId}`)
       if (!res.ok) return
       const p: PoolDetail = await res.json()
-      setOpenForRequests(p.open_for_requests !== false)
-      setMaxRiders(p.max_riders != null ? String(p.max_riders) : "")
-      setMaxBusinesses(p.max_businesses != null ? String(p.max_businesses) : "")
+      dispatch({
+        type: "load_success",
+        openForRequests: p.open_for_requests !== false,
+        maxRiders: p.max_riders != null ? String(p.max_riders) : "",
+        maxBusinesses: p.max_businesses != null ? String(p.max_businesses) : "",
+      })
     } finally {
-      setLoading(false)
+      dispatch({ type: "load_end" })
     }
   }, [authFetch, poolId])
 
@@ -45,14 +47,14 @@ export default function PoolDiscoveryConfigSection({ poolId, authFetch }: Props)
   }, [load])
 
   const save = async () => {
-    const ridersRaw = maxRiders.trim()
-    const businessesRaw = maxBusinesses.trim()
+    const ridersRaw = state.maxRiders.trim()
+    const businessesRaw = state.maxBusinesses.trim()
     let max_riders: number | null = null
     let max_businesses: number | null = null
     if (ridersRaw !== "") {
       const parsed = Number(ridersRaw)
       if (!Number.isFinite(parsed) || parsed <= 0 || !Number.isInteger(parsed)) {
-        setMessage("max_riders debe ser un entero positivo o vacío (sin límite).")
+        dispatch({ type: "save_end", message: "max_riders debe ser un entero positivo o vacío (sin límite)." })
         return
       }
       max_riders = parsed
@@ -60,19 +62,18 @@ export default function PoolDiscoveryConfigSection({ poolId, authFetch }: Props)
     if (businessesRaw !== "") {
       const parsed = Number(businessesRaw)
       if (!Number.isFinite(parsed) || parsed <= 0 || !Number.isInteger(parsed)) {
-        setMessage("max_businesses debe ser un entero positivo o vacío (sin límite).")
+        dispatch({ type: "save_end", message: "max_businesses debe ser un entero positivo o vacío (sin límite)." })
         return
       }
       max_businesses = parsed
     }
-    setSaving(true)
-    setMessage(null)
+    dispatch({ type: "save_start" })
     try {
       const res = await authFetch(`/api/pools/${poolId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          open_for_requests: openForRequests,
+          open_for_requests: state.openForRequests,
           max_riders,
           max_businesses,
         }),
@@ -81,16 +82,17 @@ export default function PoolDiscoveryConfigSection({ poolId, authFetch }: Props)
         const t = await res.text()
         throw new Error(t || `Error ${res.status}`)
       }
-      setMessage("Configuración de discovery guardada.")
+      dispatch({ type: "save_end", message: "Configuración de discovery guardada." })
       await load()
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "No se pudo guardar")
-    } finally {
-      setSaving(false)
+      dispatch({
+        type: "save_end",
+        message: e instanceof Error ? e.message : "No se pudo guardar",
+      })
     }
   }
 
-  if (loading) {
+  if (state.loading) {
     return (
       <Card className="p-4">
         <p className="text-sm text-muted-foreground">Cargando discovery…</p>
@@ -107,8 +109,8 @@ export default function PoolDiscoveryConfigSection({ poolId, authFetch }: Props)
       <div className="flex items-center gap-2">
         <Checkbox
           id="open-for-requests"
-          checked={openForRequests}
-          onCheckedChange={(v) => setOpenForRequests(v === true)}
+          checked={state.openForRequests}
+          onCheckedChange={(v) => dispatch({ type: "set_open_for_requests", openForRequests: v === true })}
         />
         <Label htmlFor="open-for-requests" className="text-sm">
           Aceptar solicitudes de ingreso
@@ -122,8 +124,8 @@ export default function PoolDiscoveryConfigSection({ poolId, authFetch }: Props)
             min={1}
             step={1}
             placeholder="Sin límite"
-            value={maxRiders}
-            onChange={(e) => setMaxRiders(e.target.value)}
+            value={state.maxRiders}
+            onChange={(e) => dispatch({ type: "set_max_riders", maxRiders: e.target.value })}
           />
         </div>
         <div className="space-y-1">
@@ -133,15 +135,15 @@ export default function PoolDiscoveryConfigSection({ poolId, authFetch }: Props)
             min={1}
             step={1}
             placeholder="Sin límite"
-            value={maxBusinesses}
-            onChange={(e) => setMaxBusinesses(e.target.value)}
+            value={state.maxBusinesses}
+            onChange={(e) => dispatch({ type: "set_max_businesses", maxBusinesses: e.target.value })}
           />
         </div>
       </div>
-      <Button type="button" size="sm" disabled={saving} onClick={() => void save()}>
-        {saving ? "Guardando…" : "Guardar"}
+      <Button type="button" size="sm" disabled={state.saving} onClick={() => void save()}>
+        {state.saving ? "Guardando…" : "Guardar"}
       </Button>
-      {message && <p className="text-sm text-muted-foreground">{message}</p>}
+      {state.message && <p className="text-sm text-muted-foreground">{state.message}</p>}
     </Card>
   )
 }

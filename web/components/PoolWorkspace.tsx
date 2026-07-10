@@ -151,6 +151,12 @@ type PoolWorkspaceProps = {
 
 const POOL_TABS = ["resumen", "turnos", "rendiciones", "solicitudes", "invitaciones"] as const
 
+function formatCash(actual: number | null | undefined, limit: number | null | undefined): string {
+  const a = actual ?? 0
+  const l = limit ?? 0
+  return `$${a.toLocaleString("es-AR")} / $${l.toLocaleString("es-AR")}`
+}
+
 export default function PoolWorkspace({
   poolId,
   roster,
@@ -210,12 +216,6 @@ export default function PoolWorkspace({
     mine.length > 0
 
   const leaveIsClosingPool = false
-
-  function formatCash(actual: number | null | undefined, limit: number | null | undefined): string {
-    const a = actual ?? 0
-    const l = limit ?? 0
-    return `$${a.toLocaleString("es-AR")} / $${l.toLocaleString("es-AR")}`
-  }
 
   return (
     <Card className={poolShellClass}>

@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState, Suspense } from "react"
+import { useCallback, useEffect, useMemo, useReducer, Suspense } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { GeoapifyContext } from "@geoapify/react-geocoder-autocomplete"
@@ -28,6 +28,14 @@ import PoolWorkspace, {
   type ShiftHistoryRow,
 } from "@/components/PoolWorkspace"
 import type { ShiftSlotRow } from "@/lib/pool-shift-slot-utils"
+import {
+  initialPoolsDataState,
+  initialPoolsUiState,
+  poolsDataReducer,
+  poolsUiReducer,
+  type BusinessRow,
+  type PoolRow,
+} from "./pools-page-state"
 
 const API_BASE =
   typeof window !== "undefined"
@@ -38,23 +46,18 @@ const API_BASE =
 
 const configuredSiteUrl = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "")
 const GEOAPIFY_API_KEY = process.env.NEXT_PUBLIC_GEOAPIFY_API_KEY || ""
+const ARGENTINA_DATE_FORMATTER = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/Argentina/Buenos_Aires",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+})
 
 function webInviteOrigin() {
   if (configuredSiteUrl) return configuredSiteUrl
   return typeof window !== "undefined" ? window.location.origin : ""
 }
 
-type BusinessRow = {
-  id: number
-  name: string
-  address: string
-  pool_id: number | null
-}
-
-type PoolRow = {
-  id: number
-  name: string
-}
 
 function formatKm(meters: number | null | undefined): string {
   if (meters == null) return "—"
@@ -63,14 +66,55 @@ function formatKm(meters: number | null | undefined): string {
 }
 
 function argentinaIsoDate(date: Date): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Argentina/Buenos_Aires",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(date)
+  const parts = ARGENTINA_DATE_FORMATTER.formatToParts(date)
   const byType = Object.fromEntries(parts.map((part) => [part.type, part.value]))
   return `${byType.year}-${byType.month}-${byType.day}`
+}
+
+function copyInviteLink(token: string) {
+  const url = `${webInviteOrigin()}/pools/join?token=${token}`
+  void navigator.clipboard.writeText(url)
+}
+
+function copyRiderInviteLink(poolId: number, token: string) {
+  const url = `${webInviteOrigin()}/rider/join?poolId=${poolId}&token=${encodeURIComponent(token)}`
+  void navigator.clipboard.writeText(url)
+}
+
+async function loadPoolMaps(
+  poolIds: number[],
+  authFetch: (path: string, init?: RequestInit) => Promise<Response>,
+  fromIso: string,
+  toIso: string,
+) {
+  const entries = await Promise.all(
+    poolIds.map(async (poolId) => {
+      const [rosterRes, slotsRes, bookingsRes, historyRes] = await Promise.all([
+        authFetch(`/api/pools/${poolId}/roster`),
+        authFetch(`/api/pools/${poolId}/shift-slots`),
+        authFetch(`/api/pools/${poolId}/shift-reservations`),
+        authFetch(`/api/pools/${poolId}/shift-history?from=${fromIso}&to=${toIso}`),
+      ])
+      return {
+        poolId,
+        roster: rosterRes.ok ? ((await rosterRes.json()) as PoolRosterApi) : undefined,
+        slots: slotsRes.ok ? ((await slotsRes.json()) as ShiftSlotRow[]) : undefined,
+        bookings: bookingsRes.ok ? ((await bookingsRes.json()) as ShiftReservationRow[]) : undefined,
+        history: historyRes.ok ? ((await historyRes.json()) as ShiftHistoryRow[]) : undefined,
+      }
+    }),
+  )
+  const rosters: Record<number, PoolRosterApi> = {}
+  const shiftSlots: Record<number, ShiftSlotRow[]> = {}
+  const shiftBookings: Record<number, ShiftReservationRow[]> = {}
+  const shiftHistory: Record<number, ShiftHistoryRow[]> = {}
+  for (const entry of entries) {
+    if (entry.roster) rosters[entry.poolId] = entry.roster
+    if (entry.slots) shiftSlots[entry.poolId] = entry.slots
+    if (entry.bookings) shiftBookings[entry.poolId] = entry.bookings
+    if (entry.history) shiftHistory[entry.poolId] = entry.history
+  }
+  return { rosters, shiftSlots, shiftBookings, shiftHistory }
 }
 
 export default function PoolsPage() {
@@ -91,36 +135,34 @@ function PoolsPageContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const initialTab = searchParams.get("tab") ?? undefined
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [userEmail, setUserEmail] = useState<string | null>(null)
-  const [isAdmin, setIsAdmin] = useState(false)
-  const [businesses, setBusinesses] = useState<BusinessRow[]>([])
-  const [adminPools, setAdminPools] = useState<PoolRow[]>([])
-  const [rosters, setRosters] = useState<Record<number, PoolRosterApi>>({})
-  const [shiftSlots, setShiftSlots] = useState<Record<number, ShiftSlotRow[]>>({})
-  const [shiftBookings, setShiftBookings] = useState<Record<number, ShiftReservationRow[]>>({})
-  const [shiftHistory, setShiftHistory] = useState<Record<number, ShiftHistoryRow[]>>({})
-  const [busy, setBusy] = useState(false)
-  const [selectedBusinessId, setSelectedBusinessId] = useState<number>(0)
-  const [selectedPoolId, setSelectedPoolId] = useState<number | null>(null)
+  const [dataState, dispatchData] = useReducer(poolsDataReducer, initialPoolsDataState)
+  const [uiState, dispatchUi] = useReducer(poolsUiReducer, initialPoolsUiState)
 
-  const [createOpen, setCreateOpen] = useState(false)
+  const {
+    userEmail,
+    isAdmin,
+    businesses,
+    adminPools,
+    rosters,
+    shiftSlots,
+    shiftBookings,
+    shiftHistory,
+    selectedBusinessId,
+    selectedPoolId,
+  } = dataState
 
-  const [inviteByPool, setInviteByPool] = useState<
-    Record<number, { token: string; expires_at: string; invitee_type: string } | null>
-  >({})
-  const [riderInviteByPool, setRiderInviteByPool] = useState<
-    Record<number, { token: string; expires_at: string } | null>
-  >({})
-  const [leaveBizChoiceByPool, setLeaveBizChoiceByPool] = useState<Record<number, number | "">>({})
-  const [inviteNotice, setInviteNotice] = useState<string | null>(null)
-  const [removalTarget, setRemovalTarget] = useState<{
-    poolId: number
-    kind: "rider" | "business"
-    memberId: number
-  } | null>(null)
-  const [removalReason, setRemovalReason] = useState<"OPERATIONAL" | "FRAUD">("OPERATIONAL")
+  const {
+    loading,
+    error,
+    busy,
+    createOpen,
+    inviteByPool,
+    riderInviteByPool,
+    leaveBizChoiceByPool,
+    inviteNotice,
+    removalTarget,
+    removalReason,
+  } = uiState
 
   const authFetch = useCallback((path: string, init?: RequestInit) => apiFetch(path, init, { baseUrl: API_BASE }), [])
 
@@ -139,9 +181,9 @@ function PoolsPageContent() {
 
   useEffect(() => {
     if (poolIds.length === 0) {
-      setSelectedPoolId(null)
+      dispatchData({ type: "set_selected_pool_id", selectedPoolId: null })
     } else if (selectedPoolId == null || !poolIds.includes(selectedPoolId)) {
-      setSelectedPoolId(poolIds[0])
+      dispatchData({ type: "set_selected_pool_id", selectedPoolId: poolIds[0] })
     }
   }, [poolIds, selectedPoolId])
 
@@ -153,7 +195,7 @@ function PoolsPageContent() {
   }
 
   const load = useCallback(async () => {
-    setError(null)
+    dispatchUi({ type: "set_error", error: null })
     const sb = getSupabaseBrowserClient()
     if (!sb) {
       router.replace("/login")
@@ -169,95 +211,77 @@ function PoolsPageContent() {
       return
     }
     const admin = isAdminAccount(session.user)
-    setIsAdmin(admin)
-    setUserEmail(session.user.email ?? null)
+    dispatchData({ type: "set_is_admin", isAdmin: admin })
+    dispatchData({ type: "set_user_email", userEmail: session.user.email ?? null })
 
     if (admin) {
-      setBusinesses([])
-      setSelectedBusinessId(0)
+      dispatchData({ type: "clear_admin_businesses" })
       const poolsRes = await authFetch("/api/pools")
       if (!poolsRes.ok) {
-        setError(await poolsRes.text())
-        setLoading(false)
+        dispatchUi({ type: "set_error", error: await poolsRes.text() })
+        dispatchUi({ type: "set_loading", loading: false })
         return
       }
       const pools: PoolRow[] = await poolsRes.json()
-      setAdminPools(pools)
-      const rosterMap: Record<number, PoolRosterApi> = {}
-      const slotsMap: Record<number, ShiftSlotRow[]> = {}
-      const bookingsMap: Record<number, ShiftReservationRow[]> = {}
-      const historyMap: Record<number, ShiftHistoryRow[]> = {}
+      dispatchData({ type: "set_admin_pools", adminPools: pools })
       const historyFrom = new Date()
       historyFrom.setDate(historyFrom.getDate() - 30)
       const historyTo = new Date()
       historyTo.setDate(historyTo.getDate() + 30)
       const fromIso = argentinaIsoDate(historyFrom)
       const toIso = argentinaIsoDate(historyTo)
-      for (const pool of pools) {
-        const rr = await authFetch(`/api/pools/${pool.id}/roster`)
-        if (rr.ok) rosterMap[pool.id] = await rr.json()
-        const sr = await authFetch(`/api/pools/${pool.id}/shift-slots`)
-        if (sr.ok) slotsMap[pool.id] = await sr.json()
-        const br = await authFetch(`/api/pools/${pool.id}/shift-reservations`)
-        if (br.ok) bookingsMap[pool.id] = await br.json()
-        const hr = await authFetch(`/api/pools/${pool.id}/shift-history?from=${fromIso}&to=${toIso}`)
-        if (hr.ok) historyMap[pool.id] = await hr.json()
-      }
-      setRosters(rosterMap)
-      setShiftSlots(slotsMap)
-      setShiftBookings(bookingsMap)
-      setShiftHistory(historyMap)
-      setLoading(false)
+      const poolMaps = await loadPoolMaps(
+        pools.map((pool) => pool.id),
+        authFetch,
+        fromIso,
+        toIso,
+      )
+      dispatchData({
+        type: "set_pool_maps",
+        rosters: poolMaps.rosters,
+        shiftSlots: poolMaps.shiftSlots,
+        shiftBookings: poolMaps.shiftBookings,
+        shiftHistory: poolMaps.shiftHistory,
+      })
+      dispatchUi({ type: "set_loading", loading: false })
       return
     }
 
-    setAdminPools([])
+    dispatchData({ type: "set_admin_pools", adminPools: [] })
     const res = await authFetch("/api/businesses")
     if (!res.ok) {
-      setError(await res.text())
-      setLoading(false)
+      dispatchUi({ type: "set_error", error: await res.text() })
+      dispatchUi({ type: "set_loading", loading: false })
       return
     }
     const list: BusinessRow[] = await res.json()
-    setBusinesses(list)
-    if (list.length === 1) {
-      setSelectedBusinessId(list[0].id)
-    } else if (list.length > 1) {
-      setSelectedBusinessId((prev) => (prev && list.some((b) => b.id === prev) ? prev : list[0].id))
-    }
+    const nextSelectedBusinessId =
+      list.length === 1
+        ? list[0].id
+        : list.length > 1
+          ? selectedBusinessId && list.some((b) => b.id === selectedBusinessId)
+            ? selectedBusinessId
+            : list[0].id
+          : 0
+    dispatchData({ type: "set_businesses", businesses: list, selectedBusinessId: nextSelectedBusinessId })
 
-    const rosterMap: Record<number, PoolRosterApi> = {}
-    const slotsMap: Record<number, ShiftSlotRow[]> = {}
-    const bookingsMap: Record<number, ShiftReservationRow[]> = {}
-    const historyMap: Record<number, ShiftHistoryRow[]> = {}
-    const seen = new Set<number>()
     const historyFrom = new Date()
     historyFrom.setDate(historyFrom.getDate() - 30)
     const historyTo = new Date()
     historyTo.setDate(historyTo.getDate() + 30)
     const fromIso = argentinaIsoDate(historyFrom)
     const toIso = argentinaIsoDate(historyTo)
-    for (const b of list) {
-      if (b.pool_id && !seen.has(b.pool_id)) {
-        seen.add(b.pool_id)
-        const rr = await authFetch(`/api/pools/${b.pool_id}/roster`)
-        if (rr.ok) rosterMap[b.pool_id] = await rr.json()
-        const sr = await authFetch(`/api/pools/${b.pool_id}/shift-slots`)
-        if (sr.ok) slotsMap[b.pool_id] = await sr.json()
-        const br = await authFetch(`/api/pools/${b.pool_id}/shift-reservations`)
-        if (br.ok) bookingsMap[b.pool_id] = await br.json()
-        const hr = await authFetch(
-          `/api/pools/${b.pool_id}/shift-history?from=${fromIso}&to=${toIso}`
-        )
-        if (hr.ok) historyMap[b.pool_id] = await hr.json()
-      }
-    }
-    setRosters(rosterMap)
-    setShiftSlots(slotsMap)
-    setShiftBookings(bookingsMap)
-    setShiftHistory(historyMap)
-    setLoading(false)
-  }, [authFetch, router])
+    const businessPoolIds = Array.from(new Set(list.map((b) => b.pool_id).filter((id): id is number => Boolean(id))))
+    const poolMaps = await loadPoolMaps(businessPoolIds, authFetch, fromIso, toIso)
+    dispatchData({
+      type: "set_pool_maps",
+      rosters: poolMaps.rosters,
+      shiftSlots: poolMaps.shiftSlots,
+      shiftBookings: poolMaps.shiftBookings,
+      shiftHistory: poolMaps.shiftHistory,
+    })
+    dispatchUi({ type: "set_loading", loading: false })
+  }, [authFetch, router, selectedBusinessId])
 
   useEffect(() => {
     void load()
@@ -265,11 +289,10 @@ function PoolsPageContent() {
 
   const handleCreatePool = async (payload: CreatePoolPayload) => {
     if (!isAdmin) {
-      setError("Solo una cuenta administradora puede crear pools.")
+      dispatchUi({ type: "set_error", error: "Solo una cuenta administradora puede crear pools." })
       return
     }
-    setBusy(true)
-    setError(null)
+    dispatchUi({ type: "operation_start" })
     try {
       const res = await authFetch("/api/pools", {
         method: "POST",
@@ -277,22 +300,20 @@ function PoolsPageContent() {
         body: JSON.stringify(payload),
       })
       if (!res.ok) {
-        setError((await res.text()) || `Error ${res.status}`)
+        dispatchUi({ type: "set_error", error: (await res.text()) || `Error ${res.status}` })
         return
       }
-      setCreateOpen(false)
+      dispatchUi({ type: "set_create_open", createOpen: false })
       await load()
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Error")
+      dispatchUi({ type: "set_error", error: e instanceof Error ? e.message : "Error" })
     } finally {
-      setBusy(false)
+      dispatchUi({ type: "operation_end" })
     }
   }
 
   const handleGenerateInvite = async (poolId: number, recipientEmail?: string) => {
-    setBusy(true)
-    setError(null)
-    setInviteNotice(null)
+    dispatchUi({ type: "operation_start" })
     try {
       const params = new URLSearchParams()
       const trimmedEmail = recipientEmail?.trim()
@@ -303,35 +324,35 @@ function PoolsPageContent() {
         { method: "POST" },
       )
       if (!res.ok) {
-        setError(await res.text())
+        dispatchUi({ type: "set_error", error: await res.text() })
         return
       }
       const data: { token: string; pool_id: number; expires_at: string; invitee_type: string } =
         await res.json()
-      setInviteByPool((prev) => ({
-        ...prev,
-        [poolId]: {
+      dispatchUi({
+        type: "set_invite_by_pool",
+        poolId,
+        invite: {
           token: data.token,
           expires_at: data.expires_at,
           invitee_type: data.invitee_type ?? "BUSINESS",
         },
-      }))
+      })
       if (trimmedEmail) {
-        setInviteNotice(
-          `Invitación enviada por email a ${trimmedEmail}. También podés copiar el enlace abajo.`,
-        )
+        dispatchUi({
+          type: "set_invite_notice",
+          inviteNotice: `Invitación enviada por email a ${trimmedEmail}. También podés copiar el enlace abajo.`,
+        })
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Error")
+      dispatchUi({ type: "set_error", error: e instanceof Error ? e.message : "Error" })
     } finally {
-      setBusy(false)
+      dispatchUi({ type: "operation_end" })
     }
   }
 
   const handleGenerateRiderInvite = async (poolId: number, recipientEmail?: string) => {
-    setBusy(true)
-    setError(null)
-    setInviteNotice(null)
+    dispatchUi({ type: "operation_start" })
     try {
       const params = new URLSearchParams({ invitee_type: "RIDER" })
       const trimmedEmail = recipientEmail?.trim()
@@ -340,23 +361,25 @@ function PoolsPageContent() {
         method: "POST",
       })
       if (!res.ok) {
-        setError(await res.text())
+        dispatchUi({ type: "set_error", error: await res.text() })
         return
       }
       const data: { token: string; expires_at: string } = await res.json()
-      setRiderInviteByPool((prev) => ({
-        ...prev,
-        [poolId]: { token: data.token, expires_at: data.expires_at },
-      }))
+      dispatchUi({
+        type: "set_rider_invite_by_pool",
+        poolId,
+        invite: { token: data.token, expires_at: data.expires_at },
+      })
       if (trimmedEmail) {
-        setInviteNotice(
-          `Invitación móvil enviada por email a ${trimmedEmail}. También podés copiar el enlace abajo.`,
-        )
+        dispatchUi({
+          type: "set_invite_notice",
+          inviteNotice: `Invitación móvil enviada por email a ${trimmedEmail}. También podés copiar el enlace abajo.`,
+        })
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Error")
+      dispatchUi({ type: "set_error", error: e instanceof Error ? e.message : "Error" })
     } finally {
-      setBusy(false)
+      dispatchUi({ type: "operation_end" })
     }
   }
 
@@ -366,8 +389,7 @@ function PoolsPageContent() {
     memberId: number,
     reason: "OPERATIONAL" | "FRAUD" = "OPERATIONAL"
   ) => {
-    setBusy(true)
-    setError(null)
+    dispatchUi({ type: "operation_start" })
     try {
       const path =
         kind === "rider"
@@ -379,14 +401,14 @@ function PoolsPageContent() {
         body: JSON.stringify({ removal_reason: reason }),
       })
       if (!res.ok) {
-        setError((await res.text()) || `Error ${res.status}`)
+        dispatchUi({ type: "set_error", error: (await res.text()) || `Error ${res.status}` })
         return
       }
       await load()
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Error")
+      dispatchUi({ type: "set_error", error: e instanceof Error ? e.message : "Error" })
     } finally {
-      setBusy(false)
+      dispatchUi({ type: "operation_end" })
     }
   }
 
@@ -398,18 +420,7 @@ function PoolsPageContent() {
       removalTarget.memberId,
       removalReason
     )
-    setRemovalTarget(null)
-    setRemovalReason("OPERATIONAL")
-  }
-
-  const copyInviteLink = (token: string) => {
-    const url = `${webInviteOrigin()}/pools/join?token=${token}`
-    void navigator.clipboard.writeText(url)
-  }
-
-  const copyRiderInviteLink = (poolId: number, token: string) => {
-    const url = `${webInviteOrigin()}/rider/join?poolId=${poolId}&token=${encodeURIComponent(token)}`
-    void navigator.clipboard.writeText(url)
+    dispatchUi({ type: "confirm_removal_reset" })
   }
 
   const myBusinessIdsInPool = (poolId: number) =>
@@ -427,13 +438,15 @@ function PoolsPageContent() {
   const handleLeavePool = async (poolId: number) => {
     const bizId = resolveLeaveBusinessId(poolId)
     if (bizId == null) {
-      setError("Elegí qué comercio sale del pool (tenés más de uno en este pool).")
+      dispatchUi({
+        type: "set_error",
+        error: "Elegí qué comercio sale del pool (tenés más de uno en este pool).",
+      })
       return
     }
     if (!confirm("¿Sacar tu comercio de este pool?")) return
 
-    setBusy(true)
-    setError(null)
+    dispatchUi({ type: "operation_start" })
     try {
       const res = await authFetch("/api/businesses/me/leave-pool", {
         method: "POST",
@@ -441,29 +454,15 @@ function PoolsPageContent() {
         body: JSON.stringify({ business_id: bizId }),
       })
       if (!res.ok) {
-        setError(await res.text())
+        dispatchUi({ type: "set_error", error: await res.text() })
         return
       }
-      setInviteByPool((prev) => {
-        const next = { ...prev }
-        delete next[poolId]
-        return next
-      })
-      setRiderInviteByPool((prev) => {
-        const next = { ...prev }
-        delete next[poolId]
-        return next
-      })
-      setLeaveBizChoiceByPool((prev) => {
-        const next = { ...prev }
-        delete next[poolId]
-        return next
-      })
+      dispatchUi({ type: "clear_pool_invites", poolId })
       await load()
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Error")
+      dispatchUi({ type: "set_error", error: e instanceof Error ? e.message : "Error" })
     } finally {
-      setBusy(false)
+      dispatchUi({ type: "operation_end" })
     }
   }
 
@@ -483,7 +482,7 @@ function PoolsPageContent() {
       email={userEmail}
       businesses={businesses}
       selectedBusinessId={selectedBusinessId}
-      onBusinessChange={setSelectedBusinessId}
+      onBusinessChange={(id) => dispatchData({ type: "set_selected_business_id", selectedBusinessId: id })}
       onSignOut={handleSignOut}
       maxWidth="6xl"
       role={isAdmin ? "admin" : "business"}
@@ -515,7 +514,7 @@ function PoolsPageContent() {
               <Button
                 className="gap-2 font-bold shadow-lg hover:shadow-xl"
                 type="button"
-                onClick={() => setCreateOpen(true)}
+                onClick={() => dispatchUi({ type: "set_create_open", createOpen: true })}
               >
                 <Plus className="h-4 w-4" />
                 Nuevo pool
@@ -546,7 +545,7 @@ function PoolsPageContent() {
               <Button
                 className="gap-2 font-semibold shadow-md"
                 type="button"
-                onClick={() => setCreateOpen(true)}
+                onClick={() => dispatchUi({ type: "set_create_open", createOpen: true })}
               >
                 <Plus className="h-4 w-4" />
                 Crear primer pool
@@ -569,7 +568,7 @@ function PoolsPageContent() {
                 <Button
                   className="gap-2 font-semibold shadow-md"
                   type="button"
-                  onClick={() => setCreateOpen(true)}
+                  onClick={() => dispatchUi({ type: "set_create_open", createOpen: true })}
                   disabled={businessesSansPool.length === 0}
                 >
                   <Plus className="h-4 w-4" />
@@ -604,7 +603,7 @@ function PoolsPageContent() {
                   }
                 })}
                 activePoolId={activePoolId}
-                onSelect={setSelectedPoolId}
+                onSelect={(poolId) => dispatchData({ type: "set_selected_pool_id", selectedPoolId: poolId })}
               />
             )}
 
@@ -624,13 +623,16 @@ function PoolsPageContent() {
                 authFetch={authFetch}
                 formatKm={formatKm}
                 onLeaveBizChoiceChange={(businessId) =>
-                  setLeaveBizChoiceByPool((prev) => ({ ...prev, [activePoolId]: businessId }))
+                  dispatchUi({ type: "set_leave_biz_choice", poolId: activePoolId, businessId })
                 }
                 onGenerateInvite={(email) => void handleGenerateInvite(activePoolId, email)}
                 onGenerateRiderInvite={(email) => void handleGenerateRiderInvite(activePoolId, email)}
                 inviteNotice={inviteNotice}
                 onRemoveFromPool={(kind, memberId) =>
-                  setRemovalTarget({ poolId: activePoolId, kind, memberId })
+                  dispatchUi({
+                    type: "set_removal_target",
+                    removalTarget: { poolId: activePoolId, kind, memberId },
+                  })
                 }
                 onLeavePool={() => void handleLeavePool(activePoolId)}
                 onCopyInviteLink={copyInviteLink}
@@ -651,14 +653,17 @@ function PoolsPageContent() {
 
       <CreatePoolDialog
         open={createOpen}
-        onOpenChange={setCreateOpen}
+        onOpenChange={(open) => dispatchUi({ type: "set_create_open", createOpen: open })}
         busy={busy}
         disabled={!isAdmin}
         geoapifyApiKey={GEOAPIFY_API_KEY}
         onSubmit={handleCreatePool}
       />
 
-      <Dialog open={removalTarget != null} onOpenChange={(open) => !open && setRemovalTarget(null)}>
+      <Dialog
+        open={removalTarget != null}
+        onOpenChange={(open) => !open && dispatchUi({ type: "set_removal_target", removalTarget: null })}
+      >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Motivo de baja</DialogTitle>
@@ -673,7 +678,7 @@ function PoolsPageContent() {
                 type="radio"
                 name="removal-reason"
                 checked={removalReason === "OPERATIONAL"}
-                onChange={() => setRemovalReason("OPERATIONAL")}
+                onChange={() => dispatchUi({ type: "set_removal_reason", removalReason: "OPERATIONAL" })}
               />
               <span>
                 <span className="font-semibold">Operativa</span>
@@ -687,7 +692,7 @@ function PoolsPageContent() {
                 type="radio"
                 name="removal-reason"
                 checked={removalReason === "FRAUD"}
-                onChange={() => setRemovalReason("FRAUD")}
+                onChange={() => dispatchUi({ type: "set_removal_reason", removalReason: "FRAUD" })}
               />
               <span>
                 <span className="font-semibold">Fraude</span>
@@ -698,7 +703,11 @@ function PoolsPageContent() {
             </label>
           </div>
           <DialogFooter>
-            <Button type="button" variant="secondary" onClick={() => setRemovalTarget(null)}>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => dispatchUi({ type: "set_removal_target", removalTarget: null })}
+            >
               Cancelar
             </Button>
             <Button type="button" disabled={busy} onClick={() => void confirmRemoval()}>

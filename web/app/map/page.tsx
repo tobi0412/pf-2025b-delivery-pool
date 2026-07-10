@@ -1,7 +1,7 @@
 "use client"
 
 import type React from "react"
-import { useEffect, useState } from "react"
+import { useEffect, useReducer } from "react"
 import { MapPin, Navigation, Store, Package, Bike, Phone, Clock, CreditCard } from "lucide-react"
 import { Card } from "@/components/ui/card"
 import { CommerceAppScreen } from "@/components/CommerceAppScreen"
@@ -12,6 +12,12 @@ import { apiFetch } from "@/lib/api-client"
 import { persistResolvedMapPositionIfNeeded } from "@/lib/persist-geocoded-coords"
 import { isOrderVisibleOnMap } from "@/lib/order-map-visibility"
 import { resolveMapPositionWithOptionalGeocode } from "@/lib/resolve-map-position"
+import {
+  initialMapPageDataState,
+  initialMapPageUiState,
+  mapPageDataReducer,
+  mapPageUiReducer,
+} from "./map-page-state"
 
 // Geoapify API Key - puede configurarse mediante variable de entorno
 const GEOAPIFY_API_KEY = process.env.NEXT_PUBLIC_GEOAPIFY_API_KEY || ""
@@ -182,20 +188,23 @@ async function getRoute(
 }
 
 export default function MapPage() {
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [currentLocation, setCurrentLocation] = useState<{ lat: number; lon: number } | null>(null)
-  const [businessLocations, setBusinessLocations] = useState<MapLocation[]>([])
-  const [orderLocations, setOrderLocations] = useState<MapLocation[]>([])
-  const [riderLocations, setRiderLocations] = useState<MapLocation[]>([])
-  const [routes, setRoutes] = useState<Route[]>([])
-  const [mapCenter, setMapCenter] = useState<[number, number]>([-34.6037, -58.3816]) // Buenos Aires por defecto
-  const [mapZoom, setMapZoom] = useState(12)
+  const [dataState, dispatchData] = useReducer(mapPageDataReducer, initialMapPageDataState)
+  const [uiState, dispatchUi] = useReducer(mapPageUiReducer, initialMapPageUiState)
+  const {
+    currentLocation,
+    businessLocations,
+    orderLocations,
+    riderLocations,
+    routes,
+    mapCenter,
+    mapZoom,
+  } = dataState
+  const { loading, error } = uiState
 
   useEffect(() => {
     if (!GEOAPIFY_API_KEY) {
-      setError("NEXT_PUBLIC_GEOAPIFY_API_KEY no está configurada")
-      setLoading(false)
+      dispatchUi({ type: "set_error", error: "NEXT_PUBLIC_GEOAPIFY_API_KEY no está configurada" })
+      dispatchUi({ type: "set_loading", loading: false })
       return
     }
 
@@ -208,8 +217,8 @@ export default function MapPage() {
           apiFetch("/api/riders", {}, { baseUrl: base }),
         ])
         if (!bizRes.ok || !ordRes.ok || !ridRes.ok) {
-          setError("No se pudieron cargar negocios, pedidos o riders desde el backend.")
-          setLoading(false)
+          dispatchUi({ type: "set_error", error: "No se pudieron cargar negocios, pedidos o riders desde el backend." })
+          dispatchUi({ type: "set_loading", loading: false })
           return
         }
         const businessesFromApi: ApiBusiness[] = await bizRes.json()
@@ -292,78 +301,87 @@ export default function MapPage() {
           }
         })
 
-        setBusinessLocations(businessLocations)
-        setOrderLocations(orderLocations)
-        setRiderLocations(riderLocations)
-
-        // Generar rutas entre riders y pedidos/locales usando la API de Geoapify
         console.log("Generando rutas...")
-        
-        // Para cada orden asignada, crear una ruta
+
         const routePromises = orderLocations.map(async (order) => {
           if (order.assignedRiderId && (order.status === "ASSIGNED" || order.status === "IN_TRAVEL")) {
-            // Buscar el rider asignado
             const rider = riderLocations.find((r) => r.id === order.assignedRiderId)
-            
+
             if (rider) {
               if (order.status === "ASSIGNED") {
-                // Si está ASSIGNED, el rider va al local (business) a recoger el pedido
                 const business = businessLocations.find((b) => b.id === order.businessId)
                 if (business) {
                   console.log(`Obteniendo ruta de rider ${rider.id} a business ${business.id}`)
                   console.log(`Posición rider: [${rider.position[0]}, ${rider.position[1]}]`)
                   console.log(`Posición business: [${business.position[0]}, ${business.position[1]}]`)
-                  
-                  // Validar que las posiciones sean válidas
-                  if (!rider.position || !business.position || 
-                      rider.position.length !== 2 || business.position.length !== 2 ||
-                      isNaN(rider.position[0]) || isNaN(rider.position[1]) ||
-                      isNaN(business.position[0]) || isNaN(business.position[1])) {
+
+                  if (
+                    !rider.position ||
+                    !business.position ||
+                    rider.position.length !== 2 ||
+                    business.position.length !== 2 ||
+                    isNaN(rider.position[0]) ||
+                    isNaN(rider.position[1]) ||
+                    isNaN(business.position[0]) ||
+                    isNaN(business.position[1])
+                  ) {
                     console.error("Posiciones inválidas para la ruta")
                     return null
                   }
-                  
+
                   const routePositions = await getRoute(rider.position, business.position, GEOAPIFY_API_KEY)
-                  
-                  // Si no se pudo obtener la ruta, usar línea recta como fallback
+
                   const route: Route = {
                     from: rider.position,
                     to: business.position,
                     positions: routePositions && routePositions.length > 0 ? routePositions : undefined,
-                    color: "#3b82f6", // Azul para ir al local
+                    color: "#3b82f6",
                     weight: 4,
-                    dashArray: "10, 5", // Línea punteada
+                    dashArray: "10, 5",
                   }
-                  console.log("Ruta ASSIGNED creada:", route, "Posiciones:", route.positions?.length || "fallback a línea recta")
+                  console.log(
+                    "Ruta ASSIGNED creada:",
+                    route,
+                    "Posiciones:",
+                    route.positions?.length || "fallback a línea recta",
+                  )
                   return route
                 }
               } else if (order.status === "IN_TRAVEL") {
-                // Si está IN_TRAVEL, el rider va al destino del pedido
                 console.log(`Obteniendo ruta de rider ${rider.id} a orden ${order.id}`)
                 console.log(`Posición rider: [${rider.position[0]}, ${rider.position[1]}]`)
                 console.log(`Posición orden: [${order.position[0]}, ${order.position[1]}]`)
-                
-                // Validar que las posiciones sean válidas
-                if (!rider.position || !order.position || 
-                    rider.position.length !== 2 || order.position.length !== 2 ||
-                    isNaN(rider.position[0]) || isNaN(rider.position[1]) ||
-                    isNaN(order.position[0]) || isNaN(order.position[1])) {
+
+                if (
+                  !rider.position ||
+                  !order.position ||
+                  rider.position.length !== 2 ||
+                  order.position.length !== 2 ||
+                  isNaN(rider.position[0]) ||
+                  isNaN(rider.position[1]) ||
+                  isNaN(order.position[0]) ||
+                  isNaN(order.position[1])
+                ) {
                   console.error("Posiciones inválidas para la ruta")
                   return null
                 }
-                
+
                 const routePositions = await getRoute(rider.position, order.position, GEOAPIFY_API_KEY)
-                
-                // Si no se pudo obtener la ruta, usar línea recta como fallback
+
                 const route: Route = {
                   from: rider.position,
                   to: order.position,
                   positions: routePositions && routePositions.length > 0 ? routePositions : undefined,
-                  color: "#10b981", // Verde para ir al destino
+                  color: "#10b981",
                   weight: 4,
-                  dashArray: undefined, // Línea continua
+                  dashArray: undefined,
                 }
-                console.log("Ruta IN_TRAVEL creada:", route, "Posiciones:", route.positions?.length || "fallback a línea recta")
+                console.log(
+                  "Ruta IN_TRAVEL creada:",
+                  route,
+                  "Posiciones:",
+                  route.positions?.length || "fallback a línea recta",
+                )
                 return route
               }
             }
@@ -373,23 +391,32 @@ export default function MapPage() {
 
         const routes = (await Promise.all(routePromises)).filter((route) => route !== null) as Route[]
         console.log(`Rutas generadas: ${routes.length}`, routes)
-        setRoutes(routes)
 
-        // Si hay locations, centrar el mapa en el promedio de sus coordenadas
         const allLocations = [...businessLocations, ...orderLocations, ...riderLocations]
+        let nextMapCenter: [number, number] = initialMapPageDataState.mapCenter
+        let nextMapZoom = initialMapPageDataState.mapZoom
         if (allLocations.length > 0) {
           const avgLat = allLocations.reduce((sum, loc) => sum + loc.position[0], 0) / allLocations.length
           const avgLon = allLocations.reduce((sum, loc) => sum + loc.position[1], 0) / allLocations.length
-          setMapCenter([avgLat, avgLon])
-          setMapZoom(12)
+          nextMapCenter = [avgLat, avgLon]
+          nextMapZoom = 12
         }
 
-        // Intentar obtener la ubicación actual del usuario
+        dispatchData({
+          type: "set_map_data",
+          businessLocations,
+          orderLocations,
+          riderLocations,
+          routes,
+          mapCenter: nextMapCenter,
+          mapZoom: nextMapZoom,
+        })
+
         if (navigator.geolocation) {
           navigator.geolocation.getCurrentPosition(
             (position) => {
               const { latitude, longitude } = position.coords
-              setCurrentLocation({ lat: latitude, lon: longitude })
+              dispatchData({ type: "set_current_location", currentLocation: { lat: latitude, lon: longitude } })
             },
             (err) => {
               console.warn("Error obteniendo ubicación:", err)
@@ -397,11 +424,14 @@ export default function MapPage() {
           )
         }
 
-        setLoading(false)
+        dispatchUi({ type: "set_loading", loading: false })
       } catch (err) {
         console.error("Error inicializando mapa:", err)
-        setError("Error al cargar el mapa. Asegúrate de que NEXT_PUBLIC_GEOAPIFY_API_KEY esté configurada correctamente.")
-        setLoading(false)
+        dispatchUi({
+          type: "set_error",
+          error: "Error al cargar el mapa. Asegúrate de que NEXT_PUBLIC_GEOAPIFY_API_KEY esté configurada correctamente.",
+        })
+        dispatchUi({ type: "set_loading", loading: false })
       }
     }
 

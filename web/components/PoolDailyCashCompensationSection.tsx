@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useReducer, useRef } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -16,41 +16,19 @@ import {
   setStoredDailyCycleId,
 } from "@/lib/liquidaciones-preferences"
 import { Copy, Upload } from "lucide-react"
+import {
+  initialPoolDailyCashCompensationDataState,
+  initialPoolDailyCashCompensationUiState,
+  poolDailyCashCompensationDataReducer,
+  poolDailyCashCompensationUiReducer,
+  type PoolDailyCycleRow,
+  type PoolDailyPayoutInfo,
+  type PoolDailyTransferRow,
+} from "@/components/pool-daily-cash-compensation-section-state"
 
-type TransferRow = {
-  id: number
-  business_id: number
-  business_name: string
-  direction: "BUSINESS_TO_ADMIN" | "ADMIN_TO_BUSINESS"
-  amount: number
-  status: string
-  cash_origin_total: number | null
-  cash_destination_total: number | null
-  net_balance: number | null
-  has_proof: boolean
-  proof_uploaded_at: string | null
-  rejection_reason: string | null
-  proof_deadline_at: string | null
-}
-
-type CycleRow = {
-  id: number
-  pool_id: number
-  period_start: string
-  period_end: string
-  status: string
-  reconciliation_ok: boolean | null
-  transfers: TransferRow[]
-  inbound_approved_count: number
-  inbound_total_count: number
-  outbound_paid_count: number
-  outbound_total_count: number
-}
-
-type PayoutInfo = {
-  admin_payout_cbu: string | null
-  admin_payout_alias: string | null
-}
+type TransferRow = PoolDailyTransferRow
+type CycleRow = PoolDailyCycleRow
+type PayoutInfo = PoolDailyPayoutInfo
 
 type Props = {
   poolId: number
@@ -63,17 +41,11 @@ function formatMoney(value: number) {
 }
 
 export default function PoolDailyCashCompensationSection({ poolId, authFetch, onMessage }: Props) {
-  const [cycles, setCycles] = useState<CycleRow[]>([])
-  const [selectedCycleId, setSelectedCycleId] = useState<number | null>(null)
-  const [matrix, setMatrix] = useState<CycleRow | null>(null)
-  const [payout, setPayout] = useState<PayoutInfo | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [matrixLoading, setMatrixLoading] = useState(false)
-  const [loadError, setLoadError] = useState<string | null>(null)
-  const [catchUpBusy, setCatchUpBusy] = useState(false)
-  const [busyId, setBusyId] = useState<number | null>(null)
-  const [rejectReason, setRejectReason] = useState("")
-  const [rejectTarget, setRejectTarget] = useState<number | null>(null)
+  const [data, dispatchData] = useReducer(
+    poolDailyCashCompensationDataReducer,
+    initialPoolDailyCashCompensationDataState,
+  )
+  const [ui, dispatchUi] = useReducer(poolDailyCashCompensationUiReducer, initialPoolDailyCashCompensationUiState)
   const proofPreview = useProofPreview()
   const selectedCycleRef = useRef<number | null>(null)
 
@@ -122,13 +94,12 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
   const loadMatrixForCycle = useCallback(
     async (cycleId: number) => {
       selectedCycleRef.current = cycleId
-      setSelectedCycleId(cycleId)
       setStoredDailyCycleId(poolId, cycleId)
-      setMatrixLoading(true)
+      dispatchData({ type: "matrix_load_start", cycleId })
       try {
-        setMatrix(await loadMatrix(cycleId))
+        dispatchData({ type: "matrix_load_success", matrix: await loadMatrix(cycleId) })
       } finally {
-        setMatrixLoading(false)
+        dispatchData({ type: "matrix_load_end" })
       }
     },
     [loadMatrix, poolId],
@@ -136,34 +107,48 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
 
   const refresh = useCallback(
     async (options?: { silent?: boolean }) => {
-      if (!options?.silent) setLoading(true)
-      setLoadError(null)
+      if (!options?.silent) dispatchData({ type: "load_start" })
       try {
         const [list, payoutInfo] = await Promise.all([loadCycles(), loadPayout()])
-        setCycles(list)
-        setPayout(payoutInfo)
         const cycleId = pickCycleId(list)
         if (cycleId != null) {
-          await loadMatrixForCycle(cycleId)
+          selectedCycleRef.current = cycleId
+          setStoredDailyCycleId(poolId, cycleId)
+          dispatchData({ type: "matrix_load_start", cycleId })
+          const matrix = await loadMatrix(cycleId)
+          dispatchData({
+            type: "load_success",
+            cycles: list,
+            payout: payoutInfo,
+            selectedCycleId: cycleId,
+            matrix,
+          })
+          dispatchData({ type: "matrix_load_end" })
         } else {
-          setMatrix(null)
-          setSelectedCycleId(null)
           selectedCycleRef.current = null
+          dispatchData({
+            type: "load_success",
+            cycles: list,
+            payout: payoutInfo,
+            selectedCycleId: null,
+            matrix: null,
+          })
         }
       } catch (e) {
-        setCycles([])
-        setMatrix(null)
-        setLoadError(e instanceof Error ? e.message : "No se pudieron cargar los ciclos diarios")
+        selectedCycleRef.current = null
+        dispatchData({
+          type: "load_error",
+          error: e instanceof Error ? e.message : "No se pudieron cargar los ciclos diarios",
+        })
       } finally {
-        setLoading(false)
+        if (!options?.silent) dispatchData({ type: "load_end" })
       }
     },
-    [loadCycles, loadMatrixForCycle, loadPayout, pickCycleId],
+    [loadCycles, loadMatrix, loadPayout, pickCycleId, poolId],
   )
 
   const runCatchUp = async () => {
-    setCatchUpBusy(true)
-    setLoadError(null)
+    dispatchData({ type: "set_catch_up_busy", busy: true })
     try {
       const res = await authFetch(`/api/pools/${poolId}/cash-compensation/catch-up`, { method: "POST" })
       if (!res.ok) throw new Error(await res.text())
@@ -175,9 +160,12 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
       )
       await refresh({ silent: true })
     } catch (e) {
-      setLoadError(e instanceof Error ? e.message : "No se pudo generar ciclos pendientes")
+      dispatchData({
+        type: "load_error",
+        error: e instanceof Error ? e.message : "No se pudo generar ciclos pendientes",
+      })
     } finally {
-      setCatchUpBusy(false)
+      dispatchData({ type: "set_catch_up_busy", busy: false })
     }
   }
 
@@ -186,16 +174,16 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
   }, [refresh])
 
   const progress = useMemo(() => {
-    if (!matrix) return null
+    if (!data.matrix) return null
     return {
-      inbound: `${matrix.inbound_approved_count}/${matrix.inbound_total_count}`,
-      outbound: `${matrix.outbound_paid_count}/${matrix.outbound_total_count}`,
+      inbound: `${data.matrix.inbound_approved_count}/${data.matrix.inbound_total_count}`,
+      outbound: `${data.matrix.outbound_paid_count}/${data.matrix.outbound_total_count}`,
     }
-  }, [matrix])
+  }, [data.matrix])
 
   const cyclePendingIds = useMemo(() => {
     const ids = new Set<number>()
-    for (const cycle of cycles) {
+    for (const cycle of data.cycles) {
       const needsAction = cycle.transfers.some(
         (t) =>
           t.direction === "BUSINESS_TO_ADMIN" &&
@@ -204,11 +192,11 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
       if (needsAction) ids.add(cycle.id)
     }
     return ids
-  }, [cycles])
+  }, [data.cycles])
 
   const paymentDueDayKeys = useMemo(() => {
     const keys = new Set<string>()
-    for (const cycle of cycles) {
+    for (const cycle of data.cycles) {
       const needsAction = cycle.transfers.some(
         (t) =>
           t.direction === "BUSINESS_TO_ADMIN" &&
@@ -217,22 +205,10 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
       if (needsAction) keys.add(cycleDayKey(cycle.period_start))
     }
     return keys
-  }, [cycles])
-
-  const viewProof = async (transfer: TransferRow) => {
-    try {
-      await proofPreview.openProof(
-        () => authFetch(`/api/cash-compensation/transfers/${transfer.id}/proof`),
-        "Comprobante de pago",
-        transfer.business_name,
-      )
-    } catch (e) {
-      onMessage?.(e instanceof Error ? e.message : "No se pudo abrir el comprobante")
-    }
-  }
+  }, [data.cycles])
 
   const review = async (transferId: number, approved: boolean, reason?: string) => {
-    setBusyId(transferId)
+    dispatchData({ type: "set_busy_id", busyId: transferId })
     try {
       const res = await authFetch(`/api/cash-compensation/transfers/${transferId}/review`, {
         method: "PATCH",
@@ -245,14 +221,13 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
     } catch (e) {
       onMessage?.(e instanceof Error ? e.message : "Error al revisar")
     } finally {
-      setBusyId(null)
-      setRejectTarget(null)
-      setRejectReason("")
+      dispatchData({ type: "set_busy_id", busyId: null })
+      dispatchUi({ type: "clear_reject" })
     }
   }
 
   const uploadProof = async (transferId: number, file: File) => {
-    setBusyId(transferId)
+    dispatchData({ type: "set_busy_id", busyId: transferId })
     try {
       const form = new FormData()
       form.append("file", file)
@@ -266,16 +241,16 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
     } catch (e) {
       onMessage?.(e instanceof Error ? e.message : "Error al subir comprobante")
     } finally {
-      setBusyId(null)
+      dispatchData({ type: "set_busy_id", busyId: null })
     }
   }
 
   const closeCycle = async () => {
-    if (!matrix) return
-    setBusyId(-1)
+    if (!data.matrix) return
+    dispatchData({ type: "set_busy_id", busyId: -1 })
     try {
       const res = await authFetch(
-        `/api/pools/${poolId}/cash-compensation/cycles/${matrix.id}/close`,
+        `/api/pools/${poolId}/cash-compensation/cycles/${data.matrix.id}/close`,
         { method: "POST" },
       )
       if (!res.ok) throw new Error(await res.text())
@@ -284,35 +259,47 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
     } catch (e) {
       onMessage?.(e instanceof Error ? e.message : "No se pudo cerrar el ciclo")
     } finally {
-      setBusyId(null)
+      dispatchData({ type: "set_busy_id", busyId: null })
+    }
+  }
+
+  const viewProof = async (transfer: TransferRow) => {
+    try {
+      await proofPreview.openProof(
+        () => authFetch(`/api/cash-compensation/transfers/${transfer.id}/proof`),
+        "Comprobante de pago",
+        transfer.business_name,
+      )
+    } catch (e) {
+      onMessage?.(e instanceof Error ? e.message : "No se pudo abrir el comprobante")
     }
   }
 
   const copyAdminPayout = async () => {
-    const text = payout?.admin_payout_alias || payout?.admin_payout_cbu
+    const text = data.payout?.admin_payout_alias || data.payout?.admin_payout_cbu
     if (!text) return
     await navigator.clipboard.writeText(text)
     onMessage?.("CBU/alias copiado")
   }
 
-  if (loading && cycles.length === 0) {
+  if (data.loading && data.cycles.length === 0) {
     return <p className="text-sm text-muted-foreground">Cargando compensación diaria…</p>
   }
 
-  if (cycles.length === 0) {
+  if (data.cycles.length === 0) {
     return (
       <Card className="p-4" data-testid="daily-cash-compensation-empty">
-        {loadError ? (
-          <p className="text-sm text-destructive">{loadError}</p>
+        {data.loadError ? (
+          <p className="text-sm text-destructive">{data.loadError}</p>
         ) : (
           <p className="text-sm text-muted-foreground">
             Todavía no hay ciclos diarios registrados. Si ya pasó la hora de corte, podés generarlos ahora.
           </p>
         )}
-        {!loadError ? (
+        {!data.loadError ? (
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button type="button" size="sm" disabled={catchUpBusy} onClick={() => void runCatchUp()}>
-              {catchUpBusy ? "Generando…" : "Generar ciclos pendientes"}
+            <Button type="button" size="sm" disabled={data.catchUpBusy} onClick={() => void runCatchUp()}>
+              {data.catchUpBusy ? "Generando…" : "Generar ciclos pendientes"}
             </Button>
             <Button type="button" size="sm" variant="outline" onClick={() => void refresh()}>
               Reintentar
@@ -331,8 +318,8 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
     <>
     <Card className="p-4" data-testid="daily-cash-compensation-section">
       <CollapsibleDailyCompensationCalendar
-        cycles={cycles}
-        selectedCycleId={selectedCycleId}
+        cycles={data.cycles}
+        selectedCycleId={data.selectedCycleId}
         paymentDueDayKeys={paymentDueDayKeys}
         onSelectCycle={(id) => void loadMatrixForCycle(id)}
         subtitle="Los días resaltados tienen pagos pendientes de comercios."
@@ -350,13 +337,13 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
           <select
             id="cycle-select"
             className="rounded-md border px-2 py-1 text-sm"
-            value={selectedCycleId ?? ""}
+            value={data.selectedCycleId ?? ""}
             onChange={(e) => {
               const id = Number(e.target.value)
               void loadMatrixForCycle(id)
             }}
           >
-            {cycles.map((c) => (
+            {data.cycles.map((c) => (
               <option key={c.id} value={c.id}>
                 {cyclePendingIds.has(c.id) ? "● " : ""}
                 {cycleDayLabel(c.period_start, c.status)}
@@ -370,29 +357,29 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
         </div>
       </div>
 
-      {matrixLoading ? (
+      {data.matrixLoading ? (
         <p className="mt-3 text-sm text-muted-foreground">Cargando matriz del día…</p>
       ) : null}
 
-      {matrix ? (
+      {data.matrix ? (
         <>
           <div className="mt-3 flex flex-wrap gap-2 text-xs">
-            <Badge variant="outline">Estado: {matrix.status}</Badge>
+            <Badge variant="outline">Estado: {data.matrix.status}</Badge>
             {progress ? (
               <>
                 <Badge variant="neutral">Entradas: {progress.inbound}</Badge>
                 <Badge variant="neutral">Salidas: {progress.outbound}</Badge>
               </>
             ) : null}
-            {matrix.reconciliation_ok === false ? (
+            {data.matrix.reconciliation_ok === false ? (
               <Badge variant="outline">Cuadre pendiente</Badge>
             ) : null}
           </div>
 
-          {(payout?.admin_payout_cbu || payout?.admin_payout_alias) && (
+          {(data.payout?.admin_payout_cbu || data.payout?.admin_payout_alias) && (
             <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md border bg-muted/30 px-3 py-2 text-xs">
               <span>
-                CBU admin: {payout.admin_payout_alias || payout.admin_payout_cbu}
+                CBU admin: {data.payout.admin_payout_alias || data.payout.admin_payout_cbu}
               </span>
               <Button type="button" size="sm" variant="ghost" onClick={() => void copyAdminPayout()}>
                 <Copy className="h-3.5 w-3.5" />
@@ -415,7 +402,7 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
                 </tr>
               </thead>
               <tbody>
-                {matrix.transfers.map((t) => (
+                {data.matrix.transfers.map((t) => (
                   <tr key={t.id} className="border-b align-top">
                     <td className="py-2 pr-2 font-medium">{t.business_name}</td>
                     <td className="py-2 pr-2 text-xs text-muted-foreground">
@@ -450,7 +437,7 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
                             <Button
                               type="button"
                               size="sm"
-                              disabled={busyId === t.id}
+                              disabled={data.busyId === t.id}
                               onClick={() => void review(t.id, true)}
                             >
                               Confirmar recibido
@@ -460,8 +447,8 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
                                 type="button"
                                 size="sm"
                                 variant="outline"
-                                disabled={busyId === t.id}
-                                onClick={() => setRejectTarget(t.id)}
+                                disabled={data.busyId === t.id}
+                                onClick={() => dispatchUi({ type: "set_reject_target", target: t.id })}
                               >
                                 Rechazar
                               </Button>
@@ -492,9 +479,9 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
             </table>
           </div>
 
-          {matrix.status !== "CLOSED" && matrix.status !== "CLOSED_WITH_EXCEPTIONS" ? (
+          {data.matrix.status !== "CLOSED" && data.matrix.status !== "CLOSED_WITH_EXCEPTIONS" ? (
             <div className="mt-4">
-              <Button type="button" disabled={busyId === -1} onClick={() => void closeCycle()}>
+              <Button type="button" disabled={data.busyId === -1} onClick={() => void closeCycle()}>
                 Cerrar ciclo del día
               </Button>
             </div>
@@ -502,24 +489,29 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
         </>
       ) : null}
 
-      {rejectTarget != null ? (
+      {ui.rejectTarget != null ? (
         <div className="mt-4 space-y-2 rounded-md border p-3">
           <Label htmlFor="reject-reason">Motivo de rechazo</Label>
           <Input
             id="reject-reason"
-            value={rejectReason}
-            onChange={(e) => setRejectReason(e.target.value)}
+            value={ui.rejectReason}
+            onChange={(e) => dispatchUi({ type: "set_reject_reason", reason: e.target.value })}
           />
           <div className="flex gap-2">
             <Button
               type="button"
               variant="destructive"
               size="sm"
-              onClick={() => void review(rejectTarget, false, rejectReason)}
+              onClick={() => void review(ui.rejectTarget!, false, ui.rejectReason)}
             >
               Confirmar rechazo
             </Button>
-            <Button type="button" size="sm" variant="outline" onClick={() => setRejectTarget(null)}>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => dispatchUi({ type: "set_reject_target", target: null })}
+            >
               Cancelar
             </Button>
           </div>

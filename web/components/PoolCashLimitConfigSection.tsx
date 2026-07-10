@@ -1,10 +1,14 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useReducer } from "react"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import {
+  initialPoolCashLimitConfigState,
+  poolCashLimitConfigReducer,
+} from "@/components/pool-cash-limit-config-section-state"
 
 type PoolDetail = {
   cash_limit_default: number | null
@@ -22,22 +26,21 @@ function formatMoney(amount: number | null | undefined): string {
 }
 
 export default function PoolCashLimitConfigSection({ poolId, authFetch }: Props) {
-  const [limit, setLimit] = useState("")
-  const [graceHours, setGraceHours] = useState("")
-  const [loading, setLoading] = useState(true)
-  const [saving, setSaving] = useState(false)
-  const [message, setMessage] = useState<string | null>(null)
+  const [state, dispatch] = useReducer(poolCashLimitConfigReducer, initialPoolCashLimitConfigState)
 
   const load = useCallback(async () => {
-    setLoading(true)
+    dispatch({ type: "load_start" })
     try {
       const res = await authFetch(`/api/pools/${poolId}`)
       if (!res.ok) return
       const p: PoolDetail = await res.json()
-      setLimit(p.cash_limit_default != null ? String(p.cash_limit_default) : "500000")
-      setGraceHours(p.settlement_grace_hours != null ? String(p.settlement_grace_hours) : "")
+      dispatch({
+        type: "load_success",
+        limit: p.cash_limit_default != null ? String(p.cash_limit_default) : "500000",
+        graceHours: p.settlement_grace_hours != null ? String(p.settlement_grace_hours) : "",
+      })
     } finally {
-      setLoading(false)
+      dispatch({ type: "load_end" })
     }
   }, [authFetch, poolId])
 
@@ -46,23 +49,25 @@ export default function PoolCashLimitConfigSection({ poolId, authFetch }: Props)
   }, [load])
 
   const save = async () => {
-    const amount = Number(limit)
+    const amount = Number(state.limit)
     if (!Number.isFinite(amount) || amount <= 0) {
-      setMessage("El tope debe ser un monto positivo.")
+      dispatch({ type: "save_end", message: "El tope debe ser un monto positivo." })
       return
     }
-    const graceRaw = graceHours.trim()
+    const graceRaw = state.graceHours.trim()
     let settlement_grace_hours: number | null = null
     if (graceRaw !== "") {
       const parsed = Number(graceRaw)
       if (!Number.isFinite(parsed) || parsed <= 0 || !Number.isInteger(parsed)) {
-        setMessage("Las horas de gracia deben ser un entero positivo o dejarse vacío (global).")
+        dispatch({
+          type: "save_end",
+          message: "Las horas de gracia deben ser un entero positivo o dejarse vacío (global).",
+        })
         return
       }
       settlement_grace_hours = parsed
     }
-    setSaving(true)
-    setMessage(null)
+    dispatch({ type: "save_start" })
     try {
       const res = await authFetch(`/api/pools/${poolId}`, {
         method: "PUT",
@@ -73,20 +78,23 @@ export default function PoolCashLimitConfigSection({ poolId, authFetch }: Props)
         const t = await res.text()
         throw new Error(t || `Error ${res.status}`)
       }
-      setMessage(
-        settlement_grace_hours != null
-          ? `Tope y gracia guardados (${formatMoney(amount)}, ${settlement_grace_hours} h).`
-          : `Tope guardado (${formatMoney(amount)}). Gracia: valor global del sistema.`
-      )
+      dispatch({
+        type: "save_end",
+        message:
+          settlement_grace_hours != null
+            ? `Tope y gracia guardados (${formatMoney(amount)}, ${settlement_grace_hours} h).`
+            : `Tope guardado (${formatMoney(amount)}). Gracia: valor global del sistema.`,
+      })
       await load()
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "No se pudo guardar")
-    } finally {
-      setSaving(false)
+      dispatch({
+        type: "save_end",
+        message: e instanceof Error ? e.message : "No se pudo guardar",
+      })
     }
   }
 
-  if (loading) {
+  if (state.loading) {
     return (
       <Card className="p-4">
         <p className="text-sm text-muted-foreground">Cargando tope de efectivo…</p>
@@ -106,10 +114,10 @@ export default function PoolCashLimitConfigSection({ poolId, authFetch }: Props)
           type="number"
           min={1}
           step={1000}
-          value={limit}
-          onChange={(e) => setLimit(e.target.value)}
+          value={state.limit}
+          onChange={(e) => dispatch({ type: "set_limit", limit: e.target.value })}
         />
-        <p className="text-xs text-muted-foreground">Actual: {formatMoney(Number(limit) || null)}</p>
+        <p className="text-xs text-muted-foreground">Actual: {formatMoney(Number(state.limit) || null)}</p>
       </div>
       <div className="space-y-1 max-w-xs">
         <Label className="text-xs">Horas de gracia rendición (opcional)</Label>
@@ -118,17 +126,17 @@ export default function PoolCashLimitConfigSection({ poolId, authFetch }: Props)
           min={1}
           step={1}
           placeholder="Global del sistema"
-          value={graceHours}
-          onChange={(e) => setGraceHours(e.target.value)}
+          value={state.graceHours}
+          onChange={(e) => dispatch({ type: "set_grace_hours", graceHours: e.target.value })}
         />
         <p className="text-xs text-muted-foreground">
           Tiempo para rendir en el comercio sugerido antes del bloqueo. Vacío = usa la configuración global.
         </p>
       </div>
-      <Button type="button" size="sm" disabled={saving} onClick={() => void save()}>
-        {saving ? "Guardando…" : "Guardar"}
+      <Button type="button" size="sm" disabled={state.saving} onClick={() => void save()}>
+        {state.saving ? "Guardando…" : "Guardar"}
       </Button>
-      {message && <p className="text-sm text-muted-foreground">{message}</p>}
+      {state.message && <p className="text-sm text-muted-foreground">{state.message}</p>}
     </Card>
   )
 }

@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useReducer } from "react"
 import { GeoapifyGeocoderAutocomplete } from "@geoapify/react-geocoder-autocomplete"
 import { MapPin } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -16,7 +16,12 @@ import type { ActiveOrder } from "@/lib/active-order"
 import { latLonFromGeoapifyPlace } from "@/lib/geoapify-place"
 import { resolveMapPositionWithOptionalGeocode } from "@/lib/resolve-map-position"
 import { apiFetch } from "@/lib/api-client"
-import type { PoolGeoCircle } from "@/lib/public-pool-geo"
+import {
+  correctOrderAddressFormReducer,
+  correctOrderAddressGeoReducer,
+  createInitialCorrectOrderAddressFormState,
+  initialCorrectOrderAddressGeoState,
+} from "@/components/correct-order-address-dialog-state"
 
 type Props = {
   order: ActiveOrder
@@ -37,26 +42,30 @@ export function CorrectOrderAddressDialog({
   geoapifyApiKey,
   apiBaseUrl,
 }: Props) {
-  const [address, setAddress] = useState(order.destination_address)
-  const [lat, setLat] = useState<number | null>(order.destination_latitude ?? null)
-  const [lon, setLon] = useState<number | null>(order.destination_longitude ?? null)
-  const [submitting, setSubmitting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [businessLocation, setBusinessLocation] = useState<{ lat: number; lon: number } | null>(null)
-  const [poolDestinationFilter, setPoolDestinationFilter] = useState<PoolGeoCircle | null>(null)
+  const [form, dispatchForm] = useReducer(
+    correctOrderAddressFormReducer,
+    {
+      address: order.destination_address,
+      lat: order.destination_latitude ?? null,
+      lon: order.destination_longitude ?? null,
+    },
+    ({ address, lat, lon }) => createInitialCorrectOrderAddressFormState(address, lat, lon),
+  )
+  const [geo, dispatchGeo] = useReducer(correctOrderAddressGeoReducer, initialCorrectOrderAddressGeoState)
 
   useEffect(() => {
     if (!open) return
-    setAddress(order.destination_address)
-    setLat(order.destination_latitude ?? null)
-    setLon(order.destination_longitude ?? null)
-    setError(null)
+    dispatchForm({
+      type: "reset_from_order",
+      address: order.destination_address,
+      lat: order.destination_latitude ?? null,
+      lon: order.destination_longitude ?? null,
+    })
   }, [open, order.destination_address, order.destination_latitude, order.destination_longitude])
 
   useEffect(() => {
     if (!open || !order.business.id) {
-      setBusinessLocation(null)
-      setPoolDestinationFilter(null)
+      dispatchGeo({ type: "reset" })
       return
     }
 
@@ -76,6 +85,7 @@ export function CorrectOrderAddressDialog({
         const pcLat = business.pool_center_latitude
         const pcLon = business.pool_center_longitude
         const pr = business.pool_operation_radius_meters
+        let filter = null
         if (
           pcLat != null &&
           pcLon != null &&
@@ -85,12 +95,16 @@ export function CorrectOrderAddressDialog({
           Number.isFinite(pr) &&
           pr > 0
         ) {
-          setPoolDestinationFilter({ lat: pcLat, lon: pcLon, radiusMeters: pr })
-        } else {
-          setPoolDestinationFilter(null)
+          filter = { lat: pcLat, lon: pcLon, radiusMeters: pr }
         }
         if (business.latitude != null && business.longitude != null) {
-          setBusinessLocation({ lat: business.latitude, lon: business.longitude })
+          if (!cancelled) {
+            dispatchGeo({
+              type: "set_business_context",
+              location: { lat: business.latitude, lon: business.longitude },
+              filter,
+            })
+          }
           return
         }
         if (geoapifyApiKey && business.address) {
@@ -101,14 +115,15 @@ export function CorrectOrderAddressDialog({
             apiKey: geoapifyApiKey,
           })
           if (resolved && !cancelled) {
-            setBusinessLocation({ lat: resolved.coords[0], lon: resolved.coords[1] })
+            dispatchGeo({
+              type: "set_business_context",
+              location: { lat: resolved.coords[0], lon: resolved.coords[1] },
+              filter,
+            })
           }
         }
       } catch {
-        if (!cancelled) {
-          setBusinessLocation(null)
-          setPoolDestinationFilter(null)
-        }
+        if (!cancelled) dispatchGeo({ type: "reset" })
       }
     })()
 
@@ -121,31 +136,29 @@ export function CorrectOrderAddressDialog({
     const props = (value as { properties?: { formatted?: string } })?.properties
     const formatted = props?.formatted ?? ""
     const ll = latLonFromGeoapifyPlace(value)
-    setAddress(formatted)
-    setLat(ll?.lat ?? null)
-    setLon(ll?.lon ?? null)
-    setError(null)
+    dispatchForm({
+      type: "set_place",
+      address: formatted,
+      lat: ll?.lat ?? null,
+      lon: ll?.lon ?? null,
+    })
   }, [])
 
   const handleManualAddressChange = (value: string) => {
-    setAddress(value)
-    setLat(null)
-    setLon(null)
-    setError(null)
+    dispatchForm({ type: "set_manual_address", address: value })
   }
 
   const submit = useCallback(async () => {
-    const trimmed = address.trim()
+    const trimmed = form.address.trim()
     if (!trimmed) {
-      setError("Ingresá la nueva dirección de entrega.")
+      dispatchForm({ type: "set_error", error: "Ingresá la nueva dirección de entrega." })
       return
     }
 
-    setSubmitting(true)
-    setError(null)
+    dispatchForm({ type: "submit_start" })
     try {
-      let nextLat = lat
-      let nextLon = lon
+      let nextLat = form.lat
+      let nextLon = form.lon
       if ((nextLat == null || nextLon == null) && geoapifyApiKey) {
         const resolved = await resolveMapPositionWithOptionalGeocode({
           address: trimmed,
@@ -154,14 +167,20 @@ export function CorrectOrderAddressDialog({
           apiKey: geoapifyApiKey,
         })
         if (!resolved) {
-          setError("No pudimos ubicar esa dirección. Elegila del autocompletado o probá otra.")
+          dispatchForm({
+            type: "set_error",
+            error: "No pudimos ubicar esa dirección. Elegila del autocompletado o probá otra.",
+          })
           return
         }
         nextLat = resolved.coords[0]
         nextLon = resolved.coords[1]
       }
       if (nextLat == null || nextLon == null) {
-        setError("Seleccioná una dirección del autocompletado para confirmar la ubicación.")
+        dispatchForm({
+          type: "set_error",
+          error: "Seleccioná una dirección del autocompletado para confirmar la ubicación.",
+        })
         return
       }
 
@@ -190,11 +209,14 @@ export function CorrectOrderAddressDialog({
       onOpenChange(false)
       await onUpdated()
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo actualizar la dirección")
+      dispatchForm({
+        type: "set_error",
+        error: e instanceof Error ? e.message : "No se pudo actualizar la dirección",
+      })
     } finally {
-      setSubmitting(false)
+      dispatchForm({ type: "submit_end" })
     }
-  }, [address, authFetch, geoapifyApiKey, lat, lon, onOpenChange, onUpdated, order.id])
+  }, [form.address, form.lat, form.lon, authFetch, geoapifyApiKey, onOpenChange, onUpdated, order.id])
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -223,7 +245,7 @@ export function CorrectOrderAddressDialog({
               <div className="geoapify-autocomplete-wrapper">
                 <GeoapifyGeocoderAutocomplete
                   placeholder="Buscar dirección corregida..."
-                  value={address}
+                  value={form.address}
                   placeSelect={handlePlaceSelect}
                   skipIcons={false}
                   lang="es"
@@ -231,21 +253,21 @@ export function CorrectOrderAddressDialog({
                   limit={5}
                   allowNonVerifiedStreet={false}
                   filterByCircle={
-                    poolDestinationFilter
+                    geo.poolDestinationFilter
                       ? {
-                          lat: poolDestinationFilter.lat,
-                          lon: poolDestinationFilter.lon,
-                          radiusMeters: poolDestinationFilter.radiusMeters,
+                          lat: geo.poolDestinationFilter.lat,
+                          lon: geo.poolDestinationFilter.lon,
+                          radiusMeters: geo.poolDestinationFilter.radiusMeters,
                         }
                       : undefined
                   }
                   biasByCircle={
-                    poolDestinationFilter
+                    geo.poolDestinationFilter
                       ? undefined
-                      : businessLocation
+                      : geo.businessLocation
                         ? {
-                            lat: businessLocation.lat,
-                            lon: businessLocation.lon,
+                            lat: geo.businessLocation.lat,
+                            lon: geo.businessLocation.lon,
                             radiusMeters: 50000,
                           }
                         : undefined
@@ -255,7 +277,7 @@ export function CorrectOrderAddressDialog({
             ) : (
               <Input
                 id="correct-order-address"
-                value={address}
+                value={form.address}
                 onChange={(e) => handleManualAddressChange(e.target.value)}
                 placeholder="Calle, número, barrio..."
               />
@@ -265,15 +287,15 @@ export function CorrectOrderAddressDialog({
             </p>
           </div>
 
-          {error ? <p className="text-sm text-destructive">{error}</p> : null}
+          {form.error ? <p className="text-sm text-destructive">{form.error}</p> : null}
         </div>
 
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={form.submitting}>
             Cancelar
           </Button>
-          <Button type="button" disabled={submitting || !address.trim()} onClick={() => void submit()}>
-            {submitting ? "Guardando…" : "Guardar y avisar al repartidor"}
+          <Button type="button" disabled={form.submitting || !form.address.trim()} onClick={() => void submit()}>
+            {form.submitting ? "Guardando…" : "Guardar y avisar al repartidor"}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -1,7 +1,7 @@
 "use client"
 
 import type React from "react"
-import { useEffect, useState } from "react"
+import { useEffect, useReducer } from "react"
 import { Map as MapComponent, type MapLocation, type Route } from "@/components/Map"
 import { apiFetch } from "@/lib/api-client"
 import { persistResolvedMapPositionIfNeeded } from "@/lib/persist-geocoded-coords"
@@ -9,6 +9,12 @@ import { fetchPoolMapContext } from "@/lib/pool-map-context"
 import { isOrderVisibleOnMap } from "@/lib/order-map-visibility"
 import { resolveMapPositionWithOptionalGeocode } from "@/lib/resolve-map-position"
 import { cn } from "@/lib/utils"
+import {
+  initialMapViewDataState,
+  initialMapViewLoadState,
+  mapViewDataReducer,
+  mapViewLoadReducer,
+} from "@/components/map-view-state"
 
 // Geoapify API Key - puede configurarse mediante variable de entorno
 const GEOAPIFY_API_KEY = process.env.NEXT_PUBLIC_GEOAPIFY_API_KEY || ""
@@ -164,27 +170,28 @@ export function MapView({
   refreshKey,
   fillContainer = false,
 }: MapViewProps) {
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [businessLocations, setBusinessLocations] = useState<MapLocation[]>([])
-  const [orderLocations, setOrderLocations] = useState<MapLocation[]>([])
-  const [poolOverlayLocations, setPoolOverlayLocations] = useState<MapLocation[]>([])
-  const [riderLocations, setRiderLocations] = useState<MapLocation[]>([])
-  const [routes, setRoutes] = useState<Route[]>([])
-  const [mapCenter, setMapCenter] = useState<[number, number]>([-34.6037, -58.3816]) // Buenos Aires por defecto
-  const [mapZoom, setMapZoom] = useState(12)
+  const [loadState, dispatchLoad] = useReducer(mapViewLoadReducer, initialMapViewLoadState)
+  const [mapData, dispatchMapData] = useReducer(mapViewDataReducer, initialMapViewDataState)
+  const { loading, error } = loadState
+  const {
+    businessLocations,
+    orderLocations,
+    poolOverlayLocations,
+    riderLocations,
+    routes,
+    mapCenter,
+    mapZoom,
+  } = mapData
 
   useEffect(() => {
     if (!GEOAPIFY_API_KEY) {
-      setError("NEXT_PUBLIC_GEOAPIFY_API_KEY no está configurada")
-      setLoading(false)
+      dispatchLoad({ type: "load_error", error: "NEXT_PUBLIC_GEOAPIFY_API_KEY no está configurada" })
       return
     }
 
     const initializeMap = async () => {
       try {
-        setLoading(true)
-        setError(null)
+        dispatchLoad({ type: "load_start" })
 
         // Obtener businesses del backend
         const businessesRes = await apiFetch("/api/businesses", {}, { baseUrl: apiBaseUrl })
@@ -246,9 +253,6 @@ export function MapView({
             }
           }
         }
-        setPoolOverlayLocations(overlay)
-
-        // API primero; si faltan coordenadas, geocode con caché local (no repetir en cada refresco).
         const businessLocations = (
           await Promise.all(
             businessesData.map(async (business) => {
@@ -319,10 +323,6 @@ export function MapView({
             vehicleType: rider.type,
             on_shift: rider.on_shift,
           }))
-
-        setBusinessLocations(businessLocations)
-        setOrderLocations(orderLocations)
-        setRiderLocations(riderLocations)
 
         // Agrupar pedidos por rider para optimizar rutas completas
         const ordersByRider = new Map<number, MapLocation[]>()
@@ -473,28 +473,41 @@ export function MapView({
         }
 
         const routes = (await Promise.all(routePromises)).filter((route) => route !== null) as Route[]
-        setRoutes(routes)
 
-        // Centrar el mapa en el promedio de las coordenadas
         const allForCenter = [
           ...businessLocations,
           ...orderLocations,
           ...overlay,
           ...riderLocations,
         ]
-        if (allForCenter.length > 0) {
-          const avgLat = allForCenter.reduce((sum, loc) => sum + loc.position[0], 0) / allForCenter.length
-          const avgLon = allForCenter.reduce((sum, loc) => sum + loc.position[1], 0) / allForCenter.length
-          setMapCenter([avgLat, avgLon])
-          setMapZoom(12)
-        }
+        const nextViewport =
+          allForCenter.length > 0
+            ? {
+                mapCenter: [
+                  allForCenter.reduce((sum, loc) => sum + loc.position[0], 0) / allForCenter.length,
+                  allForCenter.reduce((sum, loc) => sum + loc.position[1], 0) / allForCenter.length,
+                ] satisfies [number, number],
+                mapZoom: 12,
+              }
+            : {}
 
-        setLoading(false)
+        dispatchMapData({
+          type: "set_data",
+          payload: {
+            businessLocations,
+            orderLocations,
+            poolOverlayLocations: overlay,
+            riderLocations,
+            routes,
+            ...nextViewport,
+          },
+        })
+
+        dispatchLoad({ type: "load_success" })
       } catch (err) {
         const errorMessage = err instanceof Error ? err.message : "Error cargando datos del mapa"
         console.error("[MapView] Error:", err)
-        setError(errorMessage)
-        setLoading(false)
+        dispatchLoad({ type: "load_error", error: errorMessage })
       }
     }
 
@@ -585,4 +598,3 @@ export function MapView({
     </div>
   )
 }
-

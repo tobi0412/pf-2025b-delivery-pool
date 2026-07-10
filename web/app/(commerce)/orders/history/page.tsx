@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useReducer } from "react"
 import Link from "next/link"
 import {
   AlertCircle,
@@ -36,15 +36,12 @@ import {
 import { HistoryOrderCard, type HistoryOrder } from "@/components/commerce/HistoryOrderCard"
 import { useCommerceAppShell } from "@/lib/use-commerce-app-shell"
 import { cn } from "@/lib/utils"
-
-type StatusFilter =
-  | "delivered"
-  | "cancelled"
-  | "active"
-  | "all"
-  | OrderStatus
-
-type SortOption = "date_desc" | "date_asc" | "amount_desc" | "amount_asc"
+import {
+  initialOrderHistoryPageState,
+  orderHistoryPageReducer,
+  type SortOption,
+  type StatusFilter,
+} from "./order-history-page-state"
 
 type OrderPageResponse = {
   content: HistoryOrder[]
@@ -144,22 +141,15 @@ export default function OrderHistoryPage() {
     authFetch,
   } = useCommerceAppShell()
 
-  const [ordersLoading, setOrdersLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [orders, setOrders] = useState<HistoryOrder[]>([])
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("delivered")
-  const [sort, setSort] = useState<SortOption>("date_desc")
-  const [search, setSearch] = useState("")
-  const [page, setPage] = useState(0)
-  const [totalPages, setTotalPages] = useState(0)
-  const [totalElements, setTotalElements] = useState(0)
+  const [state, dispatch] = useReducer(orderHistoryPageReducer, initialOrderHistoryPageState)
+  const { ordersLoading, error, orders, statusFilter, sort, search, page, totalPages, totalElements } = state
 
   useEffect(() => {
     if (shellLoading || selectedBusinessId <= 0) return
 
     const loadOrders = async () => {
-      setOrdersLoading(true)
-      setError(null)
+      dispatch({ type: "set_orders_loading", ordersLoading: true })
+      dispatch({ type: "set_error", error: null })
       try {
         const { sortBy, sortDir } = sortParamsForOption(sort)
         const params = new URLSearchParams({
@@ -175,23 +165,23 @@ export default function OrderHistoryPage() {
         }
         const res = await authFetch(`/api/orders/page?${params.toString()}`)
         if (!res.ok) {
-          setError(await res.text())
-          setOrders([])
-          setTotalPages(0)
-          setTotalElements(0)
+          dispatch({ type: "load_failure", error: await res.text() })
           return
         }
         const data = (await res.json()) as OrderPageResponse
-        setOrders(Array.isArray(data.content) ? data.content : [])
-        setTotalPages(data.total_pages ?? 0)
-        setTotalElements(data.total_elements ?? 0)
+        dispatch({
+          type: "load_success",
+          orders: Array.isArray(data.content) ? data.content : [],
+          totalPages: data.total_pages ?? 0,
+          totalElements: data.total_elements ?? 0,
+        })
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Error al cargar pedidos")
-        setOrders([])
-        setTotalPages(0)
-        setTotalElements(0)
+        dispatch({
+          type: "load_failure",
+          error: e instanceof Error ? e.message : "Error al cargar pedidos",
+        })
       } finally {
-        setOrdersLoading(false)
+        dispatch({ type: "set_orders_loading", ordersLoading: false })
       }
     }
     void loadOrders()
@@ -271,7 +261,7 @@ export default function OrderHistoryPage() {
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={search}
-                onChange={(event) => setSearch(event.target.value)}
+                onChange={(event) => dispatch({ type: "set_search", search: event.target.value })}
                 placeholder="Buscar por #, dirección, repartidor, teléfono…"
                 className="border-border/60 bg-background pl-9"
               />
@@ -279,8 +269,7 @@ export default function OrderHistoryPage() {
             <Select
               value={sort}
               onValueChange={(value) => {
-                setSort(value as SortOption)
-                setPage(0)
+                dispatch({ type: "set_sort", sort: value as SortOption })
               }}
             >
               <SelectTrigger className="w-full border-border/60 bg-background sm:w-[11rem]">
@@ -310,8 +299,7 @@ export default function OrderHistoryPage() {
                       : "bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground",
                   )}
                   onClick={() => {
-                    setStatusFilter(option.id)
-                    setPage(0)
+                    dispatch({ type: "set_status_filter", statusFilter: option.id })
                   }}
                 >
                   {option.label}
@@ -346,7 +334,7 @@ export default function OrderHistoryPage() {
                   variant="outline"
                   size="sm"
                   className="mt-4"
-                  onClick={() => setSearch("")}
+                  onClick={() => dispatch({ type: "set_search", search: "" })}
                 >
                   Limpiar búsqueda
                 </Button>
@@ -357,8 +345,7 @@ export default function OrderHistoryPage() {
                   size="sm"
                   className="mt-4"
                   onClick={() => {
-                    setStatusFilter("delivered")
-                    setPage(0)
+                    dispatch({ type: "set_status_filter", statusFilter: "delivered" })
                   }}
                 >
                   Ver entregados
@@ -392,7 +379,7 @@ export default function OrderHistoryPage() {
                   variant="outline"
                   className="h-8 w-8"
                   disabled={page <= 0}
-                  onClick={() => setPage((current) => Math.max(0, current - 1))}
+                  onClick={() => dispatch({ type: "set_page", page: Math.max(0, page - 1) })}
                   aria-label="Página anterior"
                 >
                   <ChevronLeft className="h-4 w-4" />
@@ -406,7 +393,7 @@ export default function OrderHistoryPage() {
                   variant="outline"
                   className="h-8 w-8"
                   disabled={page >= totalPages - 1}
-                  onClick={() => setPage((current) => current + 1)}
+                  onClick={() => dispatch({ type: "set_page", page: page + 1 })}
                   aria-label="Página siguiente"
                 >
                   <ChevronRight className="h-4 w-4" />

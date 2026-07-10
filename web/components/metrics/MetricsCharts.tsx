@@ -1,17 +1,8 @@
 "use client"
 
 import { useMemo } from "react"
-import {
-  Area,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Line,
-  LineChart,
-  XAxis,
-  YAxis,
-} from "recharts"
+import type { ComponentType } from "react"
+import dynamic from "next/dynamic"
 import {
   ChartContainer,
   ChartTooltip,
@@ -41,6 +32,17 @@ const durationChartConfig = chartConfig("Entregas", "var(--chart-3)")
 const distanceChartConfig = chartConfig("Entregas", "var(--chart-5)")
 
 const CHART_MARGIN = { left: 4, right: 12, top: 12, bottom: 4 }
+type RechartsDynamicComponent = ComponentType<Record<string, unknown>>
+
+const Area = dynamic(() => import("recharts").then((module) => module.Area as unknown as RechartsDynamicComponent), { ssr: false })
+const Bar = dynamic(() => import("recharts").then((module) => module.Bar as unknown as RechartsDynamicComponent), { ssr: false })
+const BarChart = dynamic(() => import("recharts").then((module) => module.BarChart), { ssr: false })
+const CartesianGrid = dynamic(() => import("recharts").then((module) => module.CartesianGrid), { ssr: false })
+const Cell = dynamic(() => import("recharts").then((module) => module.Cell), { ssr: false })
+const Line = dynamic(() => import("recharts").then((module) => module.Line as unknown as RechartsDynamicComponent), { ssr: false })
+const LineChart = dynamic(() => import("recharts").then((module) => module.LineChart), { ssr: false })
+const XAxis = dynamic(() => import("recharts").then((module) => module.XAxis as unknown as RechartsDynamicComponent), { ssr: false })
+const YAxis = dynamic(() => import("recharts").then((module) => module.YAxis as unknown as RechartsDynamicComponent), { ssr: false })
 
 function formatPctOfTotal(value: number, total: number): string {
   if (total <= 0) return "0%"

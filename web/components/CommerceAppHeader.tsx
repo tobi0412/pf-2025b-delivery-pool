@@ -20,10 +20,12 @@ type CommerceAppHeaderProps = {
   role?: "admin" | "business"
 }
 
+const EMPTY_BUSINESSES: BusinessOption[] = []
+
 export function CommerceAppHeader({
   email,
   userEmail,
-  businesses = [],
+  businesses = EMPTY_BUSINESSES,
   selectedBusinessId = 0,
   onSignOut,
   role = "business",

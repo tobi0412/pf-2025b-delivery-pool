@@ -1,7 +1,7 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
-import type { ComponentType, ReactNode } from "react"
+import { useCallback, useEffect, useMemo, useReducer } from "react"
+import type { ComponentType, Dispatch, ReactNode } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -47,110 +47,36 @@ import {
   setStoredWeeklyLiquidationId,
 } from "@/lib/liquidaciones-preferences"
 import { hasUploadedProof } from "@/lib/payment-proof"
+import {
+  initialLiquidationsDashboardDataState,
+  initialLiquidationsDashboardUiState,
+  liquidationsDashboardDataReducer,
+  liquidationsDashboardUiReducer,
+  type LiquidationsDashboardDataAction,
+  type LiquidationsDashboardDataState,
+  type LiquidationsDashboardUiAction,
+  type LiquidationDashboardBusinessCostLine,
+  type LiquidationDashboardBusinessServicePayment,
+  type LiquidationDashboardDetailTarget,
+  type LiquidationDashboardMainSection,
+  type LiquidationDashboardPayoutInfo,
+  type LiquidationDashboardRiderPayLine,
+  type LiquidationDashboardRiderPayPreview,
+  type LiquidationDashboardRiderPayout,
+  type LiquidationDashboardRow,
+  type LiquidationDashboardSummary,
+} from "@/components/liquidations-dashboard-state"
 
-type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>
-
-type LiquidationRow = {
-  id: number
-  pool_id: number
-  period_start: string
-  period_end: string
-  status: "OPEN" | "CLOSED" | string
-  created_at: string
-  closed_at: string | null
-}
-
-type RiderPayLine = {
-  rider_id: number
-  rider_name: string
-  hours_billed: number
-  gross_honorarium: number
-  penalties_total: number
-  bonuses_total: number
-  cash_compensation: number
-  net_honorarium: number
-  slots_completed: number
-}
-
-type BusinessCostLine = {
-  business_id: number
-  business_name: string
-  deliveries_count: number
-  equal_share: number
-  dynamic_share: number
-  total_cost: number
-}
-
-type AdjustmentLine = {
-  id: number
-  rider_id: number
-  type: string
-  code: string
-  amount: number
-  order_id: number | null
-  notes: string | null
-}
-
-type RiderPayPreview = {
-  preview: boolean
-  pool_total_cost: number
-  reconciliation_ok: boolean
-  riders: RiderPayLine[]
-  businesses: BusinessCostLine[]
-  adjustments: AdjustmentLine[]
-}
-
-type LiquidationSummary = {
-  delivered_count: number
-  cash_collected: number
-  cash_settled: number
-}
-
-type PoolPayoutInfo = {
-  admin_payout_cbu: string | null
-  admin_payout_alias: string | null
-  my_payout_cbu: string | null
-  my_payout_alias: string | null
-  rider_payouts: {
-    rider_id: number
-    rider_name: string
-    phone?: string | null
-    payout_cbu: string | null
-    payout_alias: string | null
-  }[]
-  business_payouts?: {
-    business_id: number
-    business_name: string
-    payout_cbu: string | null
-    payout_alias: string | null
-  }[]
-}
-
-type RiderPayout = {
-  id: number | null
-  liquidation_id: number
-  rider_id: number
-  rider_name: string
-  amount: number
-  status: "PENDING" | "PAID"
-  paid_at: string | null
-  paid_by_auth_user_id: string | null
-  has_proof?: boolean
-  proof_uploaded_at?: string | null
-}
-
-type BusinessServicePayment = {
-  id: number | null
-  liquidation_id: number
-  business_id: number
-  business_name: string
-  amount: number
-  status: "PENDING" | "PROOF_SUBMITTED" | "APPROVED" | "REJECTED" | "PAID" | string
-  has_proof: boolean
-  proof_uploaded_at: string | null
-  reviewed_at: string | null
-  rejection_reason: string | null
-}
+type LiquidationRow = LiquidationDashboardRow
+type RiderPayLine = LiquidationDashboardRiderPayLine
+type BusinessCostLine = LiquidationDashboardBusinessCostLine
+type RiderPayPreview = LiquidationDashboardRiderPayPreview
+type LiquidationSummary = LiquidationDashboardSummary
+type PoolPayoutInfo = LiquidationDashboardPayoutInfo
+type RiderPayout = LiquidationDashboardRiderPayout
+type BusinessServicePayment = LiquidationDashboardBusinessServicePayment
+type DetailTarget = LiquidationDashboardDetailTarget
+type MainSection = LiquidationDashboardMainSection
 
 type PoolOption = {
   id: number
@@ -168,14 +94,10 @@ type Props = {
   riderId?: number | null
 }
 
-type DetailTarget =
-  | { kind: "rider"; line: RiderPayLine; payout?: PoolPayoutInfo["rider_payouts"][number] }
-  | { kind: "business-service"; line: BusinessCostLine }
-  | null
-
-type MainSection = "weekly" | "daily"
+type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>
 
 const money = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 })
+const weeklyBadge = <Badge variant="neutral">Semanal</Badge>
 
 function formatMoney(value: number | null | undefined) {
   if (value == null || Number.isNaN(value)) return "-"
@@ -216,20 +138,6 @@ function copyable(value: string | number | null | undefined) {
   return typeof value === "number" ? String(Math.round(value)) : value
 }
 
-function mergeRiderPayouts(previous: RiderPayout[], incoming: RiderPayout[]) {
-  const rows = new Map<number, RiderPayout>()
-  for (const payout of incoming) rows.set(payout.rider_id, payout)
-
-  for (const payout of previous) {
-    const next = rows.get(payout.rider_id)
-    if (payout.status === "PAID" && (!next || next.status !== "PAID")) {
-      rows.set(payout.rider_id, payout)
-    }
-  }
-
-  return Array.from(rows.values())
-}
-
 export default function LiquidationsDashboard({
   pools,
   selectedPoolId,
@@ -240,315 +148,249 @@ export default function LiquidationsDashboard({
 }: Props) {
   const pool = pools.find((p) => p.id === selectedPoolId) ?? null
   const isAdmin = role === "admin" && Boolean(pool?.isAdmin)
-  const [liquidations, setLiquidations] = useState<LiquidationRow[]>([])
-  const [selectedLiquidationId, setSelectedLiquidationId] = useState<number | null>(null)
-  const [honorarios, setHonorarios] = useState<RiderPayPreview | null>(null)
-  const [summary, setSummary] = useState<LiquidationSummary | null>(null)
-  const [payoutInfo, setPayoutInfo] = useState<PoolPayoutInfo | null>(null)
-  const [riderPayouts, setRiderPayouts] = useState<RiderPayout[]>([])
-  const [businessServicePayments, setBusinessServicePayments] = useState<BusinessServicePayment[]>([])
-  const [detail, setDetail] = useState<DetailTarget>(null)
+  const [data, dispatchData] = useReducer(
+    liquidationsDashboardDataReducer,
+    initialLiquidationsDashboardDataState,
+  )
+  const [ui, dispatchUi] = useReducer(liquidationsDashboardUiReducer, initialLiquidationsDashboardUiState)
   const proofPreview = useProofPreview()
-  const [busyRiderId, setBusyRiderId] = useState<number | null>(null)
-  const [busyBusinessId, setBusyBusinessId] = useState<number | null>(null)
-  const [rejectBusinessId, setRejectBusinessId] = useState<number | null>(null)
-  const [rejectReason, setRejectReason] = useState("")
-  const [liquidationPendingIds, setLiquidationPendingIds] = useState<Set<number>>(new Set())
-  const [copyHint, setCopyHint] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [mainSection, setMainSection] = useState<MainSection>(() => getStoredMainSection())
-  const [adminTab, setAdminTab] = useState<"riders" | "businesses">("riders")
-  const [riderFilter, setRiderFilter] = useState<"all" | "paid" | "unpaid">("all")
 
-  const selectedLiquidation = liquidations.find((l) => l.id === selectedLiquidationId) ?? null
+  const selectedLiquidation = data.liquidations.find((l) => l.id === data.selectedLiquidationId) ?? null
 
   const loadPoolData = useCallback(async () => {
     if (!pool) return
-    setError(null)
+    dispatchData({ type: "set_error", error: null })
     const [liqsRes, payoutRes] = await Promise.all([
       authFetch(`/api/liquidations/pool/${pool.id}`),
       authFetch(`/api/pools/${pool.id}/payout-info`),
     ])
+    const payoutInfo = payoutRes.ok ? ((await payoutRes.json()) as PoolPayoutInfo) : null
     if (liqsRes.ok) {
       const rows: LiquidationRow[] = await liqsRes.json()
-      setLiquidations(rows)
       const storedId = getStoredWeeklyLiquidationId(pool.id)
-      setSelectedLiquidationId((prev) => {
-        if (storedId != null && rows.some((l) => l.id === storedId)) return storedId
-        if (prev && rows.some((l) => l.id === prev)) return prev
-        return rows.find((l) => l.status === "OPEN")?.id ?? rows[0]?.id ?? null
+      const prev = data.selectedLiquidationId
+      let nextSelectedId: number | null = null
+      if (storedId != null && rows.some((l) => l.id === storedId)) nextSelectedId = storedId
+      else if (prev && rows.some((l) => l.id === prev)) nextSelectedId = prev
+      else nextSelectedId = rows.find((l) => l.status === "OPEN")?.id ?? rows[0]?.id ?? null
+      dispatchData({
+        type: "load_pool_success",
+        liquidations: rows,
+        selectedLiquidationId: nextSelectedId,
+        payoutInfo,
       })
     } else {
-      setError(await liqsRes.text())
+      dispatchData({ type: "set_error", error: await liqsRes.text() })
+      if (payoutInfo) {
+        dispatchData({
+          type: "load_pool_success",
+          liquidations: data.liquidations,
+          selectedLiquidationId: data.selectedLiquidationId,
+          payoutInfo,
+        })
+      }
     }
-    if (payoutRes.ok) setPayoutInfo(await payoutRes.json())
-  }, [authFetch, pool])
+  }, [authFetch, data.liquidations, data.selectedLiquidationId, pool])
 
   const loadLiquidationDetail = useCallback(async () => {
-    if (!pool || selectedLiquidationId == null || mainSection !== "weekly") return
+    if (!pool || data.selectedLiquidationId == null || ui.mainSection !== "weekly") return
     const requests: Promise<Response>[] = [
-      authFetch(`/api/liquidations/${selectedLiquidationId}/rider-pay`),
-      authFetch(`/api/liquidations/${selectedLiquidationId}/summary`),
-      authFetch(`/api/liquidations/${selectedLiquidationId}/business-service-payments`),
+      authFetch(`/api/liquidations/${data.selectedLiquidationId}/rider-pay`),
+      authFetch(`/api/liquidations/${data.selectedLiquidationId}/summary`),
+      authFetch(`/api/liquidations/${data.selectedLiquidationId}/business-service-payments`),
     ]
     if (isAdmin) {
-      requests.push(authFetch(`/api/liquidations/${selectedLiquidationId}/rider-payouts`))
+      requests.push(authFetch(`/api/liquidations/${data.selectedLiquidationId}/rider-payouts`))
     }
     const results = await Promise.all(requests)
     const hRes = results[0]
     const sRes = results[1]
     const bspRes = results[2]
     const pRes = isAdmin ? results[3] : null
-    if (hRes.ok) setHonorarios(await hRes.json())
-    if (sRes.ok) setSummary(await sRes.json())
+    let honorarios: RiderPayPreview | null = null
+    let summary: LiquidationSummary | null = null
+    let businessServicePayments: BusinessServicePayment[] = []
+    let riderPayouts: RiderPayout[] = []
+    if (hRes.ok) honorarios = await hRes.json()
+    if (sRes.ok) summary = await sRes.json()
     if (bspRes.ok) {
-      const payments: BusinessServicePayment[] = await bspRes.json()
-      setBusinessServicePayments(payments)
-      if (selectedLiquidationId != null) {
-        const pending = payments.some((p) => {
-          if (isAdmin) return p.status === "PROOF_SUBMITTED"
-          return (
-            pool.myBusinessIds.includes(p.business_id) &&
-            (p.status === "PENDING" || p.status === "REJECTED")
-          )
-        })
-        setLiquidationPendingIds((prev) => {
-          const next = new Set(prev)
-          if (pending) next.add(selectedLiquidationId)
-          else next.delete(selectedLiquidationId)
-          return next
-        })
-      }
+      businessServicePayments = await bspRes.json()
+      const pending = businessServicePayments.some((p) => {
+        if (isAdmin) return p.status === "PROOF_SUBMITTED"
+        return (
+          pool.myBusinessIds.includes(p.business_id) &&
+          (p.status === "PENDING" || p.status === "REJECTED")
+        )
+      })
+      dispatchData({
+        type: "update_liquidation_pending",
+        liquidationId: data.selectedLiquidationId,
+        pending,
+      })
     }
     if (isAdmin && pRes?.ok) {
-      setRiderPayouts(await pRes.json())
+      riderPayouts = await pRes.json()
     } else if (isAdmin && pRes && !pRes.ok) {
-      setError(await pRes.text())
-      setRiderPayouts([])
-    } else if (!isAdmin) {
-      setRiderPayouts([])
+      dispatchData({ type: "set_error", error: await pRes.text() })
     }
-  }, [authFetch, isAdmin, mainSection, pool, selectedLiquidationId])
+    dispatchData({
+      type: "load_detail_success",
+      honorarios,
+      summary,
+      businessServicePayments,
+      riderPayouts,
+    })
+  }, [authFetch, data.selectedLiquidationId, isAdmin, pool, ui.mainSection])
 
   useEffect(() => {
     void loadPoolData()
   }, [loadPoolData])
 
   useEffect(() => {
-    if (mainSection === "weekly") void loadLiquidationDetail()
-  }, [loadLiquidationDetail, mainSection])
+    if (ui.mainSection === "weekly") void loadLiquidationDetail()
+  }, [loadLiquidationDetail, ui.mainSection])
 
   const riderLines = useMemo(() => {
-    if (!honorarios) return []
-    if (role === "rider" && riderId != null) return honorarios.riders.filter((r) => r.rider_id === riderId)
-    return honorarios.riders
-  }, [honorarios, riderId, role])
+    if (!data.honorarios) return []
+    if (role === "rider" && riderId != null) return data.honorarios.riders.filter((r) => r.rider_id === riderId)
+    return data.honorarios.riders
+  }, [data.honorarios, riderId, role])
 
   const riderPaymentById = useMemo(() => {
     const map = new Map<number, RiderPayout>()
-    for (const payout of riderPayouts) map.set(payout.rider_id, payout)
+    for (const payout of data.riderPayouts) map.set(payout.rider_id, payout)
     return map
-  }, [riderPayouts])
+  }, [data.riderPayouts])
 
   const filteredRiderLines = useMemo(() => {
-    if (riderFilter === "paid") {
+    if (ui.riderFilter === "paid") {
       return riderLines.filter((r) => riderPaymentById.get(r.rider_id)?.status === "PAID")
     }
-    if (riderFilter === "unpaid") {
+    if (ui.riderFilter === "unpaid") {
       return riderLines.filter((r) => riderPaymentById.get(r.rider_id)?.status !== "PAID")
     }
     return riderLines
-  }, [riderFilter, riderLines, riderPaymentById])
+  }, [riderLines, riderPaymentById, ui.riderFilter])
 
   const businessCostLines = useMemo(() => {
-    if (!honorarios || !pool) return []
-    if (isAdmin) return honorarios.businesses
-    return honorarios.businesses.filter((b) => pool.myBusinessIds.includes(b.business_id))
-  }, [honorarios, isAdmin, pool])
+    if (!data.honorarios || !pool) return []
+    if (isAdmin) return data.honorarios.businesses
+    return data.honorarios.businesses.filter((b) => pool.myBusinessIds.includes(b.business_id))
+  }, [data.honorarios, isAdmin, pool])
 
   const weeklyAudit = useMemo(() => {
-    if (!honorarios || isAdmin) return null
-    const poolDeliveries = honorarios.businesses.reduce((acc, b) => acc + (b.deliveries_count ?? 0), 0)
+    if (!data.honorarios || isAdmin) return null
+    const poolDeliveries = data.honorarios.businesses.reduce((acc, b) => acc + (b.deliveries_count ?? 0), 0)
     const myDeliveries = businessCostLines.reduce((acc, b) => acc + (b.deliveries_count ?? 0), 0)
-    const poolHours = honorarios.riders.reduce((acc, r) => acc + Number(r.hours_billed ?? 0), 0)
+    const poolHours = data.honorarios.riders.reduce((acc, r) => acc + Number(r.hours_billed ?? 0), 0)
     const myLine = businessCostLines[0]
     return {
       poolDeliveries,
       myDeliveries,
       poolHours,
-      poolTotalCost: honorarios.pool_total_cost,
-      equalShareRatio: honorarios.equal_share_ratio,
+      poolTotalCost: data.honorarios.pool_total_cost,
+      equalShareRatio: (data.honorarios as RiderPayPreview & { equal_share_ratio?: number }).equal_share_ratio,
       myEqualShare: myLine?.equal_share ?? 0,
       myDynamicShare: myLine?.dynamic_share ?? 0,
-      deliveredCount: summary?.delivered_count ?? poolDeliveries,
+      deliveredCount: data.summary?.delivered_count ?? poolDeliveries,
     }
-  }, [businessCostLines, honorarios, isAdmin, summary])
+  }, [businessCostLines, data.honorarios, data.summary, isAdmin])
 
   const businessServicePaymentById = useMemo(() => {
     const map = new Map<number, BusinessServicePayment>()
-    for (const payment of businessServicePayments) map.set(payment.business_id, payment)
+    for (const payment of data.businessServicePayments) map.set(payment.business_id, payment)
     return map
-  }, [businessServicePayments])
+  }, [data.businessServicePayments])
 
   const riderPayoutById = useMemo(() => {
     const map = new Map<number, PoolPayoutInfo["rider_payouts"][number]>()
-    for (const payout of payoutInfo?.rider_payouts ?? []) map.set(payout.rider_id, payout)
+    for (const payout of data.payoutInfo?.rider_payouts ?? []) map.set(payout.rider_id, payout)
     return map
-  }, [payoutInfo])
+  }, [data.payoutInfo])
 
   const copy = async (label: string, value: string | number | null | undefined) => {
     const text = copyable(value)
     if (!text) return
     await navigator.clipboard.writeText(text)
-    setCopyHint(`${label} copiado`)
-    window.setTimeout(() => setCopyHint(null), 1600)
+    dispatchUi({ type: "set_copy_hint", copyHint: `${label} copiado` })
+    window.setTimeout(() => dispatchUi({ type: "set_copy_hint", copyHint: null }), 1600)
   }
 
   const markRiderPaid = async (r: RiderPayLine) => {
-    if (selectedLiquidationId == null) return
-    setBusyRiderId(r.rider_id)
-    setError(null)
+    if (data.selectedLiquidationId == null) return
+    dispatchUi({ type: "set_busy_rider_id", busyRiderId: r.rider_id })
+    dispatchData({ type: "set_error", error: null })
     try {
       const res = await authFetch(
-        `/api/liquidations/${selectedLiquidationId}/rider-payouts/${r.rider_id}/mark-paid`,
+        `/api/liquidations/${data.selectedLiquidationId}/rider-payouts/${r.rider_id}/mark-paid`,
         { method: "POST" },
       )
       if (!res.ok) throw new Error(await res.text())
       const saved: RiderPayout = await res.json()
-      setRiderPayouts((prev) => mergeRiderPayouts(prev, [saved]))
-      setCopyHint(`Pago registrado para ${r.rider_name}`)
-      window.setTimeout(() => setCopyHint(null), 1800)
+      dispatchData({ type: "merge_rider_payouts", incoming: [saved] })
+      dispatchUi({ type: "set_copy_hint", copyHint: `Pago registrado para ${r.rider_name}` })
+      window.setTimeout(() => dispatchUi({ type: "set_copy_hint", copyHint: null }), 1800)
       await loadLiquidationDetail()
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo registrar el pago")
+      dispatchData({ type: "set_error", error: e instanceof Error ? e.message : "No se pudo registrar el pago" })
     } finally {
-      setBusyRiderId(null)
+      dispatchUi({ type: "set_busy_rider_id", busyRiderId: null })
     }
   }
 
   const uploadRiderPayoutProof = async (r: RiderPayLine, file: File | null | undefined) => {
-    if (selectedLiquidationId == null || !file) return
-    setBusyRiderId(r.rider_id)
-    setError(null)
+    if (data.selectedLiquidationId == null || !file) return
+    dispatchUi({ type: "set_busy_rider_id", busyRiderId: r.rider_id })
+    dispatchData({ type: "set_error", error: null })
     try {
       const form = new FormData()
       form.append("file", file)
       const res = await authFetch(
-        `/api/liquidations/${selectedLiquidationId}/rider-payouts/${r.rider_id}/proof`,
+        `/api/liquidations/${data.selectedLiquidationId}/rider-payouts/${r.rider_id}/proof`,
         { method: "POST", body: form },
       )
       if (!res.ok) throw new Error(await res.text())
       const saved: RiderPayout = await res.json()
-      setRiderPayouts((prev) => mergeRiderPayouts(prev, [saved]))
-      setCopyHint(`Comprobante registrado para ${r.rider_name}`)
-      window.setTimeout(() => setCopyHint(null), 1800)
+      dispatchData({ type: "merge_rider_payouts", incoming: [saved] })
+      dispatchUi({ type: "set_copy_hint", copyHint: `Comprobante registrado para ${r.rider_name}` })
+      window.setTimeout(() => dispatchUi({ type: "set_copy_hint", copyHint: null }), 1800)
       await loadLiquidationDetail()
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo subir el comprobante")
+      dispatchData({ type: "set_error", error: e instanceof Error ? e.message : "No se pudo subir el comprobante" })
     } finally {
-      setBusyRiderId(null)
+      dispatchUi({ type: "set_busy_rider_id", busyRiderId: null })
     }
   }
 
   const viewRiderPayoutProof = async (r: RiderPayLine) => {
-    if (selectedLiquidationId == null) return
+    if (data.selectedLiquidationId == null) return
     try {
       await proofPreview.openProof(
         () =>
           authFetch(
-            `/api/liquidations/${selectedLiquidationId}/rider-payouts/${r.rider_id}/proof`,
+            `/api/liquidations/${data.selectedLiquidationId}/rider-payouts/${r.rider_id}/proof`,
           ),
         "Comprobante de pago",
         r.rider_name,
       )
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo abrir el comprobante")
+      dispatchData({ type: "set_error", error: e instanceof Error ? e.message : "No se pudo abrir el comprobante" })
     }
   }
 
-  const submitBusinessServicePayment = async (businessId: number) => {
-    if (selectedLiquidationId == null) return
-    setBusyBusinessId(businessId)
-    setError(null)
-    try {
-      const res = await authFetch(
-        `/api/liquidations/${selectedLiquidationId}/business-service-payments/${businessId}/submit`,
-        { method: "POST" },
-      )
-      if (!res.ok) throw new Error(await res.text())
-      setCopyHint("Pago declarado — en revisión")
-      window.setTimeout(() => setCopyHint(null), 1800)
-      await loadLiquidationDetail()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo declarar el pago")
-    } finally {
-      setBusyBusinessId(null)
-    }
-  }
-
-  const uploadBusinessServiceProof = async (businessId: number, file: File | null | undefined) => {
-    if (selectedLiquidationId == null || !file) return
-    setBusyBusinessId(businessId)
-    setError(null)
-    try {
-      const form = new FormData()
-      form.append("file", file)
-      const res = await authFetch(
-        `/api/liquidations/${selectedLiquidationId}/business-service-payments/${businessId}/proof`,
-        { method: "POST", body: form },
-      )
-      if (!res.ok) throw new Error(await res.text())
-      setCopyHint("Evidencia adjuntada")
-      window.setTimeout(() => setCopyHint(null), 1800)
-      await loadLiquidationDetail()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo subir el comprobante")
-    } finally {
-      setBusyBusinessId(null)
-    }
-  }
-
-  const reviewBusinessServicePayment = async (businessId: number, approved: boolean, reason?: string) => {
-    if (selectedLiquidationId == null) return
-    setBusyBusinessId(businessId)
-    setError(null)
-    try {
-      const res = await authFetch(
-        `/api/liquidations/${selectedLiquidationId}/business-service-payments/${businessId}/review`,
-        {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ approved, reason: reason ?? null }),
-        },
-      )
-      if (!res.ok) throw new Error(await res.text())
-      setRejectBusinessId(null)
-      setRejectReason("")
-      setCopyHint(approved ? "Pago confirmado" : "Pago rechazado")
-      window.setTimeout(() => setCopyHint(null), 1800)
-      await loadLiquidationDetail()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo revisar el comprobante")
-    } finally {
-      setBusyBusinessId(null)
-    }
-  }
-
-  const viewBusinessServiceProof = async (line: BusinessCostLine) => {
-    if (selectedLiquidationId == null) return
-    try {
-      await proofPreview.openProof(
-        () =>
-          authFetch(
-            `/api/liquidations/${selectedLiquidationId}/business-service-payments/${line.business_id}/proof`,
-          ),
-        "Comprobante de pago",
-        line.business_name,
-      )
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo abrir el comprobante")
-    }
-  }
+  const {
+    submitBusinessServicePayment,
+    uploadBusinessServiceProof,
+    reviewBusinessServicePayment,
+    viewBusinessServiceProof,
+  } = useBusinessServicePaymentActions({
+    data,
+    dispatchData,
+    dispatchUi,
+    authFetch,
+    loadLiquidationDetail,
+    proofPreview,
+  })
 
 
   if (!pool) {
@@ -581,7 +423,7 @@ export default function LiquidationsDashboard({
               </Badge>
             </div>
             <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
-              {mainSection === "weekly"
+              {ui.mainSection === "weekly"
                 ? isAdmin
                   ? "Cierre semanal: pagos a motos y costo del servicio por comercio."
                   : "Lo que tu comercio debe pagar por el servicio del pool en la semana."
@@ -607,23 +449,23 @@ export default function LiquidationsDashboard({
                 </select>
               </div>
             ) : null}
-            {mainSection === "weekly" ? (
+            {ui.mainSection === "weekly" ? (
               <div className="space-y-1.5">
                 <Label className="text-xs">Periodo semanal</Label>
                 <select
                   className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-                  value={selectedLiquidationId ?? ""}
+                  value={data.selectedLiquidationId ?? ""}
                   onChange={(e) => {
                     const id = Number(e.target.value)
-                    setSelectedLiquidationId(id)
+                    dispatchData({ type: "set_selected_liquidation_id", selectedLiquidationId: id })
                     if (pool) setStoredWeeklyLiquidationId(pool.id, id)
                   }}
                 >
-                  {liquidations.map((l) => (
+                  {data.liquidations.map((l) => (
                     <option key={l.id} value={l.id}>
-                      {liquidationPendingIds.has(l.id) ? "● " : ""}
+                      {data.liquidationPendingIds.has(l.id) ? "● " : ""}
                       {periodLabel(l)} · {statusLabel(l.status)}
-                      {liquidationPendingIds.has(l.id) ? " · pendiente" : ""}
+                      {data.liquidationPendingIds.has(l.id) ? " · pendiente" : ""}
                     </option>
                   ))}
                 </select>
@@ -637,10 +479,10 @@ export default function LiquidationsDashboard({
         <Button
           type="button"
           size="sm"
-          variant={mainSection === "weekly" ? "default" : "ghost"}
+          variant={ui.mainSection === "weekly" ? "default" : "ghost"}
           className="gap-2"
           onClick={() => {
-            setMainSection("weekly")
+            dispatchUi({ type: "set_main_section", mainSection: "weekly" })
             setStoredMainSection("weekly")
           }}
         >
@@ -651,10 +493,10 @@ export default function LiquidationsDashboard({
           <Button
             type="button"
             size="sm"
-            variant={mainSection === "daily" ? "default" : "ghost"}
+            variant={ui.mainSection === "daily" ? "default" : "ghost"}
             className="gap-2"
             onClick={() => {
-              setMainSection("daily")
+              dispatchUi({ type: "set_main_section", mainSection: "daily" })
               setStoredMainSection("daily")
             }}
           >
@@ -664,19 +506,19 @@ export default function LiquidationsDashboard({
         ) : null}
       </div>
 
-      {error ? (
+      {data.error ? (
         <div className="flex items-start gap-2 rounded-lg border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive">
           <AlertCircle className="mt-0.5 h-4 w-4" />
-          {error}
+          {data.error}
         </div>
       ) : null}
-      {copyHint ? (
+      {ui.copyHint ? (
         <div className="fixed bottom-5 right-5 z-50 rounded-md bg-foreground px-3 py-2 text-xs font-medium text-background shadow-lg">
-          {copyHint}
+          {ui.copyHint}
         </div>
       ) : null}
 
-      {mainSection === "weekly" ? (
+      {ui.mainSection === "weekly" ? (
         <>
       <div className={`grid gap-3 ${isAdmin ? "md:grid-cols-2" : "md:grid-cols-1"}`}>
         {isAdmin ? <Metric icon={UserCircle2} label="A motos" value={formatMoney(totalRiders)} /> : null}
@@ -711,10 +553,10 @@ export default function LiquidationsDashboard({
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/25 px-4 py-3 text-sm">
           <span>
             {periodLabel(selectedLiquidation)} · {statusLabel(selectedLiquidation.status)}
-            {honorarios?.preview ? " · preview en vivo" : ""}
+            {data.honorarios?.preview ? " · preview en vivo" : ""}
           </span>
           <span className="text-muted-foreground">
-            {summary ? `${summary.delivered_count} entregas en el periodo` : ""}
+            {data.summary ? `${data.summary.delivered_count} entregas en el periodo` : ""}
           </span>
         </div>
       )}
@@ -724,9 +566,9 @@ export default function LiquidationsDashboard({
           <Button
             type="button"
             size="sm"
-            variant={adminTab === "riders" ? "default" : "ghost"}
+            variant={ui.adminTab === "riders" ? "default" : "ghost"}
             className="gap-2"
-            onClick={() => setAdminTab("riders")}
+            onClick={() => dispatchUi({ type: "set_admin_tab", adminTab: "riders" })}
           >
             <UserCircle2 className="h-4 w-4" />
             Repartidores
@@ -734,9 +576,9 @@ export default function LiquidationsDashboard({
           <Button
             type="button"
             size="sm"
-            variant={adminTab === "businesses" ? "default" : "ghost"}
+            variant={ui.adminTab === "businesses" ? "default" : "ghost"}
             className="gap-2"
-            onClick={() => setAdminTab("businesses")}
+            onClick={() => dispatchUi({ type: "set_admin_tab", adminTab: "businesses" })}
           >
             <Store className="h-4 w-4" />
             Comercios
@@ -744,7 +586,7 @@ export default function LiquidationsDashboard({
         </div>
       )}
 
-      {isAdmin && adminTab === "riders" && (
+      {isAdmin && ui.adminTab === "riders" && (
         <Panel icon={UserCircle2} title="Pagos a repartidores">
           <div className="space-y-3">
             {isAdmin ? (
@@ -758,9 +600,14 @@ export default function LiquidationsDashboard({
                     key={key}
                     type="button"
                     size="sm"
-                    variant={riderFilter === key ? "default" : "outline"}
+                    variant={ui.riderFilter === key ? "default" : "outline"}
                     className="h-8 text-xs"
-                    onClick={() => setRiderFilter(key as typeof riderFilter)}
+                    onClick={() =>
+                      dispatchUi({
+                        type: "set_rider_filter",
+                        riderFilter: key as typeof ui.riderFilter,
+                      })
+                    }
                   >
                     {label}
                   </Button>
@@ -774,6 +621,7 @@ export default function LiquidationsDashboard({
                 const payout = riderPayoutById.get(r.rider_id)
                 const payment = riderPaymentById.get(r.rider_id)
                 const state = payment?.status ?? "PENDING"
+                const proofInputId = `rider-payout-proof-${r.rider_id}`
                 return (
                   <div key={r.rider_id} className="rounded-lg border bg-background p-4 shadow-sm">
                     <div className="grid gap-3 md:grid-cols-[1fr_auto] md:items-start">
@@ -806,7 +654,7 @@ export default function LiquidationsDashboard({
                         <IconButton
                           label="Ver detalle"
                           icon={Eye}
-                          onClick={() => setDetail({ kind: "rider", line: r, payout })}
+                          onClick={() => dispatchUi({ type: "set_detail", detail: { kind: "rider", line: r, payout } })}
                         />
                         {hasUploadedProof(payment) ? (
                           <IconButton
@@ -818,14 +666,18 @@ export default function LiquidationsDashboard({
                       </div>
                       {isAdmin && state !== "PAID" ? (
                         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-                          <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-3 text-xs font-medium shadow-sm hover:bg-muted">
+                          <label
+                            htmlFor={proofInputId}
+                            className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-3 text-xs font-medium shadow-sm hover:bg-muted"
+                          >
                             <FileImage className="h-3.5 w-3.5" />
                             Adjuntar evidencia
                             <Input
+                              id={proofInputId}
                               type="file"
                               accept="image/*,application/pdf"
                               className="hidden"
-                              disabled={busyRiderId === r.rider_id}
+                              disabled={ui.busyRiderId === r.rider_id}
                               onChange={(e) => void uploadRiderPayoutProof(r, e.target.files?.[0])}
                             />
                           </label>
@@ -833,10 +685,10 @@ export default function LiquidationsDashboard({
                             type="button"
                             size="sm"
                             className="h-9 text-xs"
-                            disabled={busyRiderId === r.rider_id}
+                            disabled={ui.busyRiderId === r.rider_id}
                             onClick={() => void markRiderPaid(r)}
                           >
-                            {busyRiderId === r.rider_id ? "Registrando…" : "Ya pagué"}
+                            {ui.busyRiderId === r.rider_id ? "Registrando…" : "Ya pagué"}
                           </Button>
                         </div>
                       ) : null}
@@ -849,7 +701,7 @@ export default function LiquidationsDashboard({
         </Panel>
       )}
 
-      {(!isAdmin || adminTab === "businesses") && (
+      {(!isAdmin || ui.adminTab === "businesses") && (
         <Panel
           icon={Store}
           title={isAdmin ? "Costo del servicio por comercio" : "Mi costo semanal del servicio"}
@@ -885,8 +737,8 @@ export default function LiquidationsDashboard({
                     amount={line.total_cost}
                     status={payStatus}
                     rejectionReason={servicePayment?.rejection_reason}
-                    busy={busyBusinessId === line.business_id}
-                    extraBadges={<Badge variant="neutral">Semanal</Badge>}
+                    busy={ui.busyBusinessId === line.business_id}
+                    extraBadges={weeklyBadge}
                     canDeclarePaid={canDeclare}
                     canUploadProof={canUpload}
                     proof={servicePayment}
@@ -899,13 +751,13 @@ export default function LiquidationsDashboard({
                     onCopyCbu={
                       !isAdmin
                         ? () =>
-                            void copy("CBU", payoutInfo?.admin_payout_alias ?? payoutInfo?.admin_payout_cbu)
+                            void copy("CBU", data.payoutInfo?.admin_payout_alias ?? data.payoutInfo?.admin_payout_cbu)
                         : undefined
                     }
-                    copyCbuDisabled={!payoutInfo?.admin_payout_cbu && !payoutInfo?.admin_payout_alias}
-                    onViewDetail={() => setDetail({ kind: "business-service", line })}
+                    copyCbuDisabled={!data.payoutInfo?.admin_payout_cbu && !data.payoutInfo?.admin_payout_alias}
+                    onViewDetail={() => dispatchUi({ type: "set_detail", detail: { kind: "business-service", line } })}
                     onApprove={() => void reviewBusinessServicePayment(line.business_id, true)}
-                    onReject={() => setRejectBusinessId(line.business_id)}
+                    onReject={() => dispatchUi({ type: "open_reject_business", businessId: line.business_id })}
                   />
                 )
               })
@@ -926,8 +778,8 @@ export default function LiquidationsDashboard({
               poolId={pool.id}
               authFetch={authFetch}
               onMessage={(message) => {
-                setCopyHint(message)
-                window.setTimeout(() => setCopyHint(null), 1800)
+                dispatchUi({ type: "set_copy_hint", copyHint: message })
+                window.setTimeout(() => dispatchUi({ type: "set_copy_hint", copyHint: null }), 1800)
               }}
             />
           ) : (
@@ -936,15 +788,19 @@ export default function LiquidationsDashboard({
               myBusinessIds={pool.myBusinessIds}
               authFetch={authFetch}
               onMessage={(message) => {
-                setCopyHint(message)
-                window.setTimeout(() => setCopyHint(null), 1800)
+                dispatchUi({ type: "set_copy_hint", copyHint: message })
+                window.setTimeout(() => dispatchUi({ type: "set_copy_hint", copyHint: null }), 1800)
               }}
             />
           )}
         </Panel>
       )}
 
-      <DetailDialog detail={detail} isAdmin={isAdmin} onOpenChange={(open) => !open && setDetail(null)} />
+      <DetailDialog
+        detail={ui.detail}
+        isAdmin={isAdmin}
+        onOpenChange={(open) => !open && dispatchUi({ type: "set_detail", detail: null })}
+      />
       <ProofPreviewDialog
         open={proofPreview.open}
         preview={proofPreview.preview}
@@ -953,7 +809,10 @@ export default function LiquidationsDashboard({
         onOpenChange={proofPreview.onOpenChange}
       />
 
-      <Dialog open={rejectBusinessId != null} onOpenChange={(open) => !open && setRejectBusinessId(null)}>
+      <Dialog
+        open={ui.rejectBusinessId != null}
+        onOpenChange={(open) => !open && dispatchUi({ type: "clear_reject_business" })}
+      >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Rechazar comprobante</DialogTitle>
@@ -963,21 +822,21 @@ export default function LiquidationsDashboard({
             <Label htmlFor="reject-reason">Motivo</Label>
             <Input
               id="reject-reason"
-              value={rejectReason}
-              onChange={(e) => setRejectReason(e.target.value)}
+              value={ui.rejectReason}
+              onChange={(e) => dispatchUi({ type: "set_reject_reason", rejectReason: e.target.value })}
               placeholder="Ej: importe incorrecto, CBU distinto..."
             />
             <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => setRejectBusinessId(null)}>
+              <Button type="button" variant="outline" onClick={() => dispatchUi({ type: "clear_reject_business" })}>
                 Cancelar
               </Button>
               <Button
                 type="button"
                 variant="outline"
-                disabled={rejectBusinessId == null || busyBusinessId != null}
+                disabled={ui.rejectBusinessId == null || ui.busyBusinessId != null}
                 onClick={() =>
-                  rejectBusinessId != null &&
-                  void reviewBusinessServicePayment(rejectBusinessId, false, rejectReason || "Rechazado")
+                  ui.rejectBusinessId != null &&
+                  void reviewBusinessServicePayment(ui.rejectBusinessId, false, ui.rejectReason || "Rechazado")
                 }
               >
                 Rechazar
@@ -988,6 +847,114 @@ export default function LiquidationsDashboard({
       </Dialog>
     </div>
   )
+}
+
+function useBusinessServicePaymentActions({
+  data,
+  dispatchData,
+  dispatchUi,
+  authFetch,
+  loadLiquidationDetail,
+  proofPreview,
+}: {
+  data: LiquidationsDashboardDataState
+  dispatchData: Dispatch<LiquidationsDashboardDataAction>
+  dispatchUi: Dispatch<LiquidationsDashboardUiAction>
+  authFetch: AuthFetch
+  loadLiquidationDetail: () => Promise<void>
+  proofPreview: ReturnType<typeof useProofPreview>
+}) {
+  const showHint = (copyHint: string) => {
+    dispatchUi({ type: "set_copy_hint", copyHint })
+    window.setTimeout(() => dispatchUi({ type: "set_copy_hint", copyHint: null }), 1800)
+  }
+
+  const submitBusinessServicePayment = async (businessId: number) => {
+    if (data.selectedLiquidationId == null) return
+    dispatchUi({ type: "set_busy_business_id", busyBusinessId: businessId })
+    dispatchData({ type: "set_error", error: null })
+    try {
+      const res = await authFetch(
+        `/api/liquidations/${data.selectedLiquidationId}/business-service-payments/${businessId}/submit`,
+        { method: "POST" },
+      )
+      if (!res.ok) throw new Error(await res.text())
+      showHint("Pago declarado - en revisión")
+      await loadLiquidationDetail()
+    } catch (e) {
+      dispatchData({ type: "set_error", error: e instanceof Error ? e.message : "No se pudo declarar el pago" })
+    } finally {
+      dispatchUi({ type: "set_busy_business_id", busyBusinessId: null })
+    }
+  }
+
+  const uploadBusinessServiceProof = async (businessId: number, file: File | null | undefined) => {
+    if (data.selectedLiquidationId == null || !file) return
+    dispatchUi({ type: "set_busy_business_id", busyBusinessId: businessId })
+    dispatchData({ type: "set_error", error: null })
+    try {
+      const form = new FormData()
+      form.append("file", file)
+      const res = await authFetch(
+        `/api/liquidations/${data.selectedLiquidationId}/business-service-payments/${businessId}/proof`,
+        { method: "POST", body: form },
+      )
+      if (!res.ok) throw new Error(await res.text())
+      showHint("Evidencia adjuntada")
+      await loadLiquidationDetail()
+    } catch (e) {
+      dispatchData({ type: "set_error", error: e instanceof Error ? e.message : "No se pudo subir el comprobante" })
+    } finally {
+      dispatchUi({ type: "set_busy_business_id", busyBusinessId: null })
+    }
+  }
+
+  const reviewBusinessServicePayment = async (businessId: number, approved: boolean, reason?: string) => {
+    if (data.selectedLiquidationId == null) return
+    dispatchUi({ type: "set_busy_business_id", busyBusinessId: businessId })
+    dispatchData({ type: "set_error", error: null })
+    try {
+      const res = await authFetch(
+        `/api/liquidations/${data.selectedLiquidationId}/business-service-payments/${businessId}/review`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ approved, reason: reason ?? null }),
+        },
+      )
+      if (!res.ok) throw new Error(await res.text())
+      dispatchUi({ type: "clear_reject_business" })
+      showHint(approved ? "Pago confirmado" : "Pago rechazado")
+      await loadLiquidationDetail()
+    } catch (e) {
+      dispatchData({ type: "set_error", error: e instanceof Error ? e.message : "No se pudo revisar el comprobante" })
+    } finally {
+      dispatchUi({ type: "set_busy_business_id", busyBusinessId: null })
+    }
+  }
+
+  const viewBusinessServiceProof = async (line: BusinessCostLine) => {
+    if (data.selectedLiquidationId == null) return
+    try {
+      await proofPreview.openProof(
+        () =>
+          authFetch(
+            `/api/liquidations/${data.selectedLiquidationId}/business-service-payments/${line.business_id}/proof`,
+          ),
+        "Comprobante de pago",
+        line.business_name,
+      )
+    } catch (e) {
+      dispatchData({ type: "set_error", error: e instanceof Error ? e.message : "No se pudo abrir el comprobante" })
+    }
+  }
+
+  return {
+    submitBusinessServicePayment,
+    uploadBusinessServiceProof,
+    reviewBusinessServicePayment,
+    viewBusinessServiceProof,
+  }
 }
 
 function AuditMetric({ label, value }: { label: string; value: string }) {

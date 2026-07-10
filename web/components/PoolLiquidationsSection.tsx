@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useReducer } from "react"
 import { apiFetch } from "@/lib/api-client"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -9,83 +9,23 @@ import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Receipt, AlertTriangle, Copy, Banknote } from "lucide-react"
+import {
+  initialPoolLiquidationsDataState,
+  initialPoolLiquidationsUiState,
+  poolLiquidationsDataReducer,
+  poolLiquidationsUiReducer,
+  type PoolLiquidationRow,
+  type PoolLiquidationSummary,
+  type PoolRiderPayPreview,
+  type PoolCashBalancePreview,
+  type PoolLiquidationTab,
+} from "@/components/pool-liquidations-section-state"
 
-type LiquidationRow = {
-  id: number
-  pool_id: number
-  period_start: string
-  period_end: string
-  status: string
-  created_at: string
-  closed_at: string | null
-}
-
-type LiquidationSummary = {
-  liquidation_id: number
-  pool_id: number
-  delivered_count: number
-  cash_collected: number
-  cash_settled: number
-}
-
-type RiderPayLine = {
-  rider_id: number
-  rider_name: string
-  hours_billed: number
-  gross_honorarium: number
-  penalties_total: number
-  bonuses_total: number
-  cash_compensation: number
-  net_honorarium: number
-  slots_completed: number
-}
-
-type BusinessCostLine = {
-  business_id: number
-  business_name: string
-  deliveries_count: number
-  equal_share: number
-  dynamic_share: number
-  total_cost: number
-}
-
-type AdjustmentLine = {
-  id: number
-  rider_id: number
-  type: string
-  code: string
-  amount: number
-  order_id: number | null
-  notes: string | null
-}
-
-type RiderPayPreview = {
-  preview: boolean
-  pool_total_cost: number
-  reconciliation_ok: boolean
-  riders: RiderPayLine[]
-  businesses: BusinessCostLine[]
-  adjustments: AdjustmentLine[]
-}
-
-type CashBalanceLine = {
-  business_id: number
-  business_name: string
-  cash_origin_total: number
-  cash_destination_total: number
-  net_balance: number
-  action: "PAY_TO_ADMIN" | "RECEIVE_FROM_ADMIN" | "BALANCED"
-}
-
-type CashBalancePreview = {
-  preview: boolean
-  reconciliation_ok: boolean
-  pool_cash_collected_total: number
-  pool_cash_settled_confirmed_total: number
-  lines: CashBalanceLine[]
-}
-
-type LiquidationTab = "honorarios" | "cash"
+type LiquidationRow = PoolLiquidationRow
+type LiquidationSummary = PoolLiquidationSummary
+type RiderPayPreview = PoolRiderPayPreview
+type CashBalancePreview = PoolCashBalancePreview
+type LiquidationTab = PoolLiquidationTab
 
 type Props = {
   poolId: number
@@ -127,7 +67,7 @@ function adjustmentTypeLabel(type: string): string {
   return type
 }
 
-function cashActionLabel(line: CashBalanceLine): string {
+function cashActionLabel(line: PoolCashBalancePreview["lines"][number]): string {
   const amount = Math.abs(line.net_balance)
   if (line.action === "RECEIVE_FROM_ADMIN") {
     return `Te corresponde recibir ${formatMoney(amount)} del administrador del pool (efectivo cobrado en tus pedidos y rendido en otro local).`
@@ -147,36 +87,22 @@ export default function PoolLiquidationsSection({
   allowManualAdjustments = false,
   allowCloseLiquidation = false,
 }: Props) {
-  const [liquidations, setLiquidations] = useState<LiquidationRow[]>([])
-  const [selectedId, setSelectedId] = useState<number | null>(null)
-  const [honorarios, setHonorarios] = useState<RiderPayPreview | null>(null)
-  const [cashBalances, setCashBalances] = useState<CashBalancePreview | null>(null)
-  const [activeTab, setActiveTab] = useState<LiquidationTab>("honorarios")
-  const [adminPayoutCbu, setAdminPayoutCbu] = useState<string | null>(null)
-  const [summary, setSummary] = useState<LiquidationSummary | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [periodStart, setPeriodStart] = useState("")
-  const [periodEnd, setPeriodEnd] = useState("")
-  const [adjRiderId, setAdjRiderId] = useState("")
-  const [adjAmount, setAdjAmount] = useState("")
-  const [adjNotes, setAdjNotes] = useState("")
-  const [rosterRiders, setRosterRiders] = useState<{ id: number; name: string }[]>([])
+  const [data, dispatchData] = useReducer(poolLiquidationsDataReducer, initialPoolLiquidationsDataState)
+  const [ui, dispatchUi] = useReducer(poolLiquidationsUiReducer, initialPoolLiquidationsUiState)
 
   const loadList = useCallback(async () => {
     const res = await authFetch(`/api/liquidations/pool/${poolId}`)
     if (res.ok) {
       const rows: LiquidationRow[] = await res.json()
-      setLiquidations(rows)
+      let nextSelectedId: number | null = null
       if (rows.length > 0) {
-        setSelectedId((prev) => {
-          if (prev != null && rows.some((l) => l.id === prev)) return prev
-          const open = rows.find((l) => l.status === "OPEN")
-          return open?.id ?? rows[0].id
-        })
+        const prev = data.selectedId
+        if (prev != null && rows.some((l) => l.id === prev)) nextSelectedId = prev
+        else nextSelectedId = rows.find((l) => l.status === "OPEN")?.id ?? rows[0].id
       }
+      dispatchData({ type: "set_liquidations", liquidations: rows, selectedId: nextSelectedId })
     }
-  }, [authFetch, poolId])
+  }, [authFetch, data.selectedId, poolId])
 
   const loadDetail = useCallback(
     async (id: number) => {
@@ -188,23 +114,31 @@ export default function PoolLiquidationsSection({
         authFetch(`/api/liquidations/${id}/summary`),
         authFetch(cashPath),
       ])
-      if (hRes.ok) setHonorarios(await hRes.json())
-      if (sRes.ok) setSummary(await sRes.json())
-      if (cRes.ok) setCashBalances(await cRes.json())
-      else setCashBalances(null)
+      let honorarios: RiderPayPreview | null = null
+      let summary: LiquidationSummary | null = null
+      let cashBalances: CashBalancePreview | null = null
+      if (hRes.ok) honorarios = await hRes.json()
+      if (sRes.ok) summary = await sRes.json()
+      if (cRes.ok) cashBalances = await cRes.json()
+      dispatchData({
+        type: "set_detail",
+        honorarios,
+        summary,
+        cashBalances,
+      })
     },
-    [authFetch, isAdmin]
+    [authFetch, isAdmin],
   )
 
   useEffect(() => {
     void authFetch(`/api/pools/${poolId}/payout-info`)
       .then(async (res) => {
         if (res.ok) {
-          const data = await res.json()
-          setAdminPayoutCbu(data.admin_payout_cbu ?? null)
+          const payout = await res.json()
+          dispatchData({ type: "set_admin_payout_cbu", adminPayoutCbu: payout.admin_payout_cbu ?? null })
         }
       })
-      .catch(() => setAdminPayoutCbu(null))
+      .catch(() => dispatchData({ type: "set_admin_payout_cbu", adminPayoutCbu: null }))
   }, [authFetch, poolId])
 
   useEffect(() => {
@@ -212,131 +146,137 @@ export default function PoolLiquidationsSection({
     if (isAdmin) {
       void authFetch(`/api/pools/${poolId}/roster`).then(async (res) => {
         if (res.ok) {
-          const data = await res.json()
-          setRosterRiders(
-            (data.riders ?? []).map((r: { id: number; name: string }) => ({ id: r.id, name: r.name }))
-          )
+          const roster = await res.json()
+          dispatchData({
+            type: "set_roster_riders",
+            rosterRiders: (roster.riders ?? []).map((r: { id: number; name: string }) => ({
+              id: r.id,
+              name: r.name,
+            })),
+          })
         }
       })
     }
   }, [authFetch, isAdmin, loadList, poolId])
 
   useEffect(() => {
-    if (selectedId != null) {
-      void loadDetail(selectedId)
+    if (data.selectedId != null) {
+      void loadDetail(data.selectedId)
     }
-  }, [selectedId, loadDetail])
+  }, [data.selectedId, loadDetail])
 
   const visibleBusinesses = useMemo(() => {
-    if (!honorarios) return []
-    if (isAdmin) return honorarios.businesses
-    return honorarios.businesses.filter((b) => myBusinessIds.includes(b.business_id))
-  }, [honorarios, isAdmin, myBusinessIds])
+    if (!data.honorarios) return []
+    if (isAdmin) return data.honorarios.businesses
+    return data.honorarios.businesses.filter((b) => myBusinessIds.includes(b.business_id))
+  }, [data.honorarios, isAdmin, myBusinessIds])
 
   const visibleCashLines = useMemo(() => {
-    if (!cashBalances) return []
-    if (isAdmin) return cashBalances.lines
-    return cashBalances.lines.filter((l) => myBusinessIds.includes(l.business_id))
-  }, [cashBalances, isAdmin, myBusinessIds])
+    if (!data.cashBalances) return []
+    if (isAdmin) return data.cashBalances.lines
+    return data.cashBalances.lines.filter((l) => myBusinessIds.includes(l.business_id))
+  }, [data.cashBalances, isAdmin, myBusinessIds])
 
   const handleCopyCbu = async () => {
-    if (!adminPayoutCbu) return
+    if (!data.adminPayoutCbu) return
     try {
-      await navigator.clipboard.writeText(adminPayoutCbu)
+      await navigator.clipboard.writeText(data.adminPayoutCbu)
     } catch {
       /* ignore */
     }
   }
 
   const handleCreate = async () => {
-    if (!periodStart || !periodEnd) {
-      setError("Indicá inicio y fin del período.")
+    if (!ui.periodStart || !ui.periodEnd) {
+      dispatchData({ type: "set_error", error: "Indicá inicio y fin del período." })
       return
     }
-    setBusy(true)
-    setError(null)
+    dispatchData({ type: "set_busy", busy: true })
+    dispatchData({ type: "set_error", error: null })
     try {
       const res = await authFetch("/api/liquidations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           pool_id: poolId,
-          period_start: `${periodStart}T00:00:00`,
-          period_end: `${periodEnd}T23:59:59`,
+          period_start: `${ui.periodStart}T00:00:00`,
+          period_end: `${ui.periodEnd}T23:59:59`,
         }),
       })
       if (!res.ok) {
-        setError(await res.text())
+        dispatchData({ type: "set_error", error: await res.text() })
         return
       }
       const created: LiquidationRow = await res.json()
       await loadList()
-      setSelectedId(created.id)
+      dispatchData({ type: "set_selected_id", selectedId: created.id })
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Error")
+      dispatchData({ type: "set_error", error: e instanceof Error ? e.message : "Error" })
     } finally {
-      setBusy(false)
+      dispatchData({ type: "set_busy", busy: false })
     }
   }
 
   const handleClose = async () => {
-    if (selectedId == null) return
+    if (data.selectedId == null) return
     if (!confirm("¿Cerrar esta liquidación? Los valores quedarán congelados.")) return
-    setBusy(true)
-    setError(null)
+    dispatchData({ type: "set_busy", busy: true })
+    dispatchData({ type: "set_error", error: null })
     try {
-      const res = await authFetch(`/api/liquidations/${selectedId}/close`, { method: "POST" })
+      const res = await authFetch(`/api/liquidations/${data.selectedId}/close`, { method: "POST" })
       if (!res.ok) {
-        setError(await res.text())
+        dispatchData({ type: "set_error", error: await res.text() })
         return
       }
       await loadList()
-      await loadDetail(selectedId)
+      await loadDetail(data.selectedId)
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Error")
+      dispatchData({ type: "set_error", error: e instanceof Error ? e.message : "Error" })
     } finally {
-      setBusy(false)
+      dispatchData({ type: "set_busy", busy: false })
     }
   }
 
   const handleCreateAdjustment = async () => {
     if (selected?.status !== "OPEN") {
-      setError("Solo podés registrar penalizaciones en la liquidación OPEN de la semana en curso.")
+      dispatchData({
+        type: "set_error",
+        error: "Solo podés registrar penalizaciones en la liquidación OPEN de la semana en curso.",
+      })
       return
     }
-    if (!adjRiderId || !adjAmount) {
-      setError("Indicá rider y monto del ajuste.")
+    if (!ui.adjRiderId || !ui.adjAmount) {
+      dispatchData({ type: "set_error", error: "Indicá rider y monto del ajuste." })
       return
     }
-    setBusy(true)
-    setError(null)
+    dispatchData({ type: "set_busy", busy: true })
+    dispatchData({ type: "set_error", error: null })
     try {
       const res = await authFetch(`/api/pools/${poolId}/rider-pay-adjustments`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          rider_id: Number(adjRiderId),
+          rider_id: Number(ui.adjRiderId),
           type: "PENALTY",
           code: "MANUAL_PENALTY",
-          amount: Number.parseFloat(adjAmount),
-          notes: adjNotes || null,
+          amount: Number.parseFloat(ui.adjAmount),
+          notes: ui.adjNotes || null,
         }),
       })
       if (!res.ok) {
-        setError(await res.text())
+        dispatchData({ type: "set_error", error: await res.text() })
         return
       }
-      setAdjAmount("")
-      setAdjNotes("")
-      if (selectedId != null) await loadDetail(selectedId)
+      dispatchUi({ type: "clear_adj_form" })
+      if (data.selectedId != null) await loadDetail(data.selectedId)
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Error")
+      dispatchData({ type: "set_error", error: e instanceof Error ? e.message : "Error" })
     } finally {
-      setBusy(false)
+      dispatchData({ type: "set_busy", busy: false })
     }
   }
 
-  const selected = liquidations.find((l) => l.id === selectedId)
+  const selected = data.liquidations.find((l) => l.id === data.selectedId)
   const isOpenSelected = selected?.status === "OPEN"
 
   return (
@@ -347,7 +287,7 @@ export default function PoolLiquidationsSection({
       </div>
       <Separator />
 
-      {error && <p className="text-sm text-destructive">{error}</p>}
+      {data.error && <p className="text-sm text-destructive">{data.error}</p>}
 
       {isAdmin && allowPeriodManagement && (
         <div className="space-y-3 border-b border-border/60 pb-5">
@@ -355,20 +295,20 @@ export default function PoolLiquidationsSection({
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
               <Label className="text-xs">Desde</Label>
-              <Input type="date" value={periodStart} onChange={(e) => setPeriodStart(e.target.value)} />
+              <Input type="date" value={ui.periodStart} onChange={(e) => dispatchUi({ type: "set_period_start", periodStart: e.target.value })} />
             </div>
             <div className="space-y-1">
               <Label className="text-xs">Hasta</Label>
-              <Input type="date" value={periodEnd} onChange={(e) => setPeriodEnd(e.target.value)} />
+              <Input type="date" value={ui.periodEnd} onChange={(e) => dispatchUi({ type: "set_period_end", periodEnd: e.target.value })} />
             </div>
           </div>
-          <Button type="button" size="sm" disabled={busy} onClick={() => void handleCreate()}>
+          <Button type="button" size="sm" disabled={data.busy} onClick={() => void handleCreate()}>
             Crear liquidación
           </Button>
         </div>
       )}
 
-      {liquidations.length === 0 ? (
+      {data.liquidations.length === 0 ? (
         <p className="text-sm text-muted-foreground">Sin liquidaciones registradas.</p>
       ) : (
         <>
@@ -377,10 +317,10 @@ export default function PoolLiquidationsSection({
               <Label className="text-xs text-muted-foreground">Período</Label>
               <select
                 className="h-10 w-full min-w-[16rem] rounded-md border border-input bg-background px-3 text-sm sm:max-w-md"
-                value={selectedId ?? ""}
-                onChange={(e) => setSelectedId(Number(e.target.value))}
+                value={data.selectedId ?? ""}
+                onChange={(e) => dispatchData({ type: "set_selected_id", selectedId: Number(e.target.value) })}
               >
-                {liquidations.map((l) => (
+                {data.liquidations.map((l) => (
                   <option key={l.id} value={l.id}>
                     {formatPeriodRange(l.period_start, l.period_end)} · {liquidationStatusLabel(l.status)}
                   </option>
@@ -394,13 +334,13 @@ export default function PoolLiquidationsSection({
             ) : null}
           </div>
 
-          {selected && honorarios && (
+          {selected && data.honorarios && (
             <div className="space-y-5">
               <p className="text-xs text-muted-foreground">
                 {formatDateTime(selected.period_start)} — {formatDateTime(selected.period_end)}
               </p>
 
-              {honorarios.preview && (
+              {data.honorarios.preview && (
                 <Alert
                   variant="default"
                   className="border-amber-500/40 bg-amber-500/5"
@@ -423,19 +363,19 @@ export default function PoolLiquidationsSection({
                 </Alert>
               )}
 
-              {summary && (
+              {data.summary && (
                 <div className="grid gap-px overflow-hidden rounded-lg border border-border/60 bg-border/60 sm:grid-cols-3">
                   <div className="bg-background px-3 py-2.5 text-sm">
                     <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Entregas</p>
-                    <p className="font-semibold">{summary.delivered_count}</p>
+                    <p className="font-semibold">{data.summary.delivered_count}</p>
                   </div>
                   <div className="bg-background px-3 py-2.5 text-sm">
                     <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Efectivo cobrado</p>
-                    <p className="font-semibold">{formatMoney(summary.cash_collected)}</p>
+                    <p className="font-semibold">{formatMoney(data.summary.cash_collected)}</p>
                   </div>
                   <div className="bg-background px-3 py-2.5 text-sm">
                     <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Rendido</p>
-                    <p className="font-semibold">{formatMoney(summary.cash_settled)}</p>
+                    <p className="font-semibold">{formatMoney(data.summary.cash_settled)}</p>
                   </div>
                 </div>
               )}
@@ -444,23 +384,23 @@ export default function PoolLiquidationsSection({
                 <Button
                   type="button"
                   size="sm"
-                  variant={activeTab === "honorarios" ? "default" : "outline"}
-                  onClick={() => setActiveTab("honorarios")}
+                  variant={ui.activeTab === "honorarios" ? "default" : "outline"}
+                  onClick={() => dispatchUi({ type: "set_active_tab", activeTab: "honorarios" })}
                 >
                   Honorarios
                 </Button>
                 <Button
                   type="button"
                   size="sm"
-                  variant={activeTab === "cash" ? "default" : "outline"}
-                  onClick={() => setActiveTab("cash")}
+                  variant={ui.activeTab === "cash" ? "default" : "outline"}
+                  onClick={() => dispatchUi({ type: "set_active_tab", activeTab: "cash" })}
                 >
                   <Banknote className="h-3.5 w-3.5 mr-1" />
                   Balance de efectivo
                 </Button>
               </div>
 
-              {activeTab === "honorarios" && (
+              {ui.activeTab === "honorarios" && (
               <>
               <div data-testid="liquidation-business-costs">
                 <p className="mb-2 text-sm font-medium">
@@ -508,7 +448,7 @@ export default function PoolLiquidationsSection({
                           </tr>
                         </thead>
                         <tbody>
-                          {honorarios.riders.map((r) => (
+                          {data.honorarios.riders.map((r) => (
                             <tr key={r.rider_id} className="border-b last:border-0">
                               <td className="px-3 py-2 font-medium">{r.rider_name}</td>
                               <td className="px-3 py-2">{r.hours_billed}</td>
@@ -522,7 +462,7 @@ export default function PoolLiquidationsSection({
                     </div>
                   </div>
 
-                  {honorarios.adjustments.length > 0 && (
+                  {data.honorarios.adjustments.length > 0 && (
                     <div>
                       <p className="mb-2 text-sm font-medium">Ajustes de honorario</p>
                       <div className="overflow-x-auto rounded-lg border border-border/60">
@@ -536,7 +476,7 @@ export default function PoolLiquidationsSection({
                             </tr>
                           </thead>
                           <tbody>
-                            {honorarios.adjustments.map((a) => (
+                            {data.honorarios.adjustments.map((a) => (
                               <tr key={a.id} className="border-b last:border-0">
                                 <td className="px-3 py-2">{adjustmentTypeLabel(a.type)}</td>
                                 <td className="px-3 py-2">#{a.rider_id}</td>
@@ -556,11 +496,11 @@ export default function PoolLiquidationsSection({
                     <div className="grid gap-2 sm:grid-cols-3">
                       <select
                         className="h-9 rounded-md border border-input bg-background px-2 text-sm"
-                        value={adjRiderId}
-                        onChange={(e) => setAdjRiderId(e.target.value)}
+                        value={ui.adjRiderId}
+                        onChange={(e) => dispatchUi({ type: "set_adj_rider_id", adjRiderId: e.target.value })}
                       >
                         <option value="">Rider…</option>
-                        {rosterRiders.map((r) => (
+                        {data.rosterRiders.map((r) => (
                           <option key={r.id} value={r.id}>
                             {r.name}
                           </option>
@@ -571,28 +511,28 @@ export default function PoolLiquidationsSection({
                         min={0}
                         step="100"
                         placeholder="Monto ARS"
-                        value={adjAmount}
-                        onChange={(e) => setAdjAmount(e.target.value)}
+                        value={ui.adjAmount}
+                        onChange={(e) => dispatchUi({ type: "set_adj_amount", adjAmount: e.target.value })}
                       />
                       <Input
                         placeholder="Notas (opcional)"
-                        value={adjNotes}
-                        onChange={(e) => setAdjNotes(e.target.value)}
+                        value={ui.adjNotes}
+                        onChange={(e) => dispatchUi({ type: "set_adj_notes", adjNotes: e.target.value })}
                       />
                     </div>
-                    <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void handleCreateAdjustment()}>
+                    <Button type="button" size="sm" variant="outline" disabled={data.busy} onClick={() => void handleCreateAdjustment()}>
                       Registrar penalización manual
                     </Button>
                   </div>
                   )}
 
                   <p className="text-xs text-muted-foreground">
-                    Costo total pool: {formatMoney(honorarios.pool_total_cost)}
-                    {honorarios.reconciliation_ok ? " · cuadra ✓" : " · revisar cuadre"}
+                    Costo total pool: {formatMoney(data.honorarios.pool_total_cost)}
+                    {data.honorarios.reconciliation_ok ? " · cuadra ✓" : " · revisar cuadre"}
                   </p>
 
                   {allowCloseLiquidation && selected.status === "OPEN" && (
-                    <Button type="button" size="sm" disabled={busy} onClick={() => void handleClose()}>
+                    <Button type="button" size="sm" disabled={data.busy} onClick={() => void handleClose()}>
                       Cerrar liquidación
                     </Button>
                   )}
@@ -601,9 +541,9 @@ export default function PoolLiquidationsSection({
               </>
               )}
 
-              {activeTab === "cash" && cashBalances && (
+              {ui.activeTab === "cash" && data.cashBalances && (
                 <div className="space-y-3" data-testid="liquidation-cash-balances">
-                  {cashBalances.preview && (
+                  {data.cashBalances.preview && (
                     <Alert variant="default" className="border-amber-500/40 bg-amber-500/5">
                       <AlertTriangle className="h-4 w-4 text-amber-600" />
                       <AlertDescription className="text-amber-900 dark:text-amber-100">
@@ -612,7 +552,7 @@ export default function PoolLiquidationsSection({
                     </Alert>
                   )}
 
-                  {isAdmin && !cashBalances.reconciliation_ok && (
+                  {isAdmin && !data.cashBalances.reconciliation_ok && (
                     <Alert variant="destructive">
                       <AlertTriangle className="h-4 w-4" />
                       <AlertDescription>
@@ -660,12 +600,12 @@ export default function PoolLiquidationsSection({
                         <tfoot>
                           <tr className="bg-muted/30 text-xs font-medium">
                             <td className="px-3 py-2">Totales hub</td>
-                            <td className="px-3 py-2">{formatMoney(cashBalances.pool_cash_collected_total)}</td>
+                            <td className="px-3 py-2">{formatMoney(data.cashBalances.pool_cash_collected_total)}</td>
                             <td className="px-3 py-2">
-                              {formatMoney(cashBalances.pool_cash_settled_confirmed_total)}
+                              {formatMoney(data.cashBalances.pool_cash_settled_confirmed_total)}
                             </td>
                             <td className="px-3 py-2" colSpan={2}>
-                              {cashBalances.reconciliation_ok ? "Cuadra ✓" : "No cuadra"}
+                              {data.cashBalances.reconciliation_ok ? "Cuadra ✓" : "No cuadra"}
                             </td>
                           </tr>
                         </tfoot>
@@ -673,13 +613,13 @@ export default function PoolLiquidationsSection({
                     </table>
                   </div>
 
-                  {adminPayoutCbu && (
+                  {data.adminPayoutCbu && (
                     <div className="border-t border-border/60 pt-4 text-sm">
                       <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
                         CBU administrador del pool
                       </p>
                       <div className="mt-1 flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-xs break-all">{adminPayoutCbu}</span>
+                        <span className="font-mono text-xs break-all">{data.adminPayoutCbu}</span>
                         <Button type="button" size="sm" variant="outline" onClick={() => void handleCopyCbu()}>
                           <Copy className="h-3.5 w-3.5 mr-1" />
                           Copiar

@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useEffectEvent, useState } from "react"
 import { Banknote, ChevronRight } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import type { CashSettlementRow } from "@/components/CashSettlementsPendingSection"
@@ -45,11 +45,13 @@ export function PendingCashSettlementsBanner({
     void load()
   }, [load, refreshKey])
 
+  const loadEvent = useEffectEvent(load)
+
   useEffect(() => {
     if (selectedBusinessId <= 0) return
-    const timer = setInterval(() => void load(), 15_000)
+    const timer = setInterval(() => void loadEvent(), 15_000)
     return () => clearInterval(timer)
-  }, [load, selectedBusinessId])
+  }, [selectedBusinessId])
 
   const confirmOne = async (id: number) => {
     setBusyId(id)

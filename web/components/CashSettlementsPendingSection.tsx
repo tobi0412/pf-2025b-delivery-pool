@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useReducer } from "react"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import {
@@ -12,22 +12,15 @@ import {
 } from "@/components/ui/dialog"
 import { Textarea } from "@/components/ui/textarea"
 import WhatsAppContactButton from "@/components/WhatsAppContactButton"
+import {
+  cashSettlementsPendingDataReducer,
+  cashSettlementsPendingUiReducer,
+  initialCashSettlementsPendingDataState,
+  initialCashSettlementsPendingUiState,
+  type CashSettlementRow,
+} from "@/components/cash-settlements-pending-section-state"
 
-export type CashSettlementRow = {
-  id: number
-  rider_id: number | null
-  rider_name: string | null
-  rider_phone?: string | null
-  business_id: number | null
-  business_name: string | null
-  business_phone?: string | null
-  amount: number
-  status: "PENDING" | "CONFIRMED" | "REJECTED"
-  created_at: string
-  confirmed_at: string | null
-  rejected_at: string | null
-  rejection_reason: string | null
-}
+export type { CashSettlementRow }
 
 type Props = {
   poolId?: number
@@ -42,17 +35,15 @@ export default function CashSettlementsPendingSection({
   readOnly = false,
   onAction,
 }: Props) {
-  const [items, setItems] = useState<CashSettlementRow[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [busyId, setBusyId] = useState<number | null>(null)
-  const [rejectTarget, setRejectTarget] = useState<CashSettlementRow | null>(null)
-  const [rejectReason, setRejectReason] = useState("")
+  const [data, dispatchData] = useReducer(
+    cashSettlementsPendingDataReducer,
+    initialCashSettlementsPendingDataState,
+  )
+  const [ui, dispatchUi] = useReducer(cashSettlementsPendingUiReducer, initialCashSettlementsPendingUiState)
 
   const load = useCallback(async (opts?: { silent?: boolean }) => {
     if (!opts?.silent) {
-      setLoading(true)
-      setError(null)
+      dispatchData({ type: "load_start" })
     }
     try {
       const path =
@@ -63,14 +54,20 @@ export default function CashSettlementsPendingSection({
       if (!res.ok) {
         throw new Error(`Error ${res.status}`)
       }
-      setItems(await res.json())
-      if (opts?.silent) setError(null)
+      dispatchData({
+        type: "load_success",
+        items: await res.json(),
+        clearError: opts?.silent,
+      })
     } catch (e) {
       if (!opts?.silent) {
-        setError(e instanceof Error ? e.message : "No se pudieron cargar rendiciones")
+        dispatchData({
+          type: "set_error",
+          error: e instanceof Error ? e.message : "No se pudieron cargar rendiciones",
+        })
       }
     } finally {
-      if (!opts?.silent) setLoading(false)
+      if (!opts?.silent) dispatchData({ type: "load_end" })
     }
   }, [authFetch, poolId])
 
@@ -84,7 +81,7 @@ export default function CashSettlementsPendingSection({
   }, [load])
 
   const confirmOne = async (id: number) => {
-    setBusyId(id)
+    dispatchData({ type: "set_busy_id", busyId: id })
     try {
       const res = await authFetch(`/api/payments/cash-settlements/${id}/confirm`, {
         method: "POST",
@@ -98,31 +95,30 @@ export default function CashSettlementsPendingSection({
     } catch (e) {
       onAction?.(e instanceof Error ? e.message : "No se pudo confirmar")
     } finally {
-      setBusyId(null)
+      dispatchData({ type: "set_busy_id", busyId: null })
     }
   }
 
   const rejectOne = async () => {
-    if (!rejectTarget) return
-    setBusyId(rejectTarget.id)
+    if (!ui.rejectTarget) return
+    dispatchData({ type: "set_busy_id", busyId: ui.rejectTarget.id })
     try {
-      const res = await authFetch(`/api/payments/cash-settlements/${rejectTarget.id}/reject`, {
+      const res = await authFetch(`/api/payments/cash-settlements/${ui.rejectTarget.id}/reject`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reason: rejectReason.trim() || null }),
+        body: JSON.stringify({ reason: ui.rejectReason.trim() || null }),
       })
       if (!res.ok) {
         const body = await res.text()
         throw new Error(body || `Error ${res.status}`)
       }
       onAction?.("Rendición rechazada")
-      setRejectTarget(null)
-      setRejectReason("")
+      dispatchUi({ type: "close_reject" })
       await load()
     } catch (e) {
       onAction?.(e instanceof Error ? e.message : "No se pudo rechazar")
     } finally {
-      setBusyId(null)
+      dispatchData({ type: "set_busy_id", busyId: null })
     }
   }
 
@@ -134,14 +130,14 @@ export default function CashSettlementsPendingSection({
           Confirmá cuando el repartidor entregue el efectivo en tu local.
         </p>
       </div>
-      {loading && <p className="text-sm text-muted-foreground">Cargando…</p>}
-      {error && <p className="text-sm text-destructive">{error}</p>}
-      {!loading && !error && items.length === 0 && (
+      {data.loading && <p className="text-sm text-muted-foreground">Cargando…</p>}
+      {data.error && <p className="text-sm text-destructive">{data.error}</p>}
+      {!data.loading && !data.error && data.items.length === 0 && (
         <p className="text-sm text-muted-foreground">No hay rendiciones pendientes.</p>
       )}
-      {!loading && items.length > 0 && (
+      {!data.loading && data.items.length > 0 && (
         <ul className="space-y-3">
-          {items.map((item) => (
+          {data.items.map((item) => (
             <li key={item.id} className="rounded border p-3 space-y-2">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
@@ -165,7 +161,7 @@ export default function CashSettlementsPendingSection({
                   <>
                     <Button
                       size="sm"
-                      disabled={busyId === item.id}
+                      disabled={data.busyId === item.id}
                       onClick={() => void confirmOne(item.id)}
                     >
                       Confirmar
@@ -173,11 +169,8 @@ export default function CashSettlementsPendingSection({
                     <Button
                       size="sm"
                       variant="outline"
-                      disabled={busyId === item.id}
-                      onClick={() => {
-                        setRejectTarget(item)
-                        setRejectReason("")
-                      }}
+                      disabled={data.busyId === item.id}
+                      onClick={() => dispatchUi({ type: "open_reject", target: item })}
                     >
                       Rechazar
                     </Button>
@@ -190,21 +183,21 @@ export default function CashSettlementsPendingSection({
         </ul>
       )}
 
-      <Dialog open={rejectTarget != null} onOpenChange={(open) => !open && setRejectTarget(null)}>
+      <Dialog open={ui.rejectTarget != null} onOpenChange={(open) => !open && dispatchUi({ type: "close_reject" })}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Rechazar rendición</DialogTitle>
           </DialogHeader>
           <Textarea
             placeholder="Motivo (opcional)"
-            value={rejectReason}
-            onChange={(e) => setRejectReason(e.target.value)}
+            value={ui.rejectReason}
+            onChange={(e) => dispatchUi({ type: "set_reject_reason", reason: e.target.value })}
           />
           <DialogFooter>
-            <Button variant="outline" onClick={() => setRejectTarget(null)}>
+            <Button variant="outline" onClick={() => dispatchUi({ type: "close_reject" })}>
               Cancelar
             </Button>
-            <Button disabled={busyId != null} onClick={() => void rejectOne()}>
+            <Button disabled={data.busyId != null} onClick={() => void rejectOne()}>
               Rechazar rendición
             </Button>
           </DialogFooter>

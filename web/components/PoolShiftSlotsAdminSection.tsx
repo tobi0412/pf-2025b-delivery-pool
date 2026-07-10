@@ -425,10 +425,10 @@ export default function PoolShiftSlotsAdminSection({
         <p className="text-sm font-semibold">Franja extraordinaria por fecha</p>
         <p className="text-xs text-muted-foreground">Se crea únicamente para ese día. Requiere 48 h de anticipación.</p>
         <div className="grid gap-3 sm:grid-cols-4">
-          <input className="rounded-md border bg-background px-3 py-2 text-sm" type="date" value={extraForm.localDate} onChange={(e) => setExtraForm({ ...extraForm, localDate: e.target.value })} />
-          <input className="rounded-md border bg-background px-3 py-2 text-sm" type="time" value={extraForm.start} onChange={(e) => setExtraForm({ ...extraForm, start: e.target.value })} />
-          <input className="rounded-md border bg-background px-3 py-2 text-sm" type="time" value={extraForm.end} onChange={(e) => setExtraForm({ ...extraForm, end: e.target.value })} />
-          <button className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50" disabled={busy} onClick={() => void handleCreateExtra()}>
+          <input aria-label="Fecha extraordinaria" className="rounded-md border bg-background px-3 py-2 text-sm" type="date" value={extraForm.localDate} onChange={(e) => setExtraForm({ ...extraForm, localDate: e.target.value })} />
+          <input aria-label="Hora de inicio extraordinaria" className="rounded-md border bg-background px-3 py-2 text-sm" type="time" value={extraForm.start} onChange={(e) => setExtraForm({ ...extraForm, start: e.target.value })} />
+          <input aria-label="Hora de fin extraordinaria" className="rounded-md border bg-background px-3 py-2 text-sm" type="time" value={extraForm.end} onChange={(e) => setExtraForm({ ...extraForm, end: e.target.value })} />
+          <button type="button" className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50" disabled={busy} onClick={() => void handleCreateExtra()}>
             Crear extraordinaria
           </button>
         </div>

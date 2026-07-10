@@ -1,10 +1,14 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useReducer } from "react"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import {
+  initialPoolRiderPayConfigState,
+  poolRiderPayConfigReducer,
+} from "@/components/pool-rider-pay-config-section-state"
 
 type PoolDetail = {
   id: number
@@ -19,22 +23,21 @@ type Props = {
 }
 
 export default function PoolRiderPayConfigSection({ poolId, isAdmin, authFetch }: Props) {
-  const [hourlyRate, setHourlyRate] = useState("")
-  const [alpha, setAlpha] = useState("0.5")
-  const [loading, setLoading] = useState(true)
-  const [saving, setSaving] = useState(false)
-  const [message, setMessage] = useState<string | null>(null)
+  const [state, dispatch] = useReducer(poolRiderPayConfigReducer, initialPoolRiderPayConfigState)
 
   const load = useCallback(async () => {
-    setLoading(true)
+    dispatch({ type: "load_start" })
     try {
       const res = await authFetch(`/api/pools/${poolId}`)
       if (!res.ok) return
       const p: PoolDetail = await res.json()
-      setHourlyRate(p.hourly_rate != null ? String(p.hourly_rate) : "")
-      setAlpha(p.cost_equal_share_ratio != null ? String(p.cost_equal_share_ratio) : "0.5")
+      dispatch({
+        type: "load_success",
+        hourlyRate: p.hourly_rate != null ? String(p.hourly_rate) : "",
+        alpha: p.cost_equal_share_ratio != null ? String(p.cost_equal_share_ratio) : "0.5",
+      })
     } finally {
-      setLoading(false)
+      dispatch({ type: "load_end" })
     }
   }, [authFetch, poolId])
 
@@ -43,31 +46,31 @@ export default function PoolRiderPayConfigSection({ poolId, isAdmin, authFetch }
   }, [load])
 
   const save = async () => {
-    setSaving(true)
-    setMessage(null)
+    dispatch({ type: "save_start" })
     try {
       const res = await authFetch(`/api/pools/${poolId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          hourly_rate: Number.parseFloat(hourlyRate),
-          cost_equal_share_ratio: Number.parseFloat(alpha),
+          hourly_rate: Number.parseFloat(state.hourlyRate),
+          cost_equal_share_ratio: Number.parseFloat(state.alpha),
         }),
       })
       if (!res.ok) {
         const t = await res.text()
         throw new Error(t || `Error ${res.status}`)
       }
-      setMessage("Tarifa guardada (aplica al próximo período).")
+      dispatch({ type: "save_end", message: "Tarifa guardada (aplica al próximo período)." })
       await load()
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "No se pudo guardar")
-    } finally {
-      setSaving(false)
+      dispatch({
+        type: "save_end",
+        message: e instanceof Error ? e.message : "No se pudo guardar",
+      })
     }
   }
 
-  if (loading) {
+  if (state.loading) {
     return (
       <Card className="p-4">
         <p className="text-sm text-muted-foreground">Cargando tarifa del pool…</p>
@@ -83,36 +86,41 @@ export default function PoolRiderPayConfigSection({ poolId, isAdmin, authFetch }
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1">
-          <Label className="text-xs">Tarifa ($/hora)</Label>
+          <Label htmlFor={`pool-${poolId}-hourly-rate`} className="text-xs">Tarifa ($/hora)</Label>
           <Input
+            id={`pool-${poolId}-hourly-rate`}
             type="number"
             min={0}
             step="100"
-            value={hourlyRate}
-            onChange={(e) => setHourlyRate(e.target.value)}
+            value={state.hourlyRate}
+            onChange={(e) => dispatch({ type: "set_hourly_rate", hourlyRate: e.target.value })}
             disabled={!isAdmin}
           />
         </div>
         <div className="space-y-1">
-          <Label className="text-xs">α reparto igual ({Math.round(Number.parseFloat(alpha || "0") * 100)}%)</Label>
+          <Label htmlFor={`pool-${poolId}-equal-share`} className="text-xs">
+            α reparto igual ({Math.round(Number.parseFloat(state.alpha || "0") * 100)}%)
+          </Label>
           <input
+            id={`pool-${poolId}-equal-share`}
+            aria-label="Reparto igualitario"
             type="range"
             min={0}
             max={1}
             step={0.05}
-            value={alpha}
-            onChange={(e) => setAlpha(e.target.value)}
+            value={state.alpha}
+            onChange={(e) => dispatch({ type: "set_alpha", alpha: e.target.value })}
             disabled={!isAdmin}
             className="w-full"
           />
         </div>
       </div>
       {isAdmin && (
-        <Button type="button" size="sm" disabled={saving} onClick={() => void save()}>
-          {saving ? "Guardando…" : "Guardar tarifa"}
+        <Button type="button" size="sm" disabled={state.saving} onClick={() => void save()}>
+          {state.saving ? "Guardando…" : "Guardar tarifa"}
         </Button>
       )}
-      {message && <p className="text-sm text-muted-foreground">{message}</p>}
+      {state.message && <p className="text-sm text-muted-foreground">{state.message}</p>}
     </Card>
   )
 }

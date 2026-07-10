@@ -1,6 +1,6 @@
 "use client"
 
-import type { ComponentType, ReactNode } from "react"
+import { useId, type ComponentType, type ReactNode } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -88,6 +88,7 @@ export default function PaymentObligationCard({
   onViewDetail,
   copyCbuDisabled,
 }: Props) {
+  const proofInputId = useId()
   const needsAction = status === "PENDING"
   const rejected = status === "REJECTED"
   const settled = isPaymentSettled(status)
@@ -139,10 +140,14 @@ export default function PaymentObligationCard({
             <ActionButton label="Ver detalle" icon={Eye} onClick={onViewDetail} disabled={busy} />
           ) : null}
           {canUploadProof && onUploadProof ? (
-            <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-3 text-xs font-medium shadow-sm hover:bg-muted">
+            <label
+              htmlFor={proofInputId}
+              className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-3 text-xs font-medium shadow-sm hover:bg-muted"
+            >
               <FileImage className="h-3.5 w-3.5" />
               Adjuntar evidencia
               <Input
+                id={proofInputId}
                 type="file"
                 accept="image/*,application/pdf"
                 className="hidden"

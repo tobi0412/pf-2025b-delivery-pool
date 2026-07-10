@@ -7,6 +7,12 @@ import type {
   AuthSubscription,
   AuthUser,
 } from "@/lib/supabase/browser-auth-types"
+import {
+  expiresAtFromToken,
+  sessionFromAuthResponse,
+  supabaseAuthConfigFromEnv,
+  userFromAccessToken,
+} from "@/lib/supabase/auth-session-utils"
 
 type AuthConfig = {
   url: string
@@ -19,20 +25,26 @@ type StoredSession = Omit<AuthSession, "user"> & { user?: AuthUser }
 
 const listeners = new Set<AuthStateChangeCallback>()
 let cachedClient: BrowserAuthClient | null = null
+let memorySession: AuthSession | null = null
+let hydrationPromise: Promise<AuthSession | null> | null = null
+let legacyStorageCleared = false
 
 function authConfigFromEnv(): AuthConfig | null {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim()
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim()
-  if (!url || !anonKey) return null
-
-  const base = new URL(url.endsWith("/") ? url : `${url}/`)
-  const projectRef = base.hostname.split(".")[0]
+  const config = supabaseAuthConfigFromEnv()
+  if (!config) return null
   return {
-    url: base.origin,
-    anonKey,
-    authUrl: `${base.origin}/auth/v1`,
-    storageKey: `sb-${projectRef}-auth-token`,
+    url: config.url,
+    anonKey: config.anonKey,
+    authUrl: config.authUrl,
+    storageKey: `sb-${config.projectRef}-auth-token`,
   }
+}
+
+function clearLegacyLocalStorage(config: AuthConfig) {
+  if (legacyStorageCleared || typeof window === "undefined") return
+  legacyStorageCleared = true
+  window.localStorage.removeItem(config.storageKey)
+  window.localStorage.removeItem(`${config.storageKey}-code-verifier`)
 }
 
 function toAuthError(error: unknown, status?: number): AuthError {
@@ -50,64 +62,55 @@ function toAuthError(error: unknown, status?: number): AuthError {
   return { message: "Error de autenticación", status }
 }
 
-function decodeJwtPayload(token: string): Record<string, unknown> | null {
-  const parts = token.split(".")
-  if (parts.length < 2) return null
-  try {
-    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/")
-    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "=")
-    return JSON.parse(atob(padded)) as Record<string, unknown>
-  } catch {
-    return null
-  }
+function readMemorySession(): AuthSession | null {
+  return memorySession
 }
 
-function expiresAtFromToken(accessToken: string, expiresIn?: number): number | undefined {
-  const payload = decodeJwtPayload(accessToken)
-  if (typeof payload?.exp === "number") return payload.exp
-  if (typeof expiresIn === "number") return Math.floor(Date.now() / 1000) + expiresIn
-  return undefined
-}
-
-function userFromAccessToken(accessToken: string): AuthUser | undefined {
-  const payload = decodeJwtPayload(accessToken)
-  if (!payload || typeof payload.sub !== "string") return undefined
-  return {
-    id: payload.sub,
-    email: typeof payload.email === "string" ? payload.email : undefined,
-    user_metadata:
-      payload.user_metadata && typeof payload.user_metadata === "object"
-        ? (payload.user_metadata as AuthUser["user_metadata"])
-        : undefined,
-    app_metadata:
-      payload.app_metadata && typeof payload.app_metadata === "object"
-        ? (payload.app_metadata as AuthUser["app_metadata"])
-        : undefined,
-  }
-}
-
-function readStoredSession(config: AuthConfig): AuthSession | null {
+async function hydrateSessionFromServer(): Promise<AuthSession | null> {
   if (typeof window === "undefined") return null
-  const raw = window.localStorage.getItem(config.storageKey)
-  if (!raw) return null
-  try {
-    const stored = JSON.parse(raw) as StoredSession
-    if (!stored.access_token || !stored.refresh_token) return null
-    const user = stored.user ?? userFromAccessToken(stored.access_token)
-    return { ...stored, user }
-  } catch {
-    return null
-  }
+  if (memorySession) return memorySession
+  if (hydrationPromise) return hydrationPromise
+
+  hydrationPromise = (async () => {
+    try {
+      const response = await fetch("/api/auth/session", { method: "GET", credentials: "same-origin" })
+      if (!response.ok) return null
+      const payload = (await response.json()) as { session?: AuthSession | null }
+      memorySession = payload.session ?? null
+      return memorySession
+    } catch {
+      return null
+    } finally {
+      hydrationPromise = null
+    }
+  })()
+
+  return hydrationPromise
 }
 
-function writeStoredSession(config: AuthConfig, session: StoredSession | null) {
+async function readStoredSession(_config: AuthConfig): Promise<AuthSession | null> {
+  const cached = readMemorySession()
+  if (cached) return cached
+  return hydrateSessionFromServer()
+}
+
+async function writeStoredSession(config: AuthConfig, session: StoredSession | null) {
   if (typeof window === "undefined") return
+
+  clearLegacyLocalStorage(config)
+  memorySession = session
+
   if (!session) {
-    window.localStorage.removeItem(config.storageKey)
-    window.localStorage.removeItem(`${config.storageKey}-code-verifier`)
+    await fetch("/api/auth/session", { method: "DELETE", credentials: "same-origin" }).catch(() => undefined)
     return
   }
-  window.localStorage.setItem(config.storageKey, JSON.stringify(session))
+
+  await fetch("/api/auth/session", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(session),
+  }).catch(() => undefined)
 }
 
 function notifyAuthListeners(event: AuthChangeEvent, session: AuthSession | null) {
@@ -146,29 +149,6 @@ async function authRequest<T>(
   }
 }
 
-function sessionFromAuthResponse(data: Record<string, unknown>): AuthSession | null {
-  const access_token = typeof data.access_token === "string" ? data.access_token : null
-  const refresh_token = typeof data.refresh_token === "string" ? data.refresh_token : null
-  if (!access_token || !refresh_token) return null
-
-  const user =
-    data.user && typeof data.user === "object"
-      ? (data.user as AuthUser)
-      : userFromAccessToken(access_token)
-
-  return {
-    access_token,
-    refresh_token,
-    expires_in: typeof data.expires_in === "number" ? data.expires_in : undefined,
-    expires_at:
-      typeof data.expires_at === "number"
-        ? data.expires_at
-        : expiresAtFromToken(access_token, typeof data.expires_in === "number" ? data.expires_in : undefined),
-    token_type: typeof data.token_type === "string" ? data.token_type : undefined,
-    user,
-  }
-}
-
 async function fetchUser(config: AuthConfig, accessToken: string): Promise<AuthUser | null> {
   const { data, error } = await authRequest<{ user?: AuthUser }>(config, "/user", {
     method: "GET",
@@ -191,20 +171,22 @@ async function persistSession(
     token_type: session.token_type,
     user: session.user,
   }
-  writeStoredSession(config, stored)
+  await writeStoredSession(config, stored)
   notifyAuthListeners(event, session)
   return session
 }
 
 function createBrowserAuthApi(config: AuthConfig) {
+  clearLegacyLocalStorage(config)
+
   return {
     async getSession(): Promise<AuthResult<{ session: AuthSession | null }>> {
-      const session = readStoredSession(config)
+      const session = await readStoredSession(config)
       return { data: { session }, error: null }
     },
 
     async refreshSession(): Promise<AuthResult<{ session: AuthSession | null }>> {
-      const current = readStoredSession(config)
+      const current = await readStoredSession(config)
       if (!current?.refresh_token) {
         return { data: { session: null }, error: null }
       }
@@ -214,7 +196,7 @@ function createBrowserAuthApi(config: AuthConfig) {
       })
       if (error) {
         if (error.status === 401 || /invalid refresh token|refresh token not found/i.test(error.message)) {
-          writeStoredSession(config, null)
+          await writeStoredSession(config, null)
           notifyAuthListeners("SIGNED_OUT", null)
         }
         return { data: { session: null }, error }
@@ -242,7 +224,7 @@ function createBrowserAuthApi(config: AuthConfig) {
 
     async signOut(options: { scope?: "global" | "local" | "others" } = {}): Promise<AuthResult<Record<string, never>>> {
       const scope = options.scope ?? "global"
-      const current = readStoredSession(config)
+      const current = await readStoredSession(config)
       if (scope !== "local" && current?.access_token) {
         await authRequest(config, "/logout", {
           method: "POST",
@@ -250,7 +232,7 @@ function createBrowserAuthApi(config: AuthConfig) {
         })
       }
       if (scope !== "others") {
-        writeStoredSession(config, null)
+        await writeStoredSession(config, null)
         notifyAuthListeners("SIGNED_OUT", null)
       }
       return { data: {}, error: null }
@@ -291,7 +273,7 @@ function createBrowserAuthApi(config: AuthConfig) {
     ): Promise<AuthResult<{ session: AuthSession | null; user: AuthUser | null }>> {
       const codeVerifierRaw =
         typeof window !== "undefined"
-          ? window.localStorage.getItem(`${config.storageKey}-code-verifier`)
+          ? window.sessionStorage.getItem(`${config.storageKey}-code-verifier`)
           : null
       const codeVerifier = codeVerifierRaw?.split("/")[0] ?? ""
       const { data, error } = await authRequest<Record<string, unknown>>(config, "/token?grant_type=pkce", {
@@ -299,7 +281,7 @@ function createBrowserAuthApi(config: AuthConfig) {
         body: JSON.stringify({ auth_code: authCode, code_verifier: codeVerifier }),
       })
       if (typeof window !== "undefined") {
-        window.localStorage.removeItem(`${config.storageKey}-code-verifier`)
+        window.sessionStorage.removeItem(`${config.storageKey}-code-verifier`)
       }
       if (error) return { data: { session: null, user: null }, error }
       const session = sessionFromAuthResponse(data)
@@ -318,8 +300,13 @@ function createBrowserAuthApi(config: AuthConfig) {
 
     onAuthStateChange(callback: AuthStateChangeCallback): { data: { subscription: AuthSubscription } } {
       listeners.add(callback)
-      const session = readStoredSession(config)
+      const session = readMemorySession()
       callback("INITIAL_SESSION", session)
+      void hydrateSessionFromServer().then((hydrated) => {
+        if (hydrated && hydrated !== session) {
+          callback("INITIAL_SESSION", hydrated)
+        }
+      })
       return {
         data: {
           subscription: {
@@ -391,5 +378,8 @@ export async function refreshSupabaseSession(client: BrowserAuthClient): Promise
 /** Test helper */
 export function resetBrowserAuthClientForTests() {
   cachedClient = null
+  memorySession = null
+  hydrationPromise = null
+  legacyStorageCleared = false
   listeners.clear()
 }

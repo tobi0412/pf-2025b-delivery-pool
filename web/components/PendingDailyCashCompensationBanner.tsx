@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useEffectEvent, useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { hasUploadedProof } from "@/lib/payment-proof"
 import { Banknote, Upload } from "lucide-react"
@@ -80,11 +80,13 @@ export function PendingDailyCashCompensationBanner({
     void load()
   }, [load, refreshKey])
 
+  const loadEvent = useEffectEvent(load)
+
   useEffect(() => {
     if (poolId == null) return
-    const timer = setInterval(() => void load(), 30_000)
+    const timer = setInterval(() => void loadEvent(), 30_000)
     return () => clearInterval(timer)
-  }, [load, poolId])
+  }, [poolId])
 
   const myTransfers = useMemo(() => {
     if (!cycle) return []

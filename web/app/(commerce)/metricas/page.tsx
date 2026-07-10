@@ -1,7 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { flushSync } from "react-dom"
+import { startTransition, useCallback, useEffect, useMemo, useReducer, useRef } from "react"
 import { CommercePageFrame } from "@/components/commerce/CommercePageFrame"
 import { AdminPoolMetricsDashboard } from "@/components/metrics/AdminPoolMetricsDashboard"
 import { BusinessMetricsDashboard } from "@/components/metrics/BusinessMetricsDashboard"
@@ -9,18 +8,7 @@ import {
   loadAdminMetricsProgressive,
   loadBusinessMetricsProgressive,
   mergeBusinessOperational,
-  type BusinessCashMetrics,
-  type BusinessFinancialMetrics,
-  type BusinessOperationalMetrics,
-  type BusinessTrustMetrics,
   type MetricsPeriod,
-  type MetricsPeriodInfo,
-  type PoolAdminCapacityMetrics,
-  type PoolAdminEquityMetrics,
-  type PoolAdminFinancialMetrics,
-  type PoolAdminGovernanceMetrics,
-  type PoolAdminOperationsMetrics,
-  type PoolAdminQualityMetrics,
 } from "@/lib/metrics-api"
 import {
   getStoredMetricsPeriod,
@@ -29,8 +17,12 @@ import {
   setStoredMetricsPoolId,
 } from "@/lib/metricas-preferences"
 import { useCommerceAppShell } from "@/lib/use-commerce-app-shell"
-
-type AdminPoolOption = { id: number; name: string }
+import {
+  createInitialMetricsDataState,
+  initialMetricsUiState,
+  metricsDataReducer,
+  metricsUiReducer,
+} from "./metricas-page-state"
 
 export default function MetricasPage() {
   const {
@@ -44,34 +36,46 @@ export default function MetricasPage() {
     authFetch,
   } = useCommerceAppShell()
 
-  const [period, setPeriod] = useState<MetricsPeriod>("7d")
-  const [adminPools, setAdminPools] = useState<AdminPoolOption[]>([])
-  const [selectedPoolId, setSelectedPoolId] = useState<number | null>(() => getStoredMetricsPoolId())
-  const [periodInfo, setPeriodInfo] = useState<MetricsPeriodInfo | null>(null)
-  const [operationalSummary, setOperationalSummary] = useState<BusinessOperationalMetrics | null>(null)
-  const [operationalCharts, setOperationalCharts] = useState<BusinessOperationalMetrics | null>(null)
-  const [financial, setFinancial] = useState<BusinessFinancialMetrics | null>(null)
-  const [cash, setCash] = useState<BusinessCashMetrics | null>(null)
-  const [trust, setTrust] = useState<BusinessTrustMetrics | null>(null)
-  const [operations, setOperations] = useState<PoolAdminOperationsMetrics | null>(null)
-  const [capacity, setCapacity] = useState<PoolAdminCapacityMetrics | null>(null)
-  const [quality, setQuality] = useState<PoolAdminQualityMetrics | null>(null)
-  const [equity, setEquity] = useState<PoolAdminEquityMetrics | null>(null)
-  const [adminFinancial, setAdminFinancial] = useState<PoolAdminFinancialMetrics | null>(null)
-  const [governance, setGovernance] = useState<PoolAdminGovernanceMetrics | null>(null)
-  const [loadingSummary, setLoadingSummary] = useState(false)
-  const [loadingCharts, setLoadingCharts] = useState(false)
-  const [loadingFinancial, setLoadingFinancial] = useState(false)
-  const [loadingCash, setLoadingCash] = useState(false)
-  const [loadingTrust, setLoadingTrust] = useState(false)
-  const [loadingOperations, setLoadingOperations] = useState(false)
-  const [loadingCapacity, setLoadingCapacity] = useState(false)
-  const [loadingQuality, setLoadingQuality] = useState(false)
-  const [loadingEquity, setLoadingEquity] = useState(false)
-  const [loadingAdminFinancial, setLoadingAdminFinancial] = useState(false)
-  const [loadingGovernance, setLoadingGovernance] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [dataState, dispatchData] = useReducer(
+    metricsDataReducer,
+    getStoredMetricsPoolId(),
+    createInitialMetricsDataState,
+  )
+  const [uiState, dispatchUi] = useReducer(metricsUiReducer, initialMetricsUiState)
   const cancelLoadRef = useRef<(() => void) | undefined>(undefined)
+
+  const {
+    period,
+    adminPools,
+    selectedPoolId,
+    periodInfo,
+    operationalSummary,
+    operationalCharts,
+    financial,
+    cash,
+    trust,
+    operations,
+    capacity,
+    quality,
+    equity,
+    adminFinancial,
+    governance,
+  } = dataState
+
+  const {
+    loadingSummary,
+    loadingCharts,
+    loadingFinancial,
+    loadingCash,
+    loadingTrust,
+    loadingOperations,
+    loadingCapacity,
+    loadingQuality,
+    loadingEquity,
+    loadingAdminFinancial,
+    loadingGovernance,
+    error,
+  } = uiState
 
   const businessPoolId = useMemo(() => {
     const business = businesses.find((b) => b.id === selectedBusinessId)
@@ -97,7 +101,7 @@ export default function MetricasPage() {
     loadingGovernance
 
   useEffect(() => {
-    setPeriod(getStoredMetricsPeriod())
+    dispatchData({ type: "set_period", period: getStoredMetricsPeriod() })
   }, [])
 
   useEffect(() => {
@@ -110,54 +114,24 @@ export default function MetricasPage() {
         id: pool.id,
         name: pool.name ?? `Pool #${pool.id}`,
       }))
-      setAdminPools(options)
-      setSelectedPoolId((prev) => {
-        const stored = getStoredMetricsPoolId()
-        if (stored != null && options.some((p) => p.id === stored)) return stored
-        if (prev != null && options.some((p) => p.id === prev)) return prev
-        return options[0]?.id ?? null
-      })
+      const stored = getStoredMetricsPoolId()
+      let nextSelected: number | null = null
+      if (stored != null && options.some((p) => p.id === stored)) nextSelected = stored
+      else if (selectedPoolId != null && options.some((p) => p.id === selectedPoolId)) nextSelected = selectedPoolId
+      else nextSelected = options[0]?.id ?? null
+      dispatchData({ type: "set_admin_pools", adminPools: options, selectedPoolId: nextSelected })
     })()
-  }, [authFetch, role])
-
-  const resetBusinessState = () => {
-    setPeriodInfo(null)
-    setOperationalSummary(null)
-    setOperationalCharts(null)
-    setFinancial(null)
-    setCash(null)
-    setTrust(null)
-  }
-
-  const resetAdminState = () => {
-    setPeriodInfo(null)
-    setOperations(null)
-    setCapacity(null)
-    setQuality(null)
-    setEquity(null)
-    setAdminFinancial(null)
-    setGovernance(null)
-  }
+  }, [authFetch, role, selectedPoolId])
 
   const loadBusinessMetrics = useCallback(() => {
     if (businessPoolId == null || selectedBusinessId <= 0) {
-      resetBusinessState()
-      setLoadingSummary(false)
-      setLoadingCharts(false)
-      setLoadingFinancial(false)
-      setLoadingCash(false)
-      setLoadingTrust(false)
-      setError(null)
+      dispatchData({ type: "reset_business_data" })
+      dispatchUi({ type: "reset_business_loading" })
       return () => undefined
     }
 
-    resetBusinessState()
-    setLoadingSummary(true)
-    setLoadingCharts(true)
-    setLoadingFinancial(true)
-    setLoadingCash(true)
-    setLoadingTrust(true)
-    setError(null)
+    dispatchData({ type: "reset_business_data" })
+    dispatchUi({ type: "start_business_load" })
 
     const cancel = loadBusinessMetricsProgressive(
       authFetch,
@@ -165,39 +139,34 @@ export default function MetricasPage() {
       selectedBusinessId,
       period,
       {
-        onPeriod: (data) => flushSync(() => setPeriodInfo(data)),
+        onPeriod: (data) => startTransition(() => dispatchData({ type: "set_period_info", periodInfo: data })),
         onSummary: (data) =>
-          flushSync(() => {
-            setOperationalSummary(data)
-            setLoadingSummary(false)
+          startTransition(() => {
+            dispatchData({ type: "set_operational_summary", operationalSummary: data })
+            dispatchUi({ type: "set_loading_summary", loadingSummary: false })
           }),
         onCharts: (data) =>
-          flushSync(() => {
-            setOperationalCharts(data)
-            setLoadingCharts(false)
+          startTransition(() => {
+            dispatchData({ type: "set_operational_charts", operationalCharts: data })
+            dispatchUi({ type: "set_loading_charts", loadingCharts: false })
           }),
         onFinancial: (data) =>
-          flushSync(() => {
-            setFinancial(data)
-            setLoadingFinancial(false)
+          startTransition(() => {
+            dispatchData({ type: "set_financial", financial: data })
+            dispatchUi({ type: "set_loading_financial", loadingFinancial: false })
           }),
         onCash: (data) =>
-          flushSync(() => {
-            setCash(data)
-            setLoadingCash(false)
+          startTransition(() => {
+            dispatchData({ type: "set_cash", cash: data })
+            dispatchUi({ type: "set_loading_cash", loadingCash: false })
           }),
         onTrust: (data) =>
-          flushSync(() => {
-            setTrust(data)
-            setLoadingTrust(false)
+          startTransition(() => {
+            dispatchData({ type: "set_trust", trust: data })
+            dispatchUi({ type: "set_loading_trust", loadingTrust: false })
           }),
         onError: (message) => {
-          setError(message)
-          setLoadingSummary(false)
-          setLoadingCharts(false)
-          setLoadingFinancial(false)
-          setLoadingCash(false)
-          setLoadingTrust(false)
+          dispatchUi({ type: "business_load_error", error: message })
         },
       },
     )
@@ -206,66 +175,48 @@ export default function MetricasPage() {
 
   const loadAdminMetrics = useCallback(() => {
     if (selectedPoolId == null) {
-      resetAdminState()
-      setLoadingOperations(false)
-      setLoadingCapacity(false)
-      setLoadingQuality(false)
-      setLoadingEquity(false)
-      setLoadingAdminFinancial(false)
-      setLoadingGovernance(false)
-      setError(null)
+      dispatchData({ type: "reset_admin_data" })
+      dispatchUi({ type: "reset_admin_loading" })
       return () => undefined
     }
 
-    resetAdminState()
-    setLoadingOperations(true)
-    setLoadingCapacity(true)
-    setLoadingQuality(true)
-    setLoadingEquity(true)
-    setLoadingAdminFinancial(true)
-    setLoadingGovernance(true)
-    setError(null)
+    dispatchData({ type: "reset_admin_data" })
+    dispatchUi({ type: "start_admin_load" })
 
     const cancel = loadAdminMetricsProgressive(authFetch, selectedPoolId, period, {
-      onPeriod: (data) => flushSync(() => setPeriodInfo(data)),
+      onPeriod: (data) => startTransition(() => dispatchData({ type: "set_period_info", periodInfo: data })),
       onOperations: (data) =>
-        flushSync(() => {
-          setOperations(data)
-          setLoadingOperations(false)
+        startTransition(() => {
+          dispatchData({ type: "set_operations", operations: data })
+          dispatchUi({ type: "set_loading_operations", loadingOperations: false })
         }),
       onCapacity: (data) =>
-        flushSync(() => {
-          setCapacity(data)
-          setLoadingCapacity(false)
+        startTransition(() => {
+          dispatchData({ type: "set_capacity", capacity: data })
+          dispatchUi({ type: "set_loading_capacity", loadingCapacity: false })
         }),
       onQuality: (data) =>
-        flushSync(() => {
-          setQuality(data)
-          setLoadingQuality(false)
+        startTransition(() => {
+          dispatchData({ type: "set_quality", quality: data })
+          dispatchUi({ type: "set_loading_quality", loadingQuality: false })
         }),
       onEquity: (data) =>
-        flushSync(() => {
-          setEquity(data)
-          setLoadingEquity(false)
+        startTransition(() => {
+          dispatchData({ type: "set_equity", equity: data })
+          dispatchUi({ type: "set_loading_equity", loadingEquity: false })
         }),
       onFinancial: (data) =>
-        flushSync(() => {
-          setAdminFinancial(data)
-          setLoadingAdminFinancial(false)
+        startTransition(() => {
+          dispatchData({ type: "set_admin_financial", adminFinancial: data })
+          dispatchUi({ type: "set_loading_admin_financial", loadingAdminFinancial: false })
         }),
       onGovernance: (data) =>
-        flushSync(() => {
-          setGovernance(data)
-          setLoadingGovernance(false)
+        startTransition(() => {
+          dispatchData({ type: "set_governance", governance: data })
+          dispatchUi({ type: "set_loading_governance", loadingGovernance: false })
         }),
       onError: (message) => {
-        setError(message)
-        setLoadingOperations(false)
-        setLoadingCapacity(false)
-        setLoadingQuality(false)
-        setLoadingEquity(false)
-        setLoadingAdminFinancial(false)
-        setLoadingGovernance(false)
+        dispatchUi({ type: "admin_load_error", error: message })
       },
     })
     return cancel
@@ -280,12 +231,12 @@ export default function MetricasPage() {
   }, [loadAdminMetrics, loadBusinessMetrics, role])
 
   const handlePeriodChange = (next: MetricsPeriod) => {
-    setPeriod(next)
+    dispatchData({ type: "set_period", period: next })
     setStoredMetricsPeriod(next)
   }
 
   const handlePoolChange = (poolId: number) => {
-    setSelectedPoolId(poolId)
+    dispatchData({ type: "set_selected_pool_id", selectedPoolId: poolId })
     setStoredMetricsPoolId(poolId)
   }
 

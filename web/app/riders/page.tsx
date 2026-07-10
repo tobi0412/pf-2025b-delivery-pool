@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useReducer, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { Bike, Plus, RefreshCw, CheckCircle2, XCircle, MapPin } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -20,29 +20,18 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { apiFetch } from "@/lib/api-client"
+import {
+  initialRidersPageState,
+  ridersPageReducer,
+  type Rider,
+  type VehicleType,
+} from "./riders-page-state"
 
 const API_CONFIG = {
   baseUrl:
     typeof window !== "undefined"
       ? (window as any).__DELIVERY_API_BASE_URL || "http://localhost:8080"
       : "http://localhost:8080",
-}
-
-type VehicleType = "BIKE" | "MOTORCYCLE" | "CAR"
-
-interface Rider {
-  id: number
-  first_name: string
-  surname: string
-  email: string
-  phone: string
-  identification: string
-  type: VehicleType
-  license_plate: string
-  on_shift?: boolean
-  active: boolean
-  latitude?: number | null
-  longitude?: number | null
 }
 
 const getVehicleIcon = (type: VehicleType) => {
@@ -72,75 +61,65 @@ const getVehicleLabel = (type: VehicleType) => {
 }
 
 export default function RidersPage() {
-  const [riders, setRiders] = useState<Rider[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [selectedRider, setSelectedRider] = useState<Rider | null>(null)
-  const [locationDialogOpen, setLocationDialogOpen] = useState(false)
-  const [locationForm, setLocationForm] = useState({ latitude: "", longitude: "" })
-  const [updatingLocation, setUpdatingLocation] = useState(false)
+  const [state, dispatch] = useReducer(ridersPageReducer, initialRidersPageState)
   const router = useRouter()
 
   const loadRiders = async () => {
     try {
-      setLoading(true)
-      setError(null)
+      dispatch({ type: "load_start" })
       const response = await apiFetch("/api/riders", {}, { baseUrl: API_CONFIG.baseUrl })
-      
+
       if (!response.ok) {
         throw new Error(`Error al cargar riders: ${response.status}`)
       }
-      
+
       const data = await response.json()
-      setRiders(data)
+      dispatch({ type: "load_success", riders: data as Rider[] })
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Error al cargar riders")
+      dispatch({
+        type: "load_error",
+        error: err instanceof Error ? err.message : "Error al cargar riders",
+      })
       console.error("[RidersPage] Load error:", err)
     } finally {
-      setLoading(false)
+      dispatch({ type: "load_end" })
     }
   }
 
   useEffect(() => {
-    loadRiders()
+    void loadRiders()
   }, [])
 
   const handleOpenLocationDialog = (rider: Rider) => {
-    setSelectedRider(rider)
-    setLocationForm({
-      latitude: rider.latitude?.toString() || "",
-      longitude: rider.longitude?.toString() || "",
-    })
-    setLocationDialogOpen(true)
+    dispatch({ type: "open_location_dialog", rider })
   }
 
   const handleUpdateLocation = async () => {
-    if (!selectedRider) return
+    if (!state.selectedRider) return
 
-    const latitude = parseFloat(locationForm.latitude)
-    const longitude = parseFloat(locationForm.longitude)
+    const latitude = parseFloat(state.locationForm.latitude)
+    const longitude = parseFloat(state.locationForm.longitude)
 
     if (isNaN(latitude) || isNaN(longitude)) {
-      setError("Por favor ingresa coordenadas válidas")
+      dispatch({ type: "set_error", error: "Por favor ingresa coordenadas válidas" })
       return
     }
 
     if (latitude < -90 || latitude > 90) {
-      setError("La latitud debe estar entre -90 y 90")
+      dispatch({ type: "set_error", error: "La latitud debe estar entre -90 y 90" })
       return
     }
 
     if (longitude < -180 || longitude > 180) {
-      setError("La longitud debe estar entre -180 y 180")
+      dispatch({ type: "set_error", error: "La longitud debe estar entre -180 y 180" })
       return
     }
 
     try {
-      setUpdatingLocation(true)
-      setError(null)
+      dispatch({ type: "update_location_start" })
 
       const response = await apiFetch(
-        `/api/riders/${selectedRider.id}/location`,
+        `/api/riders/${state.selectedRider.id}/location`,
         {
           method: "PATCH",
           headers: {
@@ -151,7 +130,7 @@ export default function RidersPage() {
             longitude,
           }),
         },
-        { baseUrl: API_CONFIG.baseUrl }
+        { baseUrl: API_CONFIG.baseUrl },
       )
 
       if (!response.ok) {
@@ -159,20 +138,15 @@ export default function RidersPage() {
         throw new Error(`Error al actualizar ubicación: ${response.status} - ${errorText}`)
       }
 
-      // Actualizar el rider en la lista
-      const updatedRider = await response.json()
-      setRiders((prev) =>
-        prev.map((r) => (r.id === selectedRider.id ? updatedRider : r))
-      )
-
-      setLocationDialogOpen(false)
-      setSelectedRider(null)
-      setLocationForm({ latitude: "", longitude: "" })
+      const updatedRider = (await response.json()) as Rider
+      dispatch({ type: "update_location_success", rider: updatedRider })
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Error al actualizar ubicación")
+      dispatch({
+        type: "set_error",
+        error: err instanceof Error ? err.message : "Error al actualizar ubicación",
+      })
+      dispatch({ type: "update_location_end" })
       console.error("[RidersPage] Update location error:", err)
-    } finally {
-      setUpdatingLocation(false)
     }
   }
 
@@ -184,10 +158,10 @@ export default function RidersPage() {
             <Button
               variant="outline"
               onClick={loadRiders}
-              disabled={loading}
+              disabled={state.loading}
               className="flex items-center gap-2"
             >
-              <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+              <RefreshCw className={`h-4 w-4 ${state.loading ? "animate-spin" : ""}`} />
               Actualizar
             </Button>
             <Button
@@ -213,29 +187,26 @@ export default function RidersPage() {
           </div>
         </div>
 
-        {/* Error Alert */}
-        {error && (
+        {state.error && (
           <div className="mb-6 p-4 bg-destructive/10 text-destructive border border-destructive/20 rounded-lg flex items-start gap-3 backdrop-blur-sm">
             <XCircle className="h-5 w-5 flex-shrink-0 mt-0.5" />
             <div>
               <p className="font-semibold">Error</p>
-              <p className="text-sm">{error}</p>
+              <p className="text-sm">{state.error}</p>
             </div>
           </div>
         )}
 
-        {/* Loading */}
-        {loading && (
+        {state.loading && (
           <div className="text-center py-12">
             <RefreshCw className="h-8 w-8 animate-spin mx-auto text-primary mb-4" />
             <p className="text-muted-foreground">Cargando riders...</p>
           </div>
         )}
 
-        {/* Riders Grid */}
-        {!loading && !error && (
+        {!state.loading && !state.error && (
           <>
-            {riders.length === 0 ? (
+            {state.riders.length === 0 ? (
               <Card className="p-8 text-center border-2 border-dashed">
                 <Bike className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
                 <h3 className="text-xl font-bold mb-2">No hay riders</h3>
@@ -249,7 +220,7 @@ export default function RidersPage() {
               </Card>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {riders.map((rider) => (
+                {state.riders.map((rider) => (
                   <Card
                     key={rider.id}
                     className="p-6 border-2 border-primary/20 shadow-lg hover:shadow-xl transition-shadow"
@@ -295,7 +266,7 @@ export default function RidersPage() {
                           {rider.license_plate}
                         </span>
                       </div>
-                      {rider.latitude !== null && rider.latitude !== undefined && 
+                      {rider.latitude !== null && rider.latitude !== undefined &&
                        rider.longitude !== null && rider.longitude !== undefined && (
                         <div className="text-sm">
                           <span className="font-semibold">Ubicación:</span>{" "}
@@ -339,7 +310,10 @@ export default function RidersPage() {
                           {rider.active ? "Activo" : "Inactivo"}
                         </Badge>
                       </div>
-                      <Dialog open={locationDialogOpen && selectedRider?.id === rider.id} onOpenChange={setLocationDialogOpen}>
+                      <Dialog
+                        open={state.locationDialogOpen && state.selectedRider?.id === rider.id}
+                        onOpenChange={(open) => dispatch({ type: "set_location_dialog_open", open })}
+                      >
                         <DialogTrigger asChild>
                           <Button
                             variant="outline"
@@ -365,12 +339,13 @@ export default function RidersPage() {
                                 id="latitude"
                                 type="number"
                                 step="any"
-                                value={locationForm.latitude}
+                                value={state.locationForm.latitude}
                                 onChange={(e) =>
-                                  setLocationForm((prev) => ({
-                                    ...prev,
+                                  dispatch({
+                                    type: "set_location_form",
                                     latitude: e.target.value,
-                                  }))
+                                    longitude: state.locationForm.longitude,
+                                  })
                                 }
                                 placeholder="-34.6037"
                               />
@@ -381,12 +356,13 @@ export default function RidersPage() {
                                 id="longitude"
                                 type="number"
                                 step="any"
-                                value={locationForm.longitude}
+                                value={state.locationForm.longitude}
                                 onChange={(e) =>
-                                  setLocationForm((prev) => ({
-                                    ...prev,
+                                  dispatch({
+                                    type: "set_location_form",
+                                    latitude: state.locationForm.latitude,
                                     longitude: e.target.value,
-                                  }))
+                                  })
                                 }
                                 placeholder="-58.3816"
                               />
@@ -399,17 +375,17 @@ export default function RidersPage() {
                             <Button
                               variant="outline"
                               onClick={() => {
-                                setLocationDialogOpen(false)
-                                setLocationForm({ latitude: "", longitude: "" })
+                                dispatch({ type: "set_location_dialog_open", open: false })
+                                dispatch({ type: "reset_location_form" })
                               }}
                             >
                               Cancelar
                             </Button>
                             <Button
                               onClick={handleUpdateLocation}
-                              disabled={updatingLocation}
+                              disabled={state.updatingLocation}
                             >
-                              {updatingLocation ? (
+                              {state.updatingLocation ? (
                                 <>
                                   <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
                                   Actualizando...

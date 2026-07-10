@@ -21,13 +21,14 @@ function formatCountdown(deadlineIso: string): string {
 
 export function AddressFixAlertBanner({ orders, onCorrect }: Props) {
   const pending = orders.filter((o) => o.status === "AWAITING_ADDRESS_FIX")
+  const primaryDeadline = pending[0]?.address_correction_deadline_at
   const [, setTick] = useState(0)
 
   useEffect(() => {
     if (pending.length === 0) return
     const id = setInterval(() => setTick((t) => t + 1), 1000)
     return () => clearInterval(id)
-  }, [pending.length, pending[0]?.address_correction_deadline_at])
+  }, [pending.length, primaryDeadline])
 
   if (pending.length === 0) return null
 

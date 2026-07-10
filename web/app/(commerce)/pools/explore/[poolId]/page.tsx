@@ -1,6 +1,6 @@
 "use client"
 
-import { Suspense, useCallback, useEffect, useState } from "react"
+import { Suspense, useCallback, useEffect, useReducer } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { CommerceAppHeader } from "@/components/CommerceAppHeader"
 import { PageHeader } from "@/components/PageHeader"
@@ -12,8 +12,11 @@ import { Textarea } from "@/components/ui/textarea"
 import { useCommerceAppShell } from "@/lib/use-commerce-app-shell"
 import { useSafeBack } from "@/lib/use-safe-back"
 import { createJoinRequest } from "@/lib/pool-discovery-api"
+import {
+  explorePoolDetailReducer,
+  initialExplorePoolDetailState,
+} from "./explore-pool-detail-state"
 
-type PoolTerms = { pool_id: number; terms_version: string; terms_text: string | null }
 type PoolInfo = { id: number; name: string }
 
 function ExplorePoolDetailContent({ poolId }: { poolId: number }) {
@@ -30,16 +33,11 @@ function ExplorePoolDetailContent({ poolId }: { poolId: number }) {
     authFetch,
   } = useCommerceAppShell()
 
-  const [loading, setLoading] = useState(true)
-  const [poolName, setPoolName] = useState("")
-  const [terms, setTerms] = useState<PoolTerms | null>(null)
-  const [termsAccepted, setTermsAccepted] = useState(false)
-  const [message, setMessage] = useState("")
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [state, dispatch] = useReducer(explorePoolDetailReducer, initialExplorePoolDetailState)
+  const { loading, poolName, terms, termsAccepted, message, busy, error } = state
 
   const load = useCallback(async () => {
-    setLoading(true)
+    dispatch({ type: "load_start" })
     try {
       const [poolRes, termsRes] = await Promise.all([
         authFetch(`/api/pools/${poolId}`),
@@ -47,12 +45,18 @@ function ExplorePoolDetailContent({ poolId }: { poolId: number }) {
       ])
       if (!poolRes.ok) throw new Error(await poolRes.text())
       const pool: PoolInfo = await poolRes.json()
-      setPoolName(pool.name)
-      if (termsRes.ok) setTerms(await termsRes.json())
+      dispatch({
+        type: "load_success",
+        poolName: pool.name,
+        terms: termsRes.ok ? await termsRes.json() : null,
+      })
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo cargar el pool")
+      dispatch({
+        type: "load_error",
+        error: e instanceof Error ? e.message : "No se pudo cargar el pool",
+      })
     } finally {
-      setLoading(false)
+      dispatch({ type: "load_end" })
     }
   }, [authFetch, poolId])
 
@@ -62,11 +66,10 @@ function ExplorePoolDetailContent({ poolId }: { poolId: number }) {
 
   const submit = async () => {
     if (!terms?.terms_version || !termsAccepted) {
-      setError("Debés aceptar el reglamento del pool.")
+      dispatch({ type: "set_error", error: "Debés aceptar el reglamento del pool." })
       return
     }
-    setBusy(true)
-    setError(null)
+    dispatch({ type: "submit_start" })
     try {
       const result = await createJoinRequest(authFetch, poolId, {
         message: message.trim() || undefined,
@@ -75,14 +78,17 @@ function ExplorePoolDetailContent({ poolId }: { poolId: number }) {
         business_id: businessId,
       })
       if (result.status === "AUTO_REJECTED") {
-        setError("Este pool no tiene cupos disponibles ahora.")
+        dispatch({ type: "set_error", error: "Este pool no tiene cupos disponibles ahora." })
       } else {
         router.replace("/pools")
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo enviar la solicitud")
+      dispatch({
+        type: "set_error",
+        error: e instanceof Error ? e.message : "No se pudo enviar la solicitud",
+      })
     } finally {
-      setBusy(false)
+      dispatch({ type: "submit_end" })
     }
   }
 
@@ -114,7 +120,7 @@ function ExplorePoolDetailContent({ poolId }: { poolId: number }) {
             <Checkbox
               id="terms"
               checked={termsAccepted}
-              onCheckedChange={(v) => setTermsAccepted(v === true)}
+              onCheckedChange={(v) => dispatch({ type: "set_terms_accepted", termsAccepted: v === true })}
             />
             <Label htmlFor="terms">Acepto el reglamento del pool</Label>
           </div>
@@ -123,7 +129,7 @@ function ExplorePoolDetailContent({ poolId }: { poolId: number }) {
             <Textarea
               id="message"
               value={message}
-              onChange={(e) => setMessage(e.target.value)}
+              onChange={(e) => dispatch({ type: "set_message", message: e.target.value })}
               placeholder="Contanos brevemente sobre tu comercio"
             />
           </div>

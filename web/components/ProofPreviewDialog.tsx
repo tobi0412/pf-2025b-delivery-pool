@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
+import Image from "next/image"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -89,11 +90,12 @@ export function ProofPreviewDialog({
   error?: string | null
   onOpenChange: (open: boolean) => void
 }) {
-  const openedAtRef = useRef(0)
+  const openedAtRef = useRef(open ? Date.now() : 0)
 
-  useEffect(() => {
-    if (open) openedAtRef.current = Date.now()
-  }, [open])
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (nextOpen) openedAtRef.current = Date.now()
+    onOpenChange(nextOpen)
+  }
 
   const guardAccidentalDismiss = (event: Event) => {
     if (loading || Date.now() - openedAtRef.current < 600) {
@@ -102,7 +104,7 @@ export function ProofPreviewDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
         className="sm:max-w-2xl"
         onPointerDownOutside={guardAccidentalDismiss}
@@ -156,6 +158,7 @@ function ProofPreviewBody({ preview }: { preview: ProofPreview }) {
       <iframe
         title={preview.title}
         src={preview.url}
+        sandbox="allow-downloads allow-popups allow-scripts"
         className="h-[min(70vh,640px)] w-full rounded-lg border bg-muted/20"
       />
     )
@@ -174,10 +177,12 @@ function ProofPreviewBody({ preview }: { preview: ProofPreview }) {
     }
     return (
       <div className="flex justify-center rounded-lg border bg-muted/20 p-2">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
+        <Image
           src={preview.url}
           alt={preview.title}
+          width={960}
+          height={640}
+          unoptimized
           className="max-h-[min(70vh,640px)] w-full object-contain"
           onError={() => setImageFailed(true)}
         />

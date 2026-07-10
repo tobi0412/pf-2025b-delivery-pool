@@ -1,7 +1,7 @@
 "use client"
 
 import type React from "react"
-import { useState, useEffect } from "react"
+import { useCallback, useEffect, useReducer } from "react"
 import { Send } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -19,21 +19,13 @@ import { localDatetimeInputToUtcIso } from "@/lib/datetime-utc"
 import { latLonFromGeoapifyPlace } from "@/lib/geoapify-place"
 import { persistResolvedMapPositionIfNeeded } from "@/lib/persist-geocoded-coords"
 import { resolveMapPositionWithOptionalGeocode } from "@/lib/resolve-map-position"
-import type { PoolGeoCircle } from "@/lib/public-pool-geo"
-
-// Type definitions
-interface CreateOrderRequest {
-  description: string
-  destinationAddress: string
-  destinationLatitude?: number | null
-  destinationLongitude?: number | null
-  businessId: number
-  amount: number
-  notes: string | null
-  clientPhone: string
-  estimatedReadyTime: string
-  paymentMethod: "CASH" | "TRANSFER"
-}
+import {
+  createInitialCreateOrderFormState,
+  createOrderFormReducer,
+  createOrderGeoReducer,
+  initialCreateOrderGeoState,
+  type CreateOrderRequest,
+} from "@/components/create-order-form-state"
 
 interface CreateOrderFormProps {
   selectedBusinessId: number
@@ -44,6 +36,42 @@ interface CreateOrderFormProps {
   embedded?: boolean
 }
 
+// Valida formatos comunes de teléfono argentino.
+function validatePhoneNumber(phone: string): boolean {
+  if (!phone || phone.trim() === "") {
+    return false
+  }
+
+  const cleanedPhone = phone.replace(/[\s\-()]/g, "")
+  let digitsOnly = cleanedPhone.replace(/\+/g, "")
+
+  if (digitsOnly.startsWith("54")) {
+    digitsOnly = digitsOnly.substring(2)
+    if (digitsOnly.startsWith("9")) {
+      digitsOnly = digitsOnly.substring(1)
+    }
+  }
+
+  if (digitsOnly.length < 8 || digitsOnly.length > 10) {
+    return false
+  }
+
+  const phoneRegex = /^[\d\s+\-()]+$/
+  if (!phoneRegex.test(phone)) {
+    return false
+  }
+
+  const formats = [
+    /^\+54\s?9?\s?\d{2,4}\s?\d{4}\s?\d{4}$/,
+    /^\+54\s?9\s?\d{2}\s?\d{4}[-]?\d{4}$/,
+    /^\d{2,4}\s?\d{4}\s?\d{4}$/,
+    /^\d{2,4}[-]?\d{4}[-]?\d{4}$/,
+    /^\d{4}[-]?\d{4}$/,
+  ]
+
+  return formats.some((format) => format.test(phone))
+}
+
 export function CreateOrderForm({
   selectedBusinessId,
   onError,
@@ -52,175 +80,99 @@ export function CreateOrderForm({
   onSuccess,
   embedded = false,
 }: CreateOrderFormProps) {
-  const [formData, setFormData] = useState<CreateOrderRequest>({
-    description: "",
-    destinationAddress: "",
-    destinationLatitude: null,
-    destinationLongitude: null,
-    businessId: 0,
-    amount: 0,
-    notes: null,
-    clientPhone: "",
-    estimatedReadyTime: "",
-    paymentMethod: "CASH",
-  })
-  const [submitting, setSubmitting] = useState(false)
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
-  const [geocodePendingMessage, setGeocodePendingMessage] = useState<string | null>(null)
-  const [businessLocation, setBusinessLocation] = useState<{ lat: number; lon: number } | null>(null)
-  const [poolDestinationFilter, setPoolDestinationFilter] = useState<PoolGeoCircle | null>(null)
-  // Obtener coordenadas del business (persistidas o geocode con caché) cuando cambie selectedBusinessId
-  useEffect(() => {
-    const fetchBusinessLocation = async () => {
-      if (!selectedBusinessId || !geoapifyApiKey) {
-        setBusinessLocation(null)
-        setPoolDestinationFilter(null)
+  const [formState, dispatchForm] = useReducer(
+    createOrderFormReducer,
+    selectedBusinessId,
+    createInitialCreateOrderFormState,
+  )
+  const [geo, dispatchGeo] = useReducer(createOrderGeoReducer, initialCreateOrderGeoState)
+  const { formData, submitting, fieldErrors, geocodePendingMessage } = formState
+
+  const fetchBusinessLocation = useCallback(async () => {
+    if (!selectedBusinessId || !geoapifyApiKey) {
+      dispatchGeo({ type: "reset" })
+      return
+    }
+
+    try {
+      const response = await apiFetch(`/api/businesses/${selectedBusinessId}`, {}, { baseUrl: apiBaseUrl })
+      if (!response.ok) {
+        console.error("Error obteniendo business:", response.status)
+        dispatchGeo({ type: "reset" })
         return
       }
 
-      try {
-        const response = await apiFetch(`/api/businesses/${selectedBusinessId}`, {}, { baseUrl: apiBaseUrl })
-        if (!response.ok) {
-          console.error("Error obteniendo business:", response.status)
-          setBusinessLocation(null)
-          setPoolDestinationFilter(null)
-          return
-        }
-
-        const business = (await response.json()) as {
-          address?: string
-          latitude?: number | null
-          longitude?: number | null
-          pool_center_latitude?: number | null
-          pool_center_longitude?: number | null
-          pool_operation_radius_meters?: number | null
-        }
-        const pcLat = business.pool_center_latitude
-        const pcLon = business.pool_center_longitude
-        const pr = business.pool_operation_radius_meters
-        if (
-          pcLat != null &&
-          pcLon != null &&
-          pr != null &&
-          Number.isFinite(pcLat) &&
-          Number.isFinite(pcLon) &&
-          Number.isFinite(pr) &&
-          pr > 0
-        ) {
-          setPoolDestinationFilter({ lat: pcLat, lon: pcLon, radiusMeters: pr })
-        } else {
-          setPoolDestinationFilter(null)
-        }
-        const resolved = await resolveMapPositionWithOptionalGeocode({
-          address: business.address ?? "",
-          latitude: business.latitude,
-          longitude: business.longitude,
-          apiKey: geoapifyApiKey,
-        })
-        if (!resolved) {
-          setBusinessLocation(null)
-          return
-        }
-        await persistResolvedMapPositionIfNeeded(apiBaseUrl, "business", selectedBusinessId, resolved)
-        setBusinessLocation({ lat: resolved.coords[0], lon: resolved.coords[1] })
-      } catch (error) {
-        console.error("Error obteniendo ubicación del business:", error)
-        setBusinessLocation(null)
-        setPoolDestinationFilter(null)
+      const business = (await response.json()) as {
+        address?: string
+        latitude?: number | null
+        longitude?: number | null
+        pool_center_latitude?: number | null
+        pool_center_longitude?: number | null
+        pool_operation_radius_meters?: number | null
       }
+      const pcLat = business.pool_center_latitude
+      const pcLon = business.pool_center_longitude
+      const pr = business.pool_operation_radius_meters
+      let poolFilter = null
+      if (
+        pcLat != null &&
+        pcLon != null &&
+        pr != null &&
+        Number.isFinite(pcLat) &&
+        Number.isFinite(pcLon) &&
+        Number.isFinite(pr) &&
+        pr > 0
+      ) {
+        poolFilter = { lat: pcLat, lon: pcLon, radiusMeters: pr }
+      }
+      const resolved = await resolveMapPositionWithOptionalGeocode({
+        address: business.address ?? "",
+        latitude: business.latitude,
+        longitude: business.longitude,
+        apiKey: geoapifyApiKey,
+      })
+      if (!resolved) {
+        dispatchGeo({ type: "set_context", location: null, filter: poolFilter })
+        return
+      }
+      await persistResolvedMapPositionIfNeeded(apiBaseUrl, "business", selectedBusinessId, resolved)
+      dispatchGeo({
+        type: "set_context",
+        location: { lat: resolved.coords[0], lon: resolved.coords[1] },
+        filter: poolFilter,
+      })
+    } catch (error) {
+      console.error("Error obteniendo ubicación del business:", error)
+      dispatchGeo({ type: "reset" })
     }
-
-    fetchBusinessLocation()
   }, [selectedBusinessId, apiBaseUrl, geoapifyApiKey])
+
+  // Obtener coordenadas del business (persistidas o geocode con cache) cuando cambie selectedBusinessId
+  useEffect(() => {
+    void fetchBusinessLocation()
+  }, [fetchBusinessLocation])
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target
 
-    setFormData((prev) => ({
-      ...prev,
-      [name]:
+    dispatchForm({
+      type: "set_field",
+      name: name as keyof CreateOrderRequest,
+      value:
         name === "amount"
           ? Number.parseFloat(value) || 0
           : name === "notes"
             ? value || null
             : value,
-      ...(name === "destinationAddress"
-        ? { destinationLatitude: null, destinationLongitude: null }
-        : {}),
-    }))
-
-    // Limpiar error del campo cuando el usuario empieza a escribir
-    if (fieldErrors[name]) {
-      setFieldErrors((prev) => {
-        const newErrors = { ...prev }
-        delete newErrors[name]
-        return newErrors
-      })
-    }
+    })
   }
 
   const handleSelectChange = (name: keyof CreateOrderRequest, value: string) => {
-    setFormData((prev) => ({
-      ...prev,
-      [name]: value,
-    }))
-
-    // Limpiar error del campo cuando el usuario selecciona
-    if (fieldErrors[name]) {
-      setFieldErrors((prev) => {
-        const newErrors = { ...prev }
-        delete newErrors[name]
-        return newErrors
-      })
-    }
-  }
-
-  // Función para validar formato de teléfono argentino
-  const validatePhoneNumber = (phone: string): boolean => {
-    if (!phone || phone.trim() === "") {
-      return false
-    }
-    
-    // Remover espacios, guiones y paréntesis para contar dígitos
-    const cleanedPhone = phone.replace(/[\s\-\(\)]/g, "")
-    
-    // Remover el + y el código de país si existe para validar solo los dígitos
-    let digitsOnly = cleanedPhone.replace(/\+/g, "")
-    
-    // Si empieza con 54 (código de país), removerlo
-    if (digitsOnly.startsWith("54")) {
-      digitsOnly = digitsOnly.substring(2)
-      // Si después tiene un 9 (indicador de móvil), removerlo también
-      if (digitsOnly.startsWith("9")) {
-        digitsOnly = digitsOnly.substring(1)
-      }
-    }
-    
-    // Validar que tenga entre 8 y 10 dígitos (área 2-4 dígitos + número 4-8 dígitos)
-    if (digitsOnly.length < 8 || digitsOnly.length > 10) {
-      return false
-    }
-    
-    // Validar que solo contenga números, espacios, guiones, paréntesis y +
-    const phoneRegex = /^[\d\s\+\-\(\)]+$/
-    if (!phoneRegex.test(phone)) {
-      return false
-    }
-    
-    // Validar formatos comunes:
-    // +54 9 11 1234-5678, +5491112345678, +54 11 1234-5678, +541112345678
-    // 11 1234-5678, 1112345678, 11-1234-5678
-    // 1234-5678, 12345678 (menos común, pero válido)
-    
-    const formats = [
-      /^\+54\s?9?\s?\d{2,4}\s?\d{4}\s?\d{4}$/,  // +54 9 11 1234 5678 o variaciones
-      /^\+54\s?9\s?\d{2}\s?\d{4}[-]?\d{4}$/,    // +54 9 11 1234-5678
-      /^\d{2,4}\s?\d{4}\s?\d{4}$/,              // 11 1234 5678 o variaciones
-      /^\d{2,4}[-]?\d{4}[-]?\d{4}$/,            // 11-1234-5678 o 1112345678
-      /^\d{4}[-]?\d{4}$/,                        // 1234-5678 o 12345678
-    ]
-    
-    return formats.some(format => format.test(phone))
+    dispatchForm({
+      type: "set_field",
+      name,
+      value: value as CreateOrderRequest[keyof CreateOrderRequest],
+    })
   }
 
   const handlePlaceSelect = (value: unknown | null) => {
@@ -229,27 +181,19 @@ export function CreateOrderForm({
       "properties" in value ? (value as { properties?: { formatted?: string } }).properties?.formatted : undefined
     if (!formatted) return
     const ll = latLonFromGeoapifyPlace(value)
-    setFormData((prev) => ({
-      ...prev,
-      destinationAddress: formatted,
-      destinationLatitude: ll?.lat ?? null,
-      destinationLongitude: ll?.lon ?? null,
-    }))
-
-    if (fieldErrors.destinationAddress) {
-      setFieldErrors((prev) => {
-        const newErrors = { ...prev }
-        delete newErrors.destinationAddress
-        return newErrors
-      })
-    }
+    dispatchForm({
+      type: "set_destination_place",
+      address: formatted,
+      lat: ll?.lat ?? null,
+      lon: ll?.lon ?? null,
+    })
   }
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
 
     // Limpiar errores previos
-    setFieldErrors({})
+    dispatchForm({ type: "clear_field_errors" })
     onError(null)
 
     // Validar que selectedBusinessId sea un número válido
@@ -290,12 +234,12 @@ export function CreateOrderForm({
 
     // Si hay errores, mostrarlos y detener el envío
     if (Object.keys(errors).length > 0) {
-      setFieldErrors(errors)
+      dispatchForm({ type: "set_field_errors", errors })
       return
     }
 
     try {
-      setSubmitting(true)
+      dispatchForm({ type: "submit_start" })
       onError(null)
 
       const requestBody: Record<string, unknown> = {
@@ -350,35 +294,20 @@ export function CreateOrderForm({
       }
 
       const created = (await response.json()) as { geocode_failed?: boolean; id?: number }
-      if (created.geocode_failed) {
-        setGeocodePendingMessage(
-          "Pedido creado con ubicación pendiente. El sistema reintentará la geolocalización automáticamente."
-        )
-      } else {
-        setGeocodePendingMessage(null)
-      }
-
-      // Reset form (keep selected business)
-      setFormData({
-        description: "",
-        destinationAddress: "",
-        destinationLatitude: null,
-        destinationLongitude: null,
-        businessId: selectedBusinessId,
-        amount: 0,
-        notes: null,
-        clientPhone: "",
-        estimatedReadyTime: "",
-        paymentMethod: "CASH",
+      dispatchForm({
+        type: "submit_success",
+        selectedBusinessId,
+        geocodePendingMessage: created.geocode_failed
+          ? "Pedido creado con ubicación pendiente. El sistema reintentará la geolocalización automáticamente."
+          : null,
       })
-      setFieldErrors({})
       onError(null)
       onSuccess?.()
     } catch (err) {
       onError(err instanceof Error ? err.message : "Error al crear el pedido")
       console.error("[CreateOrderForm] Submit error:", err)
     } finally {
-      setSubmitting(false)
+      dispatchForm({ type: "submit_end" })
     }
   }
 
@@ -406,21 +335,21 @@ export function CreateOrderForm({
                 limit={5}
                 allowNonVerifiedStreet={false}
                 filterByCircle={
-                  poolDestinationFilter
+                  geo.poolDestinationFilter
                     ? {
-                        lat: poolDestinationFilter.lat,
-                        lon: poolDestinationFilter.lon,
-                        radiusMeters: poolDestinationFilter.radiusMeters,
+                        lat: geo.poolDestinationFilter.lat,
+                        lon: geo.poolDestinationFilter.lon,
+                        radiusMeters: geo.poolDestinationFilter.radiusMeters,
                       }
                     : undefined
                 }
                 biasByCircle={
-                  poolDestinationFilter
+                  geo.poolDestinationFilter
                     ? undefined
-                    : businessLocation
+                    : geo.businessLocation
                       ? {
-                          lat: businessLocation.lat,
-                          lon: businessLocation.lon,
+                          lat: geo.businessLocation.lat,
+                          lon: geo.businessLocation.lon,
                           radiusMeters: 50000,
                         }
                       : undefined
@@ -685,4 +614,3 @@ export function CreateOrderForm({
     </Card>
   )
 }
-

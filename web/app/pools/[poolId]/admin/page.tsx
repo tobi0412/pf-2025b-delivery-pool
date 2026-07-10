@@ -1,12 +1,11 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useReducer } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { getSupabaseBrowserClient, getSupabaseSession } from "@/lib/supabase/client"
 import { apiFetch } from "@/lib/api-client"
 import { isAdminAccount, isRiderAccount } from "@/lib/auth-roles"
-import type { ShiftSlotRow } from "@/lib/pool-shift-slot-utils"
 import { Button } from "@/components/ui/button"
 import { AlertCircle, ShieldAlert } from "lucide-react"
 import { CommerceAppHeader } from "@/components/CommerceAppHeader"
@@ -14,6 +13,11 @@ import { PageHeader } from "@/components/PageHeader"
 import { PoolEmptyState } from "@/components/pool/pool-ui"
 import PoolAdminWorkspace from "@/components/PoolAdminWorkspace"
 import { useSafeBack } from "@/lib/use-safe-back"
+import {
+  initialPoolAdminPageState,
+  poolAdminPageReducer,
+  type BusinessRow,
+} from "./pool-admin-page-state"
 
 const API_BASE =
   typeof window !== "undefined"
@@ -21,8 +25,6 @@ const API_BASE =
       process.env.NEXT_PUBLIC_API_URL ||
       "http://localhost:8080"
     : "http://localhost:8080"
-
-type BusinessRow = { id: number; name: string; pool_id: number | null }
 
 type PoolRosterApi = {
   pool: {
@@ -36,15 +38,18 @@ export default function PoolAdminPage() {
   const params = useParams()
   const poolId = Number(params.poolId)
 
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [userEmail, setUserEmail] = useState<string | null>(null)
-  const [businesses, setBusinesses] = useState<BusinessRow[]>([])
-  const [selectedBusinessId, setSelectedBusinessId] = useState<number>(0)
-  const [poolName, setPoolName] = useState<string>("")
-  const [isAdmin, setIsAdmin] = useState(false)
-  const [myBusinessIds, setMyBusinessIds] = useState<number[]>([])
-  const [shiftSlots, setShiftSlots] = useState<ShiftSlotRow[]>([])
+  const [state, dispatch] = useReducer(poolAdminPageReducer, initialPoolAdminPageState)
+  const {
+    loading,
+    error,
+    userEmail,
+    businesses,
+    selectedBusinessId,
+    poolName,
+    isAdmin,
+    myBusinessIds,
+    shiftSlots,
+  } = state
 
   const authFetch = useCallback((path: string, init?: RequestInit) => apiFetch(path, init, { baseUrl: API_BASE }), [])
   const goBack = useSafeBack("/pools")
@@ -60,11 +65,11 @@ export default function PoolAdminPage() {
 
   const load = useCallback(async () => {
     if (!validPoolId) {
-      setError("Pool inválido.")
-      setLoading(false)
+      dispatch({ type: "set_error", error: "Pool inválido." })
+      dispatch({ type: "set_loading", loading: false })
       return
     }
-    setError(null)
+    dispatch({ type: "set_error", error: null })
     const sb = getSupabaseBrowserClient()
     if (!sb) {
       router.replace("/login")
@@ -80,49 +85,49 @@ export default function PoolAdminPage() {
       return
     }
     const adminAccount = isAdminAccount(session.user)
-    setUserEmail(session.user.email ?? null)
+    dispatch({ type: "set_user_email", userEmail: session.user.email ?? null })
 
     let businessList: BusinessRow[] = []
     if (!adminAccount) {
       const bizRes = await authFetch("/api/businesses")
       if (!bizRes.ok) {
-        setError(await bizRes.text())
-        setLoading(false)
+        dispatch({ type: "set_error", error: await bizRes.text() })
+        dispatch({ type: "set_loading", loading: false })
         return
       }
       businessList = await bizRes.json()
     }
-    setBusinesses(businessList)
-    if (businessList.length === 1) {
-      setSelectedBusinessId(businessList[0].id)
-    } else if (businessList.length > 1) {
-      setSelectedBusinessId(businessList[0].id)
-    }
+    const selectedId = businessList.length > 0 ? businessList[0].id : 0
+    dispatch({ type: "set_businesses", businesses: businessList, selectedBusinessId: selectedId })
 
     const mine = businessList.filter((b) => b.pool_id === poolId)
-    setMyBusinessIds(mine.map((b) => b.id))
+    dispatch({ type: "set_my_business_ids", myBusinessIds: mine.map((b) => b.id) })
 
     const rosterRes = await authFetch(`/api/pools/${poolId}/roster`)
     if (!rosterRes.ok) {
-      setError(await rosterRes.text())
-      setLoading(false)
+      dispatch({ type: "set_error", error: await rosterRes.text() })
+      dispatch({ type: "set_loading", loading: false })
       return
     }
     const roster: PoolRosterApi = await rosterRes.json()
-    setPoolName(roster.pool.name)
-    const adminHere = adminAccount
-    setIsAdmin(adminHere)
 
-    if (!adminHere) {
-      setLoading(false)
+    if (!adminAccount) {
+      dispatch({
+        type: "load_roster_success",
+        poolName: roster.pool.name,
+        isAdmin: false,
+        shiftSlots: [],
+      })
       return
     }
 
     const slotsRes = await authFetch(`/api/pools/${poolId}/shift-slots`)
-    if (slotsRes.ok) {
-      setShiftSlots(await slotsRes.json())
-    }
-    setLoading(false)
+    dispatch({
+      type: "load_roster_success",
+      poolName: roster.pool.name,
+      isAdmin: true,
+      shiftSlots: slotsRes.ok ? await slotsRes.json() : [],
+    })
   }, [authFetch, poolId, router, validPoolId])
 
   useEffect(() => {
@@ -162,7 +167,7 @@ export default function PoolAdminPage() {
         email={userEmail}
         businesses={businesses}
         selectedBusinessId={selectedBusinessId}
-        onBusinessChange={setSelectedBusinessId}
+        onBusinessChange={(id) => dispatch({ type: "set_selected_business_id", selectedBusinessId: id })}
         onSignOut={handleSignOut}
         role={isAdmin ? "admin" : "business"}
       />
@@ -208,8 +213,8 @@ export default function PoolAdminPage() {
             myBusinessIds={myBusinessIds}
             shiftSlots={shiftSlots}
             authFetch={authFetch}
-            onSlotsChange={setShiftSlots}
-            onError={(msg) => setError(msg || null)}
+            onSlotsChange={(slots) => dispatch({ type: "set_shift_slots", shiftSlots: slots })}
+            onError={(msg) => dispatch({ type: "set_error", error: msg || null })}
           />
         )}
       </main>

@@ -11,17 +11,21 @@ import {
 
 describe('supabase browser auth client', () => {
   const env = process.env
+  const fetchMock = vi.fn()
 
   beforeEach(() => {
     process.env = { ...env }
     resetBrowserAuthClientForTests()
     vi.restoreAllMocks()
     vi.unmock('@/lib/supabase/client')
-    window.localStorage.clear()
+    window.sessionStorage.clear()
+    fetchMock.mockReset()
+    vi.stubGlobal('fetch', fetchMock)
   })
 
   afterAll(() => {
     process.env = env
+    vi.unstubAllGlobals()
   })
 
   it('getSupabaseBrowserClient null sin env', () => {
@@ -35,13 +39,36 @@ describe('supabase browser auth client', () => {
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon'
     const payload = btoa(JSON.stringify({ sub: 'user-1', email: 'a@test.com', exp: 9999999999 }))
     const token = `header.${payload}.sig`
-    window.localStorage.setItem(
-      'sb-abc-auth-token',
-      JSON.stringify({ access_token: token, refresh_token: 'refresh', user: { id: 'user-1', email: 'a@test.com' } }),
-    )
+    const session = {
+      access_token: token,
+      refresh_token: 'refresh',
+      user: { id: 'user-1', email: 'a@test.com' },
+    }
+
+    fetchMock.mockImplementation((input: RequestInfo, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input.url
+      if (url.endsWith('/api/auth/session') && init?.method === 'POST') {
+        return Promise.resolve(new Response(JSON.stringify({ session }), { status: 200 }))
+      }
+      if (url.endsWith('/api/auth/session') && (!init?.method || init.method === 'GET')) {
+        return Promise.resolve(new Response(JSON.stringify({ session }), { status: 200 }))
+      }
+      if (url.includes('/auth/v1/user')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ user: session.user }), { status: 200 }),
+        )
+      }
+      return Promise.resolve(new Response('{}', { status: 404 }))
+    })
+
     const client = getSupabaseBrowserClient()
     expect(client).not.toBeNull()
+    await client!.auth.setSession({ access_token: token, refresh_token: 'refresh' })
     expect(await getSupabaseSession(client!)).toMatchObject({ access_token: token })
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/auth/session',
+      expect.objectContaining({ method: 'POST' }),
+    )
   })
 
   it('getSupabaseSession limpia refresh inválido', async () => {

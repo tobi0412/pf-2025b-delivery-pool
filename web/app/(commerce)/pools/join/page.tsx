@@ -1,6 +1,6 @@
 "use client"
 
-import { Suspense, useEffect, useState } from "react"
+import { Suspense, useEffect, useReducer } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -11,8 +11,7 @@ import { CommerceAppHeader } from "@/components/CommerceAppHeader"
 import { PageHeader } from "@/components/PageHeader"
 import { useCommerceAppShell } from "@/lib/use-commerce-app-shell"
 import { useSafeBack } from "@/lib/use-safe-back"
-
-type PoolTerms = { pool_id: number; terms_version: string; terms_text: string | null }
+import { initialJoinPoolPageState, joinPoolPageReducer } from "./join-pool-page-state"
 
 function JoinPoolInner() {
   const router = useRouter()
@@ -28,15 +27,12 @@ function JoinPoolInner() {
     authFetch,
   } = useCommerceAppShell()
 
-  const [token, setToken] = useState("")
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [terms, setTerms] = useState<PoolTerms | null>(null)
-  const [termsAccepted, setTermsAccepted] = useState(false)
+  const [state, dispatch] = useReducer(joinPoolPageReducer, initialJoinPoolPageState)
+  const { token, error, busy, terms, termsAccepted } = state
 
   useEffect(() => {
     const t = searchParams.get("token")
-    if (t) setToken(t)
+    if (t) dispatch({ type: "set_token", token: t })
   }, [searchParams])
 
   useEffect(() => {
@@ -44,11 +40,15 @@ function JoinPoolInner() {
     const loadTerms = async () => {
       const res = await authFetch(`/api/pools/join-preview?token=${encodeURIComponent(token.trim())}`)
       if (res.ok) {
-        const preview: PoolTerms & { pool_name?: string } = await res.json()
-        setTerms({
-          pool_id: preview.pool_id,
-          terms_version: preview.terms_version,
-          terms_text: preview.terms_text,
+        const preview: { pool_id: number; terms_version: string; terms_text: string | null } =
+          await res.json()
+        dispatch({
+          type: "set_terms",
+          terms: {
+            pool_id: preview.pool_id,
+            terms_version: preview.terms_version,
+            terms_text: preview.terms_text,
+          },
         })
       }
     }
@@ -57,20 +57,19 @@ function JoinPoolInner() {
 
   const submit = async () => {
     if (!token.trim()) {
-      setError("Pegá el token de la invitación.")
+      dispatch({ type: "set_error", error: "Pegá el token de la invitación." })
       return
     }
     if (terms?.terms_version && !termsAccepted) {
-      setError("Debés aceptar el reglamento del pool.")
+      dispatch({ type: "set_error", error: "Debés aceptar el reglamento del pool." })
       return
     }
     const bizId = businesses.length === 1 ? businesses[0].id : selectedBusinessId
     if (businesses.length > 1 && !bizId) {
-      setError("Elegí qué comercio se une al pool.")
+      dispatch({ type: "set_error", error: "Elegí qué comercio se une al pool." })
       return
     }
-    setBusy(true)
-    setError(null)
+    dispatch({ type: "submit_start" })
     try {
       const body: {
         token: string
@@ -89,14 +88,14 @@ function JoinPoolInner() {
         body: JSON.stringify(body),
       })
       if (!res.ok) {
-        setError((await res.text()) || `Error ${res.status}`)
+        dispatch({ type: "set_error", error: (await res.text()) || `Error ${res.status}` })
         return
       }
       router.replace("/pools")
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Error")
+      dispatch({ type: "set_error", error: e instanceof Error ? e.message : "Error" })
     } finally {
-      setBusy(false)
+      dispatch({ type: "submit_end" })
     }
   }
 
@@ -129,7 +128,12 @@ function JoinPoolInner() {
           {error && <p className="text-sm text-destructive">{error}</p>}
           <div className="space-y-2">
             <Label htmlFor="tok">Token</Label>
-            <Input id="tok" value={token} onChange={(e) => setToken(e.target.value)} placeholder="token…" />
+            <Input
+              id="tok"
+              value={token}
+              onChange={(e) => dispatch({ type: "set_token", token: e.target.value })}
+              placeholder="token…"
+            />
           </div>
           {terms?.terms_text && (
             <div className="max-h-48 space-y-2 overflow-y-auto whitespace-pre-wrap rounded-md border p-3 text-xs">
@@ -138,7 +142,10 @@ function JoinPoolInner() {
           )}
           {terms?.terms_version && (
             <label className="flex cursor-pointer items-start gap-2 text-sm">
-              <Checkbox checked={termsAccepted} onCheckedChange={(v) => setTermsAccepted(v === true)} />
+              <Checkbox
+                checked={termsAccepted}
+                onCheckedChange={(v) => dispatch({ type: "set_terms_accepted", termsAccepted: v === true })}
+              />
               <span>Acepto el reglamento del pool (versión {terms.terms_version})</span>
             </label>
           )}
