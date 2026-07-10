@@ -1,23 +1,30 @@
 import type { MapLocation, Route } from "@/components/Map"
 
 export type MapViewLoadState = {
-  loading: boolean
+  /** True while a background fetch is in flight. Never hides the map. */
+  refreshing: boolean
+  /** True after at least one successful data swap. */
+  hasLoadedOnce: boolean
   error: string | null
 }
 
 export type MapViewLoadAction =
-  | { type: "load_start" }
-  | { type: "load_success" }
-  | { type: "load_error"; error: string }
+  | { type: "refresh_start" }
+  | { type: "refresh_success" }
+  | { type: "refresh_error"; error: string; keepMap: boolean }
 
 export function mapViewLoadReducer(state: MapViewLoadState, action: MapViewLoadAction): MapViewLoadState {
   switch (action.type) {
-    case "load_start":
-      return { loading: true, error: null }
-    case "load_success":
-      return { loading: false, error: null }
-    case "load_error":
-      return { loading: false, error: action.error }
+    case "refresh_start":
+      return { ...state, refreshing: true, error: null }
+    case "refresh_success":
+      return { refreshing: false, hasLoadedOnce: true, error: null }
+    case "refresh_error":
+      return {
+        refreshing: false,
+        hasLoadedOnce: action.keepMap ? state.hasLoadedOnce : false,
+        error: action.error,
+      }
     default: {
       const _exhaustive: never = action
       return state
@@ -26,7 +33,8 @@ export function mapViewLoadReducer(state: MapViewLoadState, action: MapViewLoadA
 }
 
 export const initialMapViewLoadState: MapViewLoadState = {
-  loading: true,
+  refreshing: false,
+  hasLoadedOnce: false,
   error: null,
 }
 
@@ -40,8 +48,27 @@ export type MapViewDataState = {
   mapZoom: number
 }
 
+export type MapViewPinsPayload = {
+  businessLocations: MapLocation[]
+  orderLocations: MapLocation[]
+  poolOverlayLocations: MapLocation[]
+  riderLocations: MapLocation[]
+  mapCenter?: [number, number]
+  mapZoom?: number
+  /** When true, clears routes so stale polylines don't linger over new pins. */
+  clearRoutes?: boolean
+}
+
 export type MapViewDataAction =
-  | { type: "set_data"; payload: Omit<MapViewDataState, "mapCenter" | "mapZoom"> & { mapCenter?: [number, number]; mapZoom?: number } }
+  | {
+      type: "set_data"
+      payload: Omit<MapViewDataState, "mapCenter" | "mapZoom"> & {
+        mapCenter?: [number, number]
+        mapZoom?: number
+      }
+    }
+  | { type: "set_pins"; payload: MapViewPinsPayload }
+  | { type: "set_routes"; routes: Route[] }
   | { type: "reset_locations" }
 
 export function mapViewDataReducer(state: MapViewDataState, action: MapViewDataAction): MapViewDataState {
@@ -56,6 +83,19 @@ export function mapViewDataReducer(state: MapViewDataState, action: MapViewDataA
         mapCenter: action.payload.mapCenter ?? state.mapCenter,
         mapZoom: action.payload.mapZoom ?? state.mapZoom,
       }
+    case "set_pins":
+      return {
+        ...state,
+        businessLocations: action.payload.businessLocations,
+        orderLocations: action.payload.orderLocations,
+        poolOverlayLocations: action.payload.poolOverlayLocations,
+        riderLocations: action.payload.riderLocations,
+        routes: action.payload.clearRoutes ? [] : state.routes,
+        mapCenter: action.payload.mapCenter ?? state.mapCenter,
+        mapZoom: action.payload.mapZoom ?? state.mapZoom,
+      }
+    case "set_routes":
+      return { ...state, routes: action.routes }
     case "reset_locations":
       return {
         ...state,

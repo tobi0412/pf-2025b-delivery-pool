@@ -1,6 +1,6 @@
 "use client"
 
-import { useReducer, useEffect, useCallback, useMemo, useEffectEvent } from "react"
+import { useReducer, useEffect, useCallback, useMemo, useEffectEvent, useRef } from "react"
 import { useDeliveryRealtime } from "@/hooks/use-delivery-realtime"
 import type { BusinessFormFields } from "@/components/CreateBusinessForm"
 import { getSupabaseBrowserClient } from "@/lib/supabase/client"
@@ -46,6 +46,23 @@ type UiDispatch = (action: DeliveryPoolPanelUiAction) => void
 function parseActiveOrders(ordersData: unknown): ActiveOrder[] {
   if (!Array.isArray(ordersData)) return []
   return ordersData.filter((o: ActiveOrder) => isActiveOrderStatus(o.status))
+}
+
+/** Solo lo que afecta markers/rutas del mapa; evita recargar el mapa en cada poll. */
+function mapRelevantOrdersFingerprint(orders: ActiveOrder[]): string {
+  return orders
+    .map(
+      (order) =>
+        [
+          order.id,
+          order.status,
+          order.rider?.id ?? "",
+          order.destination_latitude ?? "",
+          order.destination_longitude ?? "",
+          order.destination_address,
+        ].join(":"),
+    )
+    .join("|")
 }
 
 async function handleSignOut() {
@@ -216,14 +233,24 @@ export default function DeliveryPoolPanelClient({ initialUser }: DeliveryPoolPan
     void loadInitialData()
   }, [loadInitialData])
 
+  const mapOrdersFingerprintRef = useRef<string | null>(null)
+
   const refetchActiveOrders = useCallback(async () => {
     try {
       if (!user) return
       const ordersRes = await authApiFetch("/api/orders")
       if (!ordersRes.ok) return
       const ordersData = await ordersRes.json()
-      dispatchData({ type: "set_active_orders", activeOrders: parseActiveOrders(ordersData) })
-      dispatchUi({ type: "increment_map_refresh_key" })
+      const activeOrders = parseActiveOrders(ordersData)
+      dispatchData({ type: "set_active_orders", activeOrders })
+      const fingerprint = mapRelevantOrdersFingerprint(activeOrders)
+      if (mapOrdersFingerprintRef.current === null) {
+        // Baseline: no forzar reload del mapa en el primer poll.
+        mapOrdersFingerprintRef.current = fingerprint
+      } else if (mapOrdersFingerprintRef.current !== fingerprint) {
+        mapOrdersFingerprintRef.current = fingerprint
+        dispatchUi({ type: "increment_map_refresh_key" })
+      }
       dispatchUi({ type: "increment_settlements_refresh_key" })
     } catch (e) {
       console.error("[DeliveryPool] refetch orders:", e)
