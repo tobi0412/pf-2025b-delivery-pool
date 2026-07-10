@@ -394,9 +394,9 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
               <thead>
                 <tr className="border-b text-left text-xs text-muted-foreground">
                   <th className="py-2 pr-2">Comercio</th>
-                  <th className="py-2 pr-2">Origen / Destino</th>
-                  <th className="py-2 pr-2">Monto</th>
-                  <th className="py-2 pr-2">Dirección</th>
+                  <th className="py-2 pr-2">Efectivo del día</th>
+                  <th className="py-2 pr-2">A transferir</th>
+                  <th className="py-2 pr-2">Quién paga</th>
                   <th className="py-2 pr-2">Estado</th>
                   <th className="py-2">Acciones</th>
                 </tr>
@@ -406,12 +406,20 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
                   <tr key={t.id} className="border-b align-top">
                     <td className="py-2 pr-2 font-medium">{t.business_name}</td>
                     <td className="py-2 pr-2 text-xs text-muted-foreground">
-                      {t.cash_origin_total != null ? formatMoney(t.cash_origin_total) : "—"} /{" "}
-                      {t.cash_destination_total != null ? formatMoney(t.cash_destination_total) : "—"}
+                      <div>
+                        Cobrado en sus pedidos:{" "}
+                        {t.cash_origin_total != null ? formatMoney(t.cash_origin_total) : "—"}
+                      </div>
+                      <div>
+                        Recibido en su local:{" "}
+                        {t.cash_destination_total != null ? formatMoney(t.cash_destination_total) : "—"}
+                      </div>
                     </td>
                     <td className="py-2 pr-2">{formatMoney(t.amount)}</td>
                     <td className="py-2 pr-2 text-xs">
-                      {t.direction === "BUSINESS_TO_ADMIN" ? "→ Admin" : "Admin →"}
+                      {t.direction === "BUSINESS_TO_ADMIN"
+                        ? "El comercio le paga al admin"
+                        : "El admin le paga al comercio"}
                     </td>
                     <td className="py-2 pr-2">
                       <Badge variant="outline">{paymentStatusLabel(t.status)}</Badge>

@@ -567,9 +567,9 @@ export default function PoolLiquidationsSection({
                       <thead>
                         <tr className="border-b bg-muted/40 text-left text-xs text-muted-foreground">
                           <th className="px-3 py-2 font-medium">Comercio</th>
-                          <th className="px-3 py-2 font-medium">Cobrado (origen)</th>
-                          <th className="px-3 py-2 font-medium">Recibido (destino)</th>
-                          <th className="px-3 py-2 font-medium">Balance</th>
+                          <th className="px-3 py-2 font-medium">Cobrado en sus pedidos</th>
+                          <th className="px-3 py-2 font-medium">Recibido en su local</th>
+                          <th className="px-3 py-2 font-medium">Saldo a compensar</th>
                           <th className="px-3 py-2 font-medium">Qué hacer</th>
                         </tr>
                       </thead>

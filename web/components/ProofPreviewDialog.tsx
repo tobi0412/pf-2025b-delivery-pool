@@ -61,7 +61,7 @@ async function resolveContentType(blob: Blob, headerType: string | null) {
 
 async function readProofError(res: Response) {
   if (res.status === 404) {
-    return "No se encontró el archivo del comprobante. Si reiniciaste el servidor (Docker), el archivo pudo haberse borrado: volvé a subir la evidencia."
+    return "No se encontró el archivo del comprobante. Volvé a subir la evidencia."
   }
   const fallback = `No se pudo cargar el comprobante (${res.status})`
   const contentType = res.headers.get("Content-Type") ?? ""

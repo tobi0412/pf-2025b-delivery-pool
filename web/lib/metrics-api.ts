@@ -288,11 +288,11 @@ export function loadBusinessMetricsProgressive(
   period: MetricsPeriod,
   handlers: {
     onPeriod: (period: MetricsPeriodInfo) => void
-    onSummary: (operational: BusinessOperationalMetrics) => void
-    onCharts: (operational: BusinessOperationalMetrics) => void
-    onFinancial: (financial: BusinessFinancialMetrics) => void
-    onCash: (cash: BusinessCashMetrics) => void
-    onTrust: (trust: BusinessTrustMetrics) => void
+    onSummary: (operational: BusinessOperationalMetrics | null) => void
+    onCharts: (operational: BusinessOperationalMetrics | null) => void
+    onFinancial: (financial: BusinessFinancialMetrics | null) => void
+    onCash: (cash: BusinessCashMetrics | null) => void
+    onTrust: (trust: BusinessTrustMetrics | null) => void
     onError: (message: string) => void
   },
   liquidationId?: number | null,
@@ -318,31 +318,31 @@ export function loadBusinessMetricsProgressive(
       )
       if (cancelled) return
       handlers.onPeriod(summaryData.period)
-      if (summaryData.operational) handlers.onSummary(summaryData.operational)
+      handlers.onSummary(summaryData.operational ?? null)
 
       await Promise.all([
         fetchBusinessMetricsPart(authFetch, poolId, businessId, period, "charts", liquidationId).then(
           (data) => {
             if (cancelled) return
-            if (data.operational) handlers.onCharts(data.operational)
+            handlers.onCharts(data.operational ?? null)
           },
         ),
         fetchBusinessMetricsPart(authFetch, poolId, businessId, period, "financial", liquidationId).then(
           (data) => {
             if (cancelled) return
-            if (data.financial) handlers.onFinancial(data.financial)
+            handlers.onFinancial(data.financial ?? null)
           },
         ),
         fetchBusinessMetricsPart(authFetch, poolId, businessId, period, "cash", liquidationId).then(
           (data) => {
             if (cancelled) return
-            if (data.cash) handlers.onCash(data.cash)
+            handlers.onCash(data.cash ?? null)
           },
         ),
         fetchBusinessMetricsPart(authFetch, poolId, businessId, period, "trust", liquidationId).then(
           (data) => {
             if (cancelled) return
-            if (data.trust) handlers.onTrust(data.trust)
+            handlers.onTrust(data.trust ?? null)
           },
         ),
       ])

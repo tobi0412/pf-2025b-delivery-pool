@@ -97,6 +97,21 @@ function sqlDate(d) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+function localDateTimeArray(d) {
+  // Formato que usa Hibernate/Jackson al serializar LocalDateTime (WRITE_DATES_AS_TIMESTAMPS).
+  const parts = [
+    d.getFullYear(),
+    d.getMonth() + 1,
+    d.getDate(),
+    d.getHours(),
+    d.getMinutes(),
+  ];
+  if (d.getSeconds() !== 0 || d.getMilliseconds() !== 0) {
+    parts.push(d.getSeconds());
+  }
+  return parts;
+}
+
 function money(n) {
   return Number(n.toFixed(2));
 }
@@ -553,26 +568,27 @@ async function clearDemoOrdersForPool(client, poolId) {
     [poolId, DEMO_TAG, `%[${DEMO_TAG}]%`],
   );
   const ids = orders.rows.map((r) => Number(r.id));
-  if (!ids.length) return;
-  await client.query(`delete from order_incidents where order_id = any($1::bigint[])`, [ids]);
-  await client.query(`delete from payments where order_id = any($1::bigint[])`, [ids]);
+  if (ids.length) {
+    await client.query(`delete from order_incidents where order_id = any($1::bigint[])`, [ids]);
+    await client.query(`delete from payments where order_id = any($1::bigint[])`, [ids]);
+    await client.query(
+      `delete from rider_honorario_adjustments where order_id = any($1::bigint[])`,
+      [ids],
+    );
+    await client.query(`delete from orders where id = any($1::bigint[])`, [ids]);
+  }
+  // Rendiciones (CASH_SETTLED) no tienen order_id: limpiar payments de riders del pool demo
   await client.query(
-    `delete from rider_honorario_adjustments where order_id = any($1::bigint[])`,
-    [ids],
+    `delete from payments p
+     using riders r
+     where p.rider_id = r.id and r.pool_id = $1`,
+    [poolId],
   );
-  await client.query(`delete from orders where id = any($1::bigint[])`, [ids]);
 }
 
 async function clearDemoLiquidations(client, poolId) {
-  const liqs = await client.query(
-    `select id from liquidations where pool_id=$1
-     and (
-       honorario_snapshot::text like $2
-       or cash_balance_snapshot::text like $2
-       or status = 'OPEN'
-     )`,
-    [poolId, `%${DEMO_TAG}%`],
-  );
+  // Estos pools son exclusivos de la seed: limpiamos todo el historial financiero del pool.
+  const liqs = await client.query(`select id from liquidations where pool_id=$1`, [poolId]);
   const ids = liqs.rows.map((r) => Number(r.id));
   if (ids.length) {
     await client.query(`delete from rider_payouts where liquidation_id = any($1::bigint[])`, [ids]);
@@ -588,9 +604,8 @@ async function clearDemoLiquidations(client, poolId) {
   }
 
   const cycles = await client.query(
-    `select id from cash_compensation_cycles where pool_id=$1
-     and balance_snapshot::text like $2`,
-    [poolId, `%${DEMO_TAG}%`],
+    `select id from cash_compensation_cycles where pool_id=$1`,
+    [poolId],
   );
   const cids = cycles.rows.map((r) => Number(r.id));
   if (cids.length) {
@@ -822,6 +837,8 @@ async function seedOrdersForPool(client, ctx) {
       }
 
       if (spec.status === 'DELIVERED' && spec.payment === 'CASH' && rider) {
+        // Solo cobro al entregar (como PaymentService.applyCashCollectionOnDelivery).
+        // La rendición cruzada se hace después en seedRiderSettlements.
         await client.query(
           `insert into payments (
              rider_id, business_id, order_id, type, amount, status, created_at, confirmed_at
@@ -829,37 +846,130 @@ async function seedOrdersForPool(client, ctx) {
           [rider.id, biz.id, orderId, amount, sqlTs(spec.delivered)],
         );
         cashByRider.set(rider.id, money((cashByRider.get(rider.id) || 0) + amount));
-
-        if (orderId % 4 === 0) {
-          await client.query(
-            `insert into payments (
-               rider_id, business_id, order_id, type, amount, status, created_at, confirmed_at,
-               confirmed_by_business_id, suggested_business_id
-             ) values ($1,$2,$3,'CASH_SETTLED',$4,'CONFIRMED',$5::timestamp,$5::timestamp,$2,$2)`,
-            [rider.id, biz.id, orderId, amount, sqlTs(addMinutes(spec.delivered, 40))],
-          );
-          cashByRider.set(rider.id, money((cashByRider.get(rider.id) || 0) - amount));
-        } else if (orderId % 4 === 1 && spec.live) {
-          await client.query(
-            `insert into payments (
-               rider_id, business_id, order_id, type, amount, status, created_at,
-               suggested_business_id
-             ) values ($1,$2,$3,'CASH_SETTLED',$4,'PENDING',$5::timestamp,$2)`,
-            [rider.id, biz.id, orderId, amount, sqlTs(addMinutes(spec.delivered || now, 10))],
-          );
-        }
       }
+    }
+  }
+
+  await seedRiderSettlements(client, {
+    orders: createdOrders,
+    businesses,
+    riders,
+    now,
+    cashByRider,
+  });
+
+  return createdOrders;
+}
+
+/**
+ * Narrativa realista (informe 62):
+ * - La moto cobra en varios locales (CASH_COLLECTED en el origen).
+ * - Antes de irse, rinde el efectivo en OTRO local (CASH_SETTLED en el receptor).
+ * - Eso genera: locales con cobrado>recibido (admin les paga)
+ *              y locales con recibido>cobrado (le pagan al admin).
+ * - Con lo que entra al admin se financia lo que sale a los otros.
+ */
+async function seedRiderSettlements(client, { orders, businesses, riders, now, cashByRider }) {
+  const cashOrders = orders.filter(
+    (o) => o.status === 'DELIVERED' && o.payment === 'CASH' && o.riderId && o.delivered,
+  );
+
+  // Agrupar cobros por rider + día
+  const byRiderDay = new Map();
+  for (const o of cashOrders) {
+    const dayKey = sqlDate(o.delivered);
+    const key = `${o.riderId}|${dayKey}`;
+    if (!byRiderDay.has(key)) {
+      byRiderDay.set(key, {
+        riderId: o.riderId,
+        dayKey,
+        delivered: o.delivered,
+        byOrigin: new Map(),
+        total: 0,
+      });
+    }
+    const g = byRiderDay.get(key);
+    g.byOrigin.set(o.businessId, money((g.byOrigin.get(o.businessId) || 0) + o.amount));
+    g.total = money(g.total + o.amount);
+  }
+
+  const todayKey = sqlDate(now);
+  let pendingCreated = false;
+
+  for (const g of byRiderDay.values()) {
+    if (g.total <= 0) continue;
+
+    // Origen principal del día (mayor deuda)
+    let topOriginId = businesses[0].id;
+    let topOriginAmt = -1;
+    for (const [bizId, amt] of g.byOrigin.entries()) {
+      if (amt > topOriginAmt) {
+        topOriginAmt = amt;
+        topOriginId = bizId;
+      }
+    }
+
+    // Receptor: otro local del pool (rendición cruzada). Preferir el de menor cobro ese día.
+    const candidates = businesses.filter((b) => b.id !== topOriginId);
+    let settleBiz = candidates[0] || businesses[0];
+    let minAmt = Number.POSITIVE_INFINITY;
+    for (const b of candidates) {
+      const amt = g.byOrigin.get(b.id) || 0;
+      if (amt < minAmt) {
+        minAmt = amt;
+        settleBiz = b;
+      }
+    }
+
+    const isToday = g.dayKey === todayKey;
+    // Histórico: rinden casi todo antes de irse. Hoy: dejan un poco en mano.
+    const residual = isToday ? money(Math.min(2500, g.total * 0.08)) : 0;
+    const settleAmount = money(g.total - residual);
+    if (settleAmount < 1) continue;
+
+    const settleAt = addHours(new Date(`${g.dayKey}T20:30:00`), 0);
+    // Una sola rendición PENDING viva para demo
+    const makePending = isToday && !pendingCreated && settleAmount > 5000;
+    if (makePending) {
+      pendingCreated = true;
+      const pendingAmt = money(Math.min(settleAmount, 8000));
+      const confirmedAmt = money(settleAmount - pendingAmt);
+      if (confirmedAmt >= 1) {
+        await client.query(
+          `insert into payments (
+             rider_id, business_id, order_id, type, amount, status, created_at, confirmed_at,
+             confirmed_by_business_id, suggested_business_id
+           ) values ($1,$2,null,'CASH_SETTLED',$3,'CONFIRMED',$4::timestamp,$4::timestamp,$2,$5)`,
+          [g.riderId, settleBiz.id, confirmedAmt, sqlTs(settleAt), topOriginId],
+        );
+        cashByRider.set(g.riderId, money((cashByRider.get(g.riderId) || 0) - confirmedAmt));
+      }
+      await client.query(
+        `insert into payments (
+           rider_id, business_id, order_id, type, amount, status, created_at,
+           suggested_business_id
+         ) values ($1,$2,null,'CASH_SETTLED',$3,'PENDING',$4::timestamp,$5)`,
+        [g.riderId, settleBiz.id, pendingAmt, sqlTs(addMinutes(settleAt, 15)), topOriginId],
+      );
+      // PENDING no baja current_cash
+    } else {
+      await client.query(
+        `insert into payments (
+           rider_id, business_id, order_id, type, amount, status, created_at, confirmed_at,
+           confirmed_by_business_id, suggested_business_id
+         ) values ($1,$2,null,'CASH_SETTLED',$3,'CONFIRMED',$4::timestamp,$4::timestamp,$2,$5)`,
+        [g.riderId, settleBiz.id, settleAmount, sqlTs(settleAt), topOriginId],
+      );
+      cashByRider.set(g.riderId, money((cashByRider.get(g.riderId) || 0) - settleAmount));
     }
   }
 
   for (const [riderId, cash] of cashByRider.entries()) {
     await client.query(`update riders set current_cash_amount=$2 where id=$1`, [
       riderId,
-      Math.max(0, cash),
+      Math.max(0, money(cash)),
     ]);
   }
-
-  return createdOrders;
 }
 
 function buildRiderPaySnapshot({
@@ -872,11 +982,13 @@ function buildRiderPaySnapshot({
   hourlyRate,
   equalShare,
   deliveredByBusiness,
+  riderCashLeft = new Map(),
 }) {
   const hours = 4.1 * 5; // ~5 turnos
   const riderLines = riders.map((r) => {
     const gross = money(hours * hourlyRate);
     const penalties = r === riders[0] ? 3000 : 0;
+    const cashComp = money(riderCashLeft.get(r.id) || 0);
     return {
       rider_id: r.id,
       rider_name: `${r.firstName} ${r.surname}`,
@@ -886,8 +998,8 @@ function buildRiderPaySnapshot({
       gross_honorarium: gross,
       penalties_total: penalties,
       bonuses_total: 0,
-      cash_compensation: 0,
-      net_honorarium: money(gross - penalties),
+      cash_compensation: cashComp,
+      net_honorarium: money(gross - penalties - cashComp),
       cash_settlement_blocked: false,
       hours_payment_blocked: false,
       slots_completed: 5,
@@ -922,8 +1034,8 @@ function buildRiderPaySnapshot({
   return {
     pool_id: poolId,
     liquidation_id: liquidationId,
-    period_start: periodStart.toISOString().replace('Z', ''),
-    period_end: periodEnd.toISOString().replace('Z', ''),
+    period_start: localDateTimeArray(periodStart),
+    period_end: localDateTimeArray(periodEnd),
     pool_total_cost: poolTotal,
     equal_share_ratio: equalShare,
     reconciliation_ok: true,
@@ -945,7 +1057,6 @@ function buildRiderPaySnapshot({
             },
           ]
         : [],
-    demo_tag: DEMO_TAG,
   };
 }
 
@@ -957,13 +1068,13 @@ function buildCashBalanceSnapshot({
   businesses,
   cashOrigin,
   cashDest,
-  serviceCost,
 }) {
+  // Misma fórmula que CashBalanceService.compute (API real):
+  // net = recibido − cobrado
   const lines = businesses.map((b) => {
     const origin = cashOrigin.get(b.id) || 0;
     const dest = cashDest.get(b.id) || 0;
-    const service = serviceCost.get(b.id) || 0;
-    const net = money(origin - dest - service);
+    const net = money(dest - origin);
     let action = 'BALANCED';
     if (net > 0.01) action = 'PAY_TO_ADMIN';
     else if (net < -0.01) action = 'RECEIVE_FROM_ADMIN';
@@ -972,22 +1083,52 @@ function buildCashBalanceSnapshot({
       business_name: b.name,
       cash_origin_total: origin,
       cash_destination_total: dest,
-      service_cost: service,
+      service_cost: 0,
       net_balance: net,
       action,
     };
   });
+  const totalOrigin = money([...cashOrigin.values()].reduce((a, b) => a + b, 0));
+  const totalDest = money([...cashDest.values()].reduce((a, b) => a + b, 0));
   return {
     pool_id: poolId,
     liquidation_id: liquidationId,
-    period_start: periodStart.toISOString().replace('Z', ''),
-    period_end: periodEnd.toISOString().replace('Z', ''),
+    period_start: localDateTimeArray(periodStart),
+    period_end: localDateTimeArray(periodEnd),
     lines,
-    pool_cash_collected_total: money([...cashOrigin.values()].reduce((a, b) => a + b, 0)),
-    pool_cash_settled_confirmed_total: money([...cashDest.values()].reduce((a, b) => a + b, 0)),
-    reconciliation_ok: true,
-    demo_tag: DEMO_TAG,
+    pool_cash_collected_total: totalOrigin,
+    pool_cash_settled_confirmed_total: totalDest,
+    reconciliation_ok: Math.abs(totalOrigin - totalDest) <= 0.01,
   };
+}
+
+async function loadCashMapsFromPayments(client, poolId, periodStart, periodEnd) {
+  const collected = await client.query(
+    `select o.business_id::bigint as business_id, coalesce(sum(p.amount),0)::float8 as total
+     from payments p
+     join orders o on o.id = p.order_id
+     join businesses b on b.id = o.business_id
+     where b.pool_id = $1
+       and p.type = 'CASH_COLLECTED' and p.status = 'CONFIRMED'
+       and p.created_at >= $2::timestamp and p.created_at < $3::timestamp
+     group by o.business_id`,
+    [poolId, sqlTs(periodStart), sqlTs(periodEnd)],
+  );
+  const settled = await client.query(
+    `select p.business_id::bigint as business_id, coalesce(sum(p.amount),0)::float8 as total
+     from payments p
+     join businesses b on b.id = p.business_id
+     where b.pool_id = $1
+       and p.type = 'CASH_SETTLED' and p.status = 'CONFIRMED'
+       and p.created_at >= $2::timestamp and p.created_at < $3::timestamp
+     group by p.business_id`,
+    [poolId, sqlTs(periodStart), sqlTs(periodEnd)],
+  );
+  const cashOrigin = new Map();
+  const cashDest = new Map();
+  for (const r of collected.rows) cashOrigin.set(Number(r.business_id), money(r.total));
+  for (const r of settled.rows) cashDest.set(Number(r.business_id), money(r.total));
+  return { cashOrigin, cashDest };
 }
 
 async function seedClosedLiquidation(client, ctx, orders, periodStart, periodEnd) {
@@ -1001,17 +1142,16 @@ async function seedClosedLiquidation(client, ctx, orders, periodStart, periodEnd
       o.delivered < periodEnd,
   );
   const deliveredByBusiness = new Map(businesses.map((b) => [b.id, 0]));
-  const cashOrigin = new Map(businesses.map((b) => [b.id, 0]));
-  const cashDest = new Map(businesses.map((b) => [b.id, 0]));
   for (const o of deliveredInPeriod) {
     deliveredByBusiness.set(o.businessId, (deliveredByBusiness.get(o.businessId) || 0) + 1);
-    if (o.payment === 'CASH') {
-      cashOrigin.set(o.businessId, money((cashOrigin.get(o.businessId) || 0) + o.amount));
-      if (o.id % 10 < 7) {
-        cashDest.set(o.businessId, money((cashDest.get(o.businessId) || 0) + o.amount));
-      }
-    }
   }
+
+  const { cashOrigin, cashDest } = await loadCashMapsFromPayments(
+    client,
+    poolId,
+    periodStart,
+    periodEnd,
+  );
 
   const closedIns = await client.query(
     `insert into liquidations (pool_id, period_start, period_end, status, created_at, closed_at)
@@ -1027,6 +1167,29 @@ async function seedClosedLiquidation(client, ctx, orders, periodStart, periodEnd
   );
   const closedId = Number(closedIns.rows[0].id);
 
+  // cash_compensation en honorarios = efectivo aún en mano del rider en el período
+  const riderCashLeft = new Map(riders.map((r) => [r.id, 0]));
+  for (const o of deliveredInPeriod) {
+    if (o.payment === 'CASH' && o.riderId) {
+      riderCashLeft.set(o.riderId, money((riderCashLeft.get(o.riderId) || 0) + o.amount));
+    }
+  }
+  // Restar settled confirmados del rider en el período
+  const settledByRider = await client.query(
+    `select p.rider_id::bigint as rider_id, coalesce(sum(p.amount),0)::float8 as total
+     from payments p
+     join riders r on r.id = p.rider_id
+     where r.pool_id = $1
+       and p.type = 'CASH_SETTLED' and p.status = 'CONFIRMED'
+       and p.created_at >= $2::timestamp and p.created_at < $3::timestamp
+     group by p.rider_id`,
+    [poolId, sqlTs(periodStart), sqlTs(periodEnd)],
+  );
+  for (const r of settledByRider.rows) {
+    const id = Number(r.rider_id);
+    riderCashLeft.set(id, money(Math.max(0, (riderCashLeft.get(id) || 0) - Number(r.total))));
+  }
+
   const riderSnap = buildRiderPaySnapshot({
     poolId,
     liquidationId: closedId,
@@ -1037,8 +1200,8 @@ async function seedClosedLiquidation(client, ctx, orders, periodStart, periodEnd
     hourlyRate: poolDef.hourlyRate,
     equalShare: poolDef.equalShare,
     deliveredByBusiness,
+    riderCashLeft,
   });
-  const serviceCost = new Map(riderSnap.businesses.map((l) => [l.business_id, l.total_cost]));
   const cashSnap = buildCashBalanceSnapshot({
     poolId,
     liquidationId: closedId,
@@ -1047,7 +1210,6 @@ async function seedClosedLiquidation(client, ctx, orders, periodStart, periodEnd
     businesses,
     cashOrigin,
     cashDest,
-    serviceCost,
   });
 
   await client.query(
@@ -1076,7 +1238,7 @@ async function seedClosedLiquidation(client, ctx, orders, periodStart, periodEnd
          liquidation_id, rider_id, amount, status, paid_at, paid_by_auth_user_id,
          proof_storage_key, proof_content_type, proof_uploaded_at, created_at, updated_at
        ) values (
-         $1,$2,$3,$4,$5::timestamp,$6,$7,$8,$5::timestamp,now(),now()
+         $1,$2,$3,$4,$5::timestamp,$6,null,null,null,now(),now()
        )`,
       [
         closedId,
@@ -1085,31 +1247,25 @@ async function seedClosedLiquidation(client, ctx, orders, periodStart, periodEnd
         paid ? 'PAID' : 'PENDING',
         paid ? sqlTs(addHours(periodEnd, 2)) : null,
         paid ? ctx.adminAuthUserId : null,
-        paid ? `demo/proofs/rider-payout-${closedId}-${line.rider_id}.pdf` : null,
-        paid ? 'application/pdf' : null,
       ],
     );
   }
 
   for (const line of riderSnap.businesses) {
-    const status = line.business_id === businesses[0].id ? 'PROOF_SUBMITTED' : 'APPROVED';
+    const status = line.business_id === businesses[0].id ? 'PENDING' : 'APPROVED';
     await client.query(
       `insert into business_service_payments (
          liquidation_id, business_id, amount, status, proof_storage_key, proof_content_type,
          proof_uploaded_at, proof_uploaded_by_auth_user_id, reviewed_at, reviewed_by_auth_user_id,
          created_at, updated_at
        ) values (
-         $1,$2,$3,$4,$5,$6,$7::timestamp,$8,$9::timestamp,$10,now(),now()
+         $1,$2,$3,$4,null,null,null,null,$5::timestamp,$6,now(),now()
        )`,
       [
         closedId,
         line.business_id,
         line.total_cost,
         status,
-        `demo/proofs/biz-service-${closedId}-${line.business_id}.jpg`,
-        'image/jpeg',
-        sqlTs(addHours(periodEnd, 3)),
-        businesses.find((b) => b.id === line.business_id)?.authUserId || null,
         status === 'APPROVED' ? sqlTs(addHours(periodEnd, 5)) : null,
         status === 'APPROVED' ? ctx.adminAuthUserId : null,
       ],
@@ -1119,16 +1275,33 @@ async function seedClosedLiquidation(client, ctx, orders, periodStart, periodEnd
   return cashSnap;
 }
 
+async function buildDailyCashBalanceSnapshot(client, { poolId, periodStart, periodEnd, businesses }) {
+  const { cashOrigin, cashDest } = await loadCashMapsFromPayments(
+    client,
+    poolId,
+    periodStart,
+    periodEnd,
+  );
+  return buildCashBalanceSnapshot({
+    poolId,
+    liquidationId: null,
+    periodStart,
+    periodEnd,
+    businesses,
+    cashOrigin,
+    cashDest,
+  });
+}
+
 async function seedLiquidations(client, ctx, orders) {
-  const { poolId, businesses, weekStart, now } = ctx;
+  const { poolId, businesses, weekStart, now, adminAuthUserId } = ctx;
   await clearDemoLiquidations(client, poolId);
 
   // 3 liquidaciones CLOSED (semanas -3,-2,-1) + 1 OPEN (actual)
-  let lastCashSnap = null;
   for (let w = 3; w >= 1; w--) {
     const periodStart = addDays(weekStart, -7 * w);
     const periodEnd = addDays(weekStart, -7 * (w - 1));
-    lastCashSnap = await seedClosedLiquidation(client, ctx, orders, periodStart, periodEnd);
+    await seedClosedLiquidation(client, ctx, orders, periodStart, periodEnd);
   }
 
   await client.query(
@@ -1137,24 +1310,33 @@ async function seedLiquidations(client, ctx, orders) {
     [poolId, sqlTs(weekStart), sqlTs(addDays(weekStart, 7)), sqlTs(weekStart)],
   );
 
-  // Ciclos diarios últimos 7 días
+  // Ciclos diarios desde payments reales (cobro origen / rendición receptor)
   for (let d = 1; d <= 7; d++) {
     const dayEnd = new Date(now);
     dayEnd.setHours(23, 0, 0, 0);
     const periodEnd = addDays(dayEnd, -d + 1);
     const periodStart = addDays(periodEnd, -1);
     const isOpen = d === 1;
-    const status =
-      isOpen ? 'AWAITING_INBOUND' : d === 2 ? 'AWAITING_OUTBOUND' : d % 3 === 0 ? 'CLOSED_WITH_EXCEPTIONS' : 'CLOSED';
 
-    const cycleSnap = {
-      ...(lastCashSnap || { lines: [], demo_tag: DEMO_TAG }),
-      liquidation_id: null,
-      period_start: periodStart.toISOString().replace('Z', ''),
-      period_end: periodEnd.toISOString().replace('Z', ''),
-      demo_tag: DEMO_TAG,
-      day_offset: d,
-    };
+    const cycleSnap = await buildDailyCashBalanceSnapshot(client, {
+      poolId,
+      periodStart,
+      periodEnd,
+      businesses,
+    });
+
+    const actionable = cycleSnap.lines.filter((l) => Math.abs(l.net_balance) >= 1);
+    const hasInbound = actionable.some((l) => l.action === 'PAY_TO_ADMIN');
+    const hasOutbound = actionable.some((l) => l.action === 'RECEIVE_FROM_ADMIN');
+
+    let status = 'CLOSED';
+    if (isOpen) {
+      status = hasInbound ? 'AWAITING_INBOUND' : hasOutbound ? 'AWAITING_OUTBOUND' : 'CLOSED';
+    } else if (d === 2) {
+      status = hasOutbound || hasInbound ? 'AWAITING_OUTBOUND' : 'CLOSED';
+    } else if (d % 3 === 0) {
+      status = 'CLOSED_WITH_EXCEPTIONS';
+    }
 
     const cIns = await client.query(
       `insert into cash_compensation_cycles (
@@ -1168,26 +1350,34 @@ async function seedLiquidations(client, ctx, orders) {
         status,
         JSON.stringify(cycleSnap),
         sqlTs(periodEnd),
-        isOpen || status === 'AWAITING_OUTBOUND' ? null : sqlTs(addHours(periodEnd, 6)),
+        status === 'CLOSED' || status === 'CLOSED_WITH_EXCEPTIONS'
+          ? sqlTs(addHours(periodEnd, 6))
+          : null,
       ],
     );
     const cycleId = Number(cIns.rows[0].id);
-    const lines = lastCashSnap?.lines || [];
 
-    for (let i = 0; i < businesses.length; i++) {
-      const b = businesses[i];
-      const line = lines.find((l) => l.business_id === b.id);
-      if (!line || Math.abs(line.net_balance) < 1) continue;
-      const direction = line.net_balance > 0 ? 'BUSINESS_TO_ADMIN' : 'ADMIN_TO_BUSINESS';
-      const amount = money(Math.abs(line.net_balance) * (0.12 + (i % 3) * 0.04));
+    // Primero inbound (comercios → admin), luego outbound (admin → comercios)
+    const ordered = [
+      ...actionable.filter((l) => l.action === 'PAY_TO_ADMIN'),
+      ...actionable.filter((l) => l.action === 'RECEIVE_FROM_ADMIN'),
+    ];
+
+    for (let i = 0; i < ordered.length; i++) {
+      const line = ordered[i];
+      const b = businesses.find((x) => x.id === line.business_id);
+      if (!b) continue;
+      const direction =
+        line.action === 'PAY_TO_ADMIN' ? 'BUSINESS_TO_ADMIN' : 'ADMIN_TO_BUSINESS';
+      const amount = money(Math.abs(line.net_balance));
       let tStatus = 'PENDING';
       if (status === 'CLOSED' || status === 'CLOSED_WITH_EXCEPTIONS') {
         tStatus = i % 2 === 0 ? 'APPROVED' : 'PAID';
       } else if (status === 'AWAITING_OUTBOUND') {
+        // Inbound ya aprobados; outbound pendientes de pago admin
         tStatus = direction === 'BUSINESS_TO_ADMIN' ? 'APPROVED' : 'PENDING';
-      } else if (i === 0) {
-        tStatus = 'PROOF_SUBMITTED';
       }
+      // No inventar proof_storage_key: no hay archivo real en storage/local.
 
       await client.query(
         `insert into cash_compensation_transfers (
@@ -1196,8 +1386,8 @@ async function seedLiquidations(client, ctx, orders) {
            reviewed_at, reviewed_by_auth_user_id, created_at, updated_at
          ) values (
            $1,$2,$3,$4,$5,
-           $6,$7,$8::timestamp,$9,
-           $10::timestamp,$11,now(),now()
+           null,null,null,null,
+           $6::timestamp,$7,now(),now()
          )`,
         [
           cycleId,
@@ -1205,12 +1395,8 @@ async function seedLiquidations(client, ctx, orders) {
           direction,
           amount,
           tStatus,
-          tStatus === 'PENDING' ? null : `demo/proofs/cash-comp-${cycleId}-${b.id}.jpg`,
-          tStatus === 'PENDING' ? null : 'image/jpeg',
-          tStatus === 'PENDING' ? null : sqlTs(addHours(periodEnd, 1)),
-          tStatus === 'PENDING' ? null : b.authUserId,
           ['APPROVED', 'PAID'].includes(tStatus) ? sqlTs(addHours(periodEnd, 2)) : null,
-          ['APPROVED', 'PAID'].includes(tStatus) ? ctx.adminAuthUserId : null,
+          ['APPROVED', 'PAID'].includes(tStatus) ? adminAuthUserId : null,
         ],
       );
     }
