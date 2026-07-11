@@ -77,4 +77,31 @@ describe('apiFetch', () => {
     expect(res.status).toBe(401)
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
+
+  it('deduplica GET in-flight al mismo path', async () => {
+    const client = {}
+    getSupabaseBrowserClient.mockReturnValue(client)
+    getSupabaseSession.mockResolvedValue({ access_token: 'token-1' })
+    let resolveFetch: (value: Response) => void = () => {}
+    fetchMock.mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveFetch = resolve
+        }),
+    )
+
+    const p1 = apiFetch('/api/orders', {}, { baseUrl: 'http://localhost:8080' })
+    const p2 = apiFetch('/api/orders', {}, { baseUrl: 'http://localhost:8080' })
+    // Dejar que la sesión resuelva y se dispare el fetch compartido.
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    resolveFetch(new Response(JSON.stringify([{ id: 1 }]), { status: 200 }))
+    const [r1, r2] = await Promise.all([p1, p2])
+    expect(r1.status).toBe(200)
+    expect(r2.status).toBe(200)
+    expect(await r1.json()).toEqual([{ id: 1 }])
+    expect(await r2.json()).toEqual([{ id: 1 }])
+  })
 })

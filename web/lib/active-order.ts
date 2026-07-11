@@ -47,8 +47,22 @@ const ACTIVE: OrderStatus[] = [
   "AWAITING_MERCHANT_CLOSED_CONFIRM",
 ]
 
+/** Query para /api/orders/page — evita traer DELIVERED/CANCELLED del listado operativo. */
+export const ACTIVE_ORDER_STATUSES_PARAM = ACTIVE.join(",")
+
 export function isActiveOrderStatus(status: OrderStatus): boolean {
   return ACTIVE.includes(status)
+}
+
+export function parseActiveOrders(ordersData: unknown): ActiveOrder[] {
+  if (!Array.isArray(ordersData)) return []
+  return ordersData.filter((o: ActiveOrder) => isActiveOrderStatus(o.status))
+}
+
+export function parseActiveOrdersPage(pageData: unknown): ActiveOrder[] {
+  if (!pageData || typeof pageData !== "object") return []
+  const content = (pageData as { content?: unknown }).content
+  return parseActiveOrders(content)
 }
 
 const STATUS_ORDER: Record<OrderStatus, number> = {

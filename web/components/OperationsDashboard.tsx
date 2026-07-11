@@ -17,7 +17,7 @@ import {
   commercePanelHeaderClass,
   CommercePanelTitle,
 } from "@/components/commerce/commerce-ui"
-import type { ActiveOrder } from "@/lib/active-order"
+import type { ActiveOrder, ActiveOrderBusiness } from "@/lib/active-order"
 import { sortActiveOrders } from "@/lib/active-order"
 import { cn } from "@/lib/utils"
 import {
@@ -29,6 +29,7 @@ import {
 
 type OperationsDashboardProps = {
   orders: ActiveOrder[]
+  businesses: ActiveOrderBusiness[]
   selectedBusinessId: number
   hasMultipleBusinesses: boolean
   poolId: number | null
@@ -48,6 +49,8 @@ function MapPanel({
   selectedBusinessId,
   poolId,
   mapRefreshKey,
+  seedBusinesses,
+  seedOrders,
   className,
   compact,
   fillHeight,
@@ -56,6 +59,8 @@ function MapPanel({
   selectedBusinessId: number
   poolId: number | null
   mapRefreshKey: number
+  seedBusinesses: ActiveOrderBusiness[]
+  seedOrders: ActiveOrder[]
   className?: string
   compact?: boolean
   fillHeight?: boolean
@@ -95,6 +100,8 @@ function MapPanel({
               poolId={poolId}
               refreshKey={mapRefreshKey}
               fillContainer={fillHeight}
+              seedBusinesses={seedBusinesses}
+              seedOrders={seedOrders}
             />
           </div>
         ) : (
@@ -109,6 +116,7 @@ function MapPanel({
 
 export function OperationsDashboard({
   orders,
+  businesses,
   selectedBusinessId,
   hasMultipleBusinesses,
   poolId,
@@ -358,6 +366,8 @@ export function OperationsDashboard({
                   selectedBusinessId={selectedBusinessId}
                   poolId={poolId}
                   mapRefreshKey={mapRefreshKey}
+                  seedBusinesses={businesses}
+                  seedOrders={orders}
                   compact
                   fillHeight
                   className="h-[72vh] min-h-[26rem]"
@@ -374,6 +384,8 @@ export function OperationsDashboard({
           selectedBusinessId={selectedBusinessId}
           poolId={poolId}
           mapRefreshKey={mapRefreshKey}
+          seedBusinesses={businesses}
+          seedOrders={orders}
           fillHeight
           className="h-full"
         />

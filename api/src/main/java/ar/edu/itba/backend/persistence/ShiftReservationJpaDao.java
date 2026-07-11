@@ -147,9 +147,27 @@ public class ShiftReservationJpaDao {
                 JOIN FETCH r.slot s
                 JOIN FETCH s.pool
                 WHERE r.checkedInAt IS NOT NULL
+                  AND r.checkedOutAt IS NULL
                 """,
                 ShiftReservation.class
             )
+            .getResultList();
+    }
+
+    public List<ShiftReservation> findOpenCheckInsForRider(long riderId) {
+        return em.createQuery(
+                """
+                SELECT r FROM ShiftReservation r
+                JOIN FETCH r.rider
+                JOIN FETCH r.slot s
+                JOIN FETCH s.pool
+                WHERE r.rider.id = :riderId
+                  AND r.checkedInAt IS NOT NULL
+                  AND r.checkedOutAt IS NULL
+                """,
+                ShiftReservation.class
+            )
+            .setParameter("riderId", riderId)
             .getResultList();
     }
 
@@ -167,8 +185,7 @@ public class ShiftReservationJpaDao {
     }
 
     public boolean hasCheckedInActiveForRider(long riderId, LocalDateTime now) {
-        return findAllWithOpenCheckIn().stream()
-            .filter(r -> r.getRider().getId().equals(riderId))
+        return findOpenCheckInsForRider(riderId).stream()
             .anyMatch(r -> ShiftReservationTiming.isInProgress(r, now));
     }
 
@@ -220,9 +237,8 @@ public class ShiftReservationJpaDao {
     }
 
     public Optional<ShiftReservation> findOpenCheckInForRider(long riderId) {
-        return findAllWithOpenCheckIn().stream()
-            .filter(r -> r.getRider().getId().equals(riderId))
-            .findFirst();
+        List<ShiftReservation> open = findOpenCheckInsForRider(riderId);
+        return open.isEmpty() ? Optional.empty() : Optional.of(open.getFirst());
     }
 
     public boolean hasOverlappingWeeklySubscription(

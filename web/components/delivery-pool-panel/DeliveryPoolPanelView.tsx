@@ -191,6 +191,7 @@ export function DeliveryPoolPanelView({
           <div className="lg:min-h-0 lg:flex-1">
             <OperationsDashboard
               orders={activeOrdersFiltered}
+              businesses={businesses}
               selectedBusinessId={selectedBusinessId}
               hasMultipleBusinesses={businesses.length > 1}
               poolId={selectedPoolId}

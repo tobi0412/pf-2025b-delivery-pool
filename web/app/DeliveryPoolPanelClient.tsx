@@ -9,7 +9,7 @@ import { fetchPublicPoolGeo } from "@/lib/public-pool-geo"
 import { readPendingBusiness, clearPendingBusiness } from "@/lib/pending-business-storage"
 import { isRiderAccount } from "@/lib/auth-roles"
 import type { ActiveOrder, ActiveOrderBusiness } from "@/lib/active-order"
-import { isActiveOrderStatus } from "@/lib/active-order"
+import { parseActiveOrders } from "@/lib/active-order"
 import type { AuthUser as User } from "@/lib/supabase/browser-auth-types"
 import { DeliveryPoolPanelView } from "@/components/delivery-pool-panel/DeliveryPoolPanelView"
 import {
@@ -43,9 +43,12 @@ type AuthApiFetch = (path: string, init?: RequestInit) => Promise<Response>
 type DataDispatch = (action: DeliveryPoolPanelDataAction) => void
 type UiDispatch = (action: DeliveryPoolPanelUiAction) => void
 
-function parseActiveOrders(ordersData: unknown): ActiveOrder[] {
-  if (!Array.isArray(ordersData)) return []
-  return ordersData.filter((o: ActiveOrder) => isActiveOrderStatus(o.status))
+const ACTIVE_ORDERS_PATH = "/api/orders"
+
+async function fetchActiveOrders(authApiFetch: AuthApiFetch): Promise<ActiveOrder[]> {
+  const ordersRes = await authApiFetch(ACTIVE_ORDERS_PATH)
+  if (!ordersRes.ok) throw new Error("Error fetching orders")
+  return parseActiveOrders(await ordersRes.json())
 }
 
 /** Solo lo que afecta markers/rutas del mapa; evita recargar el mapa en cada poll. */
@@ -90,13 +93,19 @@ async function loadInitialDeliveryPoolData({
   try {
     dispatchUi({ type: "load_start" })
 
-    const businessesRes = await authApiFetch("/api/businesses")
+    const [businessesRes, ordersRes] = await Promise.all([
+      authApiFetch("/api/businesses"),
+      authApiFetch(ACTIVE_ORDERS_PATH),
+    ])
     if (!businessesRes.ok) {
       const errorText = await businessesRes.text()
       console.error("Error response:", errorText)
       throw new Error(`Error fetching businesses: ${businessesRes.status} - ${errorText}`)
     }
+    if (!ordersRes.ok) throw new Error("Error fetching orders")
+
     let businessesData: ActiveOrderBusiness[] = await businessesRes.json()
+    const activeOrders = parseActiveOrders(await ordersRes.json())
 
     if (Array.isArray(businessesData) && businessesData.length === 0) {
       const pending = readPendingBusiness()
@@ -132,14 +141,10 @@ async function loadInitialDeliveryPoolData({
       }
     }
 
-    const ordersRes = await authApiFetch("/api/orders")
-    if (!ordersRes.ok) throw new Error("Error fetching orders")
-    const ordersData = await ordersRes.json()
-
     dispatchData({
       type: "load_success",
       businesses: businessesData,
-      activeOrders: parseActiveOrders(ordersData),
+      activeOrders,
       selectedBusinessId: businessesData.length > 0 ? businessesData[0].id : 0,
     })
   } catch (err) {
@@ -238,10 +243,7 @@ export default function DeliveryPoolPanelClient({ initialUser }: DeliveryPoolPan
   const refetchActiveOrders = useCallback(async () => {
     try {
       if (!user) return
-      const ordersRes = await authApiFetch("/api/orders")
-      if (!ordersRes.ok) return
-      const ordersData = await ordersRes.json()
-      const activeOrders = parseActiveOrders(ordersData)
+      const activeOrders = await fetchActiveOrders(authApiFetch)
       dispatchData({ type: "set_active_orders", activeOrders })
       const fingerprint = mapRelevantOrdersFingerprint(activeOrders)
       if (mapOrdersFingerprintRef.current === null) {
@@ -368,14 +370,16 @@ export default function DeliveryPoolPanelClient({ initialUser }: DeliveryPoolPan
       onOnboardingSuccess={async () => {
         dispatchUi({ type: "set_error", error: null })
         try {
-          const r = await authApiFetch("/api/businesses")
-          if (!r.ok) return
-          const d: ActiveOrderBusiness[] = await r.json()
-          const ordersRes = await authApiFetch("/api/orders")
+          const [businessesRes, orders] = await Promise.all([
+            authApiFetch("/api/businesses"),
+            fetchActiveOrders(authApiFetch).catch(() => [] as ActiveOrder[]),
+          ])
+          if (!businessesRes.ok) return
+          const d: ActiveOrderBusiness[] = await businessesRes.json()
           dispatchData({
             type: "onboarding_success",
             businesses: d,
-            activeOrders: ordersRes.ok ? parseActiveOrders(await ordersRes.json()) : [],
+            activeOrders: orders,
           })
         } catch (e) {
           console.error(e)

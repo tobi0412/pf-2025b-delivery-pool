@@ -7,6 +7,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 @Transactional(readOnly = true)
@@ -89,9 +92,33 @@ public class RiderDtoEnricher {
         );
     }
 
+    /**
+     * Listados (mapa / admin): sin N+1 de check-in ni sugerencias de rendición.
+     */
+    public RiderDTO enrichForList(Rider rider, boolean onShift) {
+        return withOnShiftFlag(RiderDTOMapper.map(rider), onShift);
+    }
+
+    public List<RiderDTO> enrichOnShiftList(List<Rider> riders) {
+        return riders.stream().map(rider -> enrichForList(rider, true)).toList();
+    }
+
+    public List<RiderDTO> enrichList(List<Rider> riders) {
+        Set<Long> onShiftIds = riderEligibilityService.findAllOnShift(LocalDateTime.now()).stream()
+            .map(Rider::getId)
+            .collect(Collectors.toSet());
+        return riders.stream()
+            .map(rider -> enrichForList(rider, onShiftIds.contains(rider.getId())))
+            .toList();
+    }
+
     private RiderDTO withOnShift(RiderDTO base, Rider rider) {
         boolean onShift = rider.getId() != null
             && riderEligibilityService.isOnShift(rider, LocalDateTime.now());
+        return withOnShiftFlag(base, onShift);
+    }
+
+    private static RiderDTO withOnShiftFlag(RiderDTO base, boolean onShift) {
         return new RiderDTO(
             base.id(),
             base.firstName(),

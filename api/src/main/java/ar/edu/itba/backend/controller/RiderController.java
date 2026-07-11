@@ -64,24 +64,12 @@ public class RiderController {
 
     @GetMapping
     public ResponseEntity<List<RiderDTO>> getAll() {
-        List<Rider> riders = riderService.getAll();
-
-        List<RiderDTO> response = riders.stream()
-                .map(riderDtoEnricher::enrich)
-                .toList();
-
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(riderDtoEnricher.enrichList(riderService.getAll()));
     }
 
     @GetMapping("/on-shift")
     public ResponseEntity<List<RiderDTO>> getOnShiftRiders() {
-        List<Rider> riders = riderService.getOnShiftRiders();
-
-        List<RiderDTO> response = riders.stream()
-                .map(riderDtoEnricher::enrich)
-                .toList();
-
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(riderDtoEnricher.enrichOnShiftList(riderService.getOnShiftRiders()));
     }
 
     @GetMapping("/me")

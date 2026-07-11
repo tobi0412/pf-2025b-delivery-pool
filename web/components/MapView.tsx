@@ -18,7 +18,17 @@ import {
 
 const GEOAPIFY_API_KEY = process.env.NEXT_PUBLIC_GEOAPIFY_API_KEY || ""
 
-type OrderStatus = "PENDING" | "READY" | "ASSIGNED" | "IN_TRAVEL" | "DELIVERED" | "CANCELLED"
+type OrderStatus =
+  | "PENDING"
+  | "READY"
+  | "ASSIGNED"
+  | "IN_TRAVEL"
+  | "RETURNING"
+  | "AWAITING_ADDRESS_FIX"
+  | "AWAITING_MERCHANT_REMEDIATION"
+  | "AWAITING_MERCHANT_CLOSED_CONFIRM"
+  | "DELIVERED"
+  | "CANCELLED"
 
 interface Business {
   id: number
@@ -70,6 +80,9 @@ interface MapViewProps {
   poolId?: number | null
   refreshKey?: number
   fillContainer?: boolean
+  /** Si vienen del panel, evita otro GET /api/businesses + /api/orders (contención del pool). */
+  seedBusinesses?: Business[]
+  seedOrders?: Order[]
 }
 
 const getRiderColor = (riderId: number): string => {
@@ -343,6 +356,8 @@ export function MapView({
   poolId,
   refreshKey,
   fillContainer = false,
+  seedBusinesses,
+  seedOrders,
 }: MapViewProps) {
   const [loadState, dispatchLoad] = useReducer(mapViewLoadReducer, initialMapViewLoadState)
   const [mapData, dispatchMapData] = useReducer(mapViewDataReducer, initialMapViewDataState)
@@ -420,19 +435,26 @@ export function MapView({
           },
         )
 
-        const [businessesRes, ordersRes] = await Promise.all([
-          apiFetch("/api/businesses", {}, { baseUrl: apiBaseUrl }),
-          apiFetch("/api/orders", {}, { baseUrl: apiBaseUrl }),
-        ])
-        if (cancelled) return
+        let businessesData: Business[]
+        let ordersData: Order[]
+        if (seedBusinesses && seedOrders) {
+          businessesData = seedBusinesses
+          ordersData = seedOrders.filter((order) => isOrderVisibleOnMap(order.status))
+        } else {
+          const [businessesRes, ordersRes] = await Promise.all([
+            apiFetch("/api/businesses", {}, { baseUrl: apiBaseUrl }),
+            apiFetch("/api/orders", {}, { baseUrl: apiBaseUrl }),
+          ])
+          if (cancelled) return
 
-        if (!businessesRes.ok) throw new Error("Error fetching businesses")
-        if (!ordersRes.ok) throw new Error("Error fetching orders")
+          if (!businessesRes.ok) throw new Error("Error fetching businesses")
+          if (!ordersRes.ok) throw new Error("Error fetching orders")
 
-        const businessesData: Business[] = await businessesRes.json()
-        const ordersData: Order[] = (await ordersRes.json()).filter((order) =>
-          isOrderVisibleOnMap(order.status),
-        )
+          businessesData = await businessesRes.json()
+          ordersData = ((await ordersRes.json()) as Order[]).filter((order) =>
+            isOrderVisibleOnMap(order.status),
+          )
+        }
         if (cancelled) return
 
         const effectivePoolId =
@@ -561,7 +583,7 @@ export function MapView({
     return () => {
       cancelled = true
     }
-  }, [apiBaseUrl, refreshKey, poolId, selectedBusinessId])
+  }, [apiBaseUrl, refreshKey, poolId, selectedBusinessId, seedBusinesses, seedOrders])
 
   const stateHeightClass = fillContainer ? "h-full min-h-[12rem]" : "h-[600px]"
 

@@ -71,6 +71,17 @@ function argentinaIsoDate(date: Date): string {
   return `${byType.year}-${byType.month}-${byType.day}`
 }
 
+/** API valida rango ≤ 31 días (`from.plusDays(31) >= to`). */
+function shiftHistoryRangeIso(): { fromIso: string; toIso: string } {
+  const to = new Date()
+  const from = new Date()
+  from.setDate(from.getDate() - 30)
+  return {
+    fromIso: argentinaIsoDate(from),
+    toIso: argentinaIsoDate(to),
+  }
+}
+
 function copyInviteLink(token: string) {
   const url = `${webInviteOrigin()}/pools/join?token=${token}`
   void navigator.clipboard.writeText(url)
@@ -224,12 +235,7 @@ function PoolsPageContent() {
       }
       const pools: PoolRow[] = await poolsRes.json()
       dispatchData({ type: "set_admin_pools", adminPools: pools })
-      const historyFrom = new Date()
-      historyFrom.setDate(historyFrom.getDate() - 30)
-      const historyTo = new Date()
-      historyTo.setDate(historyTo.getDate() + 30)
-      const fromIso = argentinaIsoDate(historyFrom)
-      const toIso = argentinaIsoDate(historyTo)
+      const { fromIso, toIso } = shiftHistoryRangeIso()
       const poolMaps = await loadPoolMaps(
         pools.map((pool) => pool.id),
         authFetch,
@@ -265,12 +271,7 @@ function PoolsPageContent() {
           : 0
     dispatchData({ type: "set_businesses", businesses: list, selectedBusinessId: nextSelectedBusinessId })
 
-    const historyFrom = new Date()
-    historyFrom.setDate(historyFrom.getDate() - 30)
-    const historyTo = new Date()
-    historyTo.setDate(historyTo.getDate() + 30)
-    const fromIso = argentinaIsoDate(historyFrom)
-    const toIso = argentinaIsoDate(historyTo)
+    const { fromIso, toIso } = shiftHistoryRangeIso()
     const businessPoolIds = Array.from(new Set(list.map((b) => b.pool_id).filter((id): id is number => Boolean(id))))
     const poolMaps = await loadPoolMaps(businessPoolIds, authFetch, fromIso, toIso)
     dispatchData({
