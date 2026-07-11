@@ -75,6 +75,40 @@ class PlanningProposalPostProcessorTest {
     }
 
     @Test
+    void acceptsSecondOrderWhilePreviousStillAwaitingPickup() {
+        var collecting = new PlanningAgentSnapshot(
+            1,
+            -34.6,
+            -58.38,
+            -34.6,
+            -58.38,
+            1,
+            true,
+            PlanningTestFixtures.BASE_TIME.minusSeconds(5),
+            PlanningTestFixtures.BASE_TIME.minusHours(1),
+            0,
+            null,
+            java.math.BigDecimal.ZERO,
+            new java.math.BigDecimal("500000"),
+            null
+        );
+        var pendingPickup = PlanningTestFixtures.assignedLeg(-34.601, -58.381, -34.611, -58.391);
+        var next = PlanningTestFixtures.shipmentNear(20, 11, -34.603, -58.383, 3);
+        var input = PlanningTestFixtures.input(
+            List.of(collecting),
+            List.of(next),
+            25,
+            4,
+            Map.of(1L, List.of(pendingPickup))
+        );
+
+        var accepted = processor.filter(List.of(new PlanningProposal(20, 1)), input);
+
+        assertEquals(1, accepted.size());
+        assertEquals(20L, accepted.getFirst().orderId());
+    }
+
+    @Test
     void acceptsIdleRiderProposal() {
         var rider = PlanningTestFixtures.agent(1, -34.6, -58.38, 0, true);
         var shipment = PlanningTestFixtures.shipmentNear(10, 1, -34.601, -58.381, 5);

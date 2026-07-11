@@ -39,11 +39,18 @@ public class PlanningProposalPostProcessor {
             .collect(Collectors.toMap(PlanningShipmentSnapshot::orderId, s -> s, (a, b) -> a));
 
         Map<Long, Integer> slotsLeft = new HashMap<>();
+        Map<Long, Integer> simulatedActive = new HashMap<>();
+        Map<Long, List<PlanningActiveLeg>> simulatedLegs = new HashMap<>();
         for (PlanningAgentSnapshot a : input.agents()) {
             int left = input.maxActiveOrdersPerRider() - a.activeOrderCount();
             if (left > 0) {
                 slotsLeft.put(a.riderId(), left);
             }
+            simulatedActive.put(a.riderId(), a.activeOrderCount());
+            simulatedLegs.put(
+                a.riderId(),
+                new ArrayList<>(input.activePlansByRiderId().getOrDefault(a.riderId(), List.of()))
+            );
         }
 
         LocalDateTime now = input.optimizationClock();
@@ -66,12 +73,20 @@ public class PlanningProposalPostProcessor {
                 continue;
             }
 
-            if (agent.activeOrderCount() > 0) {
+            int activeNow = simulatedActive.getOrDefault(p.riderId(), 0);
+            List<PlanningActiveLeg> legs = simulatedLegs.getOrDefault(p.riderId(), List.of());
+            boolean strictRefill = RefillGateEvaluator.requiresStrictRefill(
+                activeNow,
+                agent.activeOrderCount(),
+                legs
+            );
+
+            if (strictRefill) {
                 Optional<String> refillReject = refillGateEvaluator.evaluateRefill(
                     policies,
-                    agent,
+                    withActiveCount(agent, activeNow),
                     shipment,
-                    input.activePlansByRiderId().getOrDefault(p.riderId(), List.of()),
+                    legs,
                     now
                 );
                 if (refillReject.isPresent()) {
@@ -84,11 +99,19 @@ public class PlanningProposalPostProcessor {
                     continue;
                 }
             } else {
+                if (activeNow > 0 && !agent.gpsFreshForDynamicRefill()) {
+                    log.info(
+                        "planning_reject order={} rider={} reason=stale_gps",
+                        p.orderId(),
+                        p.riderId()
+                    );
+                    continue;
+                }
                 Optional<String> assignReject = refillGateEvaluator.evaluateAssignment(
                     policies,
-                    agent,
+                    withActiveCount(agent, activeNow),
                     shipment,
-                    List.of(),
+                    legs,
                     now
                 );
                 if (assignReject.isPresent()) {
@@ -104,8 +127,34 @@ public class PlanningProposalPostProcessor {
 
             accepted.add(p);
             slotsLeft.put(p.riderId(), left - 1);
+            simulatedActive.put(p.riderId(), activeNow + 1);
+            simulatedLegs
+                .computeIfAbsent(p.riderId(), k -> new ArrayList<>())
+                .add(PlanningAssignmentCost.toSimulatedLeg(shipment, now));
         }
 
         return accepted;
+    }
+
+    private static PlanningAgentSnapshot withActiveCount(PlanningAgentSnapshot agent, int activeOrderCount) {
+        if (agent.activeOrderCount() == activeOrderCount) {
+            return agent;
+        }
+        return new PlanningAgentSnapshot(
+            agent.riderId(),
+            agent.latitude(),
+            agent.longitude(),
+            agent.gpsLatitude(),
+            agent.gpsLongitude(),
+            activeOrderCount,
+            agent.gpsFreshForDynamicRefill(),
+            agent.lastAssignmentAt(),
+            agent.lastDeliveredAt(),
+            agent.refillAssignmentsSinceLastDelivered(),
+            agent.slotEndAt(),
+            agent.currentCashAmount(),
+            agent.cashLimit(),
+            agent.settlementDueBusinessId()
+        );
     }
 }

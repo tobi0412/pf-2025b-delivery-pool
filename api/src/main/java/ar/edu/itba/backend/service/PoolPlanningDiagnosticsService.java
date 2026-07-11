@@ -81,7 +81,7 @@ public class PoolPlanningDiagnosticsService {
             && ridersPlannable > 0;
 
         if (readyOrders > 0 && canAssign) {
-            hints.add("El sistema puede asignar. Si el pedido sigue listo, reintentá la planificación.");
+            hints.add("El sistema puede asignar automáticamente. Si sigue listo, confirmá GPS del rider y que el turno esté activo.");
         }
 
         return new PoolPlanningDiagnosticsDTO(

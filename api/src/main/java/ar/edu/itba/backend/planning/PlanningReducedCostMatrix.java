@@ -88,18 +88,29 @@ public class PlanningReducedCostMatrix {
                     continue;
                 }
 
-                if (agent.active() > 0) {
-                    if (refillGateEvaluator.evaluateRefill(
+                if (RefillGateEvaluator.requiresStrictRefill(agent.active(), agent.initialActive(), legs)) {
+                    // Refill real: ya hay viaje / retiro en curso; gates §6.8.
+                    Optional<String> refillReject = refillGateEvaluator.evaluateRefill(
                         policies, snap, shipment, legs, now, estimator, calls, input
-                    ).isPresent()) {
+                    );
+                    if (refillReject.isPresent()) {
                         matrix[i][j] = INFEASIBLE;
-                        metricsService.recordMatrixInfeasible("refill_gate");
+                        metricsService.recordMatrixInfeasible(refillReject.get());
                         continue;
                     }
                 } else {
-                    if (refillGateEvaluator.evaluateAssignment(policies, snap, shipment, legs, now).isPresent()) {
+                    // Idle o llenado de pickups pendientes: sin frecuencia/desvío de refill.
+                    if (agent.active() > 0 && !agent.gpsFresh()) {
                         matrix[i][j] = INFEASIBLE;
-                        metricsService.recordMatrixInfeasible("assign_gate");
+                        metricsService.recordMatrixInfeasible("stale_gps");
+                        continue;
+                    }
+                    Optional<String> assignReject = refillGateEvaluator.evaluateAssignment(
+                        policies, snap, shipment, legs, now
+                    );
+                    if (assignReject.isPresent()) {
+                        matrix[i][j] = INFEASIBLE;
+                        metricsService.recordMatrixInfeasible(assignReject.get());
                         continue;
                     }
                 }

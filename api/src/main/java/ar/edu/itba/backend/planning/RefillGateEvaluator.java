@@ -18,6 +18,42 @@ public class RefillGateEvaluator {
 
     private static final Logger log = LoggerFactory.getLogger(RefillGateEvaluator.class);
 
+    /**
+     * Llenado inicial de ronda: todos los activos siguen pendientes de retiro (aún no hay viaje en curso).
+     * En ese caso no aplica el refill estricto (frecuencia / desvío sobre corredor de entrega).
+     */
+    public static boolean isInitialBatchFill(List<PlanningActiveLeg> activeLegs) {
+        if (activeLegs == null || activeLegs.isEmpty()) {
+            return false;
+        }
+        for (PlanningActiveLeg leg : activeLegs) {
+            if (!leg.pickupPending() || leg.inTravel()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * {@code true} si el rider debe evaluarse con refill estricto (ya en ruta / post-retiro).
+     * Idle o llenando pickups pendientes usan solo {@link #evaluateAssignment}.
+     */
+    public static boolean requiresStrictRefill(
+        int activeOrderCount,
+        int initialActiveOrderCount,
+        List<PlanningActiveLeg> activeLegs
+    ) {
+        if (activeOrderCount < 1) {
+            return false;
+        }
+        // Empezó idle en esta corrida: seguir llenando cupo sin gates de refill.
+        if (initialActiveOrderCount < 1) {
+            return false;
+        }
+        // Ya traía pedidos pero todos siguen en retiro: mismo tratamiento (corridas sucesivas).
+        return !isInitialBatchFill(activeLegs);
+    }
+
     public Optional<String> evaluateAssignment(
         PlanningPoliciesSnapshot policies,
         PlanningAgentSnapshot agent,

@@ -35,7 +35,7 @@ class PlanningReducedCostMatrixTest {
             PlanningTestFixtures.BASE_TIME, 99L
         );
         var agent = new LocalBatchMatchingOptimizer.AgentMut(
-            1, -34.60, -58.38, -34.60, -58.38, 0, true,
+            1, -34.60, -58.38, -34.60, -58.38, 0, 0, true,
             null, null, 0, null, BigDecimal.ZERO, new BigDecimal("500000"), null
         );
         var input = PlanningTestFixtures.input(
@@ -78,7 +78,7 @@ class PlanningReducedCostMatrixTest {
         );
         var input = PlanningTestFixtures.input(List.of(agent), List.of(shipment), 5, 3, null);
         var mut = new LocalBatchMatchingOptimizer.AgentMut(
-            1, -34.60, -58.38, -34.60, -58.38, 0, true,
+            1, -34.60, -58.38, -34.60, -58.38, 0, 0, true,
             null, null, 0, null, agent.currentCashAmount(), agent.cashLimit(), agent.settlementDueBusinessId()
         );
 
@@ -120,7 +120,7 @@ class PlanningReducedCostMatrixTest {
         );
         var mut = new LocalBatchMatchingOptimizer.AgentMut(
             1, near.latitude(), near.longitude(), near.gpsLatitude(), near.gpsLongitude(),
-            0, true, null, null, 0, null, near.currentCashAmount(), near.cashLimit(), null
+            0, 0, true, null, null, 0, null, near.currentCashAmount(), near.cashLimit(), null
         );
         var counting = new CountingTravelCostsEstimator(PlanningTestFixtures.haversineEstimator(), true);
 

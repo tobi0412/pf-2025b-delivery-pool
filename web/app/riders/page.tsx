@@ -55,14 +55,31 @@ const getVehicleLabel = (type: VehicleType) => {
       return "Moto"
     case "CAR":
       return "Auto"
-    default:
-      return type
+    default: {
+      const _exhaustive: never = type
+      return _exhaustive
+    }
   }
+}
+
+function hasGps(rider: Rider): boolean {
+  return (
+    rider.latitude !== null &&
+    rider.latitude !== undefined &&
+    rider.longitude !== null &&
+    rider.longitude !== undefined
+  )
+}
+
+/** Moto disponible para asignación: en turno y con GPS. */
+function isActiveMoto(rider: Rider): boolean {
+  return Boolean(rider.on_shift) && hasGps(rider)
 }
 
 export default function RidersPage() {
   const [state, dispatch] = useReducer(ridersPageReducer, initialRidersPageState)
   const router = useRouter()
+  const activeMotos = state.riders.filter(isActiveMoto)
 
   const loadRiders = async () => {
     try {
@@ -182,6 +199,16 @@ export default function RidersPage() {
               </h1>
               <p className="text-muted-foreground font-medium">
                 Administra los riders del sistema
+                {!state.loading && state.riders.length > 0 ? (
+                  <>
+                    {" · "}
+                    Motos activas: {activeMotos.length}
+                    <span className="text-muted-foreground/80">
+                      {" "}
+                      (en turno con GPS)
+                    </span>
+                  </>
+                ) : null}
               </p>
             </div>
           </div>
@@ -299,6 +326,15 @@ export default function RidersPage() {
                             </>
                           )}
                         </Badge>
+                        {isActiveMoto(rider) ? (
+                          <Badge
+                            variant="default"
+                            className="bg-emerald-500/20 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200 border-emerald-300/50"
+                          >
+                            <MapPin className="h-3 w-3 mr-1" />
+                            Activa
+                          </Badge>
+                        ) : null}
                         <Badge
                           variant={rider.active ? "default" : "secondary"}
                           className={
@@ -307,7 +343,7 @@ export default function RidersPage() {
                               : "bg-red-500/20 text-red-700 dark:bg-red-500/20 dark:text-red-300 border-red-300/50"
                           }
                         >
-                          {rider.active ? "Activo" : "Inactivo"}
+                          {rider.active ? "Cuenta activa" : "Inactivo"}
                         </Badge>
                       </div>
                       <Dialog

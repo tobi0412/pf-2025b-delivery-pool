@@ -72,6 +72,57 @@ class LocalGreedyPickupDeliveryOptimizerTest {
     }
 
     @Test
+    void idleRiderGetsMultipleOrdersUpToCapInOneRun() {
+        var riders = List.of(PlanningTestFixtures.agent(1, -34.6, -58.38, 0, true));
+        var shipments = List.of(
+            PlanningTestFixtures.shipmentNear(1, 10, -34.601, -58.381, 10),
+            PlanningTestFixtures.shipmentNear(2, 11, -34.602, -58.382, 9)
+        );
+        var input = PlanningTestFixtures.input(riders, shipments, 25, 2, null);
+
+        var result = optimizer.optimize(input, PlanningTestFixtures.haversineEstimator());
+
+        assertEquals(2, result.proposals().size());
+        assertTrue(result.proposals().stream().allMatch(p -> p.riderId() == 1L));
+    }
+
+    @Test
+    void riderWithPickupPendingGetsSecondOrderDespiteRecentAssignment() {
+        // Corrida sucesiva: ya tiene 1 ASSIGNED sin retirar; el frequency cap no debe bloquear el 2º.
+        var busyCollecting = new PlanningAgentSnapshot(
+            1,
+            -34.6,
+            -58.38,
+            -34.6,
+            -58.38,
+            1,
+            true,
+            PlanningTestFixtures.BASE_TIME.minusSeconds(10),
+            PlanningTestFixtures.BASE_TIME.minusHours(1),
+            0,
+            null,
+            java.math.BigDecimal.ZERO,
+            new java.math.BigDecimal("500000"),
+            null
+        );
+        var pendingPickup = PlanningTestFixtures.assignedLeg(-34.601, -58.381, -34.611, -58.391);
+        var next = PlanningTestFixtures.shipmentNear(20, 11, -34.603, -58.383, 3);
+        var input = PlanningTestFixtures.input(
+            List.of(busyCollecting),
+            List.of(next),
+            25,
+            4,
+            Map.of(1L, List.of(pendingPickup))
+        );
+
+        var result = optimizer.optimize(input, PlanningTestFixtures.haversineEstimator());
+
+        assertEquals(1, result.proposals().size());
+        assertEquals(20L, result.proposals().getFirst().orderId());
+        assertEquals(1L, result.proposals().getFirst().riderId());
+    }
+
+    @Test
     void routingBudgetStopsFurtherAssignments() {
         var riders = PlanningTestFixtures.ridersOnGrid(5, -34.6, -58.38, 0.01);
         var shipments = PlanningTestFixtures.shipmentsGrid(30, -34.6, -58.38, 0.002);

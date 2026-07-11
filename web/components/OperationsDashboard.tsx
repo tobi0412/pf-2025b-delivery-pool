@@ -1,7 +1,7 @@
 "use client"
 
-import { useCallback, useEffect, useEffectEvent, useReducer } from "react"
-import { ChevronDown, ChevronUp, Map as MapIcon, Package, Plus, RefreshCw } from "lucide-react"
+import { useEffect, useEffectEvent, useReducer } from "react"
+import { ChevronDown, ChevronUp, Map as MapIcon, Package, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   Collapsible,
@@ -21,9 +21,7 @@ import type { ActiveOrder, ActiveOrderBusiness } from "@/lib/active-order"
 import { sortActiveOrders } from "@/lib/active-order"
 import { cn } from "@/lib/utils"
 import {
-  initialOperationsDashboardPlanningState,
   initialOperationsDashboardUiState,
-  operationsDashboardPlanningReducer,
   operationsDashboardUiReducer,
 } from "@/components/operations-dashboard-state"
 
@@ -131,43 +129,12 @@ export function OperationsDashboard({
   onOrdersRefetch,
 }: OperationsDashboardProps) {
   const [ui, dispatchUi] = useReducer(operationsDashboardUiReducer, initialOperationsDashboardUiState)
-  const [planning, dispatchPlanning] = useReducer(
-    operationsDashboardPlanningReducer,
-    initialOperationsDashboardPlanningState,
-  )
   const sorted = sortActiveOrders(orders)
   const pendingCount = orders.filter((o) => o.status === "PENDING").length
   const readyCount = orders.filter((o) => o.status === "READY").length
 
-  const loadPlanningDiagnostics = useCallback(async () => {
-    if (poolId == null || readyCount === 0) {
-      dispatchPlanning({ type: "reset" })
-      return
-    }
-    dispatchPlanning({ type: "load_start" })
-    try {
-      const res = await authApiFetch(`/api/pools/${poolId}/planning/diagnostics`)
-      if (!res.ok) {
-        dispatchPlanning({ type: "load_success", diagnostics: null })
-        return
-      }
-      dispatchPlanning({ type: "load_success", diagnostics: await res.json() })
-    } catch {
-      dispatchPlanning({ type: "load_success", diagnostics: null })
-    } finally {
-      dispatchPlanning({ type: "load_end" })
-    }
-  }, [authApiFetch, poolId, readyCount])
-
-  useEffect(() => {
-    void loadPlanningDiagnostics()
-  }, [loadPlanningDiagnostics])
-
   const pollForOrderUpdates = useEffectEvent(() => {
     void onOrdersRefetch()
-    if (readyCount > 0) {
-      void loadPlanningDiagnostics()
-    }
   })
 
   useEffect(() => {
@@ -177,18 +144,6 @@ export function OperationsDashboard({
     }, 10_000)
     return () => clearInterval(timer)
   }, [selectedBusinessId])
-
-  const handleRetryPlanning = async () => {
-    if (poolId == null) return
-    dispatchPlanning({ type: "set_retrying", retrying: true })
-    try {
-      await authApiFetch(`/api/pools/${poolId}/planning/run`, { method: "POST" })
-      await onOrdersRefetch()
-      await loadPlanningDiagnostics()
-    } finally {
-      dispatchPlanning({ type: "set_retrying", retrying: false })
-    }
-  }
 
   const ordersSubtitle =
     sorted.length === 0
@@ -227,73 +182,6 @@ export function OperationsDashboard({
               <div className="mx-5 mt-4 shrink-0 rounded-xl border border-amber-300/50 bg-amber-50/80 px-4 py-3 text-sm text-amber-950 dark:border-amber-500/30 dark:bg-amber-950/20 dark:text-amber-100 sm:mx-6">
                 El comercio no pertenece a un pool. Unite a un pool para que el sistema pueda asignar
                 repartidores.
-              </div>
-            ) : null}
-
-            {readyCount > 0 && planning.diagnostics ? (
-              <div className="mx-5 mt-4 flex shrink-0 flex-col gap-3 rounded-xl border border-amber-300/50 bg-amber-50/80 px-4 py-3 dark:border-amber-500/30 dark:bg-amber-950/20 sm:mx-6">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0 space-y-1">
-                    <p className="text-sm font-semibold text-amber-950 dark:text-amber-100">
-                      {readyCount === 1
-                        ? "1 pedido listo esperando repartidor"
-                        : `${readyCount} pedidos listos esperando repartidor`}
-                    </p>
-                    <ul className="list-inside list-disc space-y-0.5 text-sm text-amber-900/90 dark:text-amber-100/90">
-                      {planning.diagnostics.hints.map((hint) => (
-                        <li key={hint}>{hint}</li>
-                      ))}
-                    </ul>
-                    <p className="text-xs text-amber-800/80 dark:text-amber-200/70">
-                      Repartidores en pool: {planning.diagnostics.riders_in_pool} · en turno:{" "}
-                      {planning.diagnostics.riders_on_shift} · con GPS:{" "}
-                      {planning.diagnostics.riders_plannable}
-                    </p>
-                  </div>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="shrink-0 border-amber-400/60 bg-background/80 text-sm font-semibold"
-                    disabled={planning.retrying}
-                    onClick={() => void handleRetryPlanning()}
-                  >
-                    <RefreshCw className={cn("mr-1.5 h-3.5 w-3.5", planning.retrying && "animate-spin")} />
-                    {planning.retrying ? "Asignando…" : "Reintentar asignación"}
-                  </Button>
-                </div>
-              </div>
-            ) : null}
-
-            {readyCount > 0 &&
-            poolId != null &&
-            planning.loaded &&
-            !planning.diagnostics ? (
-              <div className="mx-5 mt-4 flex shrink-0 flex-col gap-3 rounded-xl border border-amber-300/50 bg-amber-50/80 px-4 py-3 dark:border-amber-500/30 dark:bg-amber-950/20 sm:mx-6">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0 space-y-1">
-                    <p className="text-sm font-semibold text-amber-950 dark:text-amber-100">
-                      {readyCount === 1
-                        ? "1 pedido listo sin repartidor asignado"
-                        : `${readyCount} pedidos listos sin repartidor asignado`}
-                    </p>
-                    <p className="text-sm text-amber-900/90 dark:text-amber-100/90">
-                      Todavía no hay motos disponibles o el sistema no pudo calcular la asignación.
-                      Revisá que haya repartidores en turno con GPS activo.
-                    </p>
-                  </div>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="shrink-0 border-amber-400/60 bg-background/80 text-sm font-semibold"
-                    disabled={planning.retrying}
-                    onClick={() => void handleRetryPlanning()}
-                  >
-                    <RefreshCw className={cn("mr-1.5 h-3.5 w-3.5", planning.retrying && "animate-spin")} />
-                    {planning.retrying ? "Asignando…" : "Reintentar asignación"}
-                  </Button>
-                </div>
               </div>
             ) : null}
 

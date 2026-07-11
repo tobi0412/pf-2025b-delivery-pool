@@ -11,7 +11,7 @@ public class PlanningProperties {
 
     private int plannerBatchMax = 25;
     private int plannerMaxRoutingCalls = 200;
-    private int maxActiveOrdersPerRider = 2;
+    private int maxActiveOrdersPerRider = 4;
     private int loadPenaltyMeters = 2000;
 
     /** {@code WEIGHT_WAIT} — edad en minutos (negativa en score compuesto vía ranker). */
