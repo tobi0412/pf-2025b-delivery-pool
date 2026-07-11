@@ -77,8 +77,11 @@ export default function RiderDraggableSheet({
   const currentSnapIndex = useRef(initialIndex);
   const snapHeightsRef = useRef(snapHeights);
   snapHeightsRef.current = snapHeights;
-  minHeight.value = snapHeights[0] ?? initialHeight;
-  maxHeight.value = snapHeights[snapHeights.length - 1] ?? initialHeight;
+
+  useEffect(() => {
+    minHeight.value = snapHeights[0] ?? initialHeight;
+    maxHeight.value = snapHeights[snapHeights.length - 1] ?? initialHeight;
+  }, [snapHeights, initialHeight, minHeight, maxHeight]);
 
   const setSnapForIndex = useCallback(
     (index: number) => {

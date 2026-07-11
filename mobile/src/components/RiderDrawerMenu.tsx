@@ -39,6 +39,7 @@ export default function RiderDrawerMenu({ visible, onClose, userName, items }: P
   const { width: windowWidth } = useWindowDimensions();
   const drawerWidth = Math.min(windowWidth * 0.82, 300);
   const closingRef = useRef(false);
+  const pendingAfterRef = useRef<(() => void) | undefined>(undefined);
   const slide = useSharedValue(-drawerWidth);
   const fade = useSharedValue(0);
 
@@ -62,7 +63,9 @@ export default function RiderDrawerMenu({ visible, onClose, userName, items }: P
   const backdropAnimatedStyle = useAnimatedStyle(() => ({
     opacity: fade.value,
   }));
-  const finishClosing = (after?: () => void) => {
+  const finishClosing = () => {
+    const after = pendingAfterRef.current;
+    pendingAfterRef.current = undefined;
     onClose();
     after?.();
     closingRef.current = false;
@@ -71,10 +74,11 @@ export default function RiderDrawerMenu({ visible, onClose, userName, items }: P
   const dismissDrawer = (after?: () => void) => {
     if (closingRef.current) return;
     closingRef.current = true;
+    pendingAfterRef.current = after;
     slide.value = withTiming(-drawerWidth, { duration: 180 });
     fade.value = withTiming(0, { duration: 160 }, (finished) => {
       if (!finished) return;
-      runOnJS(finishClosing)(after);
+      runOnJS(finishClosing)();
     });
   };
 
