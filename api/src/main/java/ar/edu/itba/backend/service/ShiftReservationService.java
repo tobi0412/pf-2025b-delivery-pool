@@ -10,6 +10,7 @@ import ar.edu.itba.backend.exception.NotFoundException;
 import ar.edu.itba.backend.exception.SlotFullException;
 import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.model.PoolShiftSlot;
+import ar.edu.itba.backend.model.PoolShiftSlotException;
 import ar.edu.itba.backend.model.Rider;
 import ar.edu.itba.backend.model.ShiftReservation;
 import ar.edu.itba.backend.model.ShiftReservationEvent;
@@ -42,7 +43,9 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -103,17 +106,24 @@ public class ShiftReservationService {
         Pool pool = poolDao.findById(poolId).orElseThrow(NotFoundException::new);
         validateDateRange(from, to);
         LocalDateTime now = PoolLocalClock.now(pool);
+        // Prefetch: contra Supabase, 1 query/slot (counts + excepciones por día) era muy lento.
+        Map<Long, Long> bookedBySlot = reservationDao.countActiveByPoolId(poolId);
+        LocalDate exceptionFrom = now.toLocalDate().minusDays(1);
+        LocalDate exceptionTo = now.toLocalDate().plusWeeks(2);
+        ExceptionIndex exceptions = ExceptionIndex.from(
+            exceptionDao.findByPoolIdAndDateBetween(poolId, exceptionFrom, exceptionTo)
+        );
         List<ShiftSlotAvailabilityDTO> result = new ArrayList<>();
         for (PoolShiftSlot slot : slotDao.findByPoolId(poolId)) {
             if (!Boolean.TRUE.equals(slot.getActive())) {
                 continue;
             }
-            Optional<LocalDate> serviceDate = nextSubscriptionStartDate(slot, now);
+            Optional<LocalDate> serviceDate = nextSubscriptionStartDate(slot, now, exceptions);
             if (serviceDate.isEmpty()) {
                 continue;
             }
-            int booked = Math.toIntExact(reservationDao.countActive(slot.getId()));
-            int capacity = effectiveCapacity(slot, serviceDate.get());
+            int booked = Math.toIntExact(bookedBySlot.getOrDefault(slot.getId(), 0L));
+            int capacity = effectiveCapacity(slot, serviceDate.get(), exceptions);
             int remaining = capacity - booked;
             if (remaining <= 0) {
                 continue;
@@ -591,21 +601,25 @@ public class ShiftReservationService {
         return Optional.empty();
     }
 
-    private Optional<LocalDate> nextOperationalOccurrenceDate(PoolShiftSlot slot, LocalDateTime now) {
+    private Optional<LocalDate> nextOperationalOccurrenceDate(
+        PoolShiftSlot slot,
+        LocalDateTime now,
+        ExceptionIndex exceptions
+    ) {
         LocalDate yesterday = now.toLocalDate().minusDays(1);
         if (slotAppliesOnDate(slot, yesterday)
-            && !isCancelledByException(slot, yesterday)
-            && effectiveStart(slot, yesterday).compareTo(now) <= 0
-            && effectiveEnd(slot, yesterday).isAfter(now)) {
+            && !isCancelledByException(slot, yesterday, exceptions)
+            && effectiveStart(slot, yesterday, exceptions).compareTo(now) <= 0
+            && effectiveEnd(slot, yesterday, exceptions).isAfter(now)) {
             return Optional.of(yesterday);
         }
         LocalDate today = now.toLocalDate();
         for (int days = 0; days <= 8; days++) {
             LocalDate date = today.plusDays(days);
-            if (!slotAppliesOnDate(slot, date) || isCancelledByException(slot, date)) {
+            if (!slotAppliesOnDate(slot, date) || isCancelledByException(slot, date, exceptions)) {
                 continue;
             }
-            if (effectiveEnd(slot, date).isAfter(now)) {
+            if (effectiveEnd(slot, date, exceptions).isAfter(now)) {
                 return Optional.of(date);
             }
         }
@@ -613,56 +627,113 @@ public class ShiftReservationService {
     }
 
     private Optional<LocalDate> nextSubscriptionStartDate(PoolShiftSlot slot, LocalDateTime now) {
-        Optional<LocalDate> occurrence = nextOperationalOccurrenceDate(slot, now);
+        return nextSubscriptionStartDate(slot, now, null);
+    }
+
+    private Optional<LocalDate> nextSubscriptionStartDate(
+        PoolShiftSlot slot,
+        LocalDateTime now,
+        ExceptionIndex exceptions
+    ) {
+        Optional<LocalDate> occurrence = nextOperationalOccurrenceDate(slot, now, exceptions);
         if (occurrence.isEmpty() || slot.getDayOfWeek() == null) {
             return occurrence;
         }
         LocalDate serviceDate = occurrence.get();
-        if (effectiveStart(slot, serviceDate).isAfter(now)
-            || !effectiveEnd(slot, serviceDate).isAfter(now)
-            || Duration.between(now, effectiveEnd(slot, serviceDate)).toMinutes()
+        if (effectiveStart(slot, serviceDate, exceptions).isAfter(now)
+            || !effectiveEnd(slot, serviceDate, exceptions).isAfter(now)
+            || Duration.between(now, effectiveEnd(slot, serviceDate, exceptions)).toMinutes()
                 >= shiftsProperties.getLateJoinMinimumRemainingMinutes()) {
             return occurrence;
         }
         serviceDate = serviceDate.plusWeeks(1);
-        while (isCancelledByException(slot, serviceDate)) {
+        while (isCancelledByException(slot, serviceDate, exceptions)) {
             serviceDate = serviceDate.plusWeeks(1);
         }
         return Optional.of(serviceDate);
     }
 
     private boolean isCancelledByException(PoolShiftSlot slot, LocalDate serviceDate) {
-        return exceptionDao.findBySlotIdAndDate(slot.getId(), serviceDate)
+        return isCancelledByException(slot, serviceDate, null);
+    }
+
+    private boolean isCancelledByException(
+        PoolShiftSlot slot,
+        LocalDate serviceDate,
+        ExceptionIndex exceptions
+    ) {
+        return findException(slot.getId(), serviceDate, exceptions)
             .map(e -> Boolean.TRUE.equals(e.getCancelled()))
             .orElse(false);
     }
 
     private int effectiveCapacity(PoolShiftSlot slot, LocalDate serviceDate) {
-        return exceptionDao.findBySlotIdAndDate(slot.getId(), serviceDate)
+        return effectiveCapacity(slot, serviceDate, null);
+    }
+
+    private int effectiveCapacity(PoolShiftSlot slot, LocalDate serviceDate, ExceptionIndex exceptions) {
+        return findException(slot.getId(), serviceDate, exceptions)
             .map(e -> e.getMaxMotorcycles() != null ? e.getMaxMotorcycles() : slot.getMaxMotorcycles())
             .orElse(slot.getMaxMotorcycles());
     }
 
-    private LocalDateTime effectiveStart(PoolShiftSlot slot, LocalDate serviceDate) {
-        LocalTime time = exceptionDao.findBySlotIdAndDate(slot.getId(), serviceDate)
+    private LocalDateTime effectiveStart(PoolShiftSlot slot, LocalDate serviceDate, ExceptionIndex exceptions) {
+        LocalTime time = findException(slot.getId(), serviceDate, exceptions)
             .map(e -> e.getStartTime() != null ? e.getStartTime() : slot.getStartTime())
             .orElse(slot.getStartTime());
         return LocalDateTime.of(serviceDate, time);
     }
 
-    private LocalDateTime effectiveEnd(PoolShiftSlot slot, LocalDate serviceDate) {
-        LocalTime start = exceptionDao.findBySlotIdAndDate(slot.getId(), serviceDate)
+    private LocalDateTime effectiveEnd(PoolShiftSlot slot, LocalDate serviceDate, ExceptionIndex exceptions) {
+        Optional<PoolShiftSlotException> exception = findException(slot.getId(), serviceDate, exceptions);
+        LocalTime start = exception
             .map(e -> e.getStartTime() != null ? e.getStartTime() : slot.getStartTime())
             .orElse(slot.getStartTime());
-        LocalTime end = exceptionDao.findBySlotIdAndDate(slot.getId(), serviceDate)
+        LocalTime end = exception
             .map(e -> e.getEndTime() != null ? e.getEndTime() : slot.getEndTime())
             .orElse(slot.getEndTime());
         LocalDateTime result = LocalDateTime.of(serviceDate, end);
         return end.isAfter(start) ? result : result.plusDays(1);
     }
 
+    private Optional<PoolShiftSlotException> findException(
+        long slotId,
+        LocalDate serviceDate,
+        ExceptionIndex exceptions
+    ) {
+        if (exceptions != null) {
+            return exceptions.get(slotId, serviceDate);
+        }
+        return exceptionDao.findBySlotIdAndDate(slotId, serviceDate);
+    }
+
     private static long minutesRemaining(ShiftReservation reservation, LocalDateTime now) {
         return Duration.between(now, ShiftReservationTiming.slotEnd(reservation)).toMinutes();
+    }
+
+    /** Índice en memoria de excepciones para evitar N+1 contra Supabase. */
+    private static final class ExceptionIndex {
+        private final Map<String, PoolShiftSlotException> bySlotAndDate;
+
+        private ExceptionIndex(Map<String, PoolShiftSlotException> bySlotAndDate) {
+            this.bySlotAndDate = bySlotAndDate;
+        }
+
+        static ExceptionIndex from(List<PoolShiftSlotException> rows) {
+            Map<String, PoolShiftSlotException> map = new HashMap<>();
+            for (PoolShiftSlotException row : rows) {
+                map.put(key(row.getSlot().getId(), row.getServiceDate()), row);
+            }
+            return new ExceptionIndex(map);
+        }
+
+        Optional<PoolShiftSlotException> get(long slotId, LocalDate serviceDate) {
+            return Optional.ofNullable(bySlotAndDate.get(key(slotId, serviceDate)));
+        }
+
+        private static String key(long slotId, LocalDate serviceDate) {
+            return slotId + "|" + serviceDate;
+        }
     }
 
     static void validateDateRange(LocalDate from, LocalDate to) {

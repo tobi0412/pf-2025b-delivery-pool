@@ -9,7 +9,9 @@ import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Repository
@@ -67,6 +69,26 @@ public class ShiftReservationJpaDao {
             .setParameter("slotId", slotId)
             .getSingleResult();
         return count != null ? count : 0L;
+    }
+
+    /** Conteos activos por slot del pool (una sola query). Slots sin reservas no aparecen. */
+    public Map<Long, Long> countActiveByPoolId(long poolId) {
+        List<Object[]> rows = em.createQuery(
+                """
+                SELECT r.slot.id, COUNT(r)
+                FROM ShiftReservation r
+                WHERE r.slot.pool.id = :poolId
+                GROUP BY r.slot.id
+                """,
+                Object[].class
+            )
+            .setParameter("poolId", poolId)
+            .getResultList();
+        Map<Long, Long> bySlot = new HashMap<>();
+        for (Object[] row : rows) {
+            bySlot.put((Long) row[0], (Long) row[1]);
+        }
+        return bySlot;
     }
 
     public long countBySlotId(long slotId) {

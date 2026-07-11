@@ -37,6 +37,26 @@ public class PoolShiftSlotExceptionJpaDao {
         return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getFirst());
     }
 
+    public List<PoolShiftSlotException> findByPoolIdAndDateBetween(
+        long poolId,
+        LocalDate from,
+        LocalDate to
+    ) {
+        return em.createQuery(
+                """
+                SELECT e FROM PoolShiftSlotException e
+                JOIN FETCH e.slot s
+                WHERE s.pool.id = :poolId
+                  AND e.serviceDate BETWEEN :from AND :to
+                """,
+                PoolShiftSlotException.class
+            )
+            .setParameter("poolId", poolId)
+            .setParameter("from", from)
+            .setParameter("to", to)
+            .getResultList();
+    }
+
     public List<PoolShiftSlotException> findBySlotId(long slotId) {
         return em.createQuery(
                 "SELECT e FROM PoolShiftSlotException e WHERE e.slot.id = :slotId ORDER BY e.serviceDate",
