@@ -61,7 +61,8 @@ export function setStoredDailyCycleId(poolId: number, cycleId: number) {
 }
 
 export function getDailyCalendarCollapsed(): boolean {
-  return read().dailyCalendarCollapsed === true
+  // Por defecto minimizado; solo queda abierto si el usuario lo expandió (false).
+  return read().dailyCalendarCollapsed !== false
 }
 
 export function setDailyCalendarCollapsed(collapsed: boolean) {

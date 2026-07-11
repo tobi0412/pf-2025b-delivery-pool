@@ -36,6 +36,8 @@ describe('liquidaciones-preferences', () => {
   })
 
   it('calendar collapsed', () => {
+    expect(getDailyCalendarCollapsed()).toBe(true)
+    setDailyCalendarCollapsed(false)
     expect(getDailyCalendarCollapsed()).toBe(false)
     setDailyCalendarCollapsed(true)
     expect(getDailyCalendarCollapsed()).toBe(true)
