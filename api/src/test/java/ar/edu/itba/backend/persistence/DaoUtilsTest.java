@@ -62,9 +62,11 @@ class DaoUtilsTest {
     }
 
     @Test
-    void paginatedQuery_returnsRidersPage() {
-        fixture.seedPoolWithRiderAndBusiness();
-        List<ar.edu.itba.backend.model.Rider> page = riderDao.getAll(0, 5);
-        assertFalse(page.isEmpty());
+    void orderByIdList_preservesNativePageOrder() {
+        record Row(long id, String label) {}
+        List<Long> idOrder = List.of(3L, 1L, 2L);
+        List<Row> hydrated = List.of(new Row(1, "a"), new Row(2, "b"), new Row(3, "c"));
+        List<Row> ordered = DaoUtils.orderByIdList(idOrder, hydrated, Row::id);
+        assertEquals(List.of(3L, 1L, 2L), ordered.stream().map(Row::id).toList());
     }
 }

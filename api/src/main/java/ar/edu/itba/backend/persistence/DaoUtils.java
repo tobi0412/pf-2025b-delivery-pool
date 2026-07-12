@@ -2,12 +2,16 @@ package ar.edu.itba.backend.persistence;
 
 
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceUnitUtil;
 import jakarta.persistence.Query;
 import jakarta.persistence.TypedQuery;
 
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 public class DaoUtils {
 
@@ -58,6 +62,39 @@ public class DaoUtils {
         }
 
         query.setParameter("idList", idList);
-        return query.getResultList();
+        return orderByIdList(idList, query.getResultList(), idOf(em));
+    }
+
+    /**
+     * Reorders hydrated entities to match the native id page order.
+     * JPQL {@code IN :idList} does not preserve that order.
+     */
+    static <T> List<T> orderByIdList(List<Long> idList, List<T> items, Function<T, Long> idExtractor) {
+        if (idList == null || idList.isEmpty() || items == null || items.isEmpty()) {
+            return items == null ? List.of() : items;
+        }
+        Map<Long, T> byId = new HashMap<>(items.size());
+        for (T item : items) {
+            Long id = idExtractor.apply(item);
+            if (id != null) {
+                byId.put(id, item);
+            }
+        }
+        List<T> ordered = new ArrayList<>(idList.size());
+        for (Long id : idList) {
+            T item = byId.get(id);
+            if (item != null) {
+                ordered.add(item);
+            }
+        }
+        return ordered;
+    }
+
+    private static <T> Function<T, Long> idOf(EntityManager em) {
+        PersistenceUnitUtil util = em.getEntityManagerFactory().getPersistenceUnitUtil();
+        return item -> {
+            Object id = util.getIdentifier(item);
+            return id instanceof Number number ? number.longValue() : null;
+        };
     }
 }

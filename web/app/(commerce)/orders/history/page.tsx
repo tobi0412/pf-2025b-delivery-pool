@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useReducer } from "react"
+import { useEffect, useReducer, useState } from "react"
 import Link from "next/link"
 import {
   AlertCircle,
@@ -14,7 +14,6 @@ import {
 import {
   ACTIVE_ORDER_STATUSES,
   getStatusLabel,
-  type OrderStatus,
 } from "@/lib/order-display"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -52,6 +51,7 @@ type OrderPageResponse = {
 }
 
 const PAGE_SIZE = 20
+const SEARCH_DEBOUNCE_MS = 300
 
 const STATUS_FILTERS: { id: StatusFilter; label: string }[] = [
   { id: "delivered", label: "Entregados" },
@@ -111,23 +111,11 @@ function sortParamsForOption(sort: SortOption): { sortBy: string; sortDir: strin
       return { sortBy: "amount", sortDir: "desc" }
     case "amount_asc":
       return { sortBy: "amount", sortDir: "asc" }
+    default: {
+      const _exhaustive: never = sort
+      return _exhaustive
+    }
   }
-}
-
-function matchesSearch(order: HistoryOrder, query: string): boolean {
-  const q = query.trim().toLowerCase()
-  if (!q) return true
-  const haystack = [
-    String(order.id),
-    order.description,
-    order.destination_address,
-    order.rider?.name ?? "",
-    order.client_phone ?? "",
-    order.notes ?? "",
-  ]
-    .join(" ")
-    .toLowerCase()
-  return haystack.includes(q)
 }
 
 export default function OrderHistoryPage() {
@@ -143,10 +131,23 @@ export default function OrderHistoryPage() {
 
   const [state, dispatch] = useReducer(orderHistoryPageReducer, initialOrderHistoryPageState)
   const { ordersLoading, error, orders, statusFilter, sort, search, page, totalPages, totalElements } = state
+  const [searchInput, setSearchInput] = useState("")
+
+  useEffect(() => {
+    dispatch({ type: "reset_for_business" })
+  }, [selectedBusinessId])
+
+  useEffect(() => {
+    const handle = window.setTimeout(() => {
+      dispatch({ type: "set_search", search: searchInput })
+    }, SEARCH_DEBOUNCE_MS)
+    return () => window.clearTimeout(handle)
+  }, [searchInput])
 
   useEffect(() => {
     if (shellLoading || selectedBusinessId <= 0) return
 
+    const controller = new AbortController()
     const loadOrders = async () => {
       dispatch({ type: "set_orders_loading", ordersLoading: true })
       dispatch({ type: "set_error", error: null })
@@ -163,12 +164,20 @@ export default function OrderHistoryPage() {
         if (statuses) {
           params.set("statuses", statuses)
         }
-        const res = await authFetch(`/api/orders/page?${params.toString()}`)
+        const q = search.trim()
+        if (q) {
+          params.set("q", q)
+        }
+        const res = await authFetch(`/api/orders/page?${params.toString()}`, {
+          signal: controller.signal,
+        })
+        if (controller.signal.aborted) return
         if (!res.ok) {
           dispatch({ type: "load_failure", error: await res.text() })
           return
         }
         const data = (await res.json()) as OrderPageResponse
+        if (controller.signal.aborted) return
         dispatch({
           type: "load_success",
           orders: Array.isArray(data.content) ? data.content : [],
@@ -176,23 +185,25 @@ export default function OrderHistoryPage() {
           totalElements: data.total_elements ?? 0,
         })
       } catch (e) {
+        if (controller.signal.aborted || (e instanceof DOMException && e.name === "AbortError")) {
+          return
+        }
         dispatch({
           type: "load_failure",
           error: e instanceof Error ? e.message : "Error al cargar pedidos",
         })
       } finally {
-        dispatch({ type: "set_orders_loading", ordersLoading: false })
+        if (!controller.signal.aborted) {
+          dispatch({ type: "set_orders_loading", ordersLoading: false })
+        }
       }
     }
     void loadOrders()
-  }, [authFetch, shellLoading, selectedBusinessId, statusFilter, sort, page])
-
-  const visibleOrders = useMemo(
-    () => orders.filter((order) => matchesSearch(order, search)),
-    [orders, search],
-  )
+    return () => controller.abort()
+  }, [authFetch, shellLoading, selectedBusinessId, statusFilter, sort, page, search])
 
   const filterLabel = STATUS_FILTERS.find((f) => f.id === statusFilter)?.label ?? "Pedidos"
+  const hasSearch = search.trim().length > 0
 
   if (shellLoading) {
     return (
@@ -218,7 +229,7 @@ export default function OrderHistoryPage() {
           icon={Package}
           label="En esta vista"
           value={totalElements}
-          hint={filterLabel}
+          hint={hasSearch ? `${filterLabel} · búsqueda` : filterLabel}
         />
         <CommerceStat
           icon={TrendingUp}
@@ -226,14 +237,6 @@ export default function OrderHistoryPage() {
           value={totalPages > 0 ? `${page + 1} / ${totalPages}` : "—"}
           hint={`${PAGE_SIZE} por página`}
         />
-        {search.trim() ? (
-          <CommerceStat
-            icon={Search}
-            label="Coincidencias"
-            value={visibleOrders.length}
-            hint="con búsqueda activa"
-          />
-        ) : null}
       </div>
 
       {error ? (
@@ -260,8 +263,8 @@ export default function OrderHistoryPage() {
             <div className="relative min-w-0 flex-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
-                value={search}
-                onChange={(event) => dispatch({ type: "set_search", search: event.target.value })}
+                value={searchInput}
+                onChange={(event) => setSearchInput(event.target.value)}
                 placeholder="Buscar por #, dirección, repartidor, teléfono…"
                 className="border-border/60 bg-background pl-9"
               />
@@ -319,22 +322,25 @@ export default function OrderHistoryPage() {
             </div>
           ) : ordersLoading ? (
             <div className="px-6 py-16 text-center text-sm text-muted-foreground">Cargando…</div>
-          ) : visibleOrders.length === 0 ? (
+          ) : orders.length === 0 ? (
             <div className="px-6 py-16 text-center">
               <Package className="mx-auto h-10 w-10 text-muted-foreground/50" />
               <p className="mt-3 font-semibold text-foreground">
-                {search.trim() ? "Sin coincidencias" : "Nada por acá"}
+                {hasSearch ? "Sin coincidencias" : "Nada por acá"}
               </p>
               <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">
-                {search.trim() ? "Probá otro término." : emptyMessageForFilter(statusFilter)}
+                {hasSearch ? "Probá otro término." : emptyMessageForFilter(statusFilter)}
               </p>
-              {search.trim() ? (
+              {hasSearch ? (
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
                   className="mt-4"
-                  onClick={() => dispatch({ type: "set_search", search: "" })}
+                  onClick={() => {
+                    setSearchInput("")
+                    dispatch({ type: "set_search", search: "" })
+                  }}
                 >
                   Limpiar búsqueda
                 </Button>
@@ -354,7 +360,7 @@ export default function OrderHistoryPage() {
             </div>
           ) : (
             <ul className="divide-y divide-border/60">
-              {visibleOrders.map((order) => (
+              {orders.map((order) => (
                 <HistoryOrderCard
                   key={order.id}
                   order={order}
@@ -369,7 +375,7 @@ export default function OrderHistoryPage() {
           <div className="flex shrink-0 items-center justify-between gap-3 border-t border-border/60 bg-muted/20 px-4 py-3 sm:px-5">
             <p className="text-xs text-muted-foreground">
               {totalElements} pedido{totalElements === 1 ? "" : "s"}
-              {search.trim() ? ` · ${visibleOrders.length} visibles en esta página` : null}
+              {hasSearch ? " · con búsqueda" : null}
             </p>
             {totalPages > 1 ? (
               <div className="flex items-center gap-2">

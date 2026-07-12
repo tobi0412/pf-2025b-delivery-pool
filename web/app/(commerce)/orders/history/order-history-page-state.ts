@@ -40,6 +40,7 @@ export type OrderHistoryPageAction =
   | { type: "set_sort"; sort: SortOption }
   | { type: "set_search"; search: string }
   | { type: "set_page"; page: number }
+  | { type: "reset_for_business" }
 
 export function orderHistoryPageReducer(
   state: OrderHistoryPageState,
@@ -71,9 +72,14 @@ export function orderHistoryPageReducer(
     case "set_sort":
       return { ...state, sort: action.sort, page: 0 }
     case "set_search":
-      return { ...state, search: action.search }
+      if (state.search === action.search) {
+        return state
+      }
+      return { ...state, search: action.search, page: 0 }
     case "set_page":
       return { ...state, page: action.page }
+    case "reset_for_business":
+      return { ...state, page: 0, orders: [], totalPages: 0, totalElements: 0, error: null }
     default: {
       const _exhaustive: never = action
       return state

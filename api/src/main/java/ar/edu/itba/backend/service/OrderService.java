@@ -107,6 +107,22 @@ public class OrderService {
         int page,
         int size
     ) {
+        return getOrdersPage(status, statuses, businessId, riderId, filter, page, size, null, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public OrderPageDTO getOrdersPage(
+        OrderStatus status,
+        List<OrderStatus> statuses,
+        Long businessId,
+        Long riderId,
+        AuthUserIds.OrderAccessFilter filter,
+        int page,
+        int size,
+        String searchQuery,
+        String sortBy,
+        String sortDir
+    ) {
         if (page < 0) {
             throw new IllegalArgumentException("page debe ser >= 0.");
         }
@@ -114,7 +130,7 @@ public class OrderService {
         int offset = page * pageSize;
 
         OrderQuerySupport.QueryResult result = querySupport.query(
-            status, statuses, businessId, riderId, filter, offset, pageSize, true
+            status, statuses, businessId, riderId, filter, offset, pageSize, true, searchQuery, sortBy, sortDir
         );
         if (result.orders().isEmpty() && result.total() != null && result.total() == 0L) {
             return emptyPage(page, pageSize);

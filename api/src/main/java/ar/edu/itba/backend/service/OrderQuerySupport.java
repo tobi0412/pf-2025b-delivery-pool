@@ -31,6 +31,22 @@ public class OrderQuerySupport {
         int limit,
         boolean includeTotal
     ) {
+        return query(status, statuses, businessId, riderId, filter, offset, limit, includeTotal, null, null, null);
+    }
+
+    public QueryResult query(
+        OrderStatus status,
+        List<OrderStatus> statuses,
+        Long businessId,
+        Long riderId,
+        AuthUserIds.OrderAccessFilter filter,
+        int offset,
+        int limit,
+        boolean includeTotal,
+        String searchQuery,
+        String sortBy,
+        String sortDir
+    ) {
         if (filter.actingRiderId() != null) {
             if (filter.actingRiderId() == -1L) {
                 return new QueryResult(List.of(), includeTotal ? 0L : null);
@@ -50,15 +66,19 @@ public class OrderQuerySupport {
                 return new QueryResult(List.of(), includeTotal ? 0L : null);
             }
             Long total = includeTotal
-                ? orderDao.countOrders(status, statuses, null, riderId, restrict)
+                ? orderDao.countOrders(status, statuses, null, riderId, restrict, searchQuery)
                 : null;
-            List<Order> orders = orderDao.findAll(status, statuses, null, riderId, restrict, offset, limit);
+            List<Order> orders = orderDao.findAll(
+                status, statuses, null, riderId, restrict, offset, limit, searchQuery, sortBy, sortDir
+            );
             return new QueryResult(orders, total);
         }
         Long total = includeTotal
-            ? orderDao.countOrders(status, statuses, businessId, riderId, null)
+            ? orderDao.countOrders(status, statuses, businessId, riderId, null, searchQuery)
             : null;
-        List<Order> orders = orderDao.findAll(status, statuses, businessId, riderId, null, offset, limit);
+        List<Order> orders = orderDao.findAll(
+            status, statuses, businessId, riderId, null, offset, limit, searchQuery, sortBy, sortDir
+        );
         return new QueryResult(orders, total);
     }
 

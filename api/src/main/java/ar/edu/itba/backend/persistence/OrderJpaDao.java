@@ -37,7 +37,8 @@ public class OrderJpaDao {
         List<OrderStatus> statuses,
         Long businessId,
         Long riderId,
-        Collection<Long> restrictBusinessIds
+        Collection<Long> restrictBusinessIds,
+        String searchQuery
     ) {
         query.append(" WHERE 1=1 ");
         if (restrictBusinessIds != null && !restrictBusinessIds.isEmpty()) {
@@ -56,6 +57,30 @@ public class OrderJpaDao {
         } else if (status != null) {
             DaoUtils.addQueryCondition(query, " AND o.status = :orderStatus ", params, "orderStatus", status.toString());
         }
+        if (searchQuery != null && !searchQuery.isBlank()) {
+            query.append("""
+                 AND (
+                  CAST(o.id AS VARCHAR) LIKE :searchQ
+                  OR LOWER(COALESCE(o.destination_address, '')) LIKE :searchQ
+                  OR LOWER(COALESCE(o.client_phone, '')) LIKE :searchQ
+                  OR LOWER(COALESCE(o.notes, '')) LIKE :searchQ
+                  OR LOWER(COALESCE(o.description, '')) LIKE :searchQ
+                  OR LOWER(TRIM(CONCAT(COALESCE(r.first_name, ''), ' ', COALESCE(r.surname, '')))) LIKE :searchQ
+                )
+                """);
+            params.put("searchQ", DaoUtils.prepareSearchString(searchQuery.trim().toLowerCase()));
+        }
+    }
+
+    private static String resolveOrderByClause(String sortBy, String sortDir) {
+        String dir = "asc".equalsIgnoreCase(sortDir) ? "ASC" : "DESC";
+        String normalized = sortBy == null ? "" : sortBy.trim().toLowerCase();
+        String column = "amount".equals(normalized) ? "o.amount" : "o.creation_date";
+        return " ORDER BY " + column + " " + dir + ", o.id " + dir + " ";
+    }
+
+    private static boolean needsRiderJoin(String searchQuery) {
+        return searchQuery != null && !searchQuery.isBlank();
     }
 
     public long countOrders(
@@ -65,11 +90,27 @@ public class OrderJpaDao {
         Long riderId,
         Collection<Long> restrictBusinessIds
     ) {
+        return countOrders(status, statuses, businessId, riderId, restrictBusinessIds, null);
+    }
+
+    public long countOrders(
+        OrderStatus status,
+        List<OrderStatus> statuses,
+        Long businessId,
+        Long riderId,
+        Collection<Long> restrictBusinessIds,
+        String searchQuery
+    ) {
         StringBuilder nativeQueryStr = new StringBuilder();
         Map<String, Object> params = new HashMap<>();
 
         nativeQueryStr.append("SELECT COUNT(o.id) FROM orders o ");
-        prepareSearchParams(nativeQueryStr, params, status, statuses, businessId, riderId, restrictBusinessIds);
+        if (needsRiderJoin(searchQuery)) {
+            nativeQueryStr.append("LEFT JOIN riders r ON r.id = o.rider_id ");
+        }
+        prepareSearchParams(
+            nativeQueryStr, params, status, statuses, businessId, riderId, restrictBusinessIds, searchQuery
+        );
 
         Query nativeQuery = em.createNativeQuery(nativeQueryStr.toString());
         for (Map.Entry<String, Object> entry : params.entrySet()) {
@@ -88,25 +129,46 @@ public class OrderJpaDao {
         int offset,
         int limit
     ) {
+        return findAll(status, statuses, businessId, riderId, restrictBusinessIds, offset, limit, null, null, null);
+    }
+
+    public List<Order> findAll(
+        OrderStatus status,
+        List<OrderStatus> statuses,
+        Long businessId,
+        Long riderId,
+        Collection<Long> restrictBusinessIds,
+        int offset,
+        int limit,
+        String searchQuery,
+        String sortBy,
+        String sortDir
+    ) {
         StringBuilder nativeQueryStr = new StringBuilder();
         Map<String, Object> params = new HashMap<>();
 
         nativeQueryStr.append("SELECT o.id FROM orders o ");
-        prepareSearchParams(nativeQueryStr, params, status, statuses, businessId, riderId, restrictBusinessIds);
-        nativeQueryStr.append(" ORDER BY o.creation_date DESC, o.id DESC ");
+        if (needsRiderJoin(searchQuery)) {
+            nativeQueryStr.append("LEFT JOIN riders r ON r.id = o.rider_id ");
+        }
+        prepareSearchParams(
+            nativeQueryStr, params, status, statuses, businessId, riderId, restrictBusinessIds, searchQuery
+        );
+        nativeQueryStr.append(resolveOrderByClause(sortBy, sortDir));
 
         Query nativeQuery = em.createNativeQuery(nativeQueryStr.toString());
         for (Map.Entry<String, Object> entry : params.entrySet()) {
             nativeQuery.setParameter(entry.getKey(), entry.getValue());
         }
 
+        // No ORDER BY here: DaoUtils.paginatedQuery reorders to match the native id page.
         TypedQuery<Order> query = em.createQuery("""
             SELECT DISTINCT o FROM Order o
             LEFT JOIN FETCH o.business b
             LEFT JOIN FETCH b.pool
             LEFT JOIN FETCH o.rider r
             LEFT JOIN FETCH r.pool
-            WHERE o.id IN :idList ORDER BY o.creationDate DESC, o.id DESC
+            WHERE o.id IN :idList
             """, Order.class);
 
         return DaoUtils.paginatedQuery(em, nativeQuery, query, offset, limit);
