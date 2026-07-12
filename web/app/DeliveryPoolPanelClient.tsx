@@ -247,12 +247,12 @@ export default function DeliveryPoolPanelClient({ initialUser }: DeliveryPoolPan
       dispatchData({ type: "set_active_orders", activeOrders })
       const fingerprint = mapRelevantOrdersFingerprint(activeOrders)
       if (mapOrdersFingerprintRef.current === null) {
-        // Baseline: no forzar reload del mapa en el primer poll.
         mapOrdersFingerprintRef.current = fingerprint
       } else if (mapOrdersFingerprintRef.current !== fingerprint) {
         mapOrdersFingerprintRef.current = fingerprint
-        dispatchUi({ type: "increment_map_refresh_key" })
       }
+      // El recorrido del pool puede cambiar por pedidos de otros locales; refrescar mapa en soft.
+      dispatchUi({ type: "increment_map_refresh_key" })
       dispatchUi({ type: "increment_settlements_refresh_key" })
     } catch (e) {
       console.error("[DeliveryPool] refetch orders:", e)
@@ -300,6 +300,13 @@ export default function DeliveryPoolPanelClient({ initialUser }: DeliveryPoolPan
         await authApiFetch(`/api/pools/${selectedPoolId}/planning/run`, { method: "POST" })
       }
       await refetchActiveOrders()
+      // Por si la asignación termina justo después del primer refetch.
+      window.setTimeout(() => {
+        void refetchActiveOrders()
+      }, 1200)
+      window.setTimeout(() => {
+        void refetchActiveOrders()
+      }, 2800)
     } catch (err) {
       dispatchUi({
         type: "set_error",
@@ -352,6 +359,7 @@ export default function DeliveryPoolPanelClient({ initialUser }: DeliveryPoolPan
       selectedBusinessId={selectedBusinessId}
       selectedPoolId={selectedPoolId}
       activeOrdersFiltered={activeOrdersFiltered}
+      activeOrders={activeOrders}
       loading={loading}
       error={error}
       mapRefreshKey={mapRefreshKey}

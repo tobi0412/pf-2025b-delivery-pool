@@ -27,6 +27,8 @@ import {
 
 type OperationsDashboardProps = {
   orders: ActiveOrder[]
+  /** Pedidos de todos los locales del comercio (mapa / recorrido completo). */
+  mapOrders?: ActiveOrder[]
   businesses: ActiveOrderBusiness[]
   selectedBusinessId: number
   hasMultipleBusinesses: boolean
@@ -76,7 +78,7 @@ function MapPanel({
         <CommercePanelTitle
           icon={MapIcon}
           title="Mapa en vivo"
-          subtitle={compact ? undefined : "Pedidos, comercio y repartidores"}
+          subtitle={compact ? undefined : "Recorrido completo de cada moto del pool"}
         />
       </div>
       <div
@@ -114,6 +116,7 @@ function MapPanel({
 
 export function OperationsDashboard({
   orders,
+  mapOrders,
   businesses,
   selectedBusinessId,
   hasMultipleBusinesses,
@@ -132,6 +135,7 @@ export function OperationsDashboard({
   const sorted = sortActiveOrders(orders)
   const pendingCount = orders.filter((o) => o.status === "PENDING").length
   const readyCount = orders.filter((o) => o.status === "READY").length
+  const mapSeedOrders = mapOrders ?? orders
 
   const pollForOrderUpdates = useEffectEvent(() => {
     void onOrdersRefetch()
@@ -255,7 +259,7 @@ export function OperationsDashboard({
                   poolId={poolId}
                   mapRefreshKey={mapRefreshKey}
                   seedBusinesses={businesses}
-                  seedOrders={orders}
+                  seedOrders={mapSeedOrders}
                   compact
                   fillHeight
                   className="h-[72vh] min-h-[26rem]"
@@ -273,7 +277,7 @@ export function OperationsDashboard({
           poolId={poolId}
           mapRefreshKey={mapRefreshKey}
           seedBusinesses={businesses}
-          seedOrders={orders}
+          seedOrders={mapSeedOrders}
           fillHeight
           className="h-full"
         />

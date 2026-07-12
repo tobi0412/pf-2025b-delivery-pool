@@ -1,11 +1,11 @@
 "use client"
 
-import { useEffect, useReducer, useRef } from "react"
+import { useEffect, useMemo, useReducer, useRef, useState } from "react"
 import { Map as MapComponent, type MapLocation, type Route } from "@/components/Map"
 import { apiFetch } from "@/lib/api-client"
 import { latLonTupleFromStored } from "@/lib/lat-lon"
 import { persistResolvedMapPositionIfNeeded } from "@/lib/persist-geocoded-coords"
-import { fetchPoolMapContext, type PoolMapContext } from "@/lib/pool-map-context"
+import { fetchPoolMapContext, type PoolMapContext, type PoolMapRiderRoute } from "@/lib/pool-map-context"
 import { isOrderVisibleOnMap } from "@/lib/order-map-visibility"
 import { resolveMapPositionWithOptionalGeocode } from "@/lib/resolve-map-position"
 import { cn } from "@/lib/utils"
@@ -133,7 +133,10 @@ async function getRoute(
   }
 }
 
-function overlayFromContext(ctx: PoolMapContext | null): MapLocation[] {
+function overlayFromContext(
+  ctx: PoolMapContext | null,
+  options?: { omitAssignedStops?: boolean },
+): MapLocation[] {
   if (!ctx) return []
   const overlay: MapLocation[] = []
   let seq = 0
@@ -150,6 +153,12 @@ function overlayFromContext(ctx: PoolMapContext | null): MapLocation[] {
   }
   for (const pin of ctx.stop_pins) {
     if (pin.is_own) continue
+    if (
+      options?.omitAssignedStops &&
+      (pin.status === "ASSIGNED" || pin.status === "IN_TRAVEL")
+    ) {
+      continue
+    }
     overlay.push({
       id: -(++seq),
       name: `Parada ${pin.label}`,
@@ -213,51 +222,22 @@ function mapRidersOnShift(riders: Rider[], effectivePoolId: number | null): MapL
     }))
 }
 
-/** Rutas + pins de parada alineados con el mapa del rider (mobile). */
+/** Rutas + pins: prioriza rider_routes del pool (todos los locales), fallback a seeds. */
 function buildRiderRouteOverlay(
   businessLocations: MapLocation[],
   orderLocations: MapLocation[],
   riderLocations: MapLocation[],
+  poolRiderRoutes?: PoolMapRiderRoute[] | null,
 ): { routes: Route[]; stopPins: MapLocation[]; coveredOrderIds: Set<number>; coveredBusinessIds: Set<number> } {
-  const ordersByRider = new Map<number, MapLocation[]>()
-  for (const order of orderLocations) {
-    if (order.assignedRiderId && (order.status === "ASSIGNED" || order.status === "IN_TRAVEL")) {
-      const list = ordersByRider.get(order.assignedRiderId) ?? []
-      list.push(order)
-      ordersByRider.set(order.assignedRiderId, list)
-    }
-  }
-
-  const businessById = new Map(businessLocations.map((b) => [b.id, b]))
   const routes: Route[] = []
   const stopPins: MapLocation[] = []
   const coveredOrderIds = new Set<number>()
   const coveredBusinessIds = new Set<number>()
 
-  for (const [riderId, orders] of ordersByRider.entries()) {
-    const rider = riderLocations.find((r) => r.id === riderId)
-    if (!rider) continue
-
-    const inputs: RiderRouteOrderInput[] = []
-    for (const order of orders) {
-      if (order.status !== "ASSIGNED" && order.status !== "IN_TRAVEL") continue
-      const businessId = order.businessId
-      if (businessId == null) continue
-      const business = businessById.get(businessId)
-      if (!business) continue
-      inputs.push({
-        id: order.id,
-        status: order.status,
-        businessId,
-        businessPosition: business.position,
-        destinationPosition: order.position,
-      })
-    }
-
-    const paint = buildRiderRoutePaint(riderId, rider.position, inputs)
-    for (const seg of paint.routes) {
-      routes.push(seg)
-    }
+  const paintOne = (riderId: number, riderPosition: [number, number], inputs: RiderRouteOrderInput[]) => {
+    if (inputs.length === 0) return
+    const paint = buildRiderRoutePaint(riderId, riderPosition, inputs)
+    for (const seg of paint.routes) routes.push(seg)
     for (const pin of paint.stopPins) {
       const orderLabel = pin.orderIds.map((id) => `#${id}`).join(", ")
       stopPins.push({
@@ -277,6 +257,56 @@ function buildRiderRouteOverlay(
     }
     for (const id of paint.coveredOrderIds) coveredOrderIds.add(id)
     for (const id of paint.coveredBusinessIds) coveredBusinessIds.add(id)
+  }
+
+  if (poolRiderRoutes && poolRiderRoutes.length > 0) {
+    for (const route of poolRiderRoutes) {
+      const inputs: RiderRouteOrderInput[] = []
+      for (const o of route.orders) {
+        if (o.status !== "ASSIGNED" && o.status !== "IN_TRAVEL") continue
+        inputs.push({
+          id: o.order_id,
+          status: o.status === "IN_TRAVEL" ? "IN_TRAVEL" : "ASSIGNED",
+          businessId: o.business_id,
+          businessPosition: [o.business_latitude, o.business_longitude],
+          destinationPosition: [o.destination_latitude, o.destination_longitude],
+        })
+      }
+      paintOne(route.rider_id, [route.latitude, route.longitude], inputs)
+    }
+    return { routes, stopPins, coveredOrderIds, coveredBusinessIds }
+  }
+
+  const ordersByRider = new Map<number, MapLocation[]>()
+  for (const order of orderLocations) {
+    if (order.assignedRiderId && (order.status === "ASSIGNED" || order.status === "IN_TRAVEL")) {
+      const list = ordersByRider.get(order.assignedRiderId) ?? []
+      list.push(order)
+      ordersByRider.set(order.assignedRiderId, list)
+    }
+  }
+
+  const businessById = new Map(businessLocations.map((b) => [b.id, b]))
+  for (const [riderId, orders] of ordersByRider.entries()) {
+    const rider = riderLocations.find((r) => r.id === riderId)
+    if (!rider) continue
+
+    const inputs: RiderRouteOrderInput[] = []
+    for (const order of orders) {
+      if (order.status !== "ASSIGNED" && order.status !== "IN_TRAVEL") continue
+      const businessId = order.businessId
+      if (businessId == null) continue
+      const business = businessById.get(businessId)
+      if (!business) continue
+      inputs.push({
+        id: order.id,
+        status: order.status,
+        businessId,
+        businessPosition: business.position,
+        destinationPosition: order.position,
+      })
+    }
+    paintOne(riderId, rider.position, inputs)
   }
 
   return { routes, stopPins, coveredOrderIds, coveredBusinessIds }
@@ -316,6 +346,7 @@ export function MapView({
   const { refreshing, hasLoadedOnce, error } = loadState
   const hasLoadedOnceRef = useRef(hasLoadedOnce)
   hasLoadedOnceRef.current = hasLoadedOnce
+  const [showRefreshChip, setShowRefreshChip] = useState(false)
   const {
     businessLocations,
     orderLocations,
@@ -325,6 +356,33 @@ export function MapView({
     mapCenter,
     mapZoom,
   } = mapData
+
+  const seedFingerprint = useMemo(() => {
+    const orders = (seedOrders ?? [])
+      .map(
+        (o) =>
+          `${o.id}:${o.status}:${o.rider?.id ?? ""}:${o.destination_latitude ?? ""}:${o.destination_longitude ?? ""}`,
+      )
+      .join("|")
+    const businesses = (seedBusinesses ?? [])
+      .map((b) => `${b.id}:${b.latitude ?? ""}:${b.longitude ?? ""}:${b.pool_id ?? ""}`)
+      .join("|")
+    return `${businesses}#${orders}`
+  }, [seedOrders, seedBusinesses])
+
+  const seedBusinessesRef = useRef(seedBusinesses)
+  const seedOrdersRef = useRef(seedOrders)
+  seedBusinessesRef.current = seedBusinesses
+  seedOrdersRef.current = seedOrders
+
+  useEffect(() => {
+    if (!refreshing) {
+      setShowRefreshChip(false)
+      return
+    }
+    const timer = window.setTimeout(() => setShowRefreshChip(true), 900)
+    return () => window.clearTimeout(timer)
+  }, [refreshing])
 
   useEffect(() => {
     if (!GEOAPIFY_API_KEY) {
@@ -338,6 +396,7 @@ export function MapView({
 
     let cancelled = false
     const isCancelled = () => cancelled
+    const keepMap = hasLoadedOnceRef.current
 
     const paintPins = (
       next: {
@@ -389,9 +448,11 @@ export function MapView({
 
         let businessesData: Business[]
         let ordersData: Order[]
-        if (seedBusinesses && seedOrders) {
-          businessesData = seedBusinesses
-          ordersData = seedOrders.filter((order) => isOrderVisibleOnMap(order.status))
+        const seededBusinesses = seedBusinessesRef.current
+        const seededOrders = seedOrdersRef.current
+        if (seededBusinesses && seededOrders) {
+          businessesData = seededBusinesses
+          ordersData = seededOrders.filter((order) => isOrderVisibleOnMap(order.status))
         } else {
           const [businessesRes, ordersRes] = await Promise.all([
             apiFetch("/api/businesses", {}, { baseUrl: apiBaseUrl }),
@@ -437,18 +498,20 @@ export function MapView({
           else ordersNeedingGeocode.push(order)
         }
 
-        // 1) Pins rápidos sin esperar riders (coords ya en BD).
-        paintPins(
-          {
-            businessLocations: businessStored,
-            orderLocations: orderStored,
-            poolOverlayLocations: [],
-            riderLocations: [],
-          },
-          { clearRoutes: true, recenter: true },
-        )
-        if (businessStored.length + orderStored.length > 0) {
-          dispatchLoad({ type: "refresh_success" })
+        // Primera carga: pins rápidos. Updates: no vaciar rutas (evita parpadeo).
+        if (!keepMap) {
+          paintPins(
+            {
+              businessLocations: businessStored,
+              orderLocations: orderStored,
+              poolOverlayLocations: [],
+              riderLocations: [],
+            },
+            { clearRoutes: true, recenter: true },
+          )
+          if (businessStored.length + orderStored.length > 0) {
+            dispatchLoad({ type: "refresh_success" })
+          }
         }
 
         const [ridersData, overlayCtx, businessGeocoded, orderGeocoded] = await Promise.all([
@@ -484,7 +547,21 @@ export function MapView({
         if (cancelled) return
 
         const riderLocationsNext = mapRidersOnShift(ridersData, effectivePoolId)
-        const overlay = overlayFromContext(overlayCtx)
+        // Completar motos desde map-context (recorrido completo del pool).
+        for (const route of overlayCtx?.rider_routes ?? []) {
+          if (riderLocationsNext.some((r) => r.id === route.rider_id)) continue
+          riderLocationsNext.push({
+            id: route.rider_id,
+            name: `Repartidor #${route.rider_id}`,
+            address: "",
+            position: [route.latitude, route.longitude],
+            type: "rider",
+            on_shift: true,
+          })
+        }
+        const overlay = overlayFromContext(overlayCtx, {
+          omitAssignedStops: (overlayCtx?.rider_routes?.length ?? 0) > 0,
+        })
         const businessLocationsNext = [
           ...businessStored,
           ...businessGeocoded.filter((loc): loc is MapLocation => loc !== null),
@@ -498,6 +575,7 @@ export function MapView({
           businessLocationsNext,
           orderLocationsNext,
           riderLocationsNext,
+          overlayCtx?.rider_routes,
         )
 
         // Misma idea que mobile: paradas del plan (numeradas) + moto; no duplicar
@@ -509,23 +587,21 @@ export function MapView({
           (o) => !riderPaint.coveredOrderIds.has(o.id),
         )
         const poolOverlayNext = [...overlay, ...riderPaint.stopPins]
+        const stubs = riderPaint.routes
+        if (cancelled) return
 
-        // 2) Pins completos (riders + geocode + overlay + paradas del recorrido).
-        paintPins(
-          {
+        // Swap atómico: pins + ruta (sin borrar la ruta vieja antes).
+        dispatchMapData({
+          type: "set_data",
+          payload: {
             businessLocations: businessesForMap,
             orderLocations: ordersForMap,
             poolOverlayLocations: poolOverlayNext,
             riderLocations: riderLocationsNext,
+            routes: stubs,
           },
-          { clearRoutes: true, recenter: true },
-        )
+        })
         dispatchLoad({ type: "refresh_success" })
-
-        // 3) Rutas rectas al toque (orden = mobile), luego polilíneas Geoapify.
-        const stubs = riderPaint.routes
-        if (cancelled) return
-        dispatchMapData({ type: "set_routes", routes: stubs })
 
         await enrichRoutesWithGeoapify(
           stubs,
@@ -551,7 +627,7 @@ export function MapView({
     return () => {
       cancelled = true
     }
-  }, [apiBaseUrl, refreshKey, poolId, selectedBusinessId, seedBusinesses, seedOrders])
+  }, [apiBaseUrl, refreshKey, poolId, selectedBusinessId, seedFingerprint])
 
   const stateHeightClass = fillContainer ? "h-full min-h-[12rem]" : "h-[600px]"
 
@@ -607,9 +683,9 @@ export function MapView({
     )
 
   const statusChip =
-    refreshing || error ? (
+    (showRefreshChip && refreshing) || error ? (
       <div className="pointer-events-none absolute right-3 top-3 z-[1000]">
-        {refreshing ? (
+        {showRefreshChip && refreshing ? (
           <div className="flex items-center gap-2 rounded-md border border-border/60 bg-background/90 px-2.5 py-1.5 text-xs text-muted-foreground shadow-sm backdrop-blur-sm">
             <span className="h-3 w-3 animate-spin rounded-full border-2 border-primary border-t-transparent" />
             Actualizando…

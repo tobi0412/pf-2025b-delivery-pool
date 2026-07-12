@@ -34,6 +34,7 @@ type DeliveryPoolPanelViewProps = {
   selectedBusinessId: number
   selectedPoolId: number | null
   activeOrdersFiltered: ActiveOrder[]
+  activeOrders: ActiveOrder[]
   loading: boolean
   error: string | null
   mapRefreshKey: number
@@ -68,6 +69,7 @@ export function DeliveryPoolPanelView({
   selectedBusinessId,
   selectedPoolId,
   activeOrdersFiltered,
+  activeOrders,
   loading,
   error,
   mapRefreshKey,
@@ -191,6 +193,7 @@ export function DeliveryPoolPanelView({
           <div className="lg:min-h-0 lg:flex-1">
             <OperationsDashboard
               orders={activeOrdersFiltered}
+              mapOrders={activeOrders}
               businesses={businesses}
               selectedBusinessId={selectedBusinessId}
               hasMultipleBusinesses={businesses.length > 1}

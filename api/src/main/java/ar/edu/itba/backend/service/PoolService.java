@@ -7,6 +7,8 @@ import ar.edu.itba.backend.dto.PoolInvitationDTO;
 import ar.edu.itba.backend.dto.PoolJoinDTO;
 import ar.edu.itba.backend.dto.PoolMapContextDTO;
 import ar.edu.itba.backend.dto.PoolMapLocalePinDTO;
+import ar.edu.itba.backend.dto.PoolMapRiderOrderDTO;
+import ar.edu.itba.backend.dto.PoolMapRiderRouteDTO;
 import ar.edu.itba.backend.dto.PoolMapStopPinDTO;
 import ar.edu.itba.backend.dto.PoolPayoutBusinessLineDTO;
 import ar.edu.itba.backend.dto.PoolRosterBusinessDTO;
@@ -46,8 +48,10 @@ import org.springframework.web.server.ResponseStatusException;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -271,6 +275,7 @@ public class PoolService {
 
         List<PoolMapStopPinDTO> stopPins = new ArrayList<>();
         int stopSeq = 1;
+        Map<Long, List<Order>> ordersByRider = new HashMap<>();
         for (Order o : orderJpaDao.findActiveByPoolId(poolId, 200)) {
             Business b = o.getBusiness();
             if (b == null) {
@@ -306,9 +311,58 @@ public class PoolService {
                     )
                 );
             }
+
+            if ((st == OrderStatus.ASSIGNED || st == OrderStatus.IN_TRAVEL)
+                && o.getRider() != null
+                && b.getLatitude() != null
+                && b.getLongitude() != null
+                && o.getDestinationLatitude() != null
+                && o.getDestinationLongitude() != null) {
+                ordersByRider
+                    .computeIfAbsent(o.getRider().getId(), k -> new ArrayList<>())
+                    .add(o);
+            }
         }
 
-        return new PoolMapContextDTO(poolId, localePins, stopPins);
+        List<PoolMapRiderRouteDTO> riderRoutes = new ArrayList<>();
+        for (Map.Entry<Long, List<Order>> entry : ordersByRider.entrySet()) {
+            Rider rider = entry.getValue().getFirst().getRider();
+            if (rider == null || rider.getLatitude() == null || rider.getLongitude() == null) {
+                continue;
+            }
+            List<PoolMapRiderOrderDTO> routeOrders = new ArrayList<>();
+            for (Order o : entry.getValue()) {
+                Business b = o.getBusiness();
+                if (b == null) {
+                    continue;
+                }
+                routeOrders.add(
+                    new PoolMapRiderOrderDTO(
+                        o.getId(),
+                        o.getStatus().name(),
+                        b.getId(),
+                        b.getLatitude(),
+                        b.getLongitude(),
+                        o.getDestinationLatitude(),
+                        o.getDestinationLongitude(),
+                        viewerBusinessIds.contains(b.getId())
+                    )
+                );
+            }
+            if (routeOrders.isEmpty()) {
+                continue;
+            }
+            riderRoutes.add(
+                new PoolMapRiderRouteDTO(
+                    rider.getId(),
+                    rider.getLatitude(),
+                    rider.getLongitude(),
+                    routeOrders
+                )
+            );
+        }
+
+        return new PoolMapContextDTO(poolId, localePins, stopPins, riderRoutes);
     }
 
     private static String riderDisplayName(Rider r) {
