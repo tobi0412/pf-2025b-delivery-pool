@@ -269,7 +269,7 @@ export function Map({ apiKey, center = [-34.6037, -58.3816], zoom = 13, location
                 location.stopKind,
               )
             : undefined
-          const uniqueKey = `${location.type || "unknown"}-${location.stopLabel ?? location.id}`
+          const uniqueKey = `${location.type ?? "pin"}-${location.id}`
           const isPoolPin = location.type === "poolLocale" || location.type === "poolStop"
           const isOwnOrder =
             location.type === "order" && selectedBusinessId && location.businessId === selectedBusinessId

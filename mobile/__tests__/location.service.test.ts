@@ -6,15 +6,26 @@ describe('location.service', () => {
     jest.clearAllMocks();
   });
 
-  it('getCurrentLocation retorna coordenadas con permiso', async () => {
+  it('getCurrentLocation pide Highest y descarta lecturas viejas', async () => {
     (Location.requestForegroundPermissionsAsync as jest.Mock).mockResolvedValue({ status: 'granted' });
-    (Location.getCurrentPositionAsync as jest.Mock).mockResolvedValue({
-      coords: { latitude: -34.6, longitude: -58.38 },
-    });
+    (Location.getCurrentPositionAsync as jest.Mock)
+      .mockResolvedValueOnce({
+        coords: { latitude: 37.78, longitude: -122.4 },
+        timestamp: Date.now() - 60_000,
+      })
+      .mockResolvedValueOnce({
+        coords: { latitude: -34.6, longitude: -58.38 },
+        timestamp: Date.now(),
+      });
+
     await expect(locationService.getCurrentLocation()).resolves.toEqual({
       latitude: -34.6,
       longitude: -58.38,
     });
+    expect(Location.getCurrentPositionAsync).toHaveBeenCalledWith({
+      accuracy: Location.Accuracy.Highest,
+    });
+    expect(Location.getCurrentPositionAsync).toHaveBeenCalledTimes(2);
   });
 
   it('getCurrentLocation retorna null sin permiso', async () => {
@@ -22,10 +33,12 @@ describe('location.service', () => {
     await expect(locationService.getCurrentLocation()).resolves.toBeNull();
   });
 
-  it('watchPosition emite updates y permite remove', async () => {
+  it('watchPosition usa distanceInterval 0 para no filtrar saltos del simulator', async () => {
     const remove = jest.fn();
     (Location.requestForegroundPermissionsAsync as jest.Mock).mockResolvedValue({ status: 'granted' });
-    (Location.watchPositionAsync as jest.Mock).mockImplementation(async (_opts, cb) => {
+    (Location.watchPositionAsync as jest.Mock).mockImplementation(async (opts, cb) => {
+      expect(opts.distanceInterval).toBe(0);
+      expect(opts.accuracy).toBe(Location.Accuracy.Highest);
       cb({
         coords: {
           latitude: -34.61,

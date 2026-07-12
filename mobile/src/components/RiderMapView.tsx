@@ -10,7 +10,9 @@ import {
   buildRiderRoutePlan,
   resolveActiveOrderCoordinates,
   riderRoutePlanSignature,
+  type ResolvedOrderCoords,
   type RiderRoutePlan,
+  type RouteStop,
 } from '../utils/rider-route-plan';
 import {
   buildNavGuidance,
@@ -33,6 +35,8 @@ const NAV_CAMERA_PITCH = 58;
 const NAV_CAMERA_ALTITUDE = 420;
 const NAV_CAMERA_DURATION_MS = 380;
 const NAV_CAMERA_THROTTLE_MS = 700;
+/** Espera tras salto de GPS (botonera) antes de recalcular rutas sin remontar el mapa. */
+const LOCATION_ROUTE_DEBOUNCE_MS = 700;
 
 export type RiderMapNavMode = 'overview' | 'navigating';
 
@@ -76,6 +80,43 @@ function straightSegment(a: Coordinates, b: Coordinates): RouteCoordinate[] {
     { latitude: a.latitude, longitude: a.longitude },
     { latitude: b.latitude, longitude: b.longitude },
   ];
+}
+
+async function computeRouteSegments(
+  orderedStops: RouteStop[],
+  start: Coordinates | null,
+): Promise<RouteCoordinate[][]> {
+  const segments: RouteCoordinate[][] = [];
+  let from: Coordinates | null = start;
+
+  for (const stop of orderedStops) {
+    const to = stop.coordinates;
+    if (from) {
+      try {
+        const route = await routeService.calculateRoute(from, to);
+        segments.push(
+          route.coordinates.length >= 2 ? route.coordinates : straightSegment(from, to),
+        );
+      } catch {
+        segments.push(straightSegment(from, to));
+      }
+    }
+    from = to;
+  }
+
+  return segments;
+}
+
+async function computeFirstRouteSegment(
+  from: Coordinates,
+  to: Coordinates,
+): Promise<RouteCoordinate[]> {
+  try {
+    const route = await routeService.calculateRoute(from, to);
+    return route.coordinates.length >= 2 ? route.coordinates : straightSegment(from, to);
+  } catch {
+    return straightSegment(from, to);
+  }
 }
 
 function publishNavInstruction(
@@ -206,15 +247,9 @@ function RiderMapOverlays({
   );
 }
 
-function routeLoadKey(
-  pedidos: PedidoResponse[],
-  location: RiderPosition | null,
-): string {
-  const orders = pedidos.map((p) => `${p.id}:${p.status}`).join(',');
-  const loc = location
-    ? `${location.latitude.toFixed(5)},${location.longitude.toFixed(5)}`
-    : 'none';
-  return `${orders}@${loc}`;
+/** Solo pedidos: recalcular rutas al cambiar órdenes, no en cada tick de GPS (evita crash AIRMap en simulador). */
+function routeLoadKey(pedidos: PedidoResponse[]): string {
+  return pedidos.map((p) => `${p.id}:${p.status}`).join(',');
 }
 
 type NavLegState = {
@@ -259,20 +294,32 @@ function useRiderMapViewContent({
   onPlanReadyRef.current = onPlanReady;
   onNavInstructionRef.current = onNavInstruction;
   const lastPlanSigRef = useRef<string | null>(null);
+  const resolvedRef = useRef<Map<number, ResolvedOrderCoords>>(new Map());
+  const stopsOrderRef = useRef('');
+  const locationRef = useRef(repartidorLocation);
+  locationRef.current = repartidorLocation;
   const [loading, setLoading] = useState(true);
   const [plan, setPlan] = useState<RiderRoutePlan | null>(null);
   const [polylines, setPolylines] = useState<RouteCoordinate[][]>([]);
+  const [mapSurfaceKey, setMapSurfaceKey] = useState(() => routeLoadKey(pedidosActivos));
+  const [showMapChildren, setShowMapChildren] = useState(true);
   const [navState, dispatchNavLeg] = useReducer(navLegReducer, {
     navLeg: null,
     navLoading: false,
   });
   const { navLeg, navLoading } = navState;
-  const [tracksMarkerViews, setTracksMarkerViews] = useState(true);
 
-  const loadKey = useMemo(
-    () => routeLoadKey(pedidosActivos, repartidorLocation),
-    [pedidosActivos, repartidorLocation],
-  );
+  const loadKey = useMemo(() => routeLoadKey(pedidosActivos), [pedidosActivos]);
+
+  // Al cambiar pedidos (recogí/entregado), desmontar hijos del mapa antes de remontar (crash AIRMap en simulador).
+  useEffect(() => {
+    setShowMapChildren(false);
+    const t = setTimeout(() => {
+      setMapSurfaceKey(loadKey);
+      setShowMapChildren(true);
+    }, 150);
+    return () => clearTimeout(t);
+  }, [loadKey]);
 
   const siguiente = plan?.siguienteParada ?? null;
   const siguienteLat = siguiente?.coordinates.latitude ?? null;
@@ -283,10 +330,10 @@ function useRiderMapViewContent({
   const riderSpeed = repartidorLocation?.speed ?? null;
   const planStopKey = plan?.siguienteParada?.key ?? null;
 
-  useEffect(() => {
-    const t = setTimeout(() => setTracksMarkerViews(false), 2500);
-    return () => clearTimeout(t);
-  }, [pedidosActivos, repartidorLocation, planStopKey, navMode]);
+  const locationTickKey = useMemo(() => {
+    if (!repartidorLocation) return '';
+    return `${repartidorLocation.latitude.toFixed(4)},${repartidorLocation.longitude.toFixed(4)}`;
+  }, [repartidorLocation]);
 
   useEffect(() => {
     let cancelled = false;
@@ -296,8 +343,11 @@ function useRiderMapViewContent({
       try {
         const resolved = await resolveActiveOrderCoordinates(pedidosActivos);
         if (cancelled) return;
-        const built = buildRiderRoutePlan(pedidosActivos, resolved, repartidorLocation);
+        resolvedRef.current = resolved;
+        const loc = locationRef.current;
+        const built = buildRiderRoutePlan(pedidosActivos, resolved, loc);
         const sig = riderRoutePlanSignature(built);
+        stopsOrderRef.current = built.orderedStops.map((s) => s.key).join(',');
         // Siempre actualizar el plan: la firma solo evita notificar al padre en loop.
         setPlan(built);
         if (lastPlanSigRef.current !== sig) {
@@ -305,25 +355,7 @@ function useRiderMapViewContent({
           onPlanReadyRef.current?.(built);
         }
 
-        const segments: RouteCoordinate[][] = [];
-        let from: Coordinates | null = repartidorLocation;
-
-        for (const stop of built.orderedStops) {
-          const to = stop.coordinates;
-          if (from) {
-            try {
-              const route = await routeService.calculateRoute(from, to);
-              if (route.coordinates.length >= 2) {
-                segments.push(route.coordinates);
-              } else {
-                segments.push(straightSegment(from, to));
-              }
-            } catch {
-              segments.push(straightSegment(from, to));
-            }
-          }
-          from = to;
-        }
+        const segments = await computeRouteSegments(built.orderedStops, loc);
 
         if (!cancelled) setPolylines(segments);
       } finally {
@@ -331,11 +363,56 @@ function useRiderMapViewContent({
       }
     };
 
-    void load();
+    const debounce = setTimeout(() => {
+      void load();
+    }, 200);
     return () => {
       cancelled = true;
+      clearTimeout(debounce);
     };
-  }, [loadKey, pedidosActivos, repartidorLocation]);
+  }, [loadKey, pedidosActivos]);
+
+  // GPS / botonera: recalcular rutas con debounce sin remontar marcadores (estable en simulador).
+  useEffect(() => {
+    if (navMode !== 'overview' || loading || !locationTickKey) return;
+    if (resolvedRef.current.size === 0 || !repartidorLocation) return;
+
+    let cancelled = false;
+    const debounce = setTimeout(() => {
+      void (async () => {
+        const loc = repartidorLocation;
+        const built = buildRiderRoutePlan(pedidosActivos, resolvedRef.current, loc);
+        const stopsSig = built.orderedStops.map((s) => s.key).join(',');
+        const planSig = riderRoutePlanSignature(built);
+        const orderChanged = stopsOrderRef.current !== stopsSig;
+
+        if (cancelled) return;
+        setPlan(built);
+        if (lastPlanSigRef.current !== planSig) {
+          lastPlanSigRef.current = planSig;
+          onPlanReadyRef.current?.(built);
+        }
+
+        if (orderChanged || built.orderedStops.length === 0) {
+          stopsOrderRef.current = stopsSig;
+          const segments = await computeRouteSegments(built.orderedStops, loc);
+          if (!cancelled) setPolylines(segments);
+          return;
+        }
+
+        const firstStop = built.orderedStops[0];
+        if (!firstStop) return;
+        const seg0 = await computeFirstRouteSegment(loc, firstStop.coordinates);
+        if (cancelled) return;
+        setPolylines((prev) => (prev.length === 0 ? [seg0] : [seg0, ...prev.slice(1)]));
+      })();
+    }, LOCATION_ROUTE_DEBOUNCE_MS);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(debounce);
+    };
+  }, [locationTickKey, navMode, loading, pedidosActivos, repartidorLocation]);
 
   useEffect(() => {
     if (navMode !== 'navigating' || !siguiente || !repartidorLocation) {
@@ -480,10 +557,8 @@ function useRiderMapViewContent({
   ]);
 
   const handleMapReady = useCallback(() => {
-    setTracksMarkerViews(true);
     if (navMode === 'navigating') applyNavCamera();
     else applyOverviewRegion();
-    setTimeout(() => setTracksMarkerViews(false), 2500);
   }, [navMode, applyNavCamera, applyOverviewRegion]);
 
   const navGuidance = useMemo(() => {
@@ -512,6 +587,7 @@ function useRiderMapViewContent({
   return (
     <View style={styles.container}>
       <MapView
+        key={mapSurfaceKey}
         ref={mapRef}
         provider={PROVIDER_DEFAULT}
         style={styles.map}
@@ -523,19 +599,21 @@ function useRiderMapViewContent({
         rotateEnabled={navMode !== 'navigating'}
         pitchEnabled={navMode === 'navigating'}
       >
-        <RiderMapMarkers
-          navMode={navMode}
-          repartidorLocation={repartidorLocation}
-          pickupGroups={pickupGroups}
-          deliveryStops={deliveryStops}
-          nextStopKey={plan?.siguienteParada?.key ?? null}
-          nextPickupBusinessId={
-            plan?.siguienteParada?.kind === 'pickup' ? plan.siguienteParada.businessId : null
-          }
-          tracksMarkerViews={tracksMarkerViews}
-          validPolylines={validPolylines}
-          navPolyline={navPolyline}
-        />
+        {showMapChildren && !loading && plan ? (
+          <RiderMapMarkers
+            navMode={navMode}
+            repartidorLocation={repartidorLocation}
+            pickupGroups={pickupGroups}
+            deliveryStops={deliveryStops}
+            nextStopKey={plan.siguienteParada?.key ?? null}
+            nextPickupBusinessId={
+              plan.siguienteParada?.kind === 'pickup' ? plan.siguienteParada.businessId : null
+            }
+            tracksMarkerViews={false}
+            validPolylines={validPolylines}
+            navPolyline={navPolyline}
+          />
+        ) : null}
       </MapView>
       <RiderMapOverlays
         loading={loading}

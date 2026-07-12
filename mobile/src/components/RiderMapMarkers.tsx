@@ -75,6 +75,7 @@ export default function RiderMapMarkers({
     <>
       {repartidorLocation && overviewMode ? (
         <Marker
+          identifier="rider"
           coordinate={repartidorLocation}
           title="Tu ubicación"
           anchor={{ x: 0.5, y: 0.5 }}
@@ -89,6 +90,7 @@ export default function RiderMapMarkers({
         ? [...pickupGroups.entries()].map(([businessId, g]) => (
             <Marker
               key={`business-${businessId}`}
+              identifier={`business-${businessId}`}
               coordinate={g.coords}
               title={g.name}
               anchor={{ x: 0.5, y: 0.5 }}
@@ -108,6 +110,7 @@ export default function RiderMapMarkers({
       {renderDeliveryStops.map((stop) => (
         <Marker
           key={stop.key}
+          identifier={stop.key}
           coordinate={stop.coordinates}
           title={`Pedido #${stop.orderIds[0]}`}
           anchor={{ x: 0.5, y: 0.5 }}
@@ -125,7 +128,7 @@ export default function RiderMapMarkers({
       {overviewMode
         ? validPolylines.map((coords, i) => (
             <Polyline
-              key={`seg-${i}-${coords.length}`}
+              key={`seg-${i}`}
               coordinates={coords}
               strokeColor={i === 0 ? '#4f46e5' : '#10b981'}
               strokeWidth={5}
