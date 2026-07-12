@@ -10,8 +10,7 @@ import { isOrderVisibleOnMap } from "@/lib/order-map-visibility"
 import { resolveMapPositionWithOptionalGeocode } from "@/lib/resolve-map-position"
 import { cn } from "@/lib/utils"
 import {
-  buildOptimizedRiderStops,
-  stopsToRouteSegments,
+  buildRiderRoutePaint,
   type RiderRouteOrderInput,
 } from "@/lib/rider-route-plan"
 import {
@@ -88,28 +87,6 @@ interface MapViewProps {
   /** Si vienen del panel, evita otro GET /api/businesses + /api/orders (contención del pool). */
   seedBusinesses?: Business[]
   seedOrders?: Order[]
-}
-
-const getRiderColor = (riderId: number): string => {
-  const colors = [
-    "#3b82f6",
-    "#ef4444",
-    "#10b981",
-    "#f59e0b",
-    "#8b5cf6",
-    "#ec4899",
-    "#06b6d4",
-    "#84cc16",
-    "#f97316",
-    "#6366f1",
-    "#14b8a6",
-    "#a855f7",
-    "#eab308",
-    "#22c55e",
-    "#f43f5e",
-    "#0ea5e9",
-  ]
-  return colors[riderId % colors.length]
 }
 
 function averageCenter(locations: MapLocation[]): [number, number] | undefined {
@@ -236,12 +213,12 @@ function mapRidersOnShift(riders: Rider[], effectivePoolId: number | null): MapL
     }))
 }
 
-/** Rutas rectas inmediatas; el orden de destinos usa haversine (sin API). */
-function buildRouteStubs(
+/** Rutas + pins de parada alineados con el mapa del rider (mobile). */
+function buildRiderRouteOverlay(
   businessLocations: MapLocation[],
   orderLocations: MapLocation[],
   riderLocations: MapLocation[],
-): Route[] {
+): { routes: Route[]; stopPins: MapLocation[]; coveredOrderIds: Set<number>; coveredBusinessIds: Set<number> } {
   const ordersByRider = new Map<number, MapLocation[]>()
   for (const order of orderLocations) {
     if (order.assignedRiderId && (order.status === "ASSIGNED" || order.status === "IN_TRAVEL")) {
@@ -252,12 +229,14 @@ function buildRouteStubs(
   }
 
   const businessById = new Map(businessLocations.map((b) => [b.id, b]))
-  const stubs: Route[] = []
+  const routes: Route[] = []
+  const stopPins: MapLocation[] = []
+  const coveredOrderIds = new Set<number>()
+  const coveredBusinessIds = new Set<number>()
 
   for (const [riderId, orders] of ordersByRider.entries()) {
     const rider = riderLocations.find((r) => r.id === riderId)
     if (!rider) continue
-    const riderColor = getRiderColor(riderId)
 
     const inputs: RiderRouteOrderInput[] = []
     for (const order of orders) {
@@ -275,13 +254,32 @@ function buildRouteStubs(
       })
     }
 
-    const stops = buildOptimizedRiderStops(rider.position, inputs)
-    for (const seg of stopsToRouteSegments(rider.position, stops, riderColor)) {
-      stubs.push(seg)
+    const paint = buildRiderRoutePaint(riderId, rider.position, inputs)
+    for (const seg of paint.routes) {
+      routes.push(seg)
     }
+    for (const pin of paint.stopPins) {
+      const orderLabel = pin.orderIds.map((id) => `#${id}`).join(", ")
+      stopPins.push({
+        id: pin.id,
+        name:
+          pin.kind === "pickup"
+            ? `${pin.sequence}. Retiro ${orderLabel}`
+            : `${pin.sequence}. Entrega ${orderLabel}`,
+        address: pin.kind === "pickup" ? "Local" : "Destino",
+        position: pin.position,
+        type: "poolStop",
+        stopLabel: String(pin.sequence),
+        stopKind: pin.kind,
+        businessId: pin.businessId,
+        assignedRiderId: pin.riderId,
+      })
+    }
+    for (const id of paint.coveredOrderIds) coveredOrderIds.add(id)
+    for (const id of paint.coveredBusinessIds) coveredBusinessIds.add(id)
   }
 
-  return stubs
+  return { routes, stopPins, coveredOrderIds, coveredBusinessIds }
 }
 
 async function enrichRoutesWithGeoapify(
@@ -496,20 +494,36 @@ export function MapView({
           ...orderGeocoded.filter((loc): loc is MapLocation => loc !== null),
         ]
 
-        // 2) Pins completos (riders + geocode + overlay).
+        const riderPaint = buildRiderRouteOverlay(
+          businessLocationsNext,
+          orderLocationsNext,
+          riderLocationsNext,
+        )
+
+        // Misma idea que mobile: paradas del plan (numeradas) + moto; no duplicar
+        // destino/comercio ya cubiertos por esas paradas.
+        const businessesForMap = businessLocationsNext.filter(
+          (b) => !riderPaint.coveredBusinessIds.has(b.id),
+        )
+        const ordersForMap = orderLocationsNext.filter(
+          (o) => !riderPaint.coveredOrderIds.has(o.id),
+        )
+        const poolOverlayNext = [...overlay, ...riderPaint.stopPins]
+
+        // 2) Pins completos (riders + geocode + overlay + paradas del recorrido).
         paintPins(
           {
-            businessLocations: businessLocationsNext,
-            orderLocations: orderLocationsNext,
-            poolOverlayLocations: overlay,
+            businessLocations: businessesForMap,
+            orderLocations: ordersForMap,
+            poolOverlayLocations: poolOverlayNext,
             riderLocations: riderLocationsNext,
           },
           { clearRoutes: true, recenter: true },
         )
         dispatchLoad({ type: "refresh_success" })
 
-        // 3) Rutas rectas al toque, luego polilíneas de Geoapify una a una.
-        const stubs = buildRouteStubs(businessLocationsNext, orderLocationsNext, riderLocationsNext)
+        // 3) Rutas rectas al toque (orden = mobile), luego polilíneas Geoapify.
+        const stubs = riderPaint.routes
         if (cancelled) return
         dispatchMapData({ type: "set_routes", routes: stubs })
 
@@ -561,32 +575,36 @@ export function MapView({
     ...riderLocations,
   ]
 
-  const legend =
-    poolOverlayLocations.length > 0 || routes.length > 0 ? (
+  const legend = (
       <div className="flex shrink-0 flex-wrap gap-3 px-1 pt-2 text-xs text-muted-foreground">
-        {poolOverlayLocations.length > 0 ? (
-          <>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="inline-block h-3 w-3 rounded-full bg-slate-500 border border-white shadow" />
-              L* = otro local del pool
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="inline-block h-3 w-3 rounded-full bg-amber-600 border border-white shadow" />
-              P* retiro
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="inline-block h-3 w-3 rounded-full bg-violet-600 border border-white shadow" />
-              P* entrega
-            </span>
-          </>
-        ) : null}
-        {routes.length > 0 ? (
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block h-3 w-3 rounded-full bg-violet-600 border border-white shadow" />
+          Moto
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block h-3 w-3 rounded-full bg-amber-600 border border-white shadow" />
+          Retiro (nº de parada)
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block h-3 w-3 rounded-full bg-violet-600 border border-white shadow" />
+          Entrega (nº de parada)
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block h-2 w-4 rounded-sm bg-indigo-600" />
+          1ª pata del recorrido
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block h-2 w-4 rounded-sm bg-emerald-500" />
+          Siguientes patas
+        </span>
+        {poolOverlayLocations.some((p) => p.type === "poolLocale") ? (
           <span className="inline-flex items-center gap-1.5">
-            Línea de color = recorrido sugerido de la moto (paradas en orden)
+            <span className="inline-block h-3 w-3 rounded-full bg-slate-500 border border-white shadow" />
+            L* = otro local del pool
           </span>
         ) : null}
       </div>
-    ) : null
+    )
 
   const statusChip =
     refreshing || error ? (

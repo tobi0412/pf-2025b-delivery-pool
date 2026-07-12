@@ -185,8 +185,10 @@ export function buildOptimizedRiderStops(
 export function stopsToRouteSegments(
   riderPosition: LatLon | null,
   stops: RiderRouteStop[],
-  color: string,
 ): { from: LatLon; to: LatLon; color: string; weight: number; dashArray?: string }[] {
+  /** Misma paleta que mobile RiderMapMarkers: 1ª pata indigo, resto verde. */
+  const FIRST = "#4f46e5"
+  const REST = "#10b981"
   const segments: {
     from: LatLon
     to: LatLon
@@ -201,12 +203,63 @@ export function stopsToRouteSegments(
       segments.push({
         from: cursor,
         to: stop.position,
-        color,
+        color: i === 0 ? FIRST : REST,
         weight: i === 0 ? 5 : 4,
-        dashArray: stop.kind === "pickup" ? "8, 6" : undefined,
+        dashArray: undefined,
       })
     }
     cursor = stop.position
   }
   return segments
+}
+
+export type RiderRoutePaint = {
+  routes: {
+    from: LatLon
+    to: LatLon
+    color: string
+    weight: number
+    dashArray?: string
+  }[]
+  stopPins: {
+    id: number
+    sequence: number
+    kind: RiderRouteStopKind
+    position: LatLon
+    orderIds: number[]
+    businessId: number
+    riderId: number
+  }[]
+  /** Pedidos cubiertos por el plan (no duplicar pin de destino suelto). */
+  coveredOrderIds: Set<number>
+  /** Locales de retiro en el plan (no duplicar pin de comercio genérico). */
+  coveredBusinessIds: Set<number>
+}
+
+/**
+ * Arma rutas + pins de parada como en la app del rider (secuencia óptima desde GPS).
+ */
+export function buildRiderRoutePaint(
+  riderId: number,
+  riderPosition: LatLon | null,
+  orders: RiderRouteOrderInput[],
+): RiderRoutePaint {
+  const stops = buildOptimizedRiderStops(riderPosition, orders)
+  const routes = stopsToRouteSegments(riderPosition, stops)
+  const stopPins = stops.map((stop, index) => ({
+    id: -(1_000_000 + riderId * 100 + index),
+    sequence: index + 1,
+    kind: stop.kind,
+    position: stop.position,
+    orderIds: stop.orderIds,
+    businessId: stop.businessId,
+    riderId,
+  }))
+  const coveredOrderIds = new Set<number>()
+  const coveredBusinessIds = new Set<number>()
+  for (const stop of stops) {
+    for (const id of stop.orderIds) coveredOrderIds.add(id)
+    if (stop.kind === "pickup") coveredBusinessIds.add(stop.businessId)
+  }
+  return { routes, stopPins, coveredOrderIds, coveredBusinessIds }
 }
