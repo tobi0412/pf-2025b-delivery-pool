@@ -47,7 +47,7 @@ export default function PedidosHomeBlocks({
           </Text>
         </View>
         <OpacityPressable style={styles.updateCashBtn} onPress={onLiquidarEfectivo}>
-          <Text style={styles.updateCashBtnText}>Liquidar</Text>
+          <Text style={styles.updateCashBtnText}>Rendir</Text>
         </OpacityPressable>
       </View>
 

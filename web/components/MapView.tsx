@@ -315,21 +315,21 @@ function buildRiderRouteOverlay(
 async function enrichRoutesWithGeoapify(
   stubs: Route[],
   apiKey: string,
-  onUpdate: (routes: Route[]) => void,
   isCancelled: () => boolean,
-): Promise<void> {
-  if (stubs.length === 0) return
-  const current = stubs.map((stub) => ({ ...stub }))
-  await Promise.all(
-    stubs.map(async (stub, index) => {
+): Promise<Route[]> {
+  if (stubs.length === 0) return []
+  const enriched = await Promise.all(
+    stubs.map(async (stub) => {
       const positions = await getRoute(stub.from, stub.to, apiKey)
-      if (isCancelled()) return
+      if (isCancelled()) return null
       if (positions && positions.length > 0) {
-        current[index] = { ...stub, positions }
-        onUpdate(current.map((route) => ({ ...route })))
+        return { ...stub, positions }
       }
+      return null
     }),
   )
+  if (isCancelled()) return []
+  return enriched.filter((route): route is Route => route !== null)
 }
 
 export function MapView({
@@ -590,27 +590,28 @@ export function MapView({
         const stubs = riderPaint.routes
         if (cancelled) return
 
-        // Swap atómico: pins + ruta (sin borrar la ruta vieja antes).
-        dispatchMapData({
-          type: "set_data",
-          payload: {
-            businessLocations: businessesForMap,
-            orderLocations: ordersForMap,
-            poolOverlayLocations: poolOverlayNext,
-            riderLocations: riderLocationsNext,
-            routes: stubs,
-          },
-        })
+        const pinsPayload = {
+          businessLocations: businessesForMap,
+          orderLocations: ordersForMap,
+          poolOverlayLocations: poolOverlayNext,
+          riderLocations: riderLocationsNext,
+        }
+
+        // Actualizar pins sin tocar rutas en refrescos (evita parpadeo de líneas rectas).
+        if (keepMap) {
+          dispatchMapData({ type: "set_pins", payload: pinsPayload })
+        } else {
+          dispatchMapData({
+            type: "set_data",
+            payload: { ...pinsPayload, routes: [] },
+          })
+        }
         dispatchLoad({ type: "refresh_success" })
 
-        await enrichRoutesWithGeoapify(
-          stubs,
-          GEOAPIFY_API_KEY,
-          (nextRoutes) => {
-            if (!cancelled) dispatchMapData({ type: "set_routes", routes: nextRoutes })
-          },
-          isCancelled,
-        )
+        const enrichedRoutes = await enrichRoutesWithGeoapify(stubs, GEOAPIFY_API_KEY, isCancelled)
+        if (!cancelled) {
+          dispatchMapData({ type: "set_routes", routes: enrichedRoutes })
+        }
       } catch (err) {
         if (cancelled) return
         const errorMessage = err instanceof Error ? err.message : "Error cargando datos del mapa"

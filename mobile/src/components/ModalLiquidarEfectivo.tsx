@@ -179,7 +179,7 @@ export default function ModalLiquidarEfectivo({
     <RiderFormSheet
       visible={visible}
       onClose={onClose}
-      title="Liquidar efectivo"
+      title="Rendir efectivo"
       subtitle="Registrá cuánto vas a entregar en el comercio indicado por el pool."
       icon="cash-multiple"
       footer={

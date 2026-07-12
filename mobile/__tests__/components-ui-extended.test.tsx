@@ -131,7 +131,7 @@ describe('components ui extended', () => {
         onLiquidado={jest.fn().mockResolvedValue(undefined)}
       />,
     );
-    expect(await findByText('Liquidar efectivo')).toBeTruthy();
+    expect(await findByText('Rendir efectivo')).toBeTruthy();
     expect(await findByText('Café')).toBeTruthy();
   });
 
