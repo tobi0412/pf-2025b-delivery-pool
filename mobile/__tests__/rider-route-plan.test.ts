@@ -132,4 +132,82 @@ describe('rider-route-plan extended', () => {
     expect(plan.siguienteParada).toBeNull();
     expect(plan.siguienteTitulo).toBe('Sin paradas pendientes');
   });
+
+  it('prioriza entregar lo cercano antes de retirar lejos', () => {
+    // A en mano, entrega cerca del rider; B por retirar muy lejos (su entrega también cerca de A).
+    const rider = { latitude: -34.6, longitude: -58.38 };
+    const orderA = {
+      ...pedido,
+      id: 100,
+      status: OrderStatus.IN_TRAVEL,
+      business: { ...pedido.business, id: 1, name: 'Local A' },
+    };
+    const orderB = {
+      ...pedido,
+      id: 200,
+      status: OrderStatus.ASSIGNED,
+      business: { ...pedido.business, id: 2, name: 'Local B Lejos' },
+    };
+    const resolved = new Map([
+      [
+        100,
+        {
+          business: { latitude: -34.601, longitude: -58.381 },
+          destination: { latitude: -34.602, longitude: -58.382 }, // cerca del rider
+        },
+      ],
+      [
+        200,
+        {
+          business: { latitude: -34.75, longitude: -58.55 }, // lejos
+          destination: { latitude: -34.603, longitude: -58.383 }, // cerca de A
+        },
+      ],
+    ]);
+
+    const plan = buildRiderRoutePlan([orderA, orderB], resolved, rider);
+
+    expect(plan.orderedStops.map((s) => s.key)).toEqual([
+      'delivery-100',
+      'pickup-2',
+      'delivery-200',
+    ]);
+    expect(plan.siguienteParada?.kind).toBe('delivery');
+    expect(plan.siguienteParada?.orderIds).toEqual([100]);
+  });
+
+  it('sin GPS igualmente entrega primero si hay pedido en mano cercano', () => {
+    const orderA = {
+      ...pedido,
+      id: 100,
+      status: OrderStatus.IN_TRAVEL,
+      business: { ...pedido.business, id: 1, name: 'Local A' },
+    };
+    const orderB = {
+      ...pedido,
+      id: 200,
+      status: OrderStatus.ASSIGNED,
+      business: { ...pedido.business, id: 2, name: 'Local B Lejos' },
+    };
+    const resolved = new Map([
+      [
+        100,
+        {
+          business: { latitude: -34.601, longitude: -58.381 },
+          destination: { latitude: -34.602, longitude: -58.382 },
+        },
+      ],
+      [
+        200,
+        {
+          business: { latitude: -34.75, longitude: -58.55 },
+          destination: { latitude: -34.603, longitude: -58.383 },
+        },
+      ],
+    ]);
+
+    const plan = buildRiderRoutePlan([orderA, orderB], resolved, null);
+
+    expect(plan.orderedStops[0]?.key).toBe('delivery-100');
+  });
 });

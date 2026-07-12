@@ -298,9 +298,10 @@ function useRiderMapViewContent({
         if (cancelled) return;
         const built = buildRiderRoutePlan(pedidosActivos, resolved, repartidorLocation);
         const sig = riderRoutePlanSignature(built);
+        // Siempre actualizar el plan: la firma solo evita notificar al padre en loop.
+        setPlan(built);
         if (lastPlanSigRef.current !== sig) {
           lastPlanSigRef.current = sig;
-          setPlan(built);
           onPlanReadyRef.current?.(built);
         }
 

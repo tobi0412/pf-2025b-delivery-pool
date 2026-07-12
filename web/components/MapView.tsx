@@ -10,6 +10,11 @@ import { isOrderVisibleOnMap } from "@/lib/order-map-visibility"
 import { resolveMapPositionWithOptionalGeocode } from "@/lib/resolve-map-position"
 import { cn } from "@/lib/utils"
 import {
+  buildOptimizedRiderStops,
+  stopsToRouteSegments,
+  type RiderRouteOrderInput,
+} from "@/lib/rider-route-plan"
+import {
   initialMapViewDataState,
   initialMapViewLoadState,
   mapViewDataReducer,
@@ -105,17 +110,6 @@ const getRiderColor = (riderId: number): string => {
     "#0ea5e9",
   ]
   return colors[riderId % colors.length]
-}
-
-function haversineMeters(from: [number, number], to: [number, number]): number {
-  const toRad = (degrees: number) => (degrees * Math.PI) / 180
-  const dLat = toRad(to[0] - from[0])
-  const dLon = toRad(to[1] - from[1])
-  const lat1 = toRad(from[0])
-  const lat2 = toRad(to[0])
-  const h =
-    Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2
-  return 2 * 6371000 * Math.asin(Math.sqrt(h))
 }
 
 function averageCenter(locations: MapLocation[]): [number, number] | undefined {
@@ -257,6 +251,7 @@ function buildRouteStubs(
     }
   }
 
+  const businessById = new Map(businessLocations.map((b) => [b.id, b]))
   const stubs: Route[] = []
 
   for (const [riderId, orders] of ordersByRider.entries()) {
@@ -264,66 +259,25 @@ function buildRouteStubs(
     if (!rider) continue
     const riderColor = getRiderColor(riderId)
 
-    const inTravelOrders = orders.filter((o) => o.status === "IN_TRAVEL")
-    const startPoint =
-      inTravelOrders.length > 0
-        ? [...inTravelOrders].sort((a, b) => b.id - a.id)[0].position
-        : rider.position
-
-    const ordersByBusiness = new Map<number, MapLocation[]>()
+    const inputs: RiderRouteOrderInput[] = []
     for (const order of orders) {
-      const businessId = order.businessId!
-      const list = ordersByBusiness.get(businessId) ?? []
-      list.push(order)
-      ordersByBusiness.set(businessId, list)
+      if (order.status !== "ASSIGNED" && order.status !== "IN_TRAVEL") continue
+      const businessId = order.businessId
+      if (businessId == null) continue
+      const business = businessById.get(businessId)
+      if (!business) continue
+      inputs.push({
+        id: order.id,
+        status: order.status,
+        businessId,
+        businessPosition: business.position,
+        destinationPosition: order.position,
+      })
     }
 
-    for (const [businessId, businessOrders] of ordersByBusiness.entries()) {
-      const business = businessLocations.find((b) => b.id === businessId)
-      if (!business) continue
-
-      const assignedOrders = businessOrders.filter((o) => o.status === "ASSIGNED")
-      const traveling = businessOrders.filter((o) => o.status === "IN_TRAVEL")
-
-      if (assignedOrders.length > 0) {
-        if (startPoint[0] !== business.position[0] || startPoint[1] !== business.position[1]) {
-          stubs.push({
-            from: startPoint,
-            to: business.position,
-            color: riderColor,
-            weight: 4,
-            dashArray: "10, 5",
-          })
-        }
-
-        const sorted = [...assignedOrders].sort(
-          (a, b) =>
-            haversineMeters(business.position, a.position) -
-            haversineMeters(business.position, b.position),
-        )
-
-        let currentPosition = business.position
-        for (let i = 0; i < sorted.length; i++) {
-          const order = sorted[i]
-          stubs.push({
-            from: currentPosition,
-            to: order.position,
-            color: riderColor,
-            weight: 4,
-            dashArray: i === sorted.length - 1 ? undefined : "5, 5",
-          })
-          currentPosition = order.position
-        }
-      }
-
-      for (const order of traveling) {
-        stubs.push({
-          from: business.position,
-          to: order.position,
-          color: riderColor,
-          weight: 5,
-        })
-      }
+    const stops = buildOptimizedRiderStops(rider.position, inputs)
+    for (const seg of stopsToRouteSegments(rider.position, stops, riderColor)) {
+      stubs.push(seg)
     }
   }
 
@@ -608,20 +562,29 @@ export function MapView({
   ]
 
   const legend =
-    poolOverlayLocations.length > 0 ? (
+    poolOverlayLocations.length > 0 || routes.length > 0 ? (
       <div className="flex shrink-0 flex-wrap gap-3 px-1 pt-2 text-xs text-muted-foreground">
-        <span className="inline-flex items-center gap-1.5">
-          <span className="inline-block h-3 w-3 rounded-full bg-slate-500 border border-white shadow" />
-          L* = otro local del pool
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="inline-block h-3 w-3 rounded-full bg-amber-600 border border-white shadow" />
-          P* retiro
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="inline-block h-3 w-3 rounded-full bg-violet-600 border border-white shadow" />
-          P* entrega
-        </span>
+        {poolOverlayLocations.length > 0 ? (
+          <>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="inline-block h-3 w-3 rounded-full bg-slate-500 border border-white shadow" />
+              L* = otro local del pool
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="inline-block h-3 w-3 rounded-full bg-amber-600 border border-white shadow" />
+              P* retiro
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="inline-block h-3 w-3 rounded-full bg-violet-600 border border-white shadow" />
+              P* entrega
+            </span>
+          </>
+        ) : null}
+        {routes.length > 0 ? (
+          <span className="inline-flex items-center gap-1.5">
+            Línea de color = recorrido sugerido de la moto (paradas en orden)
+          </span>
+        ) : null}
       </div>
     ) : null
 

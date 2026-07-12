@@ -72,15 +72,35 @@ function dist(a: Coordinates, b: Coordinates): number {
   return distanceMeters(a, b);
 }
 
-function sortByDistanceFrom<T>(
-  origin: Coordinates,
-  items: { coords: Coordinates; data: T }[],
-): T[] {
-  return [...items]
-    .sort((x, y) => dist(origin, x.coords) - dist(origin, y.coords))
-    .map((i) => i.data);
-}
+type PickupGroup = {
+  businessId: number;
+  orders: PedidoResponse[];
+  coords: Coordinates;
+  name: string;
+  phone: string | null;
+};
 
+type DeliveryJob = {
+  pedido: PedidoResponse;
+  coords: Coordinates;
+};
+
+type SearchState = {
+  cursor: Coordinates | null;
+  pendingPickups: PickupGroup[];
+  deliverable: DeliveryJob[];
+  path: RouteStop[];
+  cost: number;
+};
+
+/**
+ * Ordena paradas minimizando distancia (proxy de tiempo), con precedencia
+ * retiro → entrega por pedido. Agrupa retiros del mismo comercio.
+ *
+ * Origen: GPS del rider. Si no hay GPS pero hay pedidos en mano (IN_TRAVEL),
+ * usa el centroide de esas entregas para no armar un “tour abierto” que
+ * empiece en un retiro lejano.
+ */
 export function buildRiderRoutePlan(
   pedidos: PedidoResponse[],
   resolved: Map<number, ResolvedOrderCoords>,
@@ -90,20 +110,6 @@ export function buildRiderRoutePlan(
   const assigned = activos.filter((p) => p.status === OrderStatus.ASSIGNED);
   const inTravel = activos.filter((p) => p.status === OrderStatus.IN_TRAVEL);
 
-  let origin: Coordinates | null = riderLocation;
-
-  if (inTravel.length > 0) {
-    let latest = inTravel[0];
-    for (let i = 1; i < inTravel.length; i++) {
-      if (inTravel[i].id > latest.id) latest = inTravel[i];
-    }
-    const coords = resolved.get(latest.id);
-    if (coords) origin = coords.destination;
-  }
-
-  const orderedStops: RouteStop[] = [];
-  let cursor = origin;
-
   const byBusiness = new Map<number, PedidoResponse[]>();
   for (const p of assigned) {
     const list = byBusiness.get(p.business.id) ?? [];
@@ -111,75 +117,33 @@ export function buildRiderRoutePlan(
     byBusiness.set(p.business.id, list);
   }
 
-  const businessEntries = [...byBusiness.entries()].map(([businessId, orders]) => {
+  const pendingPickups: PickupGroup[] = [];
+  for (const [businessId, orders] of byBusiness) {
     const sample = orders[0];
-    const coords = resolved.get(sample.id);
-    return {
+    const coords = resolved.get(sample.id)?.business;
+    if (!coords) continue;
+    pendingPickups.push({
       businessId,
       orders,
-      coords: coords?.business ?? null,
+      coords,
       name: sample.business.name,
       phone: sample.business.phone ?? null,
-    };
-  }).filter((e) => e.coords != null) as {
-    businessId: number;
-    orders: PedidoResponse[];
-    coords: Coordinates;
-    name: string;
-    phone: string | null;
-  }[];
-
-  const sortedBusinesses = cursor
-    ? sortByDistanceFrom(
-        cursor,
-        businessEntries.map((e) => ({ coords: e.coords, data: e })),
-      )
-    : businessEntries;
-
-  for (const b of sortedBusinesses) {
-    const orderIds = b.orders.map((o) => o.id);
-    orderedStops.push({
-      key: `pickup-${b.businessId}`,
-      kind: 'pickup',
-      coordinates: b.coords,
-      businessId: b.businessId,
-      businessName: b.name,
-      businessPhone: b.phone,
-      orderIds,
-      label: `Retirar en ${b.name}`,
     });
-    cursor = b.coords;
   }
 
-  const deliveryEntries = inTravel
-    .map((p) => {
-      const coords = resolved.get(p.id);
-      return coords ? { pedido: p, coords: coords.destination } : null;
-    })
-    .filter((x): x is { pedido: PedidoResponse; coords: Coordinates } => x != null);
-
-  const sortedDeliveries = cursor
-    ? sortByDistanceFrom(
-        cursor,
-        deliveryEntries.map((e) => ({ coords: e.coords, data: e })),
-      )
-    : deliveryEntries;
-
-  for (const d of sortedDeliveries) {
-    const pedido = d.pedido;
-    const pedidoId = pedido.id;
-    orderedStops.push({
-      key: `delivery-${pedidoId}`,
-      kind: 'delivery',
-      coordinates: d.coords,
-      businessId: pedido.business.id,
-      businessName: pedido.business.name,
-      businessPhone: pedido.business.phone ?? null,
-      orderIds: [pedidoId],
-      label: `Entregar pedido #${pedidoId}`,
-    });
-    cursor = d.coords;
+  const deliverable: DeliveryJob[] = [];
+  for (const p of inTravel) {
+    const coords = resolved.get(p.id)?.destination;
+    if (!coords) continue;
+    deliverable.push({ pedido: p, coords });
   }
+
+  const origin = resolveRouteOrigin(riderLocation, deliverable);
+
+  const orderedStops =
+    pendingPickups.length === 0 && deliverable.length === 0
+      ? []
+      : optimizeStops(origin, pendingPickups, deliverable, resolved);
 
   const siguienteParada = orderedStops[0] ?? null;
   let siguienteTitulo = 'Sin paradas pendientes';
@@ -202,6 +166,125 @@ export function buildRiderRoutePlan(
     siguienteTitulo,
     siguienteSubtitulo,
   };
+}
+
+function resolveRouteOrigin(
+  riderLocation: Coordinates | null,
+  deliverable: DeliveryJob[],
+): Coordinates | null {
+  if (riderLocation) return riderLocation;
+  if (deliverable.length === 0) return null;
+  let lat = 0;
+  let lon = 0;
+  for (const d of deliverable) {
+    lat += d.coords.latitude;
+    lon += d.coords.longitude;
+  }
+  return {
+    latitude: lat / deliverable.length,
+    longitude: lon / deliverable.length,
+  };
+}
+
+function pickupStop(group: PickupGroup): RouteStop {
+  return {
+    key: `pickup-${group.businessId}`,
+    kind: 'pickup',
+    coordinates: group.coords,
+    businessId: group.businessId,
+    businessName: group.name,
+    businessPhone: group.phone,
+    orderIds: group.orders.map((o) => o.id),
+    label: `Retirar en ${group.name}`,
+  };
+}
+
+function deliveryStop(job: DeliveryJob): RouteStop {
+  const pedido = job.pedido;
+  return {
+    key: `delivery-${pedido.id}`,
+    kind: 'delivery',
+    coordinates: job.coords,
+    businessId: pedido.business.id,
+    businessName: pedido.business.name,
+    businessPhone: pedido.business.phone ?? null,
+    orderIds: [pedido.id],
+    label: `Entregar pedido #${pedido.id}`,
+  };
+}
+
+function optimizeStops(
+  origin: Coordinates | null,
+  pendingPickups: PickupGroup[],
+  deliverable: DeliveryJob[],
+  resolved: Map<number, ResolvedOrderCoords>,
+): RouteStop[] {
+  let bestPath: RouteStop[] | null = null;
+  let bestCost = Number.POSITIVE_INFINITY;
+
+  const search = (state: SearchState) => {
+    if (state.pendingPickups.length === 0 && state.deliverable.length === 0) {
+      if (state.cost < bestCost) {
+        bestCost = state.cost;
+        bestPath = state.path;
+      }
+      return;
+    }
+
+    // Poda: si ya superamos la mejor, no seguir.
+    if (state.cost >= bestCost) return;
+
+    for (let i = 0; i < state.pendingPickups.length; i++) {
+      const group = state.pendingPickups[i];
+      const stepCost = state.cursor ? dist(state.cursor, group.coords) : 0;
+      const nextCost = state.cost + stepCost;
+      if (nextCost >= bestCost) continue;
+
+      const nextPickups = state.pendingPickups.filter((_, idx) => idx !== i);
+      const newlyDeliverable: DeliveryJob[] = [];
+      for (const order of group.orders) {
+        const dest = resolved.get(order.id)?.destination;
+        if (!dest) continue;
+        newlyDeliverable.push({
+          pedido: { ...order, status: OrderStatus.IN_TRAVEL },
+          coords: dest,
+        });
+      }
+
+      search({
+        cursor: group.coords,
+        pendingPickups: nextPickups,
+        deliverable: [...state.deliverable, ...newlyDeliverable],
+        path: [...state.path, pickupStop(group)],
+        cost: nextCost,
+      });
+    }
+
+    for (let i = 0; i < state.deliverable.length; i++) {
+      const job = state.deliverable[i];
+      const stepCost = state.cursor ? dist(state.cursor, job.coords) : 0;
+      const nextCost = state.cost + stepCost;
+      if (nextCost >= bestCost) continue;
+
+      search({
+        cursor: job.coords,
+        pendingPickups: state.pendingPickups,
+        deliverable: state.deliverable.filter((_, idx) => idx !== i),
+        path: [...state.path, deliveryStop(job)],
+        cost: nextCost,
+      });
+    }
+  };
+
+  search({
+    cursor: origin,
+    pendingPickups,
+    deliverable,
+    path: [],
+    cost: 0,
+  });
+
+  return bestPath ?? [];
 }
 
 export function isWithinStopRadius(
