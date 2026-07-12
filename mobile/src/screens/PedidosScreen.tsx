@@ -630,7 +630,7 @@ function usePedidosScreenContent() {
           `Antes de retirar en ${repartidor?.settlement_due_business_name ?? repartidor?.settlement_hint_business_name ?? 'el comercio sugerido'}, registrá la rendición de efectivo.`,
           [
             { text: 'Cancelar', style: 'cancel' },
-            { text: 'Liquidar', onPress: () => void handleLiquidarEfectivo() },
+            { text: 'Rendir', onPress: () => void handleLiquidarEfectivo() },
           ]
         );
         return;
@@ -646,7 +646,7 @@ function usePedidosScreenContent() {
           : 'Primero rendí en el comercio sugerido antes de continuar con otros pedidos en efectivo.',
         [
           { text: 'Cancelar', style: 'cancel' },
-          { text: 'Liquidar', onPress: () => void handleLiquidarEfectivo() },
+          { text: 'Rendir', onPress: () => void handleLiquidarEfectivo() },
         ]
       );
       return;
@@ -658,7 +658,7 @@ function usePedidosScreenContent() {
         : 'Alcanzaste el tope de efectivo. Rendí antes de continuar con pedidos en efectivo.',
       [
         { text: 'Cancelar', style: 'cancel' },
-        { text: 'Liquidar', onPress: () => void handleLiquidarEfectivo() },
+        { text: 'Rendir', onPress: () => void handleLiquidarEfectivo() },
       ]
     );
   };

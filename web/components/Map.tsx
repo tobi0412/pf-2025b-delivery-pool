@@ -388,32 +388,24 @@ export function Map({ apiKey, center = [-34.6037, -58.3816], zoom = 13, location
             return null
           }
           
-          // Usar las posiciones de la ruta si están disponibles, sino usar línea recta
-          let positions: [number, number][]
-          
-          if (route.positions && Array.isArray(route.positions) && route.positions.length > 0) {
-            // Filtrar posiciones inválidas
-            const validPositions = route.positions.filter((pos) => 
-              pos && Array.isArray(pos) && pos.length === 2 && 
-              typeof pos[0] === 'number' && typeof pos[1] === 'number' &&
-              !isNaN(pos[0]) && !isNaN(pos[1])
-            )
-            
-            if (validPositions.length >= 2) {
-              positions = validPositions as [number, number][]
-            } else {
-              // Fallback a línea recta si las posiciones de la ruta no son válidas
-              console.warn(`Ruta ${index}: usando fallback a línea recta (posiciones inválidas)`)
-              positions = [route.from, route.to]
-            }
-          } else {
-            // Usar línea recta como fallback
-            positions = [route.from, route.to]
+          // Solo dibujar rutas con geometría real (Geoapify). Sin positions, omitir
+          // para evitar líneas rectas erróneas mientras se enriquecen los stubs.
+          if (!route.positions || !Array.isArray(route.positions) || route.positions.length < 2) {
+            return null
           }
-          
-          // Asegurar que tenemos al menos 2 puntos válidos
+
+          const positions = route.positions.filter(
+            (pos): pos is [number, number] =>
+              pos != null &&
+              Array.isArray(pos) &&
+              pos.length === 2 &&
+              typeof pos[0] === "number" &&
+              typeof pos[1] === "number" &&
+              !isNaN(pos[0]) &&
+              !isNaN(pos[1]),
+          )
+
           if (positions.length < 2) {
-            console.warn(`Ruta ${index} tiene menos de 2 puntos después de validación, saltando`, positions)
             return null
           }
           
