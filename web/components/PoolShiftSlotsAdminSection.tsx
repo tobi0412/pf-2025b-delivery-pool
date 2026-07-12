@@ -48,11 +48,6 @@ export default function PoolShiftSlotsAdminSection({
 }: Props) {
   const [busy, setBusy] = useState(false)
   const [slotForm, setSlotForm] = useState<SlotFormState>(defaultSlotForm())
-  const [extraForm, setExtraForm] = useState<SlotFormState>({
-    ...defaultSlotForm(),
-    days: [],
-    localDate: "",
-  })
 
   const loadShiftSlots = useCallback(async () => {
     const sr = await authFetch(`/api/pools/${poolId}/shift-slots`)
@@ -102,41 +97,6 @@ export default function PoolShiftSlotsAdminSection({
         }
       }
       setSlotForm({ ...defaultSlotForm(), days: [...slotForm.days] })
-      await loadShiftSlots()
-    } catch (e) {
-      onError(e instanceof Error ? e.message : "Error")
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const handleCreateExtra = async () => {
-    const validationError = validateSlotForm(extraForm, false)
-    if (validationError || !extraForm.localDate) {
-      onError(validationError ?? "La fecha es obligatoria.")
-      return
-    }
-    const { startTime, endTime, label, max } = normalizeTimes(extraForm)
-    setBusy(true)
-    onError("")
-    try {
-      const res = await authFetch(`/api/pools/${poolId}/shift-slots`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          local_date: extraForm.localDate,
-          start_time: startTime,
-          end_time: endTime,
-          label,
-          max_motorcycles: max,
-          active: true,
-        }),
-      })
-      if (!res.ok) {
-        onError(await parseApiError(res, "No se pudo crear la franja extraordinaria"))
-        return
-      }
-      setExtraForm({ ...defaultSlotForm(), days: [], localDate: "" })
       await loadShiftSlots()
     } catch (e) {
       onError(e instanceof Error ? e.message : "Error")
@@ -382,7 +342,6 @@ export default function PoolShiftSlotsAdminSection({
   }
 
   return (
-    <div className="space-y-6">
     <Tabs defaultValue="ALL" className="gap-4">
       <PoolTabsList className="gap-0.5">
         <PoolTabsTrigger value="ALL" className="px-2.5 py-1.5 text-xs">
@@ -421,18 +380,5 @@ export default function PoolShiftSlotsAdminSection({
         ),
       )}
     </Tabs>
-      <section className="space-y-3 rounded-lg border border-dashed p-4">
-        <p className="text-sm font-semibold">Franja extraordinaria por fecha</p>
-        <p className="text-xs text-muted-foreground">Se crea únicamente para ese día. Requiere 48 h de anticipación.</p>
-        <div className="grid gap-3 sm:grid-cols-4">
-          <input aria-label="Fecha extraordinaria" className="rounded-md border bg-background px-3 py-2 text-sm" type="date" value={extraForm.localDate} onChange={(e) => setExtraForm({ ...extraForm, localDate: e.target.value })} />
-          <input aria-label="Hora de inicio extraordinaria" className="rounded-md border bg-background px-3 py-2 text-sm" type="time" value={extraForm.start} onChange={(e) => setExtraForm({ ...extraForm, start: e.target.value })} />
-          <input aria-label="Hora de fin extraordinaria" className="rounded-md border bg-background px-3 py-2 text-sm" type="time" value={extraForm.end} onChange={(e) => setExtraForm({ ...extraForm, end: e.target.value })} />
-          <button type="button" className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50" disabled={busy} onClick={() => void handleCreateExtra()}>
-            Crear extraordinaria
-          </button>
-        </div>
-      </section>
-    </div>
   )
 }
