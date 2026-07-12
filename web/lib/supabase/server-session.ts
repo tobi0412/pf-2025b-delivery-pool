@@ -38,36 +38,45 @@ export function buildClearRefreshTokenCookie() {
 }
 
 async function fetchUser(config: { authUrl: string; anonKey: string }, accessToken: string): Promise<AuthUser | null> {
-  const response = await fetch(`${config.authUrl}/user`, {
-    method: "GET",
-    headers: {
-      apikey: config.anonKey,
-      Authorization: `Bearer ${accessToken}`,
-      "X-Supabase-Api-Version": "2024-01-01",
-    },
-  })
-  if (!response.ok) return userFromAccessToken(accessToken) ?? null
-  const data = (await response.json().catch(() => ({}))) as { user?: AuthUser }
-  return data.user ?? userFromAccessToken(accessToken) ?? null
+  try {
+    const response = await fetch(`${config.authUrl}/user`, {
+      method: "GET",
+      headers: {
+        apikey: config.anonKey,
+        Authorization: `Bearer ${accessToken}`,
+        "X-Supabase-Api-Version": "2024-01-01",
+      },
+    })
+    if (!response.ok) return userFromAccessToken(accessToken) ?? null
+    const data = (await response.json().catch(() => ({}))) as { user?: AuthUser }
+    return data.user ?? userFromAccessToken(accessToken) ?? null
+  } catch {
+    return userFromAccessToken(accessToken) ?? null
+  }
 }
 
 async function refreshSessionFromToken(refreshToken: string): Promise<AuthSession | null> {
   const config = supabaseAuthConfigFromEnv()
   if (!config) return null
 
-  const response = await fetch(`${config.authUrl}/token?grant_type=refresh_token`, {
-    method: "POST",
-    headers: {
-      apikey: config.anonKey,
-      "Content-Type": "application/json",
-      "X-Supabase-Api-Version": "2024-01-01",
-    },
-    body: JSON.stringify({ refresh_token: refreshToken }),
-  })
+  try {
+    const response = await fetch(`${config.authUrl}/token?grant_type=refresh_token`, {
+      method: "POST",
+      headers: {
+        apikey: config.anonKey,
+        "Content-Type": "application/json",
+        "X-Supabase-Api-Version": "2024-01-01",
+      },
+      body: JSON.stringify({ refresh_token: refreshToken }),
+    })
 
-  const data = (await response.json().catch(() => ({}))) as Record<string, unknown>
-  if (!response.ok) return null
-  return sessionFromAuthResponse(data)
+    const data = (await response.json().catch(() => ({}))) as Record<string, unknown>
+    if (!response.ok) return null
+    return sessionFromAuthResponse(data)
+  } catch {
+    // Red caída / DNS / Supabase inalcanzable: no tumbar el RSC.
+    return null
+  }
 }
 
 export async function readRefreshTokenFromCookies(): Promise<string | null> {
@@ -76,20 +85,24 @@ export async function readRefreshTokenFromCookies(): Promise<string | null> {
 }
 
 export async function getServerSession(): Promise<AuthSession | null> {
-  const refreshToken = await readRefreshTokenFromCookies()
-  if (!refreshToken) return null
+  try {
+    const refreshToken = await readRefreshTokenFromCookies()
+    if (!refreshToken) return null
 
-  const session = await refreshSessionFromToken(refreshToken)
-  if (!session) return null
+    const session = await refreshSessionFromToken(refreshToken)
+    if (!session) return null
 
-  if (!session.user) {
-    const config = supabaseAuthConfigFromEnv()
-    if (config) {
-      session.user = (await fetchUser(config, session.access_token)) ?? undefined
+    if (!session.user) {
+      const config = supabaseAuthConfigFromEnv()
+      if (config) {
+        session.user = (await fetchUser(config, session.access_token)) ?? undefined
+      }
     }
-  }
 
-  return session
+    return session
+  } catch {
+    return null
+  }
 }
 
 export async function persistServerSession(session: AuthSession): Promise<AuthSession> {

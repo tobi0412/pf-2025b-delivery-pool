@@ -58,6 +58,17 @@ describe('server-session cookies', () => {
     await expect(getServerSession()).resolves.toBeNull()
   })
 
+  it('getServerSession no rompe si fetch falla', async () => {
+    cookieStore.get.mockReturnValue({ name: REFRESH_TOKEN_COOKIE, value: 'rt' })
+    const fetchMock = vi.fn().mockRejectedValue(new TypeError('fetch failed'))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(getServerSession()).resolves.toBeNull()
+    expect(fetchMock).toHaveBeenCalled()
+
+    vi.unstubAllGlobals()
+  })
+
   it('sessionFromAuthResponse normaliza tokens', () => {
     const session = sessionFromAuthResponse({
       access_token: 'a',
