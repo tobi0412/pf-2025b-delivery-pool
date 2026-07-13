@@ -112,9 +112,7 @@ public class RiderPayService {
             periodAdjustments
         );
 
-        BigDecimal poolTotalCost = riderLines.stream()
-            .map(RiderPaySnapshot.RiderPayLine::grossHonorarium)
-            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal poolTotalCost = poolNetTotal(riderLines);
 
         Map<Long, Long> deliveriesByBusiness = loadDeliveriesByBusiness(poolId, periodStart, periodEnd);
         long totalDeliveries = deliveriesByBusiness.values().stream().mapToLong(Long::longValue).sum();
@@ -221,6 +219,19 @@ public class RiderPayService {
             ridersById.putIfAbsent(adj.getRider().getId(), adj.getRider());
         }
 
+        Map<Long, BigDecimal> collectedByRider = paymentJpaDao.sumAmountByRiderGroupedInPoolPeriod(
+            PaymentType.CASH_COLLECTED,
+            poolId,
+            periodStart,
+            periodEnd
+        );
+        Map<Long, BigDecimal> settledByRider = paymentJpaDao.sumAmountByRiderGroupedInPoolPeriod(
+            PaymentType.CASH_SETTLED,
+            poolId,
+            periodStart,
+            periodEnd
+        );
+
         List<RiderPaySnapshot.RiderPayLine> lines = new ArrayList<>();
         for (Rider rider : ridersById.values()) {
             RiderAccumulator acc = riderHours.get(rider.getId());
@@ -228,20 +239,8 @@ public class RiderPayService {
             BigDecimal hours = blocked || acc == null ? BigDecimal.ZERO : acc.hours();
             BigDecimal gross = money(hours.multiply(hourlyRate));
 
-            BigDecimal collected = paymentJpaDao.sumAmountByRiderAndTypeInPeriod(
-                PaymentType.CASH_COLLECTED,
-                rider.getId(),
-                poolId,
-                periodStart,
-                periodEnd
-            );
-            BigDecimal settled = paymentJpaDao.sumAmountByRiderAndTypeInPeriod(
-                PaymentType.CASH_SETTLED,
-                rider.getId(),
-                poolId,
-                periodStart,
-                periodEnd
-            );
+            BigDecimal collected = collectedByRider.getOrDefault(rider.getId(), BigDecimal.ZERO);
+            BigDecimal settled = settledByRider.getOrDefault(rider.getId(), BigDecimal.ZERO);
             BigDecimal cashCompensation = money(collected.subtract(settled).max(BigDecimal.ZERO));
             BigDecimal penalties = money(penaltiesByRider.getOrDefault(rider.getId(), BigDecimal.ZERO));
             BigDecimal bonuses = money(bonusesByRider.getOrDefault(rider.getId(), BigDecimal.ZERO));
@@ -265,6 +264,18 @@ public class RiderPayService {
         }
         lines.sort(Comparator.comparing(RiderPaySnapshot.RiderPayLine::riderId));
         return lines;
+    }
+
+    /**
+     * Costo del pool a repartir entre comercios: coincide con lo que cobran los riders en neto.
+     * Penalizaciones, bonos y compensación de efectivo impactan el total socializado (α + dinámico).
+     */
+    private BigDecimal poolNetTotal(List<RiderPaySnapshot.RiderPayLine> riderLines) {
+        return money(
+            riderLines.stream()
+                .map(RiderPaySnapshot.RiderPayLine::netHonorarium)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+        );
     }
 
     private RiderPaySnapshot.AdjustmentLine toAdjustmentLine(RiderPayAdjustment adj) {

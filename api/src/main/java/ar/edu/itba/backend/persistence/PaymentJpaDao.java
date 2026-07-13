@@ -9,7 +9,9 @@ import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Repository
@@ -62,6 +64,37 @@ public class PaymentJpaDao {
             .setParameter("confirmedStatus", PaymentStatus.CONFIRMED)
             .getSingleResult();
         return v != null ? v : BigDecimal.ZERO;
+    }
+
+    public Map<Long, BigDecimal> sumAmountByRiderGroupedInPoolPeriod(
+        PaymentType type,
+        long poolId,
+        LocalDateTime periodStart,
+        LocalDateTime periodEnd
+    ) {
+        String jpql =
+            """
+            SELECT p.rider.id, COALESCE(SUM(p.amount), 0) FROM Payment p JOIN p.business b
+            WHERE p.type = :t AND b.pool.id = :pid
+              AND p.createdAt >= :start AND p.createdAt <= :end
+              AND p.rider IS NOT NULL
+            """
+            + SETTLED_CONFIRMED_FILTER
+            + " GROUP BY p.rider.id";
+        List<Object[]> rows = em.createQuery(jpql, Object[].class)
+            .setParameter("t", type)
+            .setParameter("pid", poolId)
+            .setParameter("start", periodStart)
+            .setParameter("end", periodEnd)
+            .setParameter("confirmedStatus", PaymentStatus.CONFIRMED)
+            .getResultList();
+        Map<Long, BigDecimal> totals = new HashMap<>();
+        for (Object[] row : rows) {
+            Long riderId = (Long) row[0];
+            BigDecimal amount = row[1] instanceof BigDecimal b ? b : BigDecimal.ZERO;
+            totals.put(riderId, amount != null ? amount : BigDecimal.ZERO);
+        }
+        return totals;
     }
 
     public List<Payment> findByRiderId(long riderId, int limit) {

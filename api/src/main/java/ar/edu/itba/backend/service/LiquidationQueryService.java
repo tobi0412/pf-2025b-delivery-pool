@@ -40,6 +40,7 @@ public class LiquidationQueryService {
     private final CashBalanceService cashBalanceService;
     private final RiderPayoutJpaDao riderPayoutJpaDao;
     private final BusinessServicePaymentJpaDao businessServicePaymentJpaDao;
+    private final LiquidationRiderPayPreviewMemo riderPayPreviewMemo;
 
     public LiquidationQueryService(
         LiquidationJpaDao liquidationJpaDao,
@@ -48,7 +49,8 @@ public class LiquidationQueryService {
         RiderPayService riderPayService,
         CashBalanceService cashBalanceService,
         RiderPayoutJpaDao riderPayoutJpaDao,
-        BusinessServicePaymentJpaDao businessServicePaymentJpaDao
+        BusinessServicePaymentJpaDao businessServicePaymentJpaDao,
+        LiquidationRiderPayPreviewMemo riderPayPreviewMemo
     ) {
         this.liquidationJpaDao = liquidationJpaDao;
         this.orderJpaDao = orderJpaDao;
@@ -57,6 +59,7 @@ public class LiquidationQueryService {
         this.cashBalanceService = cashBalanceService;
         this.riderPayoutJpaDao = riderPayoutJpaDao;
         this.businessServicePaymentJpaDao = businessServicePaymentJpaDao;
+        this.riderPayPreviewMemo = riderPayPreviewMemo;
     }
 
     public LiquidationDTO get(long id) {
@@ -89,6 +92,10 @@ public class LiquidationQueryService {
     }
 
     public RiderPayPreviewDTO riderPay(long liquidationId) {
+        return riderPayPreviewMemo.resolve(liquidationId, this::computeRiderPay);
+    }
+
+    private RiderPayPreviewDTO computeRiderPay(long liquidationId) {
         Liquidation l = liquidationJpaDao.findById(liquidationId).orElseThrow(NotFoundException::new);
         if (l.getStatus() == LiquidationStatus.CLOSED && l.getRiderPaySnapshot() != null) {
             return RiderPayPreviewDTO.fromSnapshot(l.getRiderPaySnapshot(), false);

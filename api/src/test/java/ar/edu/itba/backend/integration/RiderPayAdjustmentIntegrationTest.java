@@ -78,6 +78,11 @@ class RiderPayAdjustmentIntegrationTest {
             .orElseThrow();
         assertEquals(0, riderLine.slotsCompleted());
         assertEquals(new BigDecimal("500.00"), riderLine.penaltiesTotal());
+        assertEquals(new BigDecimal("-500.00"), riderLine.netHonorarium());
+        assertEquals(new BigDecimal("-500.00"), snapshot.poolTotalCost());
+        assertEquals(1, snapshot.businesses().size());
+        assertEquals(new BigDecimal("-500.00"), snapshot.businesses().getFirst().totalCost());
+        assertTrue(snapshot.reconciliationOk());
         assertEquals(1, snapshot.adjustments().size());
     }
 

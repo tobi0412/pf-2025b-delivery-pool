@@ -11,6 +11,9 @@ import ar.edu.itba.backend.model.Payment;
 import ar.edu.itba.backend.model.PaymentType;
 import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.model.Rider;
+import ar.edu.itba.backend.model.RiderPayAdjustment;
+import ar.edu.itba.backend.model.RiderPayAdjustmentCode;
+import ar.edu.itba.backend.model.RiderPayAdjustmentType;
 import ar.edu.itba.backend.model.ShiftReservationEvent;
 import ar.edu.itba.backend.model.ShiftReservationEventType;
 import ar.edu.itba.backend.model.VehicleType;
@@ -230,6 +233,46 @@ class RiderPayServiceIntegrationTest {
         assertEquals(new BigDecimal("16000.00"), riderLine.grossHonorarium());
         assertEquals(new BigDecimal("3000.00"), riderLine.cashCompensation());
         assertEquals(new BigDecimal("13000.00"), riderLine.netHonorarium());
+        assertEquals(new BigDecimal("13000.00"), snapshot.poolTotalCost());
+        assertBusinessTotalsMatchRiderNet(snapshot);
+    }
+
+    @Test
+    void penalties_areSocializedAcrossBusinesses_andMatchRiderNetTotal() {
+        RiderPayContext ctx = seedTwoBusinessPool();
+        LocalDateTime start = ctx.periodStart();
+        LocalDateTime end = ctx.periodEnd();
+
+        addCompletedBooking(ctx.rider(), ctx.slotId(), ctx.monday(), LocalTime.of(12, 0), LocalTime.of(14, 0));
+        deliverOrder(ctx.businessA(), ctx.rider(), start.plusHours(1), 5);
+        addPenaltyInPeriod(ctx.rider(), start.plusHours(2), new BigDecimal("500.00"));
+        entityManager.flush();
+
+        RiderPaySnapshot snapshot = riderPayService.compute(ctx.poolId(), start, end);
+        RiderPaySnapshot.RiderPayLine riderLine = snapshot.riders().getFirst();
+
+        assertEquals(new BigDecimal("16000.00"), riderLine.grossHonorarium());
+        assertEquals(new BigDecimal("500.00"), riderLine.penaltiesTotal());
+        assertEquals(new BigDecimal("15500.00"), riderLine.netHonorarium());
+        assertEquals(new BigDecimal("15500.00"), snapshot.poolTotalCost());
+        assertTrue(snapshot.reconciliationOk());
+        assertBusinessTotalsMatchRiderNet(snapshot);
+
+        RiderPaySnapshot.BusinessCostLine bizA = findBusiness(snapshot, ctx.businessA().getId());
+        RiderPaySnapshot.BusinessCostLine bizB = findBusiness(snapshot, ctx.businessB().getId());
+        assertEquals(new BigDecimal("11625.00"), bizA.totalCost());
+        assertEquals(new BigDecimal("3875.00"), bizB.totalCost());
+    }
+
+    private void assertBusinessTotalsMatchRiderNet(RiderPaySnapshot snapshot) {
+        BigDecimal sumRidersNet = snapshot.riders().stream()
+            .map(RiderPaySnapshot.RiderPayLine::netHonorarium)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal sumBusiness = snapshot.businesses().stream()
+            .map(RiderPaySnapshot.BusinessCostLine::totalCost)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        assertEquals(sumRidersNet, sumBusiness);
+        assertEquals(snapshot.poolTotalCost(), sumBusiness);
     }
 
     private RiderPaySnapshot.BusinessCostLine findBusiness(RiderPaySnapshot snapshot, long businessId) {
@@ -237,6 +280,17 @@ class RiderPayServiceIntegrationTest {
             .filter(b -> b.businessId().equals(businessId))
             .findFirst()
             .orElseThrow();
+    }
+
+    private void addPenaltyInPeriod(Rider rider, LocalDateTime createdAt, BigDecimal amount) {
+        RiderPayAdjustment adjustment = new RiderPayAdjustment();
+        adjustment.setRider(rider);
+        adjustment.setType(RiderPayAdjustmentType.PENALTY);
+        adjustment.setCode(RiderPayAdjustmentCode.MANUAL_PENALTY);
+        adjustment.setAmount(amount);
+        adjustment.setNotes("penalty demo");
+        adjustment.setCreatedAt(createdAt);
+        entityManager.persist(adjustment);
     }
 
     private void deliverOrder(Business business, Rider rider, LocalDateTime deliveredAt, int count) {

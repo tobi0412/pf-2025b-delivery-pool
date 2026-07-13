@@ -31,6 +31,7 @@ public class LiquidationClosingService {
     private final CashBalanceService cashBalanceService;
     private final EmailService emailService;
     private final AdminProfileJpaDao adminProfileJpaDao;
+    private final LiquidationRiderPayPreviewMemo riderPayPreviewMemo;
 
     public LiquidationClosingService(
         LiquidationJpaDao liquidationJpaDao,
@@ -40,7 +41,8 @@ public class LiquidationClosingService {
         RiderPayAdjustmentJpaDao adjustmentJpaDao,
         CashBalanceService cashBalanceService,
         EmailService emailService,
-        AdminProfileJpaDao adminProfileJpaDao
+        AdminProfileJpaDao adminProfileJpaDao,
+        LiquidationRiderPayPreviewMemo riderPayPreviewMemo
     ) {
         this.liquidationJpaDao = liquidationJpaDao;
         this.poolJpaDao = poolJpaDao;
@@ -50,6 +52,7 @@ public class LiquidationClosingService {
         this.cashBalanceService = cashBalanceService;
         this.emailService = emailService;
         this.adminProfileJpaDao = adminProfileJpaDao;
+        this.riderPayPreviewMemo = riderPayPreviewMemo;
     }
 
     public LiquidationDTO create(LiquidationCreateDTO dto) {
@@ -94,6 +97,7 @@ public class LiquidationClosingService {
         l.setStatus(LiquidationStatus.CLOSED);
         l.setClosedAt(LocalDateTime.now());
         liquidationJpaDao.merge(l);
+        riderPayPreviewMemo.invalidate(l.getId());
         notifyLiquidationClosed(l);
         return toDto(l);
     }
