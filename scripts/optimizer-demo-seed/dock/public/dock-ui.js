@@ -79,8 +79,7 @@ export function mountDock(rootEl, { statusEl, posEl } = {}) {
 
       const homeBtn = document.createElement('button');
       homeBtn.className = 'rider';
-      homeBtn.innerHTML =
-        '<span class="btn-main">⌂ Nuñez</span><span class="btn-sub">Check-in · asigna Sushi</span>';
+      homeBtn.textContent = '⌂ Nuñez';
       homeBtn.title = 'Ubicación inicial del rider en Nuñez — check-in y el optimizer asigna Sushi Club';
       homeBtn.addEventListener('click', () => initHome());
       rootEl.appendChild(group([homeBtn]));
@@ -91,7 +90,7 @@ export function mountDock(rootEl, { statusEl, posEl } = {}) {
             btn(
               'transit',
               `→ ${t.short}`,
-              'En ruta al pickup',
+              null,
               t.id,
               t.hint || t.label,
             ),

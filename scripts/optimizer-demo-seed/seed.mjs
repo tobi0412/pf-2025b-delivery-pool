@@ -436,6 +436,43 @@ function demoMondayServiceDate(now) {
   return sqlDate(monday);
 }
 
+/** Limpia turnos legacy del rider demo (p. ej. slot "Turno demo" con check-in colgado). */
+async function resetPrimaryRiderShifts(client, poolId, riderId) {
+  await client.query(
+    `delete from shift_reservation_events where rider_id = $1 and pool_id = $2`,
+    [riderId, poolId],
+  );
+
+  await client.query(
+    `delete from shift_reservations
+     where rider_id = $1
+       and slot_id in (select id from pool_shift_slots where pool_id = $2)`,
+    [riderId, poolId],
+  );
+
+  const legacySlots = await client.query(
+    `select id from pool_shift_slots
+     where pool_id = $1
+       and day_of_week = $2
+       and start_time = $3::time
+       and end_time = $4::time
+       and label != $5`,
+    [poolId, DEMO_SHIFT.day, DEMO_SHIFT.start, DEMO_SHIFT.end, DEMO_SHIFT.label],
+  );
+  const legacyIds = legacySlots.rows.map((r) => Number(r.id));
+  if (!legacyIds.length) return;
+
+  await client.query(`delete from shift_reservations where slot_id = any($1::bigint[])`, [legacyIds]);
+  await client.query(
+    `delete from pool_shift_slot_exceptions where slot_id = any($1::bigint[])`,
+    [legacyIds],
+  );
+  const del = await client.query(`delete from pool_shift_slots where id = any($1::bigint[])`, [legacyIds]);
+  if (del.rowCount) {
+    console.log(`  limpiados ${del.rowCount} slots legacy de turno demo`);
+  }
+}
+
 async function ensureDemoShiftSlot(client, poolId) {
   const found = await client.query(
     `select id from pool_shift_slots where pool_id=$1 and day_of_week=$2 and label=$3`,
@@ -741,6 +778,7 @@ async function main() {
 
     await resetPrimaryRider(client, riderIds[primaryRider.n], primaryRider);
 
+    await resetPrimaryRiderShifts(client, poolId, riderIds[primaryRider.n]);
     const slotId = await ensureDemoShiftSlot(client, poolId);
     await reserveRiderShift(client, riderIds[primaryRider.n], slotId, now);
 
