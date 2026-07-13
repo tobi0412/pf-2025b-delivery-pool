@@ -65,6 +65,13 @@ export function parseActiveOrdersPage(pageData: unknown): ActiveOrder[] {
   return parseActiveOrders(content)
 }
 
+export function isAddressCorrectionWindowOpen(order: ActiveOrder, now = Date.now()): boolean {
+  if (order.status !== "AWAITING_ADDRESS_FIX") return false
+  if (!order.address_correction_deadline_at) return false
+  const deadlineMs = new Date(order.address_correction_deadline_at).getTime()
+  return Number.isFinite(deadlineMs) && now < deadlineMs
+}
+
 const STATUS_ORDER: Record<OrderStatus, number> = {
   PENDING: 0,
   READY: 1,

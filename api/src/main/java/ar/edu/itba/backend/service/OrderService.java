@@ -19,6 +19,7 @@ import ar.edu.itba.backend.persistence.OrderJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
 import ar.edu.itba.backend.security.AuthUserIds;
 import ar.edu.itba.backend.security.PoolAuthorization;
+import ar.edu.itba.backend.service.incident.OrderIncidentFollowUpService;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -53,6 +54,7 @@ public class OrderService {
     private final OrderAssignmentValidator assignmentValidator;
     private final OrderQuerySupport querySupport;
     private final PoolAuthorization poolAuthorization;
+    private final OrderIncidentFollowUpService incidentFollowUpService;
 
     public OrderService(
         OrderJpaDao orderDao,
@@ -71,7 +73,8 @@ public class OrderService {
         OrderStatusTransitionPolicy statusTransitionPolicy,
         OrderAssignmentValidator assignmentValidator,
         OrderQuerySupport querySupport,
-        PoolAuthorization poolAuthorization
+        PoolAuthorization poolAuthorization,
+        OrderIncidentFollowUpService incidentFollowUpService
     ) {
         this.orderDao = orderDao;
         this.orderIncidentDao = orderIncidentDao;
@@ -90,14 +93,14 @@ public class OrderService {
         this.assignmentValidator = assignmentValidator;
         this.querySupport = querySupport;
         this.poolAuthorization = poolAuthorization;
+        this.incidentFollowUpService = incidentFollowUpService;
     }
 
-    @Transactional(readOnly = true)
     public List<Order> getOrders(OrderStatus status, Long businessId, Long riderId, AuthUserIds.OrderAccessFilter filter) {
+        processExpiredIncidentWindows();
         return querySupport.queryList(status, businessId, riderId, filter);
     }
 
-    @Transactional(readOnly = true)
     public OrderPageDTO getOrdersPage(
         OrderStatus status,
         List<OrderStatus> statuses,
@@ -110,7 +113,6 @@ public class OrderService {
         return getOrdersPage(status, statuses, businessId, riderId, filter, page, size, null, null, null);
     }
 
-    @Transactional(readOnly = true)
     public OrderPageDTO getOrdersPage(
         OrderStatus status,
         List<OrderStatus> statuses,
@@ -126,6 +128,7 @@ public class OrderService {
         if (page < 0) {
             throw new IllegalArgumentException("page debe ser >= 0.");
         }
+        processExpiredIncidentWindows();
         int pageSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         int offset = page * pageSize;
 
@@ -329,12 +332,32 @@ public class OrderService {
         return orderDao.findByStatus(OrderStatus.READY);
     }
 
-    @Transactional(readOnly = true)
     public Order getOrder(long id, Authentication authentication) {
+        processExpiredIncidentWindows();
         Order order = orderDao.findById(id)
             .orElseThrow(NotFoundException::new);
         accessPolicy.assertCanReadOrder(order, authentication);
         return order;
+    }
+
+    private void processExpiredIncidentWindows() {
+        boolean changed = false;
+        LocalDateTime now = LocalDateTime.now();
+        for (Order order : orderDao.findAwaitingAddressFixExpired(now, 50)) {
+            incidentFollowUpService.processAddressCorrectionTimeout(order);
+            changed = true;
+        }
+        for (Order order : orderDao.findAwaitingMerchantRemediationExpired(now, 50)) {
+            incidentFollowUpService.processMerchantRemediationTimeout(order);
+            changed = true;
+        }
+        for (Order order : orderDao.findAwaitingMerchantClosedConfirmExpired(now, 50)) {
+            incidentFollowUpService.processMerchantClosedConfirmTimeout(order);
+            changed = true;
+        }
+        if (changed) {
+            orderDao.flush();
+        }
     }
 
     public Order persistDestinationCoordinatesIfMissing(

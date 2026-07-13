@@ -8,6 +8,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -27,6 +28,7 @@ public class IncidentTimeoutScheduler {
 
     @Scheduled(fixedDelayString = "${app.incidents.timeout-check-interval-ms:30000}")
     @SchedulerLock(name = "incidentTimeouts", lockAtMostFor = "2m")
+    @Transactional
     public void processExpiredWindows() {
         LocalDateTime now = LocalDateTime.now();
         List<Order> addressExpired = orderDao.findAwaitingAddressFixExpired(now, 50);
@@ -51,6 +53,7 @@ public class IncidentTimeoutScheduler {
             merchantClosedCount++;
         }
         if (addressCount > 0 || remediationCount > 0 || merchantClosedCount > 0) {
+            orderDao.flush();
             log.info(
                 "incident_timeouts address={} remediation={} merchant_closed={}",
                 addressCount,

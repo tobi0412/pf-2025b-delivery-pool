@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { AlertTriangle, CheckCircle2, Clock, MapPin } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import type { ActiveOrder } from "@/lib/active-order"
+import { isAddressCorrectionWindowOpen, type ActiveOrder } from "@/lib/active-order"
 import { cn } from "@/lib/utils"
 
 type Props = {
@@ -42,6 +42,9 @@ export function OrderIncidentActions({ order, authFetch, onUpdated, onCorrectAdd
 
   const bannerText = useMemo(() => {
     if (order.status === "AWAITING_ADDRESS_FIX") {
+      if (!isAddressCorrectionWindowOpen(order)) {
+        return "Dirección incorrecta — ventana de corrección vencida"
+      }
       return `Dirección incorrecta — corregí en ${countdown || "…"} min`
     }
     if (order.status === "AWAITING_MERCHANT_REMEDIATION") {
@@ -54,7 +57,7 @@ export function OrderIncidentActions({ order, authFetch, onUpdated, onCorrectAdd
       return `Esperando devolución del pedido #${order.id}`
     }
     return null
-  }, [countdown, order.id, order.status])
+  }, [countdown, order])
 
   const confirmReturnLabel =
     order.incident_code === "RIDER_EMERGENCY"
@@ -157,7 +160,7 @@ export function OrderIncidentActions({ order, authFetch, onUpdated, onCorrectAdd
           </div>
         </div>
         <div className="flex flex-wrap gap-2 pl-6">
-          {order.status === "AWAITING_ADDRESS_FIX" ? (
+          {order.status === "AWAITING_ADDRESS_FIX" && isAddressCorrectionWindowOpen(order) ? (
             <Button
               type="button"
               size="sm"

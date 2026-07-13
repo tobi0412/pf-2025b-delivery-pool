@@ -7,6 +7,8 @@ import ar.edu.itba.backend.model.OrderStatus;
 import ar.edu.itba.backend.model.Rider;
 import ar.edu.itba.backend.persistence.OrderJpaDao;
 import ar.edu.itba.backend.persistence.RiderJpaDao;
+import ar.edu.itba.backend.scheduling.IncidentTimeoutScheduler;
+import ar.edu.itba.backend.security.AuthUserIds;
 import ar.edu.itba.backend.service.OrderIncidentService;
 import ar.edu.itba.backend.service.OrderService;
 import jakarta.persistence.EntityManager;
@@ -16,9 +18,11 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -42,6 +46,9 @@ class OrderIncidentIntegrationTest {
 
     @Autowired
     private OrderIncidentService orderIncidentService;
+
+    @Autowired
+    private IncidentTimeoutScheduler incidentTimeoutScheduler;
 
     @Autowired
     private OrderJpaDao orderDao;
@@ -70,6 +77,119 @@ class OrderIncidentIntegrationTest {
         assertEquals(OrderStatus.AWAITING_ADDRESS_FIX, order.getStatus());
         assertNotNull(order.getAddressCorrectionDeadlineAt());
         assertNotNull(order.getRider());
+    }
+
+    @Test
+    void expiredAddressCorrectionIsProcessedWhenOrdersAreListed() {
+        var scenario = prepareInTravelScenario();
+
+        orderIncidentService.reportIncident(
+            scenario.orderId(),
+            new OrderIncidentCreateDTO(IncidentCode.WRONG_ADDRESS, "Dirección incorrecta", null, null),
+            riderAuth()
+        );
+        var order = orderDao.findById(scenario.orderId()).orElseThrow();
+        order.setAddressCorrectionDeadlineAt(LocalDateTime.now().minusMinutes(1));
+        entityManager.flush();
+
+        var page = orderService.getOrdersPage(
+            null,
+            List.of(OrderStatus.RETURNING, OrderStatus.AWAITING_ADDRESS_FIX),
+            null,
+            null,
+            AuthUserIds.OrderAccessFilter.unrestricted(),
+            0,
+            20
+        );
+
+        var dto = page.content().stream()
+            .filter(o -> o.id() == scenario.orderId())
+            .findFirst()
+            .orElseThrow();
+        assertEquals(OrderStatus.RETURNING, dto.status());
+        var updated = orderDao.findById(scenario.orderId()).orElseThrow();
+        assertEquals(OrderStatus.RETURNING, updated.getStatus());
+        assertTrue(updated.isReturnRequired());
+        assertNull(updated.getAddressCorrectionDeadlineAt());
+    }
+
+    @Test
+    void expiredAddressCorrectionIsProcessedWhenActiveOrdersAreListed() {
+        var scenario = prepareInTravelScenario();
+
+        orderIncidentService.reportIncident(
+            scenario.orderId(),
+            new OrderIncidentCreateDTO(IncidentCode.WRONG_ADDRESS, "Dirección incorrecta", null, null),
+            riderAuth()
+        );
+        var order = orderDao.findById(scenario.orderId()).orElseThrow();
+        order.setAddressCorrectionDeadlineAt(LocalDateTime.now().minusMinutes(1));
+        entityManager.flush();
+
+        var orders = orderService.getOrders(
+            null,
+            null,
+            null,
+            AuthUserIds.OrderAccessFilter.unrestricted()
+        );
+
+        var listed = orders.stream()
+            .filter(o -> o.getId().equals(scenario.orderId()))
+            .findFirst()
+            .orElseThrow();
+        assertEquals(OrderStatus.RETURNING, listed.getStatus());
+        assertTrue(listed.isReturnRequired());
+        assertNull(listed.getAddressCorrectionDeadlineAt());
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void schedulerPersistsExpiredAddressCorrectionBeforeNextRun() {
+        String schedulerRiderSub = "rider-incident-scheduler-sub";
+        Long orderId = transactionTemplate.execute(status -> {
+            var scenario = fixture.seedSingleRiderPendingOrder();
+            Rider rider = riderDao.findById(scenario.riderId()).orElseThrow();
+            rider.setAuthUserId(schedulerRiderSub);
+            entityManager.flush();
+            orderService.assignRider(scenario.orderId(), scenario.riderId(), null);
+            var schedulerRiderAuth = new UsernamePasswordAuthenticationToken(
+                schedulerRiderSub,
+                null,
+                List.of(new SimpleGrantedAuthority("ROLE_RIDER"))
+            );
+            orderService.setStatus(
+                scenario.orderId(),
+                OrderStatus.IN_TRAVEL,
+                schedulerRiderAuth
+            );
+            orderIncidentService.reportIncident(
+                scenario.orderId(),
+                new OrderIncidentCreateDTO(IncidentCode.WRONG_ADDRESS, "Dirección incorrecta", null, null),
+                schedulerRiderAuth
+            );
+            var order = orderDao.findById(scenario.orderId()).orElseThrow();
+            order.setAddressCorrectionDeadlineAt(LocalDateTime.now().minusMinutes(1));
+            entityManager.flush();
+            return scenario.orderId();
+        });
+
+        incidentTimeoutScheduler.processExpiredWindows();
+
+        transactionTemplate.executeWithoutResult(status -> {
+            var updated = orderDao.findById(orderId).orElseThrow();
+            assertEquals(OrderStatus.RETURNING, updated.getStatus());
+            assertTrue(updated.isReturnRequired());
+            assertNull(updated.getAddressCorrectionDeadlineAt());
+        });
+
+        incidentTimeoutScheduler.processExpiredWindows();
+
+        transactionTemplate.executeWithoutResult(status -> {
+            var updated = orderDao.findById(orderId).orElseThrow();
+            assertEquals(OrderStatus.RETURNING, updated.getStatus());
+            assertTrue(updated.isReturnRequired());
+            assertNull(updated.getAddressCorrectionDeadlineAt());
+        });
     }
 
     @Test

@@ -179,6 +179,10 @@ public class OrderJpaDao {
         return order;
     }
 
+    public void flush() {
+        em.flush();
+    }
+
     public List<Order> findByStatus(OrderStatus status) {
         return findAll(status, null, null, null, null, 0, 100);
     }

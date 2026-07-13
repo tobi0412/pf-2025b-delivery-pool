@@ -17,7 +17,7 @@ import {
   getStatusLabel,
   type OrderStatus,
 } from "@/lib/order-display"
-import type { ActiveOrder } from "@/lib/active-order"
+import { isAddressCorrectionWindowOpen, type ActiveOrder } from "@/lib/active-order"
 import WhatsAppContactButton from "@/components/WhatsAppContactButton"
 import { OrderIncidentActions } from "@/components/OrderIncidentActions"
 import { cn } from "@/lib/utils"
@@ -40,6 +40,13 @@ const SECTIONS: {
 
 function canCancelOrder(status: OrderStatus): boolean {
   return status === "PENDING" || status === "READY" || status === "ASSIGNED"
+}
+
+function getOrderCardStatusLabel(order: ActiveOrder): string {
+  if (order.status === "AWAITING_ADDRESS_FIX" && !isAddressCorrectionWindowOpen(order)) {
+    return "Corrección vencida"
+  }
+  return getStatusLabel(order.status)
 }
 
 function OrderMeta({
@@ -89,7 +96,7 @@ function OrderCard({
                 getStatusBadgeColor(order.status),
               )}
             >
-              {getStatusLabel(order.status)}
+              {getOrderCardStatusLabel(order)}
             </span>
           </div>
 
