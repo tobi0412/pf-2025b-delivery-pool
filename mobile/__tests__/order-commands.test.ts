@@ -2,7 +2,7 @@ import { OrderCommandService } from '../src/offline/order-commands';
 import { OfflineMutationStore } from '../src/offline/mutation-store';
 import { OfflineSyncEngine } from '../src/offline/sync-engine';
 import { InvalidTransitionError, MAX_PENDING_MUTATIONS, QueueFullError } from '../src/offline/types';
-import { OrderStatus } from '../src/types/pedido';
+import { OrderStatus } from '../src/types/order';
 import { pedidosApi } from '../src/services/api.service';
 import { createMemoryStorage, sampleOrder } from './offline-test-helpers';
 

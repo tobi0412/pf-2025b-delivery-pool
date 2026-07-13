@@ -1,9 +1,9 @@
-import type { PedidoResponse } from '../types/pedido';
+import type { OrderResponse } from '../types/order';
 import type { OrderSnapshot } from './types';
 import { maxStatus } from './status-rank';
 
 export function mergeOrdersWithSnapshots(
-  serverOrders: PedidoResponse[],
+  serverOrders: OrderResponse[],
   snapshots: Record<number, OrderSnapshot>,
   pendingByOrderId: Record<number, number>
 ): OrderSnapshot[] {

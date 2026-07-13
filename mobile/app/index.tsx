@@ -6,7 +6,7 @@ import { useRouter } from 'expo-router';
 import { useAuth } from '../src/contexts/AuthContext';
 import LoginScreen from '../src/screens/LoginScreen';
 import RegisterScreen from '../src/screens/RegisterScreen';
-import PedidosScreen from '../src/screens/PedidosScreen';
+import OrdersScreen from '../src/screens/OrdersScreen';
 import { joinPoolRoute, parseJoinPoolUrl } from '../src/utils/join-pool-url';
 
 type AuthScreen = 'login' | 'register';
@@ -53,7 +53,7 @@ function AppContent() {
     return <LoginScreen onIrARegistro={() => setAuthScreen('register')} />;
   }
 
-  return <PedidosScreen />;
+  return <OrdersScreen />;
 }
 
 export default function Index() {

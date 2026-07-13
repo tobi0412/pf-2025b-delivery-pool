@@ -9,8 +9,8 @@ import {
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import type { PedidoResponse } from '../types/pedido';
-import type { RepartidorResponse } from '../types/repartidor';
+import type { PedidoResponse } from '../types/order';
+import type { RepartidorResponse } from '../types/rider';
 import type { PoolJoinRequest } from '../types/pool-discovery';
 import { riderUi } from '../theme/rider-ui';
 
@@ -111,7 +111,7 @@ export default function RiderIdleHome({
           title: 'Esperá la asignación',
           subtitle: 'Con el turno iniciado, el pool te asigna pedidos automáticamente.',
           actionLabel: 'Ver turno',
-          onPress: () => router.push('/mis-turnos'),
+          onPress: () => router.push('/my-shifts'),
         },
         {
           key: 'refresh',
@@ -129,7 +129,7 @@ export default function RiderIdleHome({
           title: 'Reservá o iniciá un turno',
           subtitle: turnosHint || 'Sin turno activo ahora. Gestioná tus franjas horarias.',
           actionLabel: 'Turnos',
-          onPress: () => router.push('/mis-turnos'),
+          onPress: () => router.push('/my-shifts'),
         },
         {
           key: 'zone',
@@ -137,7 +137,7 @@ export default function RiderIdleHome({
           title: 'Iniciá turno en la zona del pool',
           subtitle: 'El check-in habilita que te lleguen pedidos del pool.',
           actionLabel: 'Ir',
-          onPress: () => router.push('/mis-turnos'),
+          onPress: () => router.push('/my-shifts'),
         },
         {
           key: 'wait',
@@ -145,7 +145,7 @@ export default function RiderIdleHome({
           title: 'Mantenete disponible',
           subtitle: 'Cuando haya pedidos listos, vas a ver el mapa y la ruta acá.',
           actionLabel: 'Mi pool',
-          onPress: () => router.push('/mi-pool'),
+          onPress: () => router.push('/my-pool'),
         },
       ];
 
@@ -160,7 +160,7 @@ export default function RiderIdleHome({
             actionLabel: 'Completar',
             onPress: () =>
               router.push(
-                `/completar-ingreso-pool?poolId=${activeJoinRequest.pool_id}&requestId=${activeJoinRequest.id}`
+                `/complete-pool-join?poolId=${activeJoinRequest.pool_id}&requestId=${activeJoinRequest.id}`
               ),
           },
         ]
@@ -171,7 +171,7 @@ export default function RiderIdleHome({
       title: 'Explorá pools cercanos',
       subtitle: 'Encontrá una cooperativa que opere en tu zona.',
       actionLabel: 'Explorar',
-      onPress: () => router.push('/explorar-pools'),
+      onPress: () => router.push('/explore-pools'),
     },
     {
       key: 'invite',
@@ -246,19 +246,19 @@ export default function RiderIdleHome({
       {activityPanel}
 
       <View style={styles.quickGrid}>
-        <TouchableOpacity style={styles.quickTile} onPress={() => router.push('/mi-perfil')}>
+        <TouchableOpacity style={styles.quickTile} onPress={() => router.push('/my-profile')}>
           <MaterialCommunityIcons name="account-circle-outline" size={22} color={riderUi.accent} />
           <Text style={styles.quickLabel}>Mi perfil</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={styles.quickTile}
-          onPress={() => router.push(enPool ? '/mi-pool' : '/explorar-pools')}
+          onPress={() => router.push(enPool ? '/my-pool' : '/explore-pools')}
         >
           <MaterialCommunityIcons name="office-building-outline" size={22} color={riderUi.accent} />
           <Text style={styles.quickLabel}>{enPool ? 'Mi pool' : 'Buscar pool'}</Text>
         </TouchableOpacity>
         {enPool ? (
-          <TouchableOpacity style={styles.quickTile} onPress={() => router.push('/mis-turnos')}>
+          <TouchableOpacity style={styles.quickTile} onPress={() => router.push('/my-shifts')}>
             <MaterialCommunityIcons name="calendar-clock" size={22} color={riderUi.accent} />
             <Text style={styles.quickLabel}>Turnos</Text>
           </TouchableOpacity>

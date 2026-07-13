@@ -1,5 +1,5 @@
 import { INCIDENT_CODES, incidentCodeLabel, incidentCodesForOrder } from '../src/constants/incident-codes';
-import { OrderStatus } from '../src/types/pedido';
+import { OrderStatus } from '../src/types/order';
 
 describe('incident-codes', () => {
   it('expone labels en español para todos los códigos', () => {

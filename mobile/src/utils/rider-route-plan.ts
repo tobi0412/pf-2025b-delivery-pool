@@ -1,6 +1,6 @@
 import type { Coordinates } from '../services/geocoding.service';
 import { geocodingService } from '../services/geocoding.service';
-import { PedidoResponse, OrderStatus, isRiderActiveStatus } from '../types/pedido';
+import { OrderResponse, OrderStatus, isRiderActiveStatus } from '../types/order';
 import { coordinatesFromStored } from './coordinates';
 import { distanceMeters } from './geofence';
 
@@ -37,12 +37,12 @@ export interface ResolvedOrderCoords {
   destination: Coordinates;
 }
 
-export function isActivePedido(p: PedidoResponse): boolean {
+export function isActivePedido(p: OrderResponse): boolean {
   return isRiderActiveStatus(p.status);
 }
 
 export async function resolveActiveOrderCoordinates(
-  pedidos: PedidoResponse[],
+  pedidos: OrderResponse[],
 ): Promise<Map<number, ResolvedOrderCoords>> {
   const map = new Map<number, ResolvedOrderCoords>();
   const activos = pedidos.filter(isActivePedido);
@@ -82,7 +82,7 @@ function sortByDistanceFrom<T>(
 }
 
 export function buildRiderRoutePlan(
-  pedidos: PedidoResponse[],
+  pedidos: OrderResponse[],
   resolved: Map<number, ResolvedOrderCoords>,
   riderLocation: Coordinates | null,
 ): RiderRoutePlan {
@@ -101,7 +101,7 @@ export function buildRiderRoutePlan(
   const orderedStops: RouteStop[] = [];
   let cursor = origin;
 
-  const byBusiness = new Map<number, PedidoResponse[]>();
+  const byBusiness = new Map<number, OrderResponse[]>();
   for (const p of assigned) {
     const list = byBusiness.get(p.business.id) ?? [];
     list.push(p);
@@ -120,7 +120,7 @@ export function buildRiderRoutePlan(
     };
   }).filter((e) => e.coords != null) as {
     businessId: number;
-    orders: PedidoResponse[];
+    orders: OrderResponse[];
     coords: Coordinates;
     name: string;
     phone: string | null;
@@ -153,7 +153,7 @@ export function buildRiderRoutePlan(
       const coords = resolved.get(p.id);
       return coords ? { pedido: p, coords: coords.destination } : null;
     })
-    .filter((x): x is { pedido: PedidoResponse; coords: Coordinates } => x != null);
+    .filter((x): x is { pedido: OrderResponse; coords: Coordinates } => x != null);
 
   const sortedDeliveries = cursor
     ? sortByDistanceFrom(
@@ -210,7 +210,7 @@ export function isWithinStopRadius(
 
 export function stopForPedido(
   plan: RiderRoutePlan,
-  pedido: PedidoResponse,
+  pedido: OrderResponse,
 ): RouteStop | null {
   if (pedido.status === OrderStatus.ASSIGNED) {
     return (

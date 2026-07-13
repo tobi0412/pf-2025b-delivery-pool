@@ -13,6 +13,10 @@ public record BusinessCostsDTO(
     Long liquidationId,
     @JsonProperty("pool_id")
     Long poolId,
+    @JsonProperty("fleet_total_cost")
+    BigDecimal fleetTotalCost,
+    @JsonProperty("platform_fee_period")
+    BigDecimal platformFeePeriod,
     @JsonProperty("pool_total_cost")
     @JsonAlias("costo_total_pool")
     BigDecimal poolTotalCost,
@@ -28,6 +32,8 @@ public record BusinessCostsDTO(
         return new BusinessCostsDTO(
             snapshot.liquidationId(),
             snapshot.poolId(),
+            snapshot.fleetTotalCost(),
+            snapshot.platformFeePeriod(),
             snapshot.poolTotalCost(),
             snapshot.equalShareRatio(),
             snapshot.reconciliationOk(),

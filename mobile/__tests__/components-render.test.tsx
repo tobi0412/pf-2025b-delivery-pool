@@ -31,7 +31,7 @@ import {
   renderWithProviders,
   resetMockProviders,
 } from './test-utils/renderWithProviders';
-import { pedidoAmount } from '../src/types/pedido';
+import { orderAmount } from '../src/types/order';
 
 describe('component render suite', () => {
   beforeEach(() => {
@@ -115,7 +115,7 @@ describe('component render suite', () => {
         historial={[sampleOrder]}
         historialExpanded
         onToggleHistorial={jest.fn()}
-        formatPedidoAmount={pedidoAmount}
+        formatPedidoAmount={orderAmount}
       />,
     );
     expect(getByText('Mis rendiciones')).toBeTruthy();

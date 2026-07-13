@@ -1,4 +1,4 @@
-import { BusinessInfo } from '../types/pedido';
+import { BusinessInfo } from '../types/order';
 
 type BusinessSource = {
   id: number;

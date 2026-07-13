@@ -81,11 +81,11 @@ jest.mock('../src/services/payment.service', () => ({
 import React from 'react';
 import { Alert, Text } from 'react-native';
 import { fireEvent, waitFor } from '@testing-library/react-native';
-import ModalLiquidarEfectivo from '../src/components/ModalLiquidarEfectivo';
-import RiderShiftTurnoCard from '../src/components/RiderShiftTurnoCard';
+import SettleCashModal from '../src/components/SettleCashModal';
+import RiderShiftSlotCard from '../src/components/RiderShiftSlotCard';
 import RiderIdleHome from '../src/components/RiderIdleHome';
 import RiderDraggableSheet from '../src/components/RiderDraggableSheet';
-import PedidoMapView from '../src/components/PedidoMapView';
+import OrderMapView from '../src/components/OrderMapView';
 import { shiftApi } from '../src/services/shift.service';
 import { locationService } from '../src/services/location.service';
 import { paymentApi } from '../src/services/payment.service';
@@ -122,9 +122,9 @@ describe('components ui extended', () => {
     mockedShiftApi.checkOut.mockResolvedValue(undefined);
   });
 
-  it('ModalLiquidarEfectivo renderiza con repartidor', async () => {
+  it('SettleCashModal renderiza con repartidor', async () => {
     const { findByText } = renderWithProviders(
-      <ModalLiquidarEfectivo
+      <SettleCashModal
         visible
         repartidor={sampleRider}
         onClose={jest.fn()}
@@ -135,9 +135,9 @@ describe('components ui extended', () => {
     expect(await findByText('Café')).toBeTruthy();
   });
 
-  it('ModalLiquidarEfectivo muestra bloqueo y rendición pendiente', async () => {
+  it('SettleCashModal muestra bloqueo y rendición pendiente', async () => {
     const { findByText, rerender } = renderWithProviders(
-      <ModalLiquidarEfectivo
+      <SettleCashModal
         visible
         repartidor={{ ...sampleRider, cash_settlement_blocked: true }}
         onClose={jest.fn()}
@@ -147,7 +147,7 @@ describe('components ui extended', () => {
     expect(await findByText(/Liquidación bloqueada/)).toBeTruthy();
 
     rerender(
-      <ModalLiquidarEfectivo
+      <SettleCashModal
         visible
         repartidor={sampleRider}
         hasPendingSettlement
@@ -158,13 +158,13 @@ describe('components ui extended', () => {
     expect(await findByText(/rendición pendiente/)).toBeTruthy();
   });
 
-  it('ModalLiquidarEfectivo registra rendición exitosa', async () => {
+  it('SettleCashModal registra rendición exitosa', async () => {
     const onLiquidado = jest.fn().mockResolvedValue(undefined);
     const onClose = jest.fn();
     const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
 
     const { findByText } = renderWithProviders(
-      <ModalLiquidarEfectivo
+      <SettleCashModal
         visible
         repartidor={sampleRider}
         onClose={onClose}
@@ -180,37 +180,37 @@ describe('components ui extended', () => {
     alertSpy.mockRestore();
   });
 
-  it('RiderShiftTurnoCard muestra turno reservado', async () => {
+  it('RiderShiftSlotCard muestra turno reservado', async () => {
     const { findByText } = renderWithProviders(
-      <RiderShiftTurnoCard poolId={2} onShiftChanged={jest.fn()} />,
+      <RiderShiftSlotCard poolId={2} onShiftChanged={jest.fn()} />,
     );
     expect(await findByText(/Noche|turno|Reservado/i)).toBeTruthy();
   });
 
-  it('RiderShiftTurnoCard no renderiza sin poolId', () => {
-    const { toJSON } = renderWithProviders(<RiderShiftTurnoCard poolId={null} />);
+  it('RiderShiftSlotCard no renderiza sin poolId', () => {
+    const { toJSON } = renderWithProviders(<RiderShiftSlotCard poolId={null} />);
     expect(toJSON()).toBeNull();
   });
 
-  it('RiderShiftTurnoCard muestra turno en curso con check-out', async () => {
+  it('RiderShiftSlotCard muestra turno en curso con check-out', async () => {
     mockedShiftApi.myReservations.mockResolvedValue([
       booking({ checked_in_at: `${todayLocalIso()}T10:00:00`, checked_in: true }),
     ]);
     const { findByText } = renderWithProviders(
-      <RiderShiftTurnoCard poolId={2} onShiftChanged={jest.fn()} />,
+      <RiderShiftSlotCard poolId={2} onShiftChanged={jest.fn()} />,
     );
     expect(await findByText('Turno en curso')).toBeTruthy();
     expect(await findByText('Finalizar turno')).toBeTruthy();
   });
 
-  it('RiderShiftTurnoCard ejecuta check-in dentro de zona', async () => {
+  it('RiderShiftSlotCard ejecuta check-in dentro de zona', async () => {
     const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation((_t, _m, buttons) => {
       buttons?.find((b) => b.text === 'Iniciar turno')?.onPress?.();
     });
     const onShiftChanged = jest.fn();
 
     const { findByText } = renderWithProviders(
-      <RiderShiftTurnoCard poolId={2} onShiftChanged={onShiftChanged} />,
+      <RiderShiftSlotCard poolId={2} onShiftChanged={onShiftChanged} />,
     );
 
     fireEvent.press(await findByText('Iniciar turno'));
@@ -219,13 +219,13 @@ describe('components ui extended', () => {
     alertSpy.mockRestore();
   });
 
-  it('RiderShiftTurnoCard avisa si falta ubicación', async () => {
+  it('RiderShiftSlotCard avisa si falta ubicación', async () => {
     (locationService.getCurrentLocation as jest.Mock).mockResolvedValueOnce(null);
     const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation((_t, _m, buttons) => {
       buttons?.find((b) => b.text === 'Iniciar turno')?.onPress?.();
     });
 
-    const { findByText } = renderWithProviders(<RiderShiftTurnoCard poolId={2} />);
+    const { findByText } = renderWithProviders(<RiderShiftSlotCard poolId={2} />);
     fireEvent.press(await findByText('Iniciar turno'));
     await waitFor(() =>
       expect(Alert.alert).toHaveBeenCalledWith(
@@ -236,7 +236,7 @@ describe('components ui extended', () => {
     alertSpy.mockRestore();
   });
 
-  it('RiderShiftTurnoCard avisa si está fuera de zona', async () => {
+  it('RiderShiftSlotCard avisa si está fuera de zona', async () => {
     (locationService.getCurrentLocation as jest.Mock).mockResolvedValueOnce({
       latitude: -35,
       longitude: -59,
@@ -245,7 +245,7 @@ describe('components ui extended', () => {
       buttons?.find((b) => b.text === 'Iniciar turno')?.onPress?.();
     });
 
-    const { findByText } = renderWithProviders(<RiderShiftTurnoCard poolId={2} />);
+    const { findByText } = renderWithProviders(<RiderShiftSlotCard poolId={2} />);
     fireEvent.press(await findByText('Iniciar turno'));
     await waitFor(() =>
       expect(Alert.alert).toHaveBeenCalledWith('Fuera de zona', expect.stringContaining('pool')),
@@ -253,7 +253,7 @@ describe('components ui extended', () => {
     alertSpy.mockRestore();
   });
 
-  it('RiderShiftTurnoCard finaliza turno activo', async () => {
+  it('RiderShiftSlotCard finaliza turno activo', async () => {
     const active = booking({
       id: 9,
       checked_in_at: `${todayLocalIso()}T10:00:00`,
@@ -271,7 +271,7 @@ describe('components ui extended', () => {
     const onShiftChanged = jest.fn();
 
     const { findByText } = renderWithProviders(
-      <RiderShiftTurnoCard poolId={2} onShiftChanged={onShiftChanged} />,
+      <RiderShiftSlotCard poolId={2} onShiftChanged={onShiftChanged} />,
     );
     fireEvent.press(await findByText('Finalizar turno'));
     await waitFor(() => expect(mockedShiftApi.checkOut).toHaveBeenCalledWith(9));
@@ -321,9 +321,9 @@ describe('components ui extended', () => {
     expect(getByText('Sheet expanded')).toBeTruthy();
   });
 
-  it('PedidoMapView monta sin errores', async () => {
+  it('OrderMapView monta sin errores', async () => {
     const { toJSON } = renderWithProviders(
-      <PedidoMapView pedido={sampleOrder} repartidorLocation={{ latitude: -34.6, longitude: -58.38 }} />,
+      <OrderMapView order={sampleOrder} riderLocation={{ latitude: -34.6, longitude: -58.38 }} />,
     );
     expect(toJSON()).toBeTruthy();
   });

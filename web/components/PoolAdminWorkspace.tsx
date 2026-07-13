@@ -108,7 +108,7 @@ export default function PoolAdminWorkspace({
               Pagos a repartidores, saldos entre comercios y comprobantes ahora tienen pantalla propia.
             </p>
             <Button size="sm" className="w-fit gap-2" asChild>
-              <Link href="/liquidaciones">
+              <Link href="/liquidations">
                 <Wallet className="h-4 w-4" />
                 Abrir liquidaciones
               </Link>

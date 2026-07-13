@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type { OrderStatusType } from '../types/pedido';
+import type { OrderStatusType } from '../types/order';
 import {
   ACKED_RETENTION_MS,
   InvalidTransitionError,

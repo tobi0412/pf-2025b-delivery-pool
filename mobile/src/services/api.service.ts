@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { OrderStatus, PedidoResponse, OrderStatusType } from '../types/pedido';
+import { OrderStatus, OrderResponse, OrderStatusType } from '../types/order';
 import { API_CONFIG } from '../config/api.config';
 import { supabase } from '../lib/supabaseClient';
 
@@ -55,8 +55,8 @@ export const ubicacionApi = {
 
 export const pedidosApi = {
   /** Pedidos activos del JWT (riderId solo se usa para caché offline). */
-  obtenerActivosPorRepartidor: async (_riderId: number): Promise<PedidoResponse[]> => {
-    const response = await api.get<{ content: PedidoResponse[] }>('/orders/page', {
+  obtenerActivosPorRepartidor: async (_riderId: number): Promise<OrderResponse[]> => {
+    const response = await api.get<{ content: OrderResponse[] }>('/orders/page', {
       params: {
         statuses: RIDER_ACTIVE_STATUSES.join(','),
         page: 0,
@@ -67,20 +67,20 @@ export const pedidosApi = {
   },
 
   /** Pedidos READY asignados al repartidor (solo lectura). */
-  obtenerPendientesPool: async (_riderId: number): Promise<PedidoResponse[]> => {
-    const response = await api.get<PedidoResponse[]>('/orders/pending');
+  obtenerPendientesPool: async (_riderId: number): Promise<OrderResponse[]> => {
+    const response = await api.get<OrderResponse[]>('/orders/pending');
     return response.data;
   },
 
-  obtenerHistorialEntregados: async (_riderId: number): Promise<PedidoResponse[]> => {
-    const response = await api.get<PedidoResponse[]>('/orders', {
+  obtenerHistorialEntregados: async (_riderId: number): Promise<OrderResponse[]> => {
+    const response = await api.get<OrderResponse[]>('/orders', {
       params: { status: 'DELIVERED' },
     });
     return response.data.slice(0, 30);
   },
 
-  obtenerPorId: async (pedidoId: number): Promise<PedidoResponse> => {
-    const response = await api.get<PedidoResponse>(`/orders/${pedidoId}`);
+  obtenerPorId: async (pedidoId: number): Promise<OrderResponse> => {
+    const response = await api.get<OrderResponse>(`/orders/${pedidoId}`);
     return response.data;
   },
 
@@ -88,11 +88,11 @@ export const pedidosApi = {
   actualizarEstado: async (
     pedidoId: number,
     status: OrderStatusType
-  ): Promise<PedidoResponse> => {
+  ): Promise<OrderResponse> => {
     const url = `/orders/${pedidoId}/status`;
     console.log('🔵 Actualizando estado del pedido:', pedidoId, '→', status);
     try {
-      const response = await api.patch<PedidoResponse>(url, { status });
+      const response = await api.patch<OrderResponse>(url, { status });
       console.log('✅ Estado actualizado correctamente');
       return response.data;
     } catch (error: unknown) {
@@ -119,8 +119,8 @@ export const pedidosApi = {
     });
   },
 
-  marcarDevolucionEnComercio: async (pedidoId: number): Promise<PedidoResponse> => {
-    const { data } = await api.post<PedidoResponse>(`/orders/${pedidoId}/mark-at-merchant`);
+  marcarDevolucionEnComercio: async (pedidoId: number): Promise<OrderResponse> => {
+    const { data } = await api.post<OrderResponse>(`/orders/${pedidoId}/mark-at-merchant`);
     return data;
   },
 };

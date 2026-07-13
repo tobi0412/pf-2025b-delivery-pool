@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../contexts/AuthContext';
-import { VehicleType } from '../types/repartidor';
+import { VehicleType } from '../types/rider';
 import { formatAppError } from '../utils/errors';
 
 type Props = {

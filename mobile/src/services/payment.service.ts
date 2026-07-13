@@ -1,6 +1,5 @@
 import api from './api.service';
-import { PedidoResponse } from '../types/pedido';
-import { BusinessInfo } from '../types/pedido';
+import { OrderResponse, BusinessInfo } from '../types/order';
 import { mergeSettlementBusinesses } from '../utils/settlement-businesses';
 
 export type CashSettlementRequest = {
@@ -75,13 +74,13 @@ export const paymentApi = {
 
   fetchSettlementBusinesses: async (
     riderId: number,
-    activeOrders: PedidoResponse[] = []
+    activeOrders: OrderResponse[] = []
   ): Promise<BusinessInfo[]> => {
     const [historyOrders, payments] = await Promise.all([
       api
-        .get<PedidoResponse[]>('/orders', { params: { riderId } })
+        .get<OrderResponse[]>('/orders', { params: { riderId } })
         .then((res) => res.data)
-        .catch(() => [] as PedidoResponse[]),
+        .catch(() => [] as OrderResponse[]),
       paymentApi.listPayments(riderId).catch(() => [] as PaymentRecord[]),
     ]);
 

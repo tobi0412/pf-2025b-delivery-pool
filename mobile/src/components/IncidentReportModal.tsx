@@ -11,8 +11,8 @@ import {
   incidentReportSubtitle,
   type IncidentCode,
 } from '../constants/incident-codes';
-import type { OrderStatusType } from '../types/pedido';
-import { OrderStatus } from '../types/pedido';
+import type { OrderStatusType } from '../types/order';
+import { OrderStatus } from '../types/order';
 import { riderUi } from '../theme/rider-ui';
 
 type Props = {

@@ -81,6 +81,14 @@ export default function PoolConfigSummarySection({ poolId, authFetch }: Props) {
             <dd>{formatAlpha(pool!.cost_equal_share_ratio)}</dd>
           </div>
         )}
+        <div className="grid gap-1 py-3 sm:grid-cols-[10rem_1fr] sm:gap-4">
+          <dt className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+            Plataforma
+          </dt>
+          <dd className="text-muted-foreground">
+            Costo operativo calculado automáticamente por uso en cada liquidación.
+          </dd>
+        </div>
       </dl>
     </div>
   )

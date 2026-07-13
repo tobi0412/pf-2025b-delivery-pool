@@ -1,4 +1,4 @@
-import type { OrderStatusType, PedidoResponse } from '../types/pedido';
+import type { OrderStatusType, OrderResponse } from '../types/order';
 import { pedidosApi } from '../services/api.service';
 import { OfflineMutationStore, offlineMutationStore } from './mutation-store';
 import { OfflineSyncEngine, offlineSyncEngine } from './sync-engine';
@@ -45,7 +45,7 @@ export class OrderCommandService {
   }
 
   private buildOptimisticSnapshot(
-    current: PedidoResponse | OrderSnapshot,
+    current: OrderResponse | OrderSnapshot,
     nextStatus: OrderStatusType,
     pendingCount: number,
     syncPendingDelivered = false
@@ -60,7 +60,7 @@ export class OrderCommandService {
   }
 
   async transitionStatus(
-    currentOrder: PedidoResponse | OrderSnapshot,
+    currentOrder: OrderResponse | OrderSnapshot,
     nextStatus: OrderStatusType
   ): Promise<OrderCommandResult> {
     await this.store.init();
@@ -108,7 +108,7 @@ export class OrderCommandService {
   }
 
   async reportIncident(
-    currentOrder: PedidoResponse | OrderSnapshot,
+    currentOrder: OrderResponse | OrderSnapshot,
     code: string,
     notes: string,
     riderLocation?: { latitude: number; longitude: number } | null
@@ -151,7 +151,7 @@ export class OrderCommandService {
     const pending = this.store.pendingCountByOrder(currentOrder.id);
     const snapshot = this.buildOptimisticSnapshot(
       currentOrder,
-      currentStatus,
+      'CANCELLED',
       pending
     );
     this.engine.setSnapshot(currentOrder.id, snapshot);

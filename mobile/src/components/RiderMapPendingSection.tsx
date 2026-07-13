@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import type { PedidoResponse } from '../types/pedido';
+import type { PedidoResponse } from '../types/order';
 import { riderUi } from '../theme/rider-ui';
 
 type Props = {

@@ -1,4 +1,4 @@
-import type { PedidoResponse } from '../src/types/pedido';
+import type { OrderResponse } from '../src/types/order';
 import type { StorageAdapter } from '../src/offline/mutation-store';
 
 export function createMemoryStorage(): StorageAdapter & { data: Record<string, string> } {
@@ -14,7 +14,7 @@ export function createMemoryStorage(): StorageAdapter & { data: Record<string, s
   };
 }
 
-export function sampleOrder(overrides: Partial<PedidoResponse> = {}): PedidoResponse {
+export function sampleOrder(overrides: Partial<OrderResponse> = {}): OrderResponse {
   return {
     id: 1,
     description: 'Pedido test',

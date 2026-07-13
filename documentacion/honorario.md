@@ -190,15 +190,15 @@ Si B tuvo **cero pedidos** pero igual está en el pool: paga su mitad del tramo 
 
 ### 4.4 Fee de plataforma
 
-**Fuera de alcance en este producto:** no se cobra fee de plataforma; α + (1−α) reparten el **100 %** de `costo_total_pool`.
+**Implementado:** el costo operativo se calcula automáticamente en la liquidación (`PlatformUsageFeeService`): infra prorrateada + uso medido (pedidos, entregas, planificación). Se reparte en **partes iguales** entre comercios (`platform_fee`); **no** pasa por α ni por \(n_b\). Detalle: [`modelo-de-costos-informe.md`](./modelo-de-costos-informe.md) §6.
 
 ### 4.5 Cuadro resumen
 
 | Quién | Qué pasa |
 |-------|----------|
 | **Moto** | Cobra **solo** horas × tarifa (§3). |
-| **Pool** | Arma `costo_total_pool` = suma de esas horas. |
-| **Comercio** | Paga `equal_share` + `dynamic_share` según α y \(n_b\). |
+| **Pool** | Arma `costo_flota` = suma de horas; `fee_plataforma_periodo` = uso automático (§4.4). |
+| **Comercio** | Paga `equal_share` + `dynamic_share` (sobre flota) + `platform_fee` (igualitario). |
 | **Standby sin pedidos** | Las horas igual se pagan al rider; el tramo **igualitario** α socializa ese costo entre todos los comercios. |
 
 ---

@@ -79,7 +79,7 @@ export default function PoolRiderPayConfigSection({ poolId, isAdmin, authFetch }
     <Card className="p-4 space-y-3">
       <h3 className="text-lg font-semibold">Honorarios del pool</h3>
       <p className="text-xs text-muted-foreground">
-        Tarifa horaria única y reparto α entre tramo igualitario y dinámico por pedidos.
+        Tarifa horaria única y reparto α del costo logístico de la flota. El costo operativo de la plataforma se calcula automáticamente en la liquidación según el uso del período (pedidos, entregas, planificación).
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1">

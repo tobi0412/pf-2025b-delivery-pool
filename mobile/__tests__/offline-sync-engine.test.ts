@@ -1,7 +1,7 @@
 import { OfflineMutationStore } from '../src/offline/mutation-store';
 import { OrderCache } from '../src/offline/order-cache';
 import { OfflineSyncEngine, type OfflineApiAdapter } from '../src/offline/sync-engine';
-import { OrderStatus, type OrderStatusType, type PedidoResponse } from '../src/types/pedido';
+import { OrderStatus, type OrderStatusType, type OrderResponse } from '../src/types/order';
 import { createMemoryStorage, sampleOrder } from './offline-test-helpers';
 
 function createEngine(api: OfflineApiAdapter, storage = createMemoryStorage()) {
@@ -141,8 +141,8 @@ describe('OfflineSyncEngine', () => {
   });
 
   it('mutex evita flushes concurrentes', async () => {
-    let resolveFirst!: (value: PedidoResponse) => void;
-    const hang = new Promise<PedidoResponse>((resolve) => {
+    let resolveFirst!: (value: OrderResponse) => void;
+    const hang = new Promise<OrderResponse>((resolve) => {
       resolveFirst = resolve;
     });
     const api: OfflineApiAdapter = {

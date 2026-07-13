@@ -74,7 +74,7 @@ describe('RiderMapView', () => {
     const { toJSON } = renderWithProviders(
       <RiderMapView
         pedidosActivos={[sampleOrder]}
-        repartidorLocation={{ latitude: -34.6, longitude: -58.38 }}
+        riderLocation={{ latitude: -34.6, longitude: -58.38 }}
         onNavInstruction={jest.fn()}
       />,
     );

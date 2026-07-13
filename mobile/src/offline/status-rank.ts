@@ -1,4 +1,4 @@
-import { OrderStatus, type OrderStatusType } from '../types/pedido';
+import { OrderStatus, type OrderStatusType } from '../types/order';
 
 const RANK: Record<OrderStatusType, number> = {
   PENDING: 0,

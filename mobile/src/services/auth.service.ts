@@ -1,7 +1,7 @@
 import type { Session, User } from '@supabase/supabase-js';
 import api from './api.service';
 import { supabase } from '../lib/supabaseClient';
-import { RepartidorResponse, VehicleType } from '../types/repartidor';
+import { RiderResponse, VehicleType } from '../types/rider';
 import { APP_ROLE_RIDER } from '../constants/auth-roles';
 import { isRiderAccount } from '../utils/auth-roles';
 import {
@@ -48,8 +48,8 @@ export async function vincularCuentaRepartidor(): Promise<void> {
   await api.post('/riders/link-account');
 }
 
-export async function obtenerRepartidorActual(): Promise<RepartidorResponse> {
-  const response = await api.get<RepartidorResponse>('/riders/me');
+export async function obtenerRepartidorActual(): Promise<RiderResponse> {
+  const response = await api.get<RiderResponse>('/riders/me');
   return response.data;
 }
 
@@ -71,7 +71,7 @@ async function crearPerfilRepartidor(input: RegisterRiderInput): Promise<void> {
 /** Tras login/registro: obtiene /me, vincula por email o crea perfil si hace falta. */
 export async function asegurarPerfilYVincular(
   input?: RegisterRiderInput,
-): Promise<RepartidorResponse> {
+): Promise<RiderResponse> {
   const pending = input ?? (await loadPendingRegistration()) ?? undefined;
 
   try {
@@ -119,7 +119,7 @@ export async function asegurarPerfilYVincular(
 export async function iniciarSesion(
   email: string,
   password: string,
-): Promise<{ session: Session; repartidor: RepartidorResponse }> {
+): Promise<{ session: Session; repartidor: RiderResponse }> {
   const sb = assertSupabase();
   const { data, error } = await sb.auth.signInWithPassword({
     email: email.trim(),
@@ -136,7 +136,7 @@ export async function iniciarSesion(
 
 export async function registrarRepartidor(
   input: RegisterRiderInput,
-): Promise<{ needsEmailConfirmation: boolean; repartidor?: RepartidorResponse }> {
+): Promise<{ needsEmailConfirmation: boolean; repartidor?: RiderResponse }> {
   const sb = assertSupabase();
   const { data, error } = await sb.auth.signUp({
     email: input.email.trim().toLowerCase(),

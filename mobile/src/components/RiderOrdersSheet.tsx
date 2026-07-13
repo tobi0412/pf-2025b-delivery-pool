@@ -8,8 +8,8 @@ import {
   ScrollView,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import type { PedidoResponse, OrderStatusType } from '../types/pedido';
-import { OrderStatus, pedidoAmount, isRiderWaitingOnMerchantStatus } from '../types/pedido';
+import type { OrderResponse, OrderStatusType } from '../types/order';
+import { OrderStatus, orderAmount, isRiderWaitingOnMerchantStatus } from '../types/order';
 import type { OrderSnapshot } from '../offline/types';
 import { canReportIncident } from '../offline/status-rank';
 import {
@@ -31,9 +31,9 @@ import { riderBusinessWhatsAppMessage } from '../utils/whatsapp';
 
 type Props = {
   plan: RiderRoutePlan | null;
-  pedidosActivos: PedidoResponse[];
-  pendientes: PedidoResponse[];
-  repartidorLocation: Coordinates | null;
+  pedidosActivos: OrderResponse[];
+  pendientes: OrderResponse[];
+  riderLocation: Coordinates | null;
   navigationActive: boolean;
   navInstruction: RiderNavInstruction | null;
   onStartNavigation: () => void;
@@ -69,7 +69,7 @@ function SheetSectionTitle({
   );
 }
 
-function effectiveStatus(p: PedidoResponse | OrderSnapshot): OrderStatusType {
+function effectiveStatus(p: OrderResponse | OrderSnapshot): OrderStatusType {
   return ('_localStatus' in p && p._localStatus) || p.status;
 }
 
@@ -124,7 +124,7 @@ export default function RiderOrdersSheet({
   plan,
   pedidosActivos,
   pendientes,
-  repartidorLocation,
+  riderLocation,
   navigationActive,
   navInstruction,
   onStartNavigation,
@@ -138,7 +138,6 @@ export default function RiderOrdersSheet({
   snap,
 }: Props) {
   const siguiente = plan?.siguienteParada ?? null;
-  const inRange = isWithinStopRadius(repartidorLocation, siguiente);
   const waitingOrders = pedidosActivos.filter((p) =>
     isRiderWaitingOnMerchantStatus(effectiveStatus(p))
   );
@@ -149,6 +148,7 @@ export default function RiderOrdersSheet({
     primaryWaiting?.merchant_remediation_deadline_at ??
     primaryWaiting?.merchant_closed_confirm_deadline_at ??
     null;
+  const inRange = isWithinStopRadius(riderLocation, siguiente);
 
   const ctaLabel = (() => {
     if (!siguiente) return null;
@@ -167,7 +167,7 @@ export default function RiderOrdersSheet({
     }
   };
 
-  const canNavigate = siguiente != null && repartidorLocation != null;
+  const canNavigate = siguiente != null && riderLocation != null;
 
   const expandLabel =
     snap === 'expanded'
@@ -343,7 +343,7 @@ export default function RiderOrdersSheet({
           />
           {pedidosActivos.map((p) => {
             const stop = plan ? stopForPedido(plan, p) : null;
-            const canAct = stop && isWithinStopRadius(repartidorLocation, stop);
+            const canAct = stop && isWithinStopRadius(riderLocation, stop);
             const isNext = plan?.siguienteParada?.orderIds.includes(p.id) ?? false;
             return (
               <View key={p.id} style={[styles.card, isNext && styles.cardNext]}>
@@ -361,7 +361,7 @@ export default function RiderOrdersSheet({
                 <Text style={styles.cardAddr} numberOfLines={2}>
                   {p.destination_address}
                 </Text>
-                <Text style={styles.cardAmount}>${pedidoAmount(p).toFixed(2)}</Text>
+                <Text style={styles.cardAmount}>${orderAmount(p).toFixed(2)}</Text>
                 <WhatsAppContactButton
                   phone={p.business.phone}
                   message={riderBusinessWhatsAppMessage(p.business.name, [p.id])}

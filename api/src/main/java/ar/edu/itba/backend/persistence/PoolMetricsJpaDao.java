@@ -54,6 +54,22 @@ public class PoolMetricsJpaDao {
         return n != null ? n : 0L;
     }
 
+    public long countOrdersCreatedByPoolBetween(long poolId, LocalDateTime start, LocalDateTime end) {
+        Long n = em.createQuery(
+                """
+                SELECT COUNT(o) FROM Order o JOIN o.business b
+                WHERE b.pool.id = :pid
+                  AND o.creationDate >= :start AND o.creationDate <= :end
+                """,
+                Long.class
+            )
+            .setParameter("pid", poolId)
+            .setParameter("start", start)
+            .setParameter("end", end)
+            .getSingleResult();
+        return n != null ? n : 0L;
+    }
+
     public long countCancelledByPoolBetween(long poolId, LocalDateTime start, LocalDateTime end) {
         Long n = em.createQuery(
                 """

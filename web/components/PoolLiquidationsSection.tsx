@@ -46,6 +46,7 @@ type BusinessCostLine = {
   deliveries_count: number
   equal_share: number
   dynamic_share: number
+  platform_fee?: number
   total_cost: number
 }
 
@@ -474,6 +475,7 @@ export default function PoolLiquidationsSection({
                         <th className="px-3 py-2 font-medium">Entregas</th>
                         <th className="px-3 py-2 font-medium">Igualitario</th>
                         <th className="px-3 py-2 font-medium">Dinámico</th>
+                        <th className="px-3 py-2 font-medium">Plataforma</th>
                         <th className="px-3 py-2 font-medium">Total</th>
                       </tr>
                     </thead>
@@ -484,6 +486,7 @@ export default function PoolLiquidationsSection({
                           <td className="px-3 py-2">{b.deliveries_count}</td>
                           <td className="px-3 py-2">{formatMoney(b.equal_share)}</td>
                           <td className="px-3 py-2">{formatMoney(b.dynamic_share)}</td>
+                          <td className="px-3 py-2">{formatMoney(b.platform_fee ?? 0)}</td>
                           <td className="px-3 py-2 font-semibold">{formatMoney(b.total_cost)}</td>
                         </tr>
                       ))}
@@ -587,7 +590,11 @@ export default function PoolLiquidationsSection({
                   )}
 
                   <p className="text-xs text-muted-foreground">
-                    Costo total pool: {formatMoney(honorarios.pool_total_cost)}
+                    Costo flota: {formatMoney(honorarios.fleet_total_cost ?? honorarios.pool_total_cost)}
+                    {(honorarios.platform_fee_period ?? 0) > 0
+                      ? ` · plataforma: ${formatMoney(honorarios.platform_fee_period ?? 0)}`
+                      : ""}
+                    {" · "}total: {formatMoney(honorarios.pool_total_cost)}
                     {honorarios.reconciliation_ok ? " · cuadra ✓" : " · revisar cuadre"}
                   </p>
 

@@ -1,17 +1,17 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type { RepartidorResponse } from '../types/repartidor';
+import type { RiderResponse } from '../types/rider';
 
 const STORAGE_KEY = '@dp/offline/rider-profile/v1';
 
-export async function saveRiderProfile(profile: RepartidorResponse): Promise<void> {
+export async function saveRiderProfile(profile: RiderResponse): Promise<void> {
   await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
 }
 
-export async function loadRiderProfile(): Promise<RepartidorResponse | null> {
+export async function loadRiderProfile(): Promise<RiderResponse | null> {
   const raw = await AsyncStorage.getItem(STORAGE_KEY);
   if (!raw) return null;
   try {
-    return JSON.parse(raw) as RepartidorResponse;
+    return JSON.parse(raw) as RiderResponse;
   } catch {
     return null;
   }

@@ -7,7 +7,7 @@ import {
   ScrollView,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import type { PedidoResponse } from '../types/pedido';
+import type { PedidoResponse } from '../types/order';
 import type { SheetSnap } from './RiderDraggableSheet';
 import RiderSheetHint from './RiderSheetHint';
 import { riderUi } from '../theme/rider-ui';

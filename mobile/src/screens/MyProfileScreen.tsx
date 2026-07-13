@@ -1,0 +1,506 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  ScrollView,
+  ActivityIndicator,
+  Alert,
+  TextInput,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import { useAuth } from '../contexts/AuthContext';
+import { shiftApi, ShiftReservation } from '../services/shift.service';
+import { riderFullName } from '../types/rider';
+import api from '../services/api.service';
+import { formatBookingSlot, upcomingShiftBookings } from '../utils/shift-summary';
+import { getCachedQuery } from '../services/query-cache';
+import { riderUi } from '../theme/rider-ui';
+import RiderFormSheet, {
+  RiderFormField,
+  RiderFormSheetFooter,
+  riderFormInputStyle,
+} from '../components/RiderFormSheet';
+
+type Props = {
+  onBack: () => void;
+};
+
+const VEHICLE_LABELS: Record<string, string> = {
+  BIKE: 'Bicicleta',
+  MOTORCYCLE: 'Moto',
+  CAR: 'Auto',
+};
+
+function profileInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '?';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function SectionDivider() {
+  return <View style={styles.divider} />;
+}
+
+function ProfileRow({
+  label,
+  value,
+  icon,
+}: {
+  label: string;
+  value: string;
+  icon: keyof typeof MaterialCommunityIcons.glyphMap;
+}) {
+  return (
+    <View style={styles.row}>
+      <View style={styles.rowIcon}>
+        <MaterialCommunityIcons name={icon} size={18} color={riderUi.accent} />
+      </View>
+      <View style={styles.rowBody}>
+        <Text style={styles.rowLabel}>{label}</Text>
+        <Text style={styles.rowValue}>{value || '—'}</Text>
+      </View>
+    </View>
+  );
+}
+
+function SectionHeader({
+  title,
+  actionLabel,
+  onAction,
+}: {
+  title: string;
+  actionLabel: string;
+  onAction: () => void;
+}) {
+  return (
+    <View style={styles.sectionHeader}>
+      <Text style={styles.sectionTitle}>{title}</Text>
+      <TouchableOpacity onPress={onAction} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+        <Text style={styles.sectionAction}>{actionLabel}</Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+export default function MyProfileScreen({ onBack }: Props) {
+  const router = useRouter();
+  const { repartidor, recargarRepartidor, cerrarSesion } = useAuth();
+  const poolId = repartidor?.pool_id;
+  const [bookings, setBookings] = useState<ShiftReservation[]>([]);
+  const [loading, setLoading] = useState(!!poolId);
+  const [cbu, setCbu] = useState('');
+  const [alias, setAlias] = useState('');
+  const [editModal, setEditModal] = useState(false);
+  const [payoutModal, setPayoutModal] = useState(false);
+  const [editPhone, setEditPhone] = useState('');
+  const [editLicensePlate, setEditLicensePlate] = useState('');
+  const [editCbu, setEditCbu] = useState('');
+  const [editAlias, setEditAlias] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [savingPayout, setSavingPayout] = useState(false);
+
+  const franjas = upcomingShiftBookings(bookings);
+  const displayName = repartidor ? riderFullName(repartidor) : 'Repartidor';
+
+  const load = useCallback(async (opts?: { force?: boolean }) => {
+    if (!poolId) {
+      setLoading(false);
+      return;
+    }
+    const cachedShifts = getCachedQuery<ShiftReservation[]>('shift-reservations');
+    if (!opts?.force) {
+      if (cachedShifts) setBookings(cachedShifts);
+      if (cachedShifts) setLoading(false);
+      else setLoading(true);
+    } else {
+      setLoading(true);
+    }
+    try {
+      const shifts = await shiftApi.myReservations({ force: opts?.force });
+      setBookings(shifts);
+    } catch (e) {
+      if (!cachedShifts) {
+        Alert.alert('Error', e instanceof Error ? e.message : 'No se pudo cargar el perfil');
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [poolId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  useEffect(() => {
+    setCbu(repartidor?.payout_cbu ?? '');
+    setAlias(repartidor?.payout_alias ?? '');
+  }, [repartidor?.payout_cbu, repartidor?.payout_alias]);
+
+  const openEditModal = () => {
+    setEditPhone(repartidor?.phone ?? '');
+    setEditLicensePlate(repartidor?.license_plate ?? '');
+    setEditModal(true);
+  };
+
+  const openPayoutModal = () => {
+    setEditCbu(cbu);
+    setEditAlias(alias);
+    setPayoutModal(true);
+  };
+
+  const guardarEdicion = async () => {
+    if (!repartidor) return;
+    setSavingEdit(true);
+    try {
+      await api.put(`/riders/${repartidor.id}`, {
+        first_name: repartidor.first_name,
+        surname: repartidor.surname,
+        email: repartidor.email,
+        phone: editPhone.trim(),
+        identification: repartidor.identification,
+        type: repartidor.type,
+        license_plate: editLicensePlate.trim(),
+        active: repartidor.active,
+        latitude: repartidor.latitude,
+        longitude: repartidor.longitude,
+        pool_id: repartidor.pool_id ?? undefined,
+        payout_cbu: repartidor.payout_cbu ?? undefined,
+        payout_alias: repartidor.payout_alias ?? undefined,
+      });
+      setEditModal(false);
+      Alert.alert('Guardado', 'Tu perfil fue actualizado.');
+      await recargarRepartidor();
+    } catch (e) {
+      Alert.alert('Error', e instanceof Error ? e.message : 'No se pudo guardar');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const guardarCobro = async () => {
+    const normalizedCbu = editCbu.replace(/\s+/g, '');
+    if (!/^\d{22}$/.test(normalizedCbu)) {
+      Alert.alert('CBU inválido', 'El CBU debe tener 22 dígitos.');
+      return;
+    }
+    setSavingPayout(true);
+    try {
+      await api.patch('/riders/me/payout-details', {
+        payout_cbu: normalizedCbu,
+        payout_alias: editAlias.trim() || null,
+      });
+      setPayoutModal(false);
+      Alert.alert('Guardado', 'Tus datos de cobro fueron actualizados.');
+      setCbu(normalizedCbu);
+      setAlias(editAlias.trim());
+      await recargarRepartidor();
+    } catch (e) {
+      Alert.alert('Error', e instanceof Error ? e.message : 'No se pudo guardar');
+    } finally {
+      setSavingPayout(false);
+    }
+  };
+
+  const handleCerrarSesion = () => {
+    Alert.alert('Cerrar sesión', '¿Querés salir de tu cuenta?', [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Salir', style: 'destructive', onPress: () => void cerrarSesion() },
+    ]);
+  };
+
+  return (
+    <SafeAreaView style={styles.safe}>
+      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        <TouchableOpacity style={styles.backBtn} onPress={onBack}>
+          <MaterialCommunityIcons name="arrow-left" size={20} color={riderUi.accent} />
+          <Text style={styles.backText}>Volver</Text>
+        </TouchableOpacity>
+        <Text style={styles.pageTitle}>Mi perfil</Text>
+
+        {loading ? (
+          <ActivityIndicator size="large" color={riderUi.accent} style={styles.loader} />
+        ) : (
+          <>
+            <View style={styles.unifiedCard}>
+              <View style={styles.hero}>
+                <View style={styles.heroAvatar}>
+                  <Text style={styles.heroAvatarText}>{profileInitials(displayName)}</Text>
+                </View>
+                <View style={styles.heroText}>
+                  <Text style={styles.heroName}>{displayName}</Text>
+                  <Text style={styles.heroEmail}>{repartidor?.email ?? '—'}</Text>
+                  {repartidor ? (
+                    <View style={styles.vehiclePill}>
+                      <MaterialCommunityIcons
+                        name={
+                          repartidor.type === 'BIKE'
+                            ? 'bike'
+                            : repartidor.type === 'MOTORCYCLE'
+                              ? 'motorbike'
+                              : 'car-side'
+                        }
+                        size={14}
+                        color={riderUi.accent}
+                      />
+                      <Text style={styles.vehiclePillText}>
+                        {VEHICLE_LABELS[repartidor.type] ?? repartidor.type}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+              </View>
+
+              <SectionDivider />
+
+              <SectionHeader title="Datos personales" actionLabel="Editar" onAction={openEditModal} />
+              {repartidor ? (
+                <View style={styles.rows}>
+                  <ProfileRow label="Teléfono" value={repartidor.phone} icon="phone" />
+                  <ProfileRow label="Patente" value={repartidor.license_plate} icon="card-text-outline" />
+                  <ProfileRow
+                    label="Identificación"
+                    value={repartidor.identification}
+                    icon="card-account-details-outline"
+                  />
+                </View>
+              ) : null}
+
+              <SectionDivider />
+              <SectionHeader title="Datos de cobro" actionLabel="Editar CBU" onAction={openPayoutModal} />
+              <Text style={styles.hint}>
+                Estos datos se usan para transferirte honorarios por fuera de la app.
+              </Text>
+              <View style={styles.rows}>
+                <ProfileRow label="Tu CBU" value={cbu || 'Sin cargar'} icon="bank" />
+                <ProfileRow label="Alias" value={alias || '—'} icon="at" />
+              </View>
+
+              {poolId ? (
+                <>
+                  <SectionDivider />
+                  <SectionHeader
+                    title="Franjas horarias"
+                    actionLabel="Gestionar"
+                    onAction={() => router.push('/my-shifts')}
+                  />
+                  {franjas.length === 0 ? (
+                    <Text style={styles.hint}>No tenés turnos reservados próximos.</Text>
+                  ) : (
+                    <View style={styles.shiftList}>
+                      {franjas.map((b) => (
+                        <View key={b.id} style={styles.shiftChip}>
+                          <MaterialCommunityIcons name="clock-outline" size={16} color={riderUi.accent} />
+                          <Text style={styles.shiftChipText}>
+                            {formatBookingSlot(b)}
+                            {b.slot_label ? ` · ${b.slot_label}` : ''}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+
+                </>
+              ) : (
+                <>
+                  <SectionDivider />
+                  <Text style={styles.hint}>Unite a un pool para ver y reservar franjas.</Text>
+                </>
+              )}
+            </View>
+
+            <TouchableOpacity style={styles.logoutBtn} onPress={handleCerrarSesion}>
+              <MaterialCommunityIcons name="logout" size={18} color={riderUi.danger} />
+              <Text style={styles.logoutText}>Cerrar sesión</Text>
+            </TouchableOpacity>
+          </>
+        )}
+      </ScrollView>
+
+      <RiderFormSheet
+        visible={editModal}
+        onClose={() => setEditModal(false)}
+        title="Editar perfil"
+        subtitle="Actualizá teléfono y patente. Nombre y email los gestiona el administrador."
+        icon="account-edit-outline"
+        footer={
+          <RiderFormSheetFooter
+            primaryLabel="Guardar cambios"
+            onPrimary={() => void guardarEdicion()}
+            primaryDisabled={savingEdit}
+            primaryLoading={savingEdit}
+            onSecondary={() => setEditModal(false)}
+            secondaryDisabled={savingEdit}
+          />
+        }
+      >
+        <RiderFormField label="Teléfono" hint="Incluí código de área si aplica.">
+          <TextInput
+            style={riderFormInputStyle()}
+            value={editPhone}
+            onChangeText={setEditPhone}
+            keyboardType="phone-pad"
+            placeholder="Ej. 11 2345 6789"
+            placeholderTextColor={riderUi.inkSoft}
+          />
+        </RiderFormField>
+        <RiderFormField label="Patente" hint="Requerida para moto y auto.">
+          <TextInput
+            style={riderFormInputStyle()}
+            value={editLicensePlate}
+            onChangeText={setEditLicensePlate}
+            placeholder="Ej. AB 123 CD"
+            placeholderTextColor={riderUi.inkSoft}
+            autoCapitalize="characters"
+          />
+        </RiderFormField>
+      </RiderFormSheet>
+
+      <RiderFormSheet
+        visible={payoutModal}
+        onClose={() => setPayoutModal(false)}
+        title="Datos de cobro"
+        subtitle="El administrador del pool usa estos datos para transferirte honorarios."
+        icon="bank-outline"
+        footer={
+          <RiderFormSheetFooter
+            primaryLabel="Guardar datos"
+            onPrimary={() => void guardarCobro()}
+            primaryDisabled={savingPayout}
+            primaryLoading={savingPayout}
+            onSecondary={() => setPayoutModal(false)}
+            secondaryDisabled={savingPayout}
+          />
+        }
+      >
+        <RiderFormField label="Tu CBU" hint="22 dígitos, sin espacios.">
+          <TextInput
+            style={riderFormInputStyle()}
+            value={editCbu}
+            onChangeText={setEditCbu}
+            keyboardType="number-pad"
+            placeholder="0000000000000000000000"
+            placeholderTextColor={riderUi.inkSoft}
+            maxLength={22}
+          />
+        </RiderFormField>
+        <RiderFormField label="Alias (opcional)" hint="Si preferís cobrar por alias en lugar de CBU.">
+          <TextInput
+            style={riderFormInputStyle()}
+            value={editAlias}
+            onChangeText={setEditAlias}
+            placeholder="mi.alias.mp"
+            placeholderTextColor={riderUi.inkSoft}
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
+        </RiderFormField>
+      </RiderFormSheet>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: riderUi.bg },
+  scroll: { padding: 16, paddingBottom: 36 },
+  backBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 },
+  backText: { color: riderUi.accent, fontSize: 15, fontWeight: '600' },
+  pageTitle: { fontSize: 26, fontWeight: '800', color: riderUi.ink, marginBottom: 16 },
+  loader: { marginTop: 40 },
+  unifiedCard: {
+    backgroundColor: riderUi.surface,
+    borderRadius: riderUi.radius,
+    padding: 18,
+    ...riderUi.shadow,
+  },
+  hero: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  heroAvatar: {
+    width: 64,
+    height: 64,
+    borderRadius: 20,
+    backgroundColor: riderUi.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroAvatarText: {
+    color: '#fff',
+    fontSize: 22,
+    fontWeight: '800',
+  },
+  heroText: { flex: 1, gap: 4 },
+  heroName: { fontSize: 20, fontWeight: '800', color: riderUi.ink },
+  heroEmail: { fontSize: 14, color: riderUi.inkMuted },
+  vehiclePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'flex-start',
+    marginTop: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 20,
+    backgroundColor: riderUi.accentSoft,
+  },
+  vehiclePillText: { fontSize: 12, fontWeight: '600', color: riderUi.accent },
+  divider: {
+    height: 1,
+    backgroundColor: '#e2e8f0',
+    marginVertical: 16,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  sectionTitle: { fontSize: 15, fontWeight: '700', color: riderUi.ink },
+  sectionAction: { color: riderUi.accent, fontSize: 14, fontWeight: '700' },
+  rows: { gap: 10 },
+  row: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  rowIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: riderUi.accentSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rowBody: { flex: 1 },
+  rowLabel: { fontSize: 12, color: riderUi.inkSoft, fontWeight: '600' },
+  rowValue: { fontSize: 15, color: riderUi.ink, marginTop: 2, fontWeight: '500' },
+  hint: { fontSize: 14, color: riderUi.inkMuted, lineHeight: 20 },
+  shiftList: { gap: 8 },
+  shiftChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#f8fafc',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  shiftChipText: { flex: 1, fontSize: 13, color: riderUi.ink, fontWeight: '500' },
+  logoutBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 20,
+    paddingVertical: 14,
+    borderRadius: riderUi.radiusSm,
+    backgroundColor: '#fef2f2',
+    borderWidth: 1,
+    borderColor: '#fecaca',
+  },
+  logoutText: { color: riderUi.danger, fontSize: 15, fontWeight: '700' },
+});

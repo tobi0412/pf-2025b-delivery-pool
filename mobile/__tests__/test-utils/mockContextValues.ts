@@ -1,11 +1,11 @@
 import type { Session } from '@supabase/supabase-js';
-import type { RepartidorResponse } from '../../src/types/repartidor';
+import type { RiderResponse } from '../../src/types/rider';
 import type { ConnectivityMode, FlushResult } from '../../src/offline';
 import type { PushNavigationIntent } from '../../src/utils/push-navigation';
 
 export type MockAuthValue = {
   session: Session | null;
-  repartidor: RepartidorResponse | null;
+  repartidor: RiderResponse | null;
   loading: boolean;
   iniciarSesion: jest.Mock;
   registrar: jest.Mock;

@@ -2,15 +2,15 @@ import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { CashSettlementRecord } from '../services/payment.service';
-import type { PedidoResponse } from '../types/pedido';
+import type { OrderResponse } from '../types/order';
 import { riderUi } from '../theme/rider-ui';
 
 type Props = {
   settlements: CashSettlementRecord[];
-  historial: PedidoResponse[];
+  historial: OrderResponse[];
   historialExpanded: boolean;
   onToggleHistorial: () => void;
-  formatPedidoAmount: (p: PedidoResponse) => number;
+  formatPedidoAmount: (p: OrderResponse) => number;
   /** Sin márgenes externos (p. ej. dentro del sheet del mapa) */
   embedded?: boolean;
 };

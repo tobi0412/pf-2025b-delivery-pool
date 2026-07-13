@@ -40,10 +40,11 @@ El informe académico (REQ 6–7) define **liquidaciones** y **distribución de 
 
 ---
 
-## 4. Reparto entre comercios (sin fee de plataforma)
+## 4. Reparto entre comercios
 
-- **No hay fee de plataforma** en este producto (α reparte el 100 % del `costo_total_pool` entre comercios).
-- Tramo dinámico **MVP:** solo \(u_b = n_b\) (pedidos `DELIVERED`). Futuro: monto, km, tiempo (ver `honorario.md` §4.2).
+- **Costo logístico (flota):** tramo α igualitario + tramo dinámico por \(n_b\) (`DELIVERED`).
+- **Costo operativo de plataforma:** cálculo automático por uso (pedidos, entregas, planificación, infra prorrateada); **reparto igualitario** entre comercios activos (`platform_fee` en snapshot).
+- Sin fee extractivo: el monto mensual cubre costos reales de operación, no comisión sobre ventas.
 
 ### Comercio entra o sale a mitad de semana
 

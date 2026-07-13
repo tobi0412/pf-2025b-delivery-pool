@@ -6,12 +6,12 @@ import {
   formatManeuverInstruction,
   navigationStepsForDisplay,
 } from '../src/utils/route-instructions';
-import { pedidoAmount } from '../src/types/pedido';
+import { orderAmount } from '../src/types/order';
 import {
-  repartidorNombreCompleto,
+  riderFullName,
   riderCashAmount,
   riderCashLimit,
-} from '../src/types/repartidor';
+} from '../src/types/rider';
 import { buildDayTabsFromDates, buildDayTabsFromWeekdays } from '../src/components/ShiftDayTabs';
 import { pickActiveJoinRequest } from '../src/components/JoinRequestBanner';
 
@@ -65,8 +65,8 @@ describe('utils extra', () => {
   });
 
   it('helpers de tipos pedido y repartidor', () => {
-    expect(pedidoAmount({ amount: '1200' } as never)).toBe(1200);
-    expect(repartidorNombreCompleto({ first_name: 'Ana', surname: 'Rider' } as never)).toBe(
+    expect(orderAmount({ amount: '1200' } as never)).toBe(1200);
+    expect(riderFullName({ first_name: 'Ana', surname: 'Rider' } as never)).toBe(
       'Ana Rider',
     );
     expect(riderCashAmount({ current_cash_amount: 100 } as never)).toBe(100);

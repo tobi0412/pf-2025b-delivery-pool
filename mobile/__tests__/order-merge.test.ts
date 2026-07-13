@@ -1,5 +1,5 @@
 import { mergeOrdersWithSnapshots } from '../src/offline/order-merge';
-import { OrderStatus } from '../src/types/pedido';
+import { OrderStatus } from '../src/types/order';
 import { sampleOrder } from './offline-test-helpers';
 
 describe('order-merge', () => {

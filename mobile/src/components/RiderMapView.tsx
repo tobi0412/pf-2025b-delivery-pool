@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { View, StyleSheet, Text, ActivityIndicator, TouchableOpacity } from 'react-native';
 import MapView, { Marker, Polyline, PROVIDER_DEFAULT, Region } from 'react-native-maps';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import type { PedidoResponse } from '../types/pedido';
+import type { PedidoResponse } from '../types/order';
 import type { Coordinates, RiderPosition } from '../services/geocoding.service';
 import { routeService, RouteCoordinate, type RouteResponse } from '../services/route.service';
 import {

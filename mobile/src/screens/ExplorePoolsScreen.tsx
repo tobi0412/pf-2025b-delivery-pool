@@ -71,7 +71,7 @@ export default function ExplorePoolsScreen({ onBack }: Props) {
       <TouchableOpacity
         style={[styles.card, disabled && styles.cardDisabled]}
         disabled={disabled && !status}
-        onPress={() => router.push(`/explorar-pools/${item.pool_id}`)}
+        onPress={() => router.push(`/explore-pools/${item.pool_id}`)}
       >
         <Text style={styles.cardTitle}>{item.name}</Text>
         <Text style={styles.cardMeta}>

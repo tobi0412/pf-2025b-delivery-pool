@@ -74,7 +74,7 @@ public class EmailService {
             ),
             null,
             "Ver liquidación",
-            notificationService.webPanelUrl() + "/liquidaciones",
+            notificationService.webPanelUrl() + "/liquidations",
             Tone.SUCCESS
         );
         send(toEmail.trim(), subject, message);

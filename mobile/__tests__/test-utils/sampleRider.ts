@@ -1,6 +1,6 @@
-import type { RepartidorResponse } from '../../src/types/repartidor';
+import type { RiderResponse } from '../../src/types/rider';
 
-export const sampleRider: RepartidorResponse = {
+export const sampleRider: RiderResponse = {
   id: 7,
   first_name: 'Ana',
   surname: 'Rider',

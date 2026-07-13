@@ -6,7 +6,7 @@ import DailyCompensationCalendar from "@/components/DailyCompensationCalendar"
 import {
   getDailyCalendarCollapsed,
   setDailyCalendarCollapsed,
-} from "@/lib/liquidaciones-preferences"
+} from "@/lib/liquidations-preferences"
 import { cycleDayLabel } from "@/lib/payment-flow"
 import { ChevronDown, ChevronUp } from "lucide-react"
 

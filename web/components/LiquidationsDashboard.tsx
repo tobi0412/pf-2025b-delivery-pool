@@ -45,7 +45,7 @@ import {
   getStoredWeeklyLiquidationId,
   setStoredMainSection,
   setStoredWeeklyLiquidationId,
-} from "@/lib/liquidaciones-preferences"
+} from "@/lib/liquidations-preferences"
 import { hasUploadedProof } from "@/lib/payment-proof"
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>
@@ -78,6 +78,7 @@ type BusinessCostLine = {
   deliveries_count: number
   equal_share: number
   dynamic_share: number
+  platform_fee?: number
   total_cost: number
 }
 
@@ -93,6 +94,8 @@ type AdjustmentLine = {
 
 type RiderPayPreview = {
   preview: boolean
+  fleet_total_cost?: number
+  platform_fee_period?: number
   pool_total_cost: number
   reconciliation_ok: boolean
   riders: RiderPayLine[]
@@ -1074,14 +1077,17 @@ function BusinessServiceDetail({ line }: { line: BusinessCostLine }) {
       <SettlementAccount
         title="Reparto del costo del pool"
         rows={[
-          { label: "Parte igualitaria", amount: line.equal_share, sign: "plus" },
+          { label: "Parte igualitaria (flota)", amount: line.equal_share, sign: "plus" },
           { label: "Parte por entregas", amount: line.dynamic_share, sign: "plus" },
+          ...(line.platform_fee && line.platform_fee > 0
+            ? [{ label: "Costo operativo plataforma", amount: line.platform_fee, sign: "plus" as const }]
+            : []),
         ]}
         totalLabel="Total a pagar"
         totalAmount={line.total_cost}
       />
       <p className="text-sm text-muted-foreground">
-        Este monto cubre las horas de motos del pool en la semana. El efectivo cobrado por pedidos se compensa por separado en la pestaña Compensacion diaria.
+        Este monto cubre las horas de motos del pool y, si aplica, la participación en costos operativos de la plataforma. El efectivo cobrado por pedidos se compensa por separado en la pestaña Compensacion diaria.
       </p>
     </div>
   )

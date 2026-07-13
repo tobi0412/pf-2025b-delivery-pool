@@ -1,9 +1,9 @@
-import type { OrderStatusType, PedidoResponse } from '../types/pedido';
+import type { OrderStatusType, OrderResponse } from '../types/order';
 import type { OfflineMutation, OrderStatusPayload } from './types';
 import { isTerminalStatus, statusRank } from './status-rank';
 
 export type MutationOutcome =
-  | { action: 'ack'; order?: PedidoResponse }
+  | { action: 'ack'; order?: OrderResponse }
   | { action: 'retry'; error: string }
   | { action: 'conflict'; message: string }
   | { action: 'pause'; error: string };
@@ -36,14 +36,14 @@ function getErrorMessage(error: unknown): string {
   return 'Error desconocido';
 }
 
-export function classifySuccess(order?: PedidoResponse): MutationOutcome {
+export function classifySuccess(order?: OrderResponse): MutationOutcome {
   return { action: 'ack', order };
 }
 
 export function classifyHttpError(
   error: unknown,
   mutation: OfflineMutation,
-  serverOrder: PedidoResponse | null,
+  serverOrder: OrderResponse | null,
   riderId: number | null
 ): MutationOutcome {
   if (isNetworkError(error)) {
@@ -85,7 +85,7 @@ export function classifyHttpError(
 
 export function reconcileInvalidTransition(
   mutation: OfflineMutation,
-  serverOrder: PedidoResponse,
+  serverOrder: OrderResponse,
   riderId: number | null
 ): MutationOutcome {
   if (riderId != null && serverOrder.rider?.id != null && serverOrder.rider.id !== riderId) {

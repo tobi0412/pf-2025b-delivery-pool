@@ -1,5 +1,5 @@
 import { maxStatus, statusRank, isAllowedLocalTransition } from '../src/offline/status-rank';
-import { OrderStatus } from '../src/types/pedido';
+import { OrderStatus } from '../src/types/order';
 
 describe('status-rank', () => {
   it('ordena estados operativos', () => {

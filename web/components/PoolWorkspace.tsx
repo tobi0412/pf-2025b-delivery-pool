@@ -448,7 +448,7 @@ export default function PoolWorkspace({
                   </p>
                 </div>
                 <Button size="sm" className="gap-2" asChild>
-                  <Link href="/liquidaciones">
+                  <Link href="/liquidations">
                     <ClipboardList className="h-4 w-4" />
                     Abrir liquidaciones
                   </Link>

@@ -14,7 +14,7 @@ import { cycleDayKey, cycleDayLabel, isPaymentActionRequired, isPaymentAwaitingR
 import {
   getStoredDailyCycleId,
   setStoredDailyCycleId,
-} from "@/lib/liquidaciones-preferences"
+} from "@/lib/liquidations-preferences"
 import { Copy, Upload } from "lucide-react"
 
 type TransferRow = {

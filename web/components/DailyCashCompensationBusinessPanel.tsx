@@ -22,7 +22,7 @@ import {
 import {
   getStoredDailyCycleId,
   setStoredDailyCycleId,
-} from "@/lib/liquidaciones-preferences"
+} from "@/lib/liquidations-preferences"
 import { AlertCircle, Banknote, Landmark } from "lucide-react"
 import { Button } from "@/components/ui/button"
 

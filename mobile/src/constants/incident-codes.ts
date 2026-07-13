@@ -1,4 +1,4 @@
-import { OrderStatus, type OrderStatusType } from '../types/pedido';
+import { OrderStatus, type OrderStatusType } from '../types/order';
 
 /** Labels en español para códigos de incidencia (API mantiene el enum). */
 export const INCIDENT_CODES = [

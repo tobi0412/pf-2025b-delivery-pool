@@ -17,6 +17,12 @@ public record RiderPayPreviewDTO(
     LocalDateTime periodStart,
     @JsonProperty("period_end")
     LocalDateTime periodEnd,
+    @JsonProperty("fleet_total_cost")
+    BigDecimal fleetTotalCost,
+    @JsonProperty("platform_fee_period")
+    BigDecimal platformFeePeriod,
+    @JsonProperty("platform_usage")
+    RiderPaySnapshot.PlatformUsageBreakdown platformUsage,
     @JsonProperty("pool_total_cost")
     @JsonAlias("costo_total_pool")
     BigDecimal poolTotalCost,
@@ -44,6 +50,9 @@ public record RiderPayPreviewDTO(
             snapshot.liquidationId(),
             snapshot.periodStart(),
             snapshot.periodEnd(),
+            snapshot.fleetTotalCost(),
+            snapshot.platformFeePeriod(),
+            snapshot.platformUsage(),
             snapshot.poolTotalCost(),
             snapshot.equalShareRatio(),
             snapshot.reconciliationOk(),

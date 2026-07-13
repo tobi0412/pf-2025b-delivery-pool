@@ -153,8 +153,8 @@ jest.mock('../src/services/liquidation.service', () => ({
   },
 }));
 
-jest.mock('../src/services/repartidor.service', () => ({
-  repartidorApi: {
+jest.mock('../src/services/rider-profile.service', () => ({
+  riderProfileApi: {
     obtenerMe: jest.fn(),
     leavePool: jest.fn(),
     obtenerSaldoEfectivo: jest.fn().mockResolvedValue({
@@ -227,15 +227,15 @@ import React from 'react';
 import { waitFor } from '@testing-library/react-native';
 import ExplorePoolsScreen from '../src/screens/ExplorePoolsScreen';
 import RegisterScreen from '../src/screens/RegisterScreen';
-import ReservarTurnoScreen from '../src/screens/ReservarTurnoScreen';
+import ReserveShiftScreen from '../src/screens/ReserveShiftScreen';
 import JoinPoolScreen from '../src/screens/JoinPoolScreen';
-import CompletarIngresoPoolScreen from '../src/screens/CompletarIngresoPoolScreen';
+import CompletePoolJoinScreen from '../src/screens/CompletePoolJoinScreen';
 import PoolDiscoveryDetailScreen from '../src/screens/PoolDiscoveryDetailScreen';
-import MisTurnosScreen from '../src/screens/MisTurnosScreen';
-import MisLiquidacionesScreen from '../src/screens/MisLiquidacionesScreen';
-import MiPerfilScreen from '../src/screens/MiPerfilScreen';
-import MiPoolScreen from '../src/screens/MiPoolScreen';
-import PedidosScreen from '../src/screens/PedidosScreen';
+import MyShiftsScreen from '../src/screens/MyShiftsScreen';
+import MyLiquidationsScreen from '../src/screens/MyLiquidationsScreen';
+import MyProfileScreen from '../src/screens/MyProfileScreen';
+import MyPoolScreen from '../src/screens/MyPoolScreen';
+import OrdersScreen from '../src/screens/OrdersScreen';
 import {
   mockAuthValue,
   renderWithProviders,
@@ -264,9 +264,9 @@ describe('screen render suite', () => {
     expect(getByPlaceholderText('Email')).toBeTruthy();
   });
 
-  it('ReservarTurnoScreen carga grilla', async () => {
+  it('ReserveShiftScreen carga grilla', async () => {
     const { getByText } = renderWithProviders(
-      <ReservarTurnoScreen onBack={jest.fn()} onDone={jest.fn()} />,
+      <ReserveShiftScreen onBack={jest.fn()} onDone={jest.fn()} />,
     );
     await waitFor(() => {
       expect(getByText(/Noche|Turno/)).toBeTruthy();
@@ -282,9 +282,9 @@ describe('screen render suite', () => {
     });
   });
 
-  it('CompletarIngresoPoolScreen renderiza', async () => {
+  it('CompletePoolJoinScreen renderiza', async () => {
     const { findByText } = renderWithProviders(
-      <CompletarIngresoPoolScreen poolId={2} requestId={1} onDone={jest.fn()} onBack={jest.fn()} />,
+      <CompletePoolJoinScreen poolId={2} requestId={1} onDone={jest.fn()} onBack={jest.fn()} />,
     );
     expect(await findByText('Completar ingreso')).toBeTruthy();
   });
@@ -298,32 +298,32 @@ describe('screen render suite', () => {
     });
   });
 
-  it('MisTurnosScreen renderiza', async () => {
-    const { findByText } = renderWithProviders(<MisTurnosScreen onBack={jest.fn()} />);
+  it('MyShiftsScreen renderiza', async () => {
+    const { findByText } = renderWithProviders(<MyShiftsScreen onBack={jest.fn()} />);
     expect(await findByText('Gestionar turnos')).toBeTruthy();
   });
 
-  it('MisLiquidacionesScreen renderiza', async () => {
-    const { findByText } = renderWithProviders(<MisLiquidacionesScreen onBack={jest.fn()} />);
+  it('MyLiquidationsScreen renderiza', async () => {
+    const { findByText } = renderWithProviders(<MyLiquidationsScreen onBack={jest.fn()} />);
     expect(await findByText('Mis liquidaciones')).toBeTruthy();
   });
 
-  it('MiPerfilScreen renderiza', async () => {
-    const { getByText } = renderWithProviders(<MiPerfilScreen onBack={jest.fn()} />);
+  it('MyProfileScreen renderiza', async () => {
+    const { getByText } = renderWithProviders(<MyProfileScreen onBack={jest.fn()} />);
     await waitFor(() => {
       expect(getByText(/Ana|perfil|Rider/i)).toBeTruthy();
     });
   });
 
-  it('MiPoolScreen renderiza pool del rider', async () => {
-    const { getByText } = renderWithProviders(<MiPoolScreen onBack={jest.fn()} />);
+  it('MyPoolScreen renderiza pool del rider', async () => {
+    const { getByText } = renderWithProviders(<MyPoolScreen onBack={jest.fn()} />);
     await waitFor(() => {
       expect(getByText('Pool Centro')).toBeTruthy();
     });
   });
 
-  it('PedidosScreen renderiza vista operativa', async () => {
-    const { findByText } = renderWithProviders(<PedidosScreen />);
+  it('OrdersScreen renderiza vista operativa', async () => {
+    const { findByText } = renderWithProviders(<OrdersScreen />);
     expect(await findByText(/pedido activo|DeliveryPool/i)).toBeTruthy();
   });
 

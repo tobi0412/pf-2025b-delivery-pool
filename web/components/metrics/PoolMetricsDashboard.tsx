@@ -345,7 +345,7 @@ export function PoolMetricsDashboard({
               <Link href="/orders/history">Ver historial de pedidos</Link>
             </Button>
             <Button variant="outline" size="sm" asChild>
-              <Link href="/liquidaciones">Ver liquidaciones</Link>
+              <Link href="/liquidations">Ver liquidaciones</Link>
             </Button>
           </div>
         </>

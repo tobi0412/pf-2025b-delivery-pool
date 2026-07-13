@@ -1,5 +1,5 @@
 import { saveRiderProfile, loadRiderProfile, clearRiderProfile } from '../src/offline/rider-profile-cache';
-import type { RepartidorResponse } from '../src/types/repartidor';
+import type { RiderResponse } from '../src/types/rider';
 
 describe('rider-profile-cache', () => {
   beforeEach(async () => {
@@ -7,7 +7,7 @@ describe('rider-profile-cache', () => {
   });
 
   it('persiste y recupera perfil', async () => {
-    const profile: RepartidorResponse = {
+    const profile: RiderResponse = {
       id: 1,
       first_name: 'Juan',
       surname: 'Pérez',

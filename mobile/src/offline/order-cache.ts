@@ -1,20 +1,20 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type { PedidoResponse } from '../types/pedido';
+import type { OrderResponse } from '../types/order';
 import { STORAGE_KEYS } from './types';
 import type { StorageAdapter } from './mutation-store';
 
 export class OrderCache {
   constructor(private readonly storage: StorageAdapter = AsyncStorage) {}
 
-  async save(orders: PedidoResponse[]): Promise<void> {
+  async save(orders: OrderResponse[]): Promise<void> {
     await this.storage.setItem(STORAGE_KEYS.ordersCache, JSON.stringify(orders));
   }
 
-  async load(): Promise<PedidoResponse[]> {
+  async load(): Promise<OrderResponse[]> {
     const raw = await this.storage.getItem(STORAGE_KEYS.ordersCache);
     if (!raw) return [];
     try {
-      return JSON.parse(raw) as PedidoResponse[];
+      return JSON.parse(raw) as OrderResponse[];
     } catch {
       return [];
     }

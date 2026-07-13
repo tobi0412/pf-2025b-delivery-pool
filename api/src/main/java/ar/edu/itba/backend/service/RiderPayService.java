@@ -2,7 +2,6 @@ package ar.edu.itba.backend.service;
 
 import ar.edu.itba.backend.exception.NotFoundException;
 import ar.edu.itba.backend.model.Business;
-import ar.edu.itba.backend.model.RiderPaySnapshot;
 import ar.edu.itba.backend.model.PaymentType;
 import ar.edu.itba.backend.model.Pool;
 import ar.edu.itba.backend.model.PoolShiftSlot;
@@ -20,6 +19,7 @@ import ar.edu.itba.backend.persistence.ShiftReservationEventJpaDao;
 import ar.edu.itba.backend.persistence.ShiftReservationJpaDao;
 import ar.edu.itba.backend.util.DisplayNames;
 import ar.edu.itba.backend.shifts.PoolLocalClock;
+import ar.edu.itba.backend.model.RiderPaySnapshot;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -54,6 +54,7 @@ public class RiderPayService {
     private final OrderJpaDao orderJpaDao;
     private final PaymentJpaDao paymentJpaDao;
     private final RiderPayAdjustmentJpaDao adjustmentJpaDao;
+    private final PlatformUsageFeeService platformUsageFeeService;
 
     public RiderPayService(
         PoolJpaDao poolJpaDao,
@@ -62,7 +63,8 @@ public class RiderPayService {
         ShiftReservationJpaDao reservationJpaDao,
         OrderJpaDao orderJpaDao,
         PaymentJpaDao paymentJpaDao,
-        RiderPayAdjustmentJpaDao adjustmentJpaDao
+        RiderPayAdjustmentJpaDao adjustmentJpaDao,
+        PlatformUsageFeeService platformUsageFeeService
     ) {
         this.poolJpaDao = poolJpaDao;
         this.businessJpaDao = businessJpaDao;
@@ -71,6 +73,7 @@ public class RiderPayService {
         this.orderJpaDao = orderJpaDao;
         this.paymentJpaDao = paymentJpaDao;
         this.adjustmentJpaDao = adjustmentJpaDao;
+        this.platformUsageFeeService = platformUsageFeeService;
     }
 
     @Transactional(readOnly = true)
@@ -112,9 +115,14 @@ public class RiderPayService {
             periodAdjustments
         );
 
-        BigDecimal poolTotalCost = riderLines.stream()
+        BigDecimal fleetTotalCost = riderLines.stream()
             .map(RiderPaySnapshot.RiderPayLine::grossHonorarium)
             .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        PlatformUsageFeeService.PlatformUsageFee platformUsageFee =
+            platformUsageFeeService.compute(poolId, periodStart, periodEnd);
+        BigDecimal platformFeePeriod = platformUsageFee.total();
+        BigDecimal poolTotalCost = money(fleetTotalCost.add(platformFeePeriod));
 
         Map<Long, Long> deliveriesByBusiness = loadDeliveriesByBusiness(poolId, periodStart, periodEnd);
         long totalDeliveries = deliveriesByBusiness.values().stream().mapToLong(Long::longValue).sum();
@@ -122,7 +130,8 @@ public class RiderPayService {
         List<RiderPaySnapshot.BusinessCostLine> businessLines = buildBusinessLines(
             activeBusinesses,
             deliveriesByBusiness,
-            poolTotalCost,
+            fleetTotalCost,
+            platformFeePeriod,
             alpha,
             totalDeliveries
         );
@@ -138,7 +147,10 @@ public class RiderPayService {
             liquidationId,
             periodStart,
             periodEnd,
-            money(poolTotalCost),
+            money(fleetTotalCost),
+            money(platformFeePeriod),
+            toUsageBreakdown(platformUsageFee),
+            poolTotalCost,
             alpha,
             reconciliationOk,
             HOUR_POLICY,
@@ -146,6 +158,21 @@ public class RiderPayService {
             riderLines,
             businessLines,
             adjustmentLines
+        );
+    }
+
+    private static RiderPaySnapshot.PlatformUsageBreakdown toUsageBreakdown(
+        PlatformUsageFeeService.PlatformUsageFee fee
+    ) {
+        return new RiderPaySnapshot.PlatformUsageBreakdown(
+            fee.periodDays(),
+            fee.deliveries(),
+            fee.ordersCreated(),
+            fee.planningRuns(),
+            fee.infraBaseComponent(),
+            fee.deliveryComponent(),
+            fee.orderComponent(),
+            fee.planningComponent()
         );
     }
 
@@ -296,15 +323,19 @@ public class RiderPayService {
     private List<RiderPaySnapshot.BusinessCostLine> buildBusinessLines(
         List<Business> activeBusinesses,
         Map<Long, Long> deliveriesByBusiness,
-        BigDecimal poolTotalCost,
+        BigDecimal fleetTotalCost,
+        BigDecimal platformFeePeriod,
         BigDecimal alpha,
         long totalDeliveries
     ) {
         int businessCount = activeBusinesses.size();
-        BigDecimal tramoIgual = money(poolTotalCost.multiply(alpha));
-        BigDecimal tramoDinamico = money(poolTotalCost.subtract(tramoIgual));
+        BigDecimal tramoIgual = money(fleetTotalCost.multiply(alpha));
+        BigDecimal tramoDinamico = money(fleetTotalCost.subtract(tramoIgual));
         BigDecimal equalShareEach = businessCount > 0
             ? money(tramoIgual.divide(BigDecimal.valueOf(businessCount), MONEY_SCALE + 4, RoundingMode.HALF_UP))
+            : BigDecimal.ZERO;
+        BigDecimal platformShareEach = businessCount > 0
+            ? money(platformFeePeriod.divide(BigDecimal.valueOf(businessCount), MONEY_SCALE + 4, RoundingMode.HALF_UP))
             : BigDecimal.ZERO;
 
         List<RiderPaySnapshot.BusinessCostLine> lines = new ArrayList<>();
@@ -322,18 +353,20 @@ public class RiderPayService {
                     .divide(BigDecimal.valueOf(totalDeliveries), MONEY_SCALE + 4, RoundingMode.HALF_UP);
                 dynamicShare = money(tramoDinamico.multiply(weight));
             }
-            BigDecimal total = money(equalShareEach.add(dynamicShare));
+            BigDecimal total = money(equalShareEach.add(dynamicShare).add(platformShareEach));
             lines.add(new RiderPaySnapshot.BusinessCostLine(
                 business.getId(),
                 business.getName(),
                 deliveries,
                 equalShareEach,
                 dynamicShare,
+                platformShareEach,
                 total
             ));
         }
 
-        applyRoundingAdjustment(lines, poolTotalCost);
+        BigDecimal grandTotal = money(fleetTotalCost.add(platformFeePeriod));
+        applyRoundingAdjustment(lines, grandTotal);
         return lines;
     }
 
@@ -363,6 +396,7 @@ public class RiderPayService {
             target.deliveriesCount(),
             target.equalShare(),
             money(target.dynamicShare().add(diff)),
+            target.platformFee(),
             money(target.totalCost().add(diff))
         );
         lines.set(idx, adjusted);

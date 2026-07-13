@@ -29,7 +29,7 @@ jest.mock('axios', () => {
 
 import axios from 'axios';
 import api, { pedidosApi, ubicacionApi } from '../src/services/api.service';
-import { OrderStatus } from '../src/types/pedido';
+import { OrderStatus } from '../src/types/order';
 
 const mockApi = (axios.create as jest.Mock)();
 

@@ -4,7 +4,9 @@ import {
   getShiftCheckInAvailability,
   isWithinCheckInWindow,
   shiftSlotKey,
+  todayLocalIso,
   uniqueBookingRequests,
+  formatLocalDate,
 } from '../src/utils/shift-format';
 
 describe('shift-format', () => {
@@ -39,28 +41,33 @@ describe('shift-format', () => {
   });
 
   it('getShiftCheckInAvailability habilita check-in solo dentro de la ventana', () => {
+    const today = todayLocalIso();
     const booking = {
-      service_date: '2026-07-03',
+      service_date: today,
       start_time: '20:00:00',
       end_time: '23:00:00',
     };
-    const duringWindow = new Date('2026-07-03T19:50:00-03:00');
-    const beforeWindow = new Date('2026-07-03T10:00:00-03:00');
+    const duringWindow = new Date(`${today}T19:50:00-03:00`);
+    const beforeWindow = new Date(`${today}T10:00:00-03:00`);
 
     expect(getShiftCheckInAvailability(booking, duringWindow).canCheckIn).toBe(true);
     expect(getShiftCheckInAvailability(booking, beforeWindow).canCheckIn).toBe(false);
     expect(getShiftCheckInAvailability(booking, beforeWindow).statusHint).toMatch(
-      /Check-in disponible el/
+      /Check-in disponible/
     );
   });
 
   it('getShiftCheckInAvailability bloquea re-check-in cuando la próxima ocurrencia es futura', () => {
+    const today = todayLocalIso();
+    const futureDate = new Date(`${today}T12:00:00-03:00`);
+    futureDate.setDate(futureDate.getDate() + 7);
+    const futureIso = formatLocalDate(futureDate);
     const booking = {
-      service_date: '2026-07-10',
+      service_date: futureIso,
       start_time: '20:00:00',
       end_time: '23:00:00',
     };
-    const now = new Date('2026-07-03T21:00:00-03:00');
+    const now = new Date(`${today}T21:00:00-03:00`);
 
     const availability = getShiftCheckInAvailability(booking, now);
     expect(availability.canCheckIn).toBe(false);

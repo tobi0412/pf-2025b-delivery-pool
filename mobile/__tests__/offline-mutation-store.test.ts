@@ -1,5 +1,5 @@
 import { OfflineMutationStore } from '../src/offline/mutation-store';
-import { OrderStatus } from '../src/types/pedido';
+import { OrderStatus } from '../src/types/order';
 import { MAX_PENDING_MUTATIONS, QueueFullError } from '../src/offline/types';
 import { createMemoryStorage } from './offline-test-helpers';
 

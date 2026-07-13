@@ -9,8 +9,8 @@ import React, {
 } from 'react';
 import axios from 'axios';
 import type { Session } from '@supabase/supabase-js';
-import { RepartidorResponse } from '../types/repartidor';
-import { repartidorApi } from '../services/repartidor.service';
+import { RiderResponse } from '../types/rider';
+import { riderProfileApi } from '../services/rider-profile.service';
 import { shiftApi } from '../services/shift.service';
 import {
   iniciarSesion,
@@ -36,7 +36,7 @@ import {
 
 interface AuthContextType {
   session: Session | null;
-  repartidor: RepartidorResponse | null;
+  repartidor: RiderResponse | null;
   loading: boolean;
   iniciarSesion: (email: string, password: string) => Promise<void>;
   registrar: (input: RegisterRiderInput) => Promise<{ needsEmailConfirmation: boolean }>;
@@ -52,7 +52,7 @@ interface AuthProviderProps {
 
 export function AuthProvider({ children }: AuthProviderProps) {
   const [session, setSession] = useState<Session | null>(null);
-  const [repartidor, setRepartidor] = useState<RepartidorResponse | null>(null);
+  const [repartidor, setRepartidor] = useState<RiderResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const perfilLoadRef = useRef<Promise<void> | null>(null);
 
@@ -192,9 +192,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const recargarRepartidor = async () => {
     if (!session?.user || !isRiderAccount(session.user)) return;
     try {
-      const actual = await repartidorApi.obtenerMe();
+      const actual = await riderProfileApi.obtenerMe();
       const [cash] = await Promise.all([
-        repartidorApi.obtenerSaldoEfectivo(actual.id),
+        riderProfileApi.obtenerSaldoEfectivo(actual.id),
       ]);
       const updated = {
         ...actual,

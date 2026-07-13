@@ -13,7 +13,7 @@ import {
   riderRoutePlanSignature,
   stopForPedido,
 } from '../src/utils/rider-route-plan';
-import { OrderStatus } from '../src/types/pedido';
+import { OrderStatus } from '../src/types/order';
 
 const coords = new Map([
   [

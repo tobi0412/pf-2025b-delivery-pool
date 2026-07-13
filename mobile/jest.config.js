@@ -10,7 +10,7 @@ module.exports = {
     '!src/contexts/**',
     '!src/services/supabase-realtime.service.ts',
     '!src/services/push-notification.service.ts',
-    '!src/components/PedidoMapView.tsx',
+    '!src/components/OrderMapView.tsx',
     '!src/components/RiderMapView.tsx',
     '!src/config/api.config.ts',
     '!src/screens/**',

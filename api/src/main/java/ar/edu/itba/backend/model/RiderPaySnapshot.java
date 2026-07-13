@@ -19,6 +19,12 @@ public record RiderPaySnapshot(
     LocalDateTime periodStart,
     @JsonProperty("period_end")
     LocalDateTime periodEnd,
+    @JsonProperty("fleet_total_cost")
+    BigDecimal fleetTotalCost,
+    @JsonProperty("platform_fee_period")
+    BigDecimal platformFeePeriod,
+    @JsonProperty("platform_usage")
+    PlatformUsageBreakdown platformUsage,
     @JsonProperty("pool_total_cost")
     @JsonAlias("costo_total_pool")
     BigDecimal poolTotalCost,
@@ -81,8 +87,30 @@ public record RiderPaySnapshot(
         BigDecimal equalShare,
         @JsonProperty("dynamic_share")
         BigDecimal dynamicShare,
+        @JsonProperty("platform_fee")
+        BigDecimal platformFee,
         @JsonProperty("total_cost")
         BigDecimal totalCost
+    ) {
+    }
+
+    public record PlatformUsageBreakdown(
+        @JsonProperty("period_days")
+        long periodDays,
+        @JsonProperty("deliveries")
+        long deliveries,
+        @JsonProperty("orders_created")
+        long ordersCreated,
+        @JsonProperty("planning_runs")
+        long planningRuns,
+        @JsonProperty("infra_base_component")
+        BigDecimal infraBaseComponent,
+        @JsonProperty("delivery_component")
+        BigDecimal deliveryComponent,
+        @JsonProperty("order_component")
+        BigDecimal orderComponent,
+        @JsonProperty("planning_component")
+        BigDecimal planningComponent
     ) {
     }
 

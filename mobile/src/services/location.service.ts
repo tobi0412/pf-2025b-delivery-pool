@@ -33,7 +33,7 @@ export const locationService = {
   },
 
   /**
-   * Seguimiento continuo. Devuelve un objeto con `remove()` como usa PedidosScreen.
+   * Seguimiento continuo. Devuelve un objeto con `remove()` como usa OrdersScreen.
    */
   async watchPosition(
     onUpdate: (coords: RiderPosition) => void,

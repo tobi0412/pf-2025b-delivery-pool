@@ -2,7 +2,7 @@ import {
   classifyHttpError,
   reconcileInvalidTransition,
 } from '../src/offline/error-classifier';
-import { OrderStatus } from '../src/types/pedido';
+import { OrderStatus } from '../src/types/order';
 import { sampleOrder } from './offline-test-helpers';
 
 describe('error-classifier', () => {

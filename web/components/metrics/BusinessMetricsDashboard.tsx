@@ -279,7 +279,7 @@ export function BusinessMetricsDashboard({
               </>
             ) : null}
             <Button variant="outline" size="sm" asChild>
-              <Link href="/liquidaciones">Ver liquidaciones</Link>
+              <Link href="/liquidations">Ver liquidaciones</Link>
             </Button>
           </MetricsSection>
 

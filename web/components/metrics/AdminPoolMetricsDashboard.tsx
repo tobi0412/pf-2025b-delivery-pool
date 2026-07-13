@@ -355,7 +355,7 @@ export function AdminPoolMetricsDashboard({
                     icon={Wallet}
                     actions={
                       <Button variant="outline" size="sm" asChild>
-                        <Link href="/liquidaciones">Liquidaciones</Link>
+                        <Link href="/liquidations">Liquidaciones</Link>
                       </Button>
                     }
                   >

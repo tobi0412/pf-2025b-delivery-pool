@@ -1,4 +1,4 @@
-import type { OrderStatusType, PedidoResponse } from '../types/pedido';
+import type { OrderStatusType, OrderResponse } from '../types/order';
 
 export type MutationType = 'ORDER_STATUS' | 'ORDER_INCIDENT';
 
@@ -41,7 +41,7 @@ export interface SyncMeta {
   schemaVersion: number;
 }
 
-export interface OrderSnapshot extends PedidoResponse {
+export interface OrderSnapshot extends OrderResponse {
   _localStatus?: OrderStatusType;
   _pendingMutations?: number;
   _syncPendingDelivered?: boolean;

@@ -1,4 +1,4 @@
-import type { OrderStatusType, PedidoResponse } from '../types/pedido';
+import type { OrderStatusType, OrderResponse } from '../types/order';
 import { pedidosApi } from '../services/api.service';
 import {
   classifyHttpError,
@@ -21,10 +21,10 @@ import {
 } from './types';
 
 export interface OfflineApiAdapter {
-  actualizarEstado: (orderId: number, status: OrderStatusType) => Promise<PedidoResponse>;
+  actualizarEstado: (orderId: number, status: OrderStatusType) => Promise<OrderResponse>;
   reportarIncidencia: (orderId: number, code: string, notes?: string) => Promise<void>;
-  obtenerPorId: (orderId: number) => Promise<PedidoResponse>;
-  obtenerActivosPorRepartidor: (riderId: number) => Promise<PedidoResponse[]>;
+  obtenerPorId: (orderId: number) => Promise<OrderResponse>;
+  obtenerActivosPorRepartidor: (riderId: number) => Promise<OrderResponse[]>;
 }
 
 export interface SyncEngineListeners {
@@ -101,7 +101,7 @@ export class OfflineSyncEngine {
     delete this.snapshots[orderId];
   }
 
-  mergeWithServer(serverOrders: PedidoResponse[]): OrderSnapshot[] {
+  mergeWithServer(serverOrders: OrderResponse[]): OrderSnapshot[] {
     const pendingByOrder = this.store.pendingCountsByOrder();
     const merged = mergeOrdersWithSnapshots(serverOrders, this.snapshots, pendingByOrder);
     for (const order of merged) {
@@ -110,11 +110,11 @@ export class OfflineSyncEngine {
     return merged;
   }
 
-  async persistOrdersCache(orders: PedidoResponse[]): Promise<void> {
+  async persistOrdersCache(orders: OrderResponse[]): Promise<void> {
     await this.cache.save(orders);
   }
 
-  async loadOrdersCache(): Promise<PedidoResponse[]> {
+  async loadOrdersCache(): Promise<OrderResponse[]> {
     return this.cache.load();
   }
 
@@ -267,7 +267,7 @@ export class OfflineSyncEngine {
       const order = await this.api.obtenerPorId(mutation.orderId);
       return classifySuccess(order);
     } catch (error) {
-      let serverOrder: PedidoResponse | null = null;
+      let serverOrder: OrderResponse | null = null;
       const status = (error as { response?: { status?: number } })?.response?.status;
       if (status === 400 || status === 404 || status === 409) {
         try {
