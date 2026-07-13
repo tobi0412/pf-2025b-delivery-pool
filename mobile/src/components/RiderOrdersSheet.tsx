@@ -54,7 +54,9 @@ export default function RiderOrdersSheet({
   const ctaLabel = (() => {
     if (!siguiente) return null;
     if (siguiente.kind === 'pickup') {
-      return `Retiré pedidos en ${siguiente.businessName}`;
+      return siguiente.orderIds.length === 1
+        ? `Retiré pedido en ${siguiente.businessName}`
+        : `Retiré pedidos en ${siguiente.businessName}`;
     }
     return `Entregué pedido #${siguiente.orderIds[0]}`;
   })();

@@ -154,5 +154,6 @@ describe('PedidosScreen extended', () => {
       />,
     );
     expect(getByText('Retirá en Pizzería Roma')).toBeTruthy();
+    expect(getByText('Retiré pedido en Pizzería Roma')).toBeTruthy();
   });
 });

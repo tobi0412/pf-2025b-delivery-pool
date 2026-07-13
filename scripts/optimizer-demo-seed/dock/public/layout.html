@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Demo optimizador — layout</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --dock-h: 56px;
+      --rider: #8b5cf6;
+      --pickup: #2563eb;
+      --deliver: #16a34a;
+      --bg: #0a0c10;
+      --border: rgba(255,255,255,0.08);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      overflow: hidden;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: #e5e7eb;
+    }
+    .shell {
+      display: grid;
+      grid-template-rows: 1fr auto;
+      height: 100vh;
+      width: 100%;
+      max-width: 100%;
+      overflow: hidden;
+    }
+    .web-pane {
+      grid-row: 1;
+      background: #fff;
+      min-width: 0;
+      min-height: 0;
+    }
+    .web-pane iframe {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      display: block;
+    }
+    .dock-wrap {
+      grid-row: 2;
+      background: rgba(12, 14, 20, 0.95);
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      min-width: 0;
+      max-width: 100%;
+      min-height: var(--dock-h);
+      overflow: hidden;
+    }
+    .dock-meta {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 0 10px;
+      font-size: 0.62rem;
+      color: #6b7280;
+      border-right: 1px solid var(--border);
+      min-width: 0;
+      flex: 0 1 auto;
+      max-width: 28%;
+      line-height: 1.35;
+      overflow: hidden;
+    }
+    .dock-meta span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    #statusText { color: #9ca3af; margin-top: 2px; }
+    .dock-inner {
+      display: flex;
+      align-items: center;
+      align-content: center;
+      flex: 1;
+      min-width: 0;
+      max-width: 100%;
+      flex-wrap: wrap;
+      gap: 2px;
+      padding: 4px 6px;
+      overflow: hidden;
+    }
+    .group {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 8px;
+      border-right: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .dock-title {
+      display: flex;
+      align-items: center;
+      padding: 0 12px;
+      font-size: 0.68rem;
+      font-weight: 600;
+      color: #9ca3af;
+      letter-spacing: 0.02em;
+      border-right: 1px solid var(--border);
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+    .status-dot {
+      align-self: center;
+      margin: 0 8px;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #22c55e;
+      flex-shrink: 0;
+    }
+    button {
+      border: none;
+      border-radius: 8px;
+      min-width: 36px;
+      height: 36px;
+      padding: 0 10px;
+      font-size: 0.65rem;
+      font-weight: 700;
+      color: #fff;
+      cursor: pointer;
+      white-space: nowrap;
+      flex: 0 1 auto;
+    }
+    button:disabled { opacity: 0.35; }
+    .rider { background: var(--rider); }
+    .pickup { background: var(--pickup); }
+    .deliver { background: var(--deliver); }
+    .status-dot.busy { background: #f59e0b; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <section class="web-pane" aria-label="Panel admin">
+      <iframe id="webFrame" title="DeliveryPool web"></iframe>
+    </section>
+    <footer class="dock-wrap">
+      <div class="dock-meta">
+        <span id="pos">GPS</span>
+        <span id="statusText">…</span>
+      </div>
+      <nav class="dock-inner" id="dock" aria-label="Ubicación simulador"></nav>
+    </footer>
+  </div>
+  <script type="module">
+    import { mountDock } from './dock-ui.js';
+    const params = new URLSearchParams(location.search);
+    // Mismo hostname que el layout: localhost ≠ 127.0.0.1 y el iframe bloquea cookies de sesión.
+    const webPort = params.get('webPort') || '3000';
+    const webUrl = params.get('web') || `http://${location.hostname}:${webPort}`;
+    document.getElementById('webFrame').src = webUrl;
+    mountDock(document.getElementById('dock'), {
+      statusEl: document.getElementById('statusText'),
+      posEl: document.getElementById('pos'),
+    });
+  </script>
+</body>
+</html>

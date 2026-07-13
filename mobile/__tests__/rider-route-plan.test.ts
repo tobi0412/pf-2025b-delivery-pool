@@ -64,6 +64,7 @@ describe('rider-route-plan extended', () => {
     expect(plan.siguienteParada).not.toBeNull();
     expect(riderRoutePlanSignature(plan)).toContain('pickup');
     expect(plan.siguienteTitulo).toMatch(/Retirar/);
+    expect(plan.siguienteSubtitulo).toBe('Pedido #42');
   });
 
   it('stopForPedido identifica pickup para ASSIGNED', () => {
@@ -101,6 +102,7 @@ describe('rider-route-plan extended', () => {
     const plan = buildRiderRoutePlan([pedido, second], resolved, { latitude: -34.6, longitude: -58.38 });
     const pickup = plan.orderedStops.find((s) => s.kind === 'pickup');
     expect(pickup?.orderIds).toEqual(expect.arrayContaining([42, 44]));
+    expect(plan.siguienteSubtitulo).toBe('Pedidos #42, #44');
   });
 
   it('resolveActiveOrderCoordinates geocodifica direcciones faltantes', async () => {

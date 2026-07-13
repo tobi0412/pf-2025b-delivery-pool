@@ -156,7 +156,7 @@ export function buildRiderRoutePlan(
         : `Siguiente: Entregar pedido #${siguienteParada.orderIds[0]}`;
     siguienteSubtitulo =
       siguienteParada.kind === 'pickup'
-        ? `Pedidos ${siguienteParada.orderIds.map((id) => `#${id}`).join(', ')}`
+        ? `${siguienteParada.orderIds.length === 1 ? 'Pedido' : 'Pedidos'} ${siguienteParada.orderIds.map((id) => `#${id}`).join(', ')}`
         : siguienteParada.businessName;
   }
 

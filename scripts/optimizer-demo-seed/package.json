@@ -1,0 +1,12 @@
+{
+  "name": "optimizer-demo-seed",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "seed": "node seed.mjs"
+  },
+  "dependencies": {
+    "pg": "^8.22.0"
+  }
+}
