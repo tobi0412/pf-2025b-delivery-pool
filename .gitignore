@@ -132,3 +132,4 @@ coverage/
 *.sqlite
 *.sqlite3
 *.h2.db
+.tools/
