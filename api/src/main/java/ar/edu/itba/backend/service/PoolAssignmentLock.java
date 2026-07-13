@@ -1,5 +1,7 @@
 package ar.edu.itba.backend.service;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -17,6 +19,8 @@ import java.util.concurrent.locks.ReentrantLock;
  */
 @Component
 public class PoolAssignmentLock {
+
+    private static final Logger log = LoggerFactory.getLogger(PoolAssignmentLock.class);
 
     static final long LOCK_NAMESPACE = 783_947L;
 
@@ -40,14 +44,11 @@ public class PoolAssignmentLock {
     private void runWithPostgresAdvisoryLock(long poolId, Runnable action) {
         jdbcTemplate.execute((ConnectionCallback<Void>) conn -> {
             long key = advisoryKey(poolId);
-            if (!tryLock(conn, key)) {
+            if (!tryXactLock(conn, key)) {
+                log.info("planning_lock_skip pool={} reason=busy", poolId);
                 return null;
             }
-            try {
-                action.run();
-            } finally {
-                unlock(conn, key);
-            }
+            action.run();
             return null;
         });
     }
@@ -66,19 +67,12 @@ public class PoolAssignmentLock {
         return LOCK_NAMESPACE * 1_000_000_000L + poolId;
     }
 
-    private static boolean tryLock(Connection conn, long key) throws SQLException {
-        try (PreparedStatement ps = conn.prepareStatement("SELECT pg_try_advisory_lock(?)")) {
+    private static boolean tryXactLock(Connection conn, long key) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement("SELECT pg_try_advisory_xact_lock(?)")) {
             ps.setLong(1, key);
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next() && rs.getBoolean(1);
             }
-        }
-    }
-
-    private static void unlock(Connection conn, long key) throws SQLException {
-        try (PreparedStatement ps = conn.prepareStatement("SELECT pg_advisory_unlock(?)")) {
-            ps.setLong(1, key);
-            ps.executeQuery();
         }
     }
 
