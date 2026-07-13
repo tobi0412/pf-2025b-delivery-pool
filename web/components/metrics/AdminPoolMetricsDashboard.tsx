@@ -209,7 +209,7 @@ export function AdminPoolMetricsDashboard({
                 />
                 <MetricCard
                   icon={Timer}
-                  label="Backlog READY"
+                  label="Pedidos esperando rider"
                   value={operations.ready_backlog_count}
                   tone={operations.ready_backlog_count > 5 ? "warning" : "default"}
                 />
@@ -314,7 +314,7 @@ function AdminMetricsTabs({
           >
             <MetricGrid cols="three">
               <MetricCard
-                label="Backlog READY"
+                label="Pedidos esperando rider"
                 value={operations.ready_backlog_count}
                 icon={Timer}
                 tone={operations.ready_backlog_count > 0 ? "warning" : "default"}
