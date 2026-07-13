@@ -1,7 +1,7 @@
 import React from 'react';
 import { Modal, View, Text, StyleSheet, ScrollView, KeyboardAvoidingView, Platform, type StyleProp, type ViewStyle } from 'react-native';
 import OpacityPressable from './OpacityPressable';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { riderUi } from '../theme/rider-ui';
 
@@ -109,36 +109,38 @@ export default function RiderFormSheet({
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-        <KeyboardAvoidingView
-          style={styles.flex}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        >
-          <View style={styles.header}>
-            <View style={styles.headerMain}>
-              <View style={[styles.headerIcon, { backgroundColor: variant === 'danger' ? '#fef2f2' : riderUi.accentSoft }]}>
-                <MaterialCommunityIcons name={icon} size={22} color={accent} />
+      <SafeAreaProvider>
+        <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+          <KeyboardAvoidingView
+            style={styles.flex}
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          >
+            <View style={styles.header}>
+              <View style={styles.headerMain}>
+                <View style={[styles.headerIcon, { backgroundColor: variant === 'danger' ? '#fef2f2' : riderUi.accentSoft }]}>
+                  <MaterialCommunityIcons name={icon} size={22} color={accent} />
+                </View>
+                <View style={styles.headerText}>
+                  <Text style={[styles.title, variant === 'danger' && styles.titleDanger]}>{title}</Text>
+                  {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+                </View>
               </View>
-              <View style={styles.headerText}>
-                <Text style={[styles.title, variant === 'danger' && styles.titleDanger]}>{title}</Text>
-                {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
-              </View>
+              <OpacityPressable
+                style={styles.closeBtn}
+                onPress={onClose}
+                accessibilityLabel="Cerrar"
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <MaterialCommunityIcons name="close" size={22} color={riderUi.inkMuted} />
+              </OpacityPressable>
             </View>
-            <OpacityPressable
-              style={styles.closeBtn}
-              onPress={onClose}
-              accessibilityLabel="Cerrar"
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <MaterialCommunityIcons name="close" size={22} color={riderUi.inkMuted} />
-            </OpacityPressable>
-          </View>
 
-          {body}
+            {body}
 
-          {footer ? <View style={styles.footer}>{footer}</View> : null}
-        </KeyboardAvoidingView>
-      </SafeAreaView>
+            {footer ? <View style={styles.footer}>{footer}</View> : null}
+          </KeyboardAvoidingView>
+        </SafeAreaView>
+      </SafeAreaProvider>
     </Modal>
   );
 }

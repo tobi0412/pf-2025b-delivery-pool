@@ -8,6 +8,7 @@ import type { PoolJoinRequest } from '../../types/pool-discovery';
 import { riderCashAmount, riderCashLimit } from '../../types/repartidor';
 import type { RepartidorResponse } from '../../types/repartidor';
 import { riderUi } from '../../theme/rider-ui';
+import { formatMoney } from '../../utils/money';
 
 type PedidosHomeBlocksProps = {
   repartidor: RepartidorResponse | null;
@@ -43,7 +44,7 @@ export default function PedidosHomeBlocks({
         <View style={styles.cashInfo}>
           <Text style={styles.cashLabel}>Efectivo en Mano</Text>
           <Text style={styles.cashAmount}>
-            ${riderCashAmount(repartidor).toFixed(2)} / ${riderCashLimit(repartidor).toFixed(2)}
+            {formatMoney(riderCashAmount(repartidor))} / {formatMoney(riderCashLimit(repartidor))}
           </Text>
         </View>
         <OpacityPressable style={styles.updateCashBtn} onPress={onLiquidarEfectivo}>

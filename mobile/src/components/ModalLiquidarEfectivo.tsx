@@ -17,6 +17,7 @@ import RiderFormSheet, {
 } from './RiderFormSheet';
 import { riderFormInputStyle } from './rider-form-field-styles';
 import { riderUi } from '../theme/rider-ui';
+import { formatMoney, formatMoneyAmount, parseMoneyInput } from '../utils/money';
 
 interface ModalLiquidarEfectivoProps {
   visible: boolean;
@@ -98,7 +99,7 @@ export default function ModalLiquidarEfectivo({
   useEffect(() => {
     if (!visible || !repartidor) return;
     const saldo = riderCashAmount(repartidor);
-    dispatchForm({ type: 'open', amount: saldo > 0 ? saldo.toString() : '' });
+    dispatchForm({ type: 'open', amount: saldo > 0 ? formatMoneyAmount(saldo) : '' });
     paymentApi
       .getSettlementSuggestion()
       .then((s) => dispatchForm({ type: 'suggestion_loaded', suggestion: s }))
@@ -140,7 +141,7 @@ export default function ModalLiquidarEfectivo({
       });
       return;
     }
-    const numAmount = parseFloat(amount);
+    const numAmount = parseMoneyInput(amount);
     if (isNaN(numAmount) || numAmount <= 0) {
       dispatchForm({ type: 'set_error', error: 'Ingresá un monto válido mayor a cero' });
       return;
@@ -163,7 +164,7 @@ export default function ModalLiquidarEfectivo({
       onClose();
       Alert.alert(
         'Pendiente de confirmación',
-        `El comercio debe confirmar la rendición de $${numAmount.toFixed(2)}. Tu efectivo en mano no cambia hasta que la confirmen.`,
+        `El comercio debe confirmar la rendición de ${formatMoney(numAmount)}. Tu efectivo en mano no cambia hasta que la confirmen.`,
       );
     } catch (err: unknown) {
       const msg =
@@ -195,8 +196,8 @@ export default function ModalLiquidarEfectivo({
     >
       <View style={styles.balanceCard}>
         <Text style={styles.balanceLabel}>Efectivo en mano</Text>
-        <Text style={styles.balanceAmount}>${currentBalance.toFixed(2)}</Text>
-        <Text style={styles.balanceLimit}>Límite ${cashLimit.toFixed(2)}</Text>
+        <Text style={styles.balanceAmount}>{formatMoney(currentBalance)}</Text>
+        <Text style={styles.balanceLimit}>Límite {formatMoney(cashLimit)}</Text>
         <View style={styles.progressTrack}>
           <View
             style={[
@@ -254,7 +255,7 @@ export default function ModalLiquidarEfectivo({
         <TextInput
           value={amount}
           onChangeText={(value) => dispatchForm({ type: 'set_amount', amount: value })}
-          placeholder="0.00"
+          placeholder="0,00"
           keyboardType="decimal-pad"
           style={[riderFormInputStyle(), error ? styles.inputError : null]}
           editable={!loading && !blocked && suggestion != null}

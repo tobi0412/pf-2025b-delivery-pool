@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useReducer, useRef } from 'react';
-import { View, Text, StyleSheet, ScrollView, FlatList, ActivityIndicator, Alert, TextInput, type ListRenderItem } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, ActivityIndicator, Alert, TextInput } from 'react-native';
 import OpacityPressable from '../components/OpacityPressable';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -156,28 +156,16 @@ function useMiPoolScreenContent({ onBack }: Props) {
     }
   }, [compliance, complianceHasMore, complianceLoadingMore]);
 
-  const handleComplianceScroll = useCallback(
-    (offsetY: number, viewportHeight: number, contentHeight: number) => {
-      if (contentHeight <= viewportHeight) return;
-      const nearBottom = offsetY + viewportHeight >= contentHeight - 48;
-      if (nearBottom) void loadMoreCompliance();
-    },
-    [loadMoreCompliance],
-  );
-
-  const renderComplianceEvent = useCallback<ListRenderItem<ComplianceEvent>>(
-    ({ item }) => (
-      <View style={styles.eventCard}>
-        <MaterialCommunityIcons name="bell-alert-outline" size={18} color="#d97706" />
-        <View style={styles.eventBody}>
-          <Text style={styles.eventCode}>{complianceEventLabel(item.code)}</Text>
-          <Text style={styles.eventDate}>
-            {new Date(item.occurred_at).toLocaleString('es-AR')}
-          </Text>
-        </View>
+  const renderComplianceEvent = (item: ComplianceEvent) => (
+    <View key={item.id} style={styles.eventCard}>
+      <MaterialCommunityIcons name="bell-alert-outline" size={18} color="#d97706" />
+      <View style={styles.eventBody}>
+        <Text style={styles.eventCode}>{complianceEventLabel(item.code)}</Text>
+        <Text style={styles.eventDate}>
+          {new Date(item.occurred_at).toLocaleString('es-AR')}
+        </Text>
       </View>
-    ),
-    [],
+    </View>
   );
 
   useEffect(() => {
@@ -335,34 +323,21 @@ function useMiPoolScreenContent({ onBack }: Props) {
                       </Text>
                     </View>
                   </View>
-                  <FlatList
-                    style={styles.complianceScroll}
-                    contentContainerStyle={styles.complianceScrollContent}
-                    nestedScrollEnabled
-                    showsVerticalScrollIndicator
-                    scrollEventThrottle={16}
-                    data={compliance}
-                    keyExtractor={(item) => String(item.id)}
-                    renderItem={renderComplianceEvent}
-                    ListFooterComponent={
+                  <View style={styles.complianceList}>
+                    {compliance.map(renderComplianceEvent)}
+                    {complianceHasMore ? (
                       complianceLoadingMore ? (
                         <ActivityIndicator size="small" color="#d97706" style={styles.complianceLoader} />
-                      ) : null
-                    }
-                    onContentSizeChange={(_, contentHeight) => {
-                      if (contentHeight <= 220 && complianceHasMore && !complianceLoadingMore) {
-                        void loadMoreCompliance();
-                      }
-                    }}
-                    onScroll={(event) => {
-                      const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent;
-                      handleComplianceScroll(
-                        contentOffset.y,
-                        layoutMeasurement.height,
-                        contentSize.height,
-                      );
-                    }}
-                  />
+                      ) : (
+                        <OpacityPressable
+                          style={styles.complianceLoadMore}
+                          onPress={() => void loadMoreCompliance()}
+                        >
+                          <Text style={styles.complianceLoadMoreText}>Cargar más avisos</Text>
+                        </OpacityPressable>
+                      )
+                    ) : null}
+                  </View>
                 </>
               ) : null}
             </View>
@@ -599,9 +574,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   complianceCountText: { fontSize: 12, fontWeight: '800', color: '#b45309' },
-  complianceScroll: { maxHeight: 220 },
-  complianceScrollContent: { gap: 8, paddingBottom: 4 },
+  complianceList: { gap: 8 },
   complianceLoader: { paddingVertical: 8 },
+  complianceLoadMore: {
+    alignItems: 'center',
+    paddingVertical: 10,
+    borderRadius: 10,
+    backgroundColor: '#fffbeb',
+    borderWidth: 1,
+    borderColor: '#fde68a',
+  },
+  complianceLoadMoreText: { fontSize: 13, fontWeight: '700', color: '#b45309' },
   eventCard: {
     flexDirection: 'row',
     alignItems: 'flex-start',

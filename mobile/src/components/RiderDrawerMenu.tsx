@@ -47,8 +47,9 @@ export default function RiderDrawerMenu({ visible, onClose, userName, items }: P
     if (visible) {
       closingRef.current = false;
       slide.value = withSpring(0, {
-        damping: 22,
-        stiffness: 220,
+        damping: 34,
+        stiffness: 300,
+        overshootClamping: true,
       });
       fade.value = withTiming(1, { duration: 200 });
     } else {
