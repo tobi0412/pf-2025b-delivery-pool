@@ -11,9 +11,9 @@ export type PoolLiquidationRow = {
 export type PoolLiquidationSummary = {
   liquidation_id: number
   pool_id: number
-  delivered_count: number
-  cash_collected: number
-  cash_settled: number
+  orders_delivered_count: number
+  cash_collected_total: number
+  cash_settled_total: number
 }
 
 export type PoolRiderPayLine = {

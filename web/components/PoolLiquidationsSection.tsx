@@ -367,15 +367,15 @@ export default function PoolLiquidationsSection({
                 <div className="grid gap-px overflow-hidden rounded-lg border border-border/60 bg-border/60 sm:grid-cols-3">
                   <div className="bg-background px-3 py-2.5 text-sm">
                     <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Entregas</p>
-                    <p className="font-semibold">{data.summary.delivered_count}</p>
+                    <p className="font-semibold">{data.summary.orders_delivered_count}</p>
                   </div>
                   <div className="bg-background px-3 py-2.5 text-sm">
                     <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Efectivo cobrado</p>
-                    <p className="font-semibold">{formatMoney(data.summary.cash_collected)}</p>
+                    <p className="font-semibold">{formatMoney(data.summary.cash_collected_total)}</p>
                   </div>
                   <div className="bg-background px-3 py-2.5 text-sm">
                     <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Rendido</p>
-                    <p className="font-semibold">{formatMoney(data.summary.cash_settled)}</p>
+                    <p className="font-semibold">{formatMoney(data.summary.cash_settled_total)}</p>
                   </div>
                 </div>
               )}

@@ -35,9 +35,10 @@ describe('payment-flow', () => {
     expect(cycleDayKey('2026-06-15T00:00:00.000Z')).toMatch(/^\d{4}-\d{2}-\d{2}$/)
   })
 
-  it('cycleDayLabel combina fecha y estado', () => {
+  it('cycleDayLabel formatea la fecha del ciclo', () => {
     const label = cycleDayLabel('2026-06-15T12:00:00.000Z', 'PENDING')
-    expect(label).toContain('Pendiente')
+    expect(label).toMatch(/jun/i)
+    expect(label).not.toContain('Pendiente')
   })
 
   it('subtítulos según rol y estado', () => {

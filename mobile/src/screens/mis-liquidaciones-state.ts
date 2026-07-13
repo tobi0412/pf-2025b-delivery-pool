@@ -5,6 +5,7 @@ export type MisLiquidacionesState = {
   selectedId: number | null;
   honorarios: RiderPayPreview | null;
   loading: boolean;
+  detailLoading: boolean;
   refreshing: boolean;
   error: string | null;
 };
@@ -21,6 +22,7 @@ export type MisLiquidacionesAction =
   | { type: 'set_error'; error: string | null }
   | { type: 'select_start'; id: number }
   | { type: 'select_success'; honorarios: RiderPayPreview }
+  | { type: 'select_end' }
   | { type: 'select_error'; error: string };
 
 export function misLiquidacionesReducer(
@@ -44,11 +46,13 @@ export function misLiquidacionesReducer(
     case 'set_error':
       return { ...state, error: action.error };
     case 'select_start':
-      return { ...state, selectedId: action.id, error: null };
+      return { ...state, selectedId: action.id, detailLoading: true, error: null };
     case 'select_success':
       return { ...state, honorarios: action.honorarios };
+    case 'select_end':
+      return { ...state, detailLoading: false };
     case 'select_error':
-      return { ...state, error: action.error };
+      return { ...state, error: action.error, detailLoading: false };
     default: {
       const _exhaustive: never = action;
       return state;
@@ -61,6 +65,7 @@ export const initialMisLiquidacionesState: MisLiquidacionesState = {
   selectedId: null,
   honorarios: null,
   loading: true,
+  detailLoading: false,
   refreshing: false,
   error: null,
 };

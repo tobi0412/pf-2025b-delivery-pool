@@ -51,9 +51,11 @@ export type LiquidationDashboardRiderPayPreview = {
 }
 
 export type LiquidationDashboardSummary = {
-  delivered_count: number
-  cash_collected: number
-  cash_settled: number
+  liquidation_id: number
+  pool_id: number
+  orders_delivered_count: number
+  cash_collected_total: number
+  cash_settled_total: number
 }
 
 export type LiquidationDashboardPayoutInfo = {
@@ -139,11 +141,17 @@ export type LiquidationsDashboardDataState = {
   riderPayouts: LiquidationDashboardRiderPayout[]
   businessServicePayments: LiquidationDashboardBusinessServicePayment[]
   liquidationPendingIds: Set<number>
+  loadingPool: boolean
+  loadingDetail: boolean
   error: string | null
 }
 
 export type LiquidationsDashboardDataAction =
   | { type: "set_error"; error: string | null }
+  | { type: "load_pool_start" }
+  | { type: "load_pool_end" }
+  | { type: "load_detail_start" }
+  | { type: "load_detail_end" }
   | { type: "load_pool_success"; liquidations: LiquidationDashboardRow[]; selectedLiquidationId: number | null; payoutInfo: LiquidationDashboardPayoutInfo | null }
   | { type: "set_selected_liquidation_id"; selectedLiquidationId: number | null }
   | { type: "load_detail_success"; honorarios: LiquidationDashboardRiderPayPreview | null; summary: LiquidationDashboardSummary | null; businessServicePayments: LiquidationDashboardBusinessServicePayment[]; riderPayouts: LiquidationDashboardRiderPayout[] }
@@ -157,6 +165,14 @@ export function liquidationsDashboardDataReducer(
   switch (action.type) {
     case "set_error":
       return { ...state, error: action.error }
+    case "load_pool_start":
+      return { ...state, loadingPool: true, error: null }
+    case "load_pool_end":
+      return { ...state, loadingPool: false }
+    case "load_detail_start":
+      return { ...state, loadingDetail: true, error: null }
+    case "load_detail_end":
+      return { ...state, loadingDetail: false }
     case "load_pool_success":
       return {
         ...state,
@@ -201,6 +217,8 @@ export const initialLiquidationsDashboardDataState: LiquidationsDashboardDataSta
   riderPayouts: [],
   businessServicePayments: [],
   liquidationPendingIds: new Set(),
+  loadingPool: true,
+  loadingDetail: false,
   error: null,
 }
 

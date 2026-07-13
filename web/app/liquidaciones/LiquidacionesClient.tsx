@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useReducer } from "react"
 import { useRouter } from "next/navigation"
 import { Card } from "@/components/ui/card"
+import { Spinner } from "@/components/ui/spinner"
 import { CommercePageFrame } from "@/components/commerce/CommercePageFrame"
 import LiquidationsDashboard from "@/components/LiquidationsDashboard"
 import { getSupabaseBrowserClient } from "@/lib/supabase/client"
@@ -125,7 +126,10 @@ export default function LiquidacionesClient({ initialUser }: LiquidacionesClient
   ])
 
   const content = loading ? (
-    <Card className="p-10 text-center text-sm text-muted-foreground">Cargando liquidaciones...</Card>
+    <Card className="flex flex-col items-center justify-center gap-3 p-10 text-center" role="status" aria-live="polite">
+      <Spinner className="h-8 w-8 text-muted-foreground" />
+      <p className="text-sm text-muted-foreground">Cargando liquidaciones…</p>
+    </Card>
   ) : error ? (
     <Card className="p-6 text-sm text-destructive">{error}</Card>
   ) : (

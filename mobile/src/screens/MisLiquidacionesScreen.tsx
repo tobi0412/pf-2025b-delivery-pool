@@ -89,7 +89,7 @@ export default function MisLiquidacionesScreen({ onBack }: Props) {
   const poolId = repartidor?.pool_id ?? null;
   const riderId = repartidor?.id ?? null;
   const [state, dispatch] = useReducer(misLiquidacionesReducer, initialMisLiquidacionesState);
-  const { liquidations, selectedId, honorarios, loading, refreshing, error } = state;
+  const { liquidations, selectedId, honorarios, loading, detailLoading, refreshing, error } = state;
 
   const selected = liquidations.find((l) => l.id === selectedId) ?? null;
   const riderLine = useMemo<RiderPayLine | null>(() => {
@@ -145,6 +145,8 @@ export default function MisLiquidacionesScreen({ onBack }: Props) {
         type: 'select_error',
         error: formatAppError(err) || 'No se pudo cargar el detalle.',
       });
+    } finally {
+      dispatch({ type: 'select_end' });
     }
   }, []);
 
@@ -201,7 +203,10 @@ export default function MisLiquidacionesScreen({ onBack }: Props) {
         <Text style={styles.subtitle}>Cobro de honorarios y detalle del calculo por periodo.</Text>
 
         {loading ? (
-          <ActivityIndicator size="large" color={riderUi.accent} style={styles.loader} />
+          <View style={styles.loadingBox}>
+            <ActivityIndicator size="large" color={riderUi.accent} />
+            <Text style={styles.loadingText}>Cargando tus liquidaciones…</Text>
+          </View>
         ) : (
           <>
             {error ? (
@@ -220,7 +225,12 @@ export default function MisLiquidacionesScreen({ onBack }: Props) {
               renderItem={renderPeriod}
             />
 
-            {!selected || !riderLine ? (
+            {detailLoading ? (
+              <View style={styles.loadingBox}>
+                <ActivityIndicator size="large" color={riderUi.accent} />
+                <Text style={styles.loadingText}>Calculando honorarios del periodo…</Text>
+              </View>
+            ) : !selected || !riderLine ? (
               <View style={styles.emptyCard}>
                 <MaterialCommunityIcons name="script-text-outline" size={34} color={riderUi.inkSoft} />
                 <Text style={styles.emptyTitle}>Sin honorarios calculados</Text>
@@ -310,7 +320,8 @@ const styles = StyleSheet.create({
   backText: { color: riderUi.accent, fontWeight: '800' },
   title: { color: riderUi.ink, fontSize: 30, fontWeight: '900', letterSpacing: 0 },
   subtitle: { marginTop: 6, color: riderUi.inkMuted, fontSize: 15, lineHeight: 21 },
-  loader: { marginTop: 60 },
+  loadingBox: { marginTop: 40, alignItems: 'center', gap: 12 },
+  loadingText: { color: riderUi.inkMuted, fontWeight: '700', textAlign: 'center' },
   errorBox: {
     marginTop: 18,
     flexDirection: 'row',

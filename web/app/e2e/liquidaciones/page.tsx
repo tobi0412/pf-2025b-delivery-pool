@@ -58,9 +58,9 @@ const mockHonorarios = {
 const mockSummary = {
   liquidation_id: LIQUIDATION_ID,
   pool_id: POOL_ID,
-  delivered_count: 3,
-  cash_collected: 3000,
-  cash_settled: 3000,
+  orders_delivered_count: 3,
+  cash_collected_total: 3000,
+  cash_settled_total: 3000,
 }
 
 const mockCashBalances = {

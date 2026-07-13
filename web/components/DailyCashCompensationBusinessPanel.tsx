@@ -15,7 +15,6 @@ import { ProofPreviewDialog, useProofPreview } from "@/components/ProofPreviewDi
 import PaymentObligationCard from "@/components/PaymentObligationCard"
 import {
   cycleDayKey,
-  cycleDayLabel,
   isPaymentActionRequired,
   payerSubtitle,
   paymentStatusLabel,
@@ -276,11 +275,8 @@ export default function DailyCashCompensationBusinessPanel({
         </Card>
       ) : null}
 
-      {data.cycle ? (
-        <div className="rounded-lg border bg-muted/25 px-4 py-3 text-sm">
-          <p className="font-medium">{cycleDayLabel(data.cycle.period_start, data.cycle.status)}</p>
-          <p className="mt-1 text-muted-foreground">Efectivo del día entre comercios</p>
-        </div>
+      {data.cycleLoading ? (
+        <p className="text-sm text-muted-foreground">Actualizando día…</p>
       ) : null}
 
       {(data.payout?.admin_payout_cbu || data.payout?.admin_payout_alias) && (
@@ -298,10 +294,6 @@ export default function DailyCashCompensationBusinessPanel({
           </Button>
         </div>
       )}
-
-      {data.cycleLoading ? (
-        <p className="text-sm text-muted-foreground">Actualizando día…</p>
-      ) : null}
 
       {!data.loading && data.cycle && myTransfers.length === 0 ? (
         <Card className="border-dashed p-8 text-center text-sm text-muted-foreground">

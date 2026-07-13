@@ -42,14 +42,13 @@ export function cycleDayKey(periodStart: string) {
   return `${y}-${m}-${day}`
 }
 
-export function cycleDayLabel(periodStart: string, status: string) {
-  const day = new Date(periodStart).toLocaleDateString("es-AR", {
+export function cycleDayLabel(periodStart: string, _status?: string) {
+  return new Date(periodStart).toLocaleDateString("es-AR", {
     weekday: "short",
     day: "2-digit",
     month: "short",
     year: "numeric",
   })
-  return `${day} · ${paymentStatusLabel(status)}`
 }
 
 export function payerSubtitle(status: string) {

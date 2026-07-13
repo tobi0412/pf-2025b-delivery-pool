@@ -5,6 +5,8 @@ import type { ComponentType, Dispatch, ReactNode } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Spinner } from "@/components/ui/spinner"
 import {
   Dialog,
   DialogContent,
@@ -159,87 +161,96 @@ export default function LiquidationsDashboard({
 
   const loadPoolData = useCallback(async () => {
     if (!pool) return
-    dispatchData({ type: "set_error", error: null })
-    const [liqsRes, payoutRes] = await Promise.all([
-      authFetch(`/api/liquidations/pool/${pool.id}`),
-      authFetch(`/api/pools/${pool.id}/payout-info`),
-    ])
-    const payoutInfo = payoutRes.ok ? ((await payoutRes.json()) as PoolPayoutInfo) : null
-    if (liqsRes.ok) {
-      const rows: LiquidationRow[] = await liqsRes.json()
-      const storedId = getStoredWeeklyLiquidationId(pool.id)
-      const prev = data.selectedLiquidationId
-      let nextSelectedId: number | null = null
-      if (storedId != null && rows.some((l) => l.id === storedId)) nextSelectedId = storedId
-      else if (prev && rows.some((l) => l.id === prev)) nextSelectedId = prev
-      else nextSelectedId = rows.find((l) => l.status === "OPEN")?.id ?? rows[0]?.id ?? null
-      dispatchData({
-        type: "load_pool_success",
-        liquidations: rows,
-        selectedLiquidationId: nextSelectedId,
-        payoutInfo,
-      })
-    } else {
-      dispatchData({ type: "set_error", error: await liqsRes.text() })
-      if (payoutInfo) {
+    dispatchData({ type: "load_pool_start" })
+    try {
+      const [liqsRes, payoutRes] = await Promise.all([
+        authFetch(`/api/liquidations/pool/${pool.id}`),
+        authFetch(`/api/pools/${pool.id}/payout-info`),
+      ])
+      const payoutInfo = payoutRes.ok ? ((await payoutRes.json()) as PoolPayoutInfo) : null
+      if (liqsRes.ok) {
+        const rows: LiquidationRow[] = await liqsRes.json()
+        const storedId = getStoredWeeklyLiquidationId(pool.id)
+        const prev = data.selectedLiquidationId
+        let nextSelectedId: number | null = null
+        if (storedId != null && rows.some((l) => l.id === storedId)) nextSelectedId = storedId
+        else if (prev && rows.some((l) => l.id === prev)) nextSelectedId = prev
+        else nextSelectedId = rows.find((l) => l.status === "OPEN")?.id ?? rows[0]?.id ?? null
         dispatchData({
           type: "load_pool_success",
-          liquidations: data.liquidations,
-          selectedLiquidationId: data.selectedLiquidationId,
+          liquidations: rows,
+          selectedLiquidationId: nextSelectedId,
           payoutInfo,
         })
+      } else {
+        dispatchData({ type: "set_error", error: await liqsRes.text() })
+        if (payoutInfo) {
+          dispatchData({
+            type: "load_pool_success",
+            liquidations: data.liquidations,
+            selectedLiquidationId: data.selectedLiquidationId,
+            payoutInfo,
+          })
+        }
       }
+    } finally {
+      dispatchData({ type: "load_pool_end" })
     }
   }, [authFetch, data.liquidations, data.selectedLiquidationId, pool])
 
   const loadLiquidationDetail = useCallback(async () => {
     if (!pool || data.selectedLiquidationId == null || ui.mainSection !== "weekly") return
-    const requests: Promise<Response>[] = [
-      authFetch(`/api/liquidations/${data.selectedLiquidationId}/rider-pay`),
-      authFetch(`/api/liquidations/${data.selectedLiquidationId}/summary`),
-      authFetch(`/api/liquidations/${data.selectedLiquidationId}/business-service-payments`),
-    ]
-    if (isAdmin) {
-      requests.push(authFetch(`/api/liquidations/${data.selectedLiquidationId}/rider-payouts`))
-    }
-    const results = await Promise.all(requests)
-    const hRes = results[0]
-    const sRes = results[1]
-    const bspRes = results[2]
-    const pRes = isAdmin ? results[3] : null
-    let honorarios: RiderPayPreview | null = null
-    let summary: LiquidationSummary | null = null
-    let businessServicePayments: BusinessServicePayment[] = []
-    let riderPayouts: RiderPayout[] = []
-    if (hRes.ok) honorarios = await hRes.json()
-    if (sRes.ok) summary = await sRes.json()
-    if (bspRes.ok) {
-      businessServicePayments = await bspRes.json()
-      const pending = businessServicePayments.some((p) => {
-        if (isAdmin) return p.status === "PROOF_SUBMITTED"
-        return (
-          pool.myBusinessIds.includes(p.business_id) &&
-          (p.status === "PENDING" || p.status === "REJECTED")
-        )
-      })
+    dispatchData({ type: "load_detail_start" })
+    try {
+      const requests: Promise<Response>[] = [
+        authFetch(`/api/liquidations/${data.selectedLiquidationId}/rider-pay`),
+        authFetch(`/api/liquidations/${data.selectedLiquidationId}/summary`),
+        authFetch(`/api/liquidations/${data.selectedLiquidationId}/business-service-payments`),
+      ]
+      if (isAdmin) {
+        requests.push(authFetch(`/api/liquidations/${data.selectedLiquidationId}/rider-payouts`))
+      }
+      const results = await Promise.all(requests)
+      const hRes = results[0]
+      const sRes = results[1]
+      const bspRes = results[2]
+      const pRes = isAdmin ? results[3] : null
+      let honorarios: RiderPayPreview | null = null
+      let summary: LiquidationSummary | null = null
+      let businessServicePayments: BusinessServicePayment[] = []
+      let riderPayouts: RiderPayout[] = []
+      if (hRes.ok) honorarios = await hRes.json()
+      if (sRes.ok) summary = await sRes.json()
+      if (bspRes.ok) {
+        businessServicePayments = await bspRes.json()
+        const pending = businessServicePayments.some((p) => {
+          if (isAdmin) return p.status === "PROOF_SUBMITTED"
+          return (
+            pool.myBusinessIds.includes(p.business_id) &&
+            (p.status === "PENDING" || p.status === "REJECTED")
+          )
+        })
+        dispatchData({
+          type: "update_liquidation_pending",
+          liquidationId: data.selectedLiquidationId,
+          pending,
+        })
+      }
+      if (isAdmin && pRes?.ok) {
+        riderPayouts = await pRes.json()
+      } else if (isAdmin && pRes && !pRes.ok) {
+        dispatchData({ type: "set_error", error: await pRes.text() })
+      }
       dispatchData({
-        type: "update_liquidation_pending",
-        liquidationId: data.selectedLiquidationId,
-        pending,
+        type: "load_detail_success",
+        honorarios,
+        summary,
+        businessServicePayments,
+        riderPayouts,
       })
+    } finally {
+      dispatchData({ type: "load_detail_end" })
     }
-    if (isAdmin && pRes?.ok) {
-      riderPayouts = await pRes.json()
-    } else if (isAdmin && pRes && !pRes.ok) {
-      dispatchData({ type: "set_error", error: await pRes.text() })
-    }
-    dispatchData({
-      type: "load_detail_success",
-      honorarios,
-      summary,
-      businessServicePayments,
-      riderPayouts,
-    })
   }, [authFetch, data.selectedLiquidationId, isAdmin, pool, ui.mainSection])
 
   useEffect(() => {
@@ -292,7 +303,7 @@ export default function LiquidationsDashboard({
       equalShareRatio: (data.honorarios as RiderPayPreview & { equal_share_ratio?: number }).equal_share_ratio,
       myEqualShare: myLine?.equal_share ?? 0,
       myDynamicShare: myLine?.dynamic_share ?? 0,
-      deliveredCount: data.summary?.delivered_count ?? poolDeliveries,
+      deliveredCount: data.summary?.orders_delivered_count ?? poolDeliveries,
     }
   }, [businessCostLines, data.honorarios, data.summary, isAdmin])
 
@@ -519,14 +530,36 @@ export default function LiquidationsDashboard({
       ) : null}
 
       {ui.mainSection === "weekly" ? (
-        <>
+        data.loadingPool && data.liquidations.length === 0 ? (
+          <LiquidationsLoadingPanel message="Cargando periodos de liquidación…" />
+        ) : (
+        <div className="relative space-y-6">
+          {data.loadingDetail ? (
+            <div
+              className="flex items-center gap-2 rounded-lg border border-border/70 bg-muted/30 px-4 py-3 text-sm text-muted-foreground"
+              role="status"
+              aria-live="polite"
+            >
+              <Spinner className="h-4 w-4" />
+              Calculando liquidación del periodo…
+            </div>
+          ) : null}
       <div className={`grid gap-3 ${isAdmin ? "md:grid-cols-2" : "md:grid-cols-1"}`}>
+        {data.loadingDetail && !data.honorarios ? (
+          <>
+            {isAdmin ? <MetricSkeleton /> : null}
+            <MetricSkeleton />
+          </>
+        ) : (
+          <>
         {isAdmin ? <Metric icon={UserCircle2} label="A motos" value={formatMoney(totalRiders)} /> : null}
         <Metric
           icon={Store}
           label={isAdmin ? "Costo comercios" : "Mi costo semanal"}
           value={formatMoney(isAdmin ? totalBusinessCosts : myWeeklyCost)}
         />
+          </>
+        )}
       </div>
 
       {weeklyAudit ? (
@@ -556,7 +589,9 @@ export default function LiquidationsDashboard({
             {data.honorarios?.preview ? " · preview en vivo" : ""}
           </span>
           <span className="text-muted-foreground">
-            {data.summary ? `${data.summary.delivered_count} entregas en el periodo` : ""}
+            {data.summary != null
+              ? `${data.summary.orders_delivered_count} entregas en el periodo`
+              : ""}
           </span>
         </div>
       )}
@@ -615,7 +650,11 @@ export default function LiquidationsDashboard({
               </div>
             ) : null}
             {filteredRiderLines.length === 0 ? (
-              <EmptyLine text="Sin honorarios calculados para este periodo." />
+              data.loadingDetail ? (
+                <LiquidationsPanelSkeleton rows={3} />
+              ) : (
+                <EmptyLine text="Sin honorarios calculados para este periodo." />
+              )
             ) : (
               filteredRiderLines.map((r) => {
                 const payout = riderPayoutById.get(r.rider_id)
@@ -709,7 +748,11 @@ export default function LiquidationsDashboard({
         >
           <div className="space-y-3">
             {businessCostLines.length === 0 ? (
-              <EmptyLine text="Sin costo de servicio calculado para este periodo." />
+              data.loadingDetail ? (
+                <LiquidationsPanelSkeleton rows={2} />
+              ) : (
+                <EmptyLine text="Sin costo de servicio calculado para este periodo." />
+              )
             ) : (
               businessCostLines.map((line) => {
                 const servicePayment = businessServicePaymentById.get(line.business_id)
@@ -766,7 +809,8 @@ export default function LiquidationsDashboard({
         </Panel>
       )}
 
-        </>
+        </div>
+        )
       ) : (
         <Panel
           icon={Banknote}
@@ -1028,6 +1072,43 @@ function IconButton({
 
 function EmptyLine({ text }: { text: string }) {
   return <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">{text}</p>
+}
+
+function LiquidationsLoadingPanel({ message }: { message: string }) {
+  return (
+    <Card className="flex flex-col items-center justify-center gap-3 border-dashed p-12 text-center" role="status" aria-live="polite">
+      <Spinner className="h-8 w-8 text-muted-foreground" />
+      <p className="text-sm text-muted-foreground">{message}</p>
+    </Card>
+  )
+}
+
+function MetricSkeleton() {
+  return (
+    <Card className="rounded-lg border bg-card p-4 shadow-sm">
+      <div className="flex items-center gap-3">
+        <Skeleton className="h-10 w-10 rounded-md" />
+        <div className="min-w-0 flex-1 space-y-2">
+          <Skeleton className="h-3 w-24" />
+          <Skeleton className="h-6 w-32" />
+        </div>
+      </div>
+    </Card>
+  )
+}
+
+function LiquidationsPanelSkeleton({ rows }: { rows: number }) {
+  return (
+    <div className="space-y-3" aria-hidden>
+      {Array.from({ length: rows }).map((_, index) => (
+        <div key={index} className="rounded-lg border bg-background p-4 shadow-sm">
+          <Skeleton className="h-4 w-40" />
+          <Skeleton className="mt-3 h-8 w-28" />
+          <Skeleton className="mt-2 h-3 w-56" />
+        </div>
+      ))}
+    </div>
+  )
 }
 
 function BusinessServiceDetail({ line }: { line: BusinessCostLine }) {

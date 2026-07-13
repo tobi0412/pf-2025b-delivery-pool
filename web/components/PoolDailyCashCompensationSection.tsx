@@ -10,7 +10,7 @@ import { Separator } from "@/components/ui/separator"
 import CollapsibleDailyCompensationCalendar from "@/components/CollapsibleDailyCompensationCalendar"
 import { ProofPreviewDialog, useProofPreview } from "@/components/ProofPreviewDialog"
 import { hasUploadedProof } from "@/lib/payment-proof"
-import { cycleDayKey, cycleDayLabel, isPaymentActionRequired, isPaymentAwaitingReview, paymentStatusLabel } from "@/lib/payment-flow"
+import { cycleDayKey, isPaymentActionRequired, paymentStatusLabel } from "@/lib/payment-flow"
 import {
   getStoredDailyCycleId,
   setStoredDailyCycleId,
@@ -181,19 +181,6 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
     }
   }, [data.matrix])
 
-  const cyclePendingIds = useMemo(() => {
-    const ids = new Set<number>()
-    for (const cycle of data.cycles) {
-      const needsAction = cycle.transfers.some(
-        (t) =>
-          t.direction === "BUSINESS_TO_ADMIN" &&
-          (isPaymentActionRequired(t.status) || isPaymentAwaitingReview(t.status)),
-      )
-      if (needsAction) ids.add(cycle.id)
-    }
-    return ids
-  }, [data.cycles])
-
   const paymentDueDayKeys = useMemo(() => {
     const keys = new Set<string>()
     for (const cycle of data.cycles) {
@@ -330,31 +317,9 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
           <p className="text-sm font-bold">Compensación diaria</p>
           <p className="text-xs text-muted-foreground">Matriz de transferencias con comprobantes</p>
         </div>
-        <div className="flex items-center gap-2">
-          <Label htmlFor="cycle-select" className="text-xs">
-            Día
-          </Label>
-          <select
-            id="cycle-select"
-            className="rounded-md border px-2 py-1 text-sm"
-            value={data.selectedCycleId ?? ""}
-            onChange={(e) => {
-              const id = Number(e.target.value)
-              void loadMatrixForCycle(id)
-            }}
-          >
-            {data.cycles.map((c) => (
-              <option key={c.id} value={c.id}>
-                {cyclePendingIds.has(c.id) ? "● " : ""}
-                {cycleDayLabel(c.period_start, c.status)}
-                {cyclePendingIds.has(c.id) ? " · pendiente" : ""}
-              </option>
-            ))}
-          </select>
-          <Button type="button" size="sm" variant="outline" onClick={() => void refresh({ silent: true })}>
-            Actualizar
-          </Button>
-        </div>
+        <Button type="button" size="sm" variant="outline" onClick={() => void refresh({ silent: true })}>
+          Actualizar
+        </Button>
       </div>
 
       {data.matrixLoading ? (
@@ -364,7 +329,6 @@ export default function PoolDailyCashCompensationSection({ poolId, authFetch, on
       {data.matrix ? (
         <>
           <div className="mt-3 flex flex-wrap gap-2 text-xs">
-            <Badge variant="outline">Estado: {data.matrix.status}</Badge>
             {progress ? (
               <>
                 <Badge variant="neutral">Entradas: {progress.inbound}</Badge>
