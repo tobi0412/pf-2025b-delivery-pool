@@ -11,6 +11,7 @@
       --rider: #8b5cf6;
       --pickup: #2563eb;
       --deliver: #16a34a;
+      --transit: #d97706;
       --bg: rgba(12, 14, 20, 0.92);
       --border: rgba(255,255,255,0.08);
     }
@@ -88,20 +89,36 @@
       border: none;
       border-radius: 8px;
       min-width: 36px;
-      height: 36px;
-      padding: 0 10px;
+      height: auto;
+      min-height: 36px;
+      padding: 4px 10px;
       font-size: 0.65rem;
       font-weight: 700;
       color: #fff;
       cursor: pointer;
       white-space: nowrap;
       flex: 0 1 auto;
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      line-height: 1.2;
+    }
+    .btn-main { font-size: 0.65rem; }
+    .btn-sub {
+      font-size: 0.52rem;
+      font-weight: 500;
+      opacity: 0.88;
+      max-width: 9rem;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     button:disabled { opacity: 0.35; cursor: not-allowed; }
     button:active:not(:disabled) { transform: scale(0.96); }
     .rider { background: var(--rider); }
     .pickup { background: var(--pickup); }
     .deliver { background: var(--deliver); }
+    .transit { background: var(--transit); }
     .status-dot.busy { background: #f59e0b; animation: pulse 1s infinite; }
     @keyframes pulse { 50% { opacity: 0.4; } }
     .meta {
@@ -128,7 +145,7 @@
 <body>
   <div class="meta">
     <span id="pos">—</span>
-    <span id="hint">presentation-demo</span>
+    <span id="hint">Pool Norte CABA</span>
   </div>
   <div class="stage">
     Ventana del simulador encima · botonera abajo<br />

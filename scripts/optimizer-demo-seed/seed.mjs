@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Seed para demo de presentación (CABA).
- * 2 comercios, 1 rider sin check-in, pedidos Sushi READY + Don Julio PENDING.
+ * 2 comercios, 1 rider sin check-in, pedido Sushi READY (Don Julio manual en web).
  *
  *   npm run seed
  */
@@ -12,14 +12,19 @@ import pg from 'pg';
 import {
   ADMIN,
   BUSINESS_LIST,
-  DEMO_TAG,
   EMAIL,
+  LEGACY_SEED_TAGS,
   ORDERS,
+  SEED_REF,
   PASSWORD,
   POOL,
+  RICH_POOL,
+  RICH_BUSINESSES,
+  RICH_RIDERS,
   RIDERS,
-  orderNotes,
+  PRIMARY_RIDER_N,
 } from './catalog.mjs';
+import { seedRichDomain } from './rich-domain.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '../..');
@@ -105,10 +110,6 @@ function sqlDate(d) {
 function sqlTsUtc(d) {
   const pad = (n) => String(n).padStart(2, '0');
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
-}
-
-function dayName(d) {
-  return ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'][d.getDay()];
 }
 
 async function ensureAuthUser(client, { email, password, appRole, fullName }) {
@@ -201,25 +202,25 @@ async function upsertAdmin(client, authUserId) {
   );
 }
 
-async function upsertPool(client, adminAuthUserId) {
-  const terms = `Reglamento operativo ${POOL.name}. Turnos con check-in obligatorio. Honorario $${POOL.hourlyRate}/h. Compensación diaria de efectivo 23:00 ART.`;
-  const existing = await client.query(`select id from pools where name = $1`, [POOL.name]);
+async function upsertPool(client, adminAuthUserId, poolDef) {
+  const terms = `Reglamento operativo ${poolDef.name}. Turnos con check-in obligatorio. Honorario $${poolDef.hourlyRate}/h. Compensación diaria de efectivo 23:00 ART.`;
+  const existing = await client.query(`select id from pools where name = $1`, [poolDef.name]);
   if (existing.rows.length) {
     const id = Number(existing.rows[0].id);
     await client.query(
       `update pools set admin_auth_user_id=$2, cash_limit_default=$3, operation_radius_meters=$4,
          center_latitude=$5, center_longitude=$6, active=true, hourly_rate=$7,
-         cost_equal_share_ratio=$8, terms_version='v1-demo', terms_text=$9,
+         cost_equal_share_ratio=$8, terms_version='v1', terms_text=$9,
          open_for_requests=true, updated_at=now() where id=$1`,
       [
         id,
         adminAuthUserId,
-        POOL.cashLimitDefault,
-        POOL.radiusMeters,
-        POOL.center.lat,
-        POOL.center.lng,
-        POOL.hourlyRate,
-        POOL.equalShare,
+        poolDef.cashLimitDefault,
+        poolDef.radiusMeters,
+        poolDef.center.lat,
+        poolDef.center.lng,
+        poolDef.hourlyRate,
+        poolDef.equalShare,
         terms,
       ],
     );
@@ -230,16 +231,16 @@ async function upsertPool(client, adminAuthUserId) {
        name, admin_auth_user_id, cash_limit_default, operation_radius_meters,
        center_latitude, center_longitude, active, hourly_rate, cost_equal_share_ratio,
        terms_version, terms_text, open_for_requests, max_riders, max_businesses, created_at, updated_at
-     ) values ($1,$2,$3,$4,$5,$6,true,$7,$8,'v1-demo',$9,true,20,15,now(),now()) returning id`,
+     ) values ($1,$2,$3,$4,$5,$6,true,$7,$8,'v1',$9,true,20,15,now(),now()) returning id`,
     [
-      POOL.name,
+      poolDef.name,
       adminAuthUserId,
-      POOL.cashLimitDefault,
-      POOL.radiusMeters,
-      POOL.center.lat,
-      POOL.center.lng,
-      POOL.hourlyRate,
-      POOL.equalShare,
+      poolDef.cashLimitDefault,
+      poolDef.radiusMeters,
+      poolDef.center.lat,
+      poolDef.center.lng,
+      poolDef.hourlyRate,
+      poolDef.equalShare,
       terms,
     ],
   );
@@ -266,7 +267,7 @@ async function upsertBusiness(client, b, poolId, authUserId) {
   return Number(ins.rows[0].id);
 }
 
-async function upsertRider(client, r, poolId, authUserId) {
+async function upsertRider(client, r, poolId, authUserId, cashLimit = POOL.cashLimitDefault) {
   const email = EMAIL(r.n);
   const alias = `${r.firstName.toLowerCase()}.${r.surname.toLowerCase()}.opt`
     .normalize('NFD')
@@ -292,7 +293,7 @@ async function upsertRider(client, r, poolId, authUserId) {
         r.lat,
         r.lng,
         poolId,
-        POOL.cashLimitDefault,
+        cashLimit,
         authUserId,
         cbu,
         alias,
@@ -316,7 +317,7 @@ async function upsertRider(client, r, poolId, authUserId) {
       r.lat,
       r.lng,
       poolId,
-      POOL.cashLimitDefault,
+      cashLimit,
       authUserId,
       cbu,
       alias,
@@ -382,16 +383,28 @@ async function resetDemoOrders(client, poolId, businessIds) {
     `select o.id from orders o where o.business_id = any($1::bigint[])`,
     [bizIdList],
   );
-  const byTag = await client.query(
+  const legacyPatterns = [
+    `${SEED_REF}:%`,
+    ...LEGACY_SEED_TAGS.flatMap((tag) => [
+      `${tag}:%`,
+      tag,
+      `%[${tag}]%`,
+      `%${tag}%`,
+    ]),
+  ];
+  const byLegacy = await client.query(
     `select o.id from orders o
      join businesses b on b.id = o.business_id
      where b.pool_id = $1
-       and (o.notes like $2 || '%' or o.notes = $3 or o.description like $4)`,
-    [poolId, `${DEMO_TAG}:`, DEMO_TAG, `%[${DEMO_TAG}]%`],
+       and (
+         o.notes like any($2::text[])
+         or o.description like any($2::text[])
+       )`,
+    [poolId, legacyPatterns],
   );
   const ids = [...new Set([
     ...byBusiness.rows.map((r) => Number(r.id)),
-    ...byTag.rows.map((r) => Number(r.id)),
+    ...byLegacy.rows.map((r) => Number(r.id)),
   ])];
   const removed = await deleteOrdersByIds(client, ids);
 
@@ -405,40 +418,73 @@ async function resetDemoOrders(client, poolId, businessIds) {
   return removed;
 }
 
-async function ensureDemoShiftSlot(client, poolId, now) {
-  const day = dayName(now);
+const DEMO_SHIFT = {
+  day: 'MONDAY',
+  start: '00:05',
+  end: '11:59',
+  label: 'Mañana',
+};
+
+/** Próximo lunes (hoy si ya es lunes) para la reserva del rider demo. */
+function demoMondayServiceDate(now) {
+  const d = new Date(now);
+  const dow = d.getDay();
+  if (dow === 1) return sqlDate(d);
+  const daysUntilMonday = dow === 0 ? 1 : 8 - dow;
+  const monday = new Date(d);
+  monday.setDate(d.getDate() + daysUntilMonday);
+  return sqlDate(monday);
+}
+
+async function ensureDemoShiftSlot(client, poolId) {
   const found = await client.query(
-    `select id from pool_shift_slots where pool_id=$1 and day_of_week=$2 and label='Turno tarde'`,
-    [poolId, day],
+    `select id from pool_shift_slots where pool_id=$1 and day_of_week=$2 and label=$3`,
+    [poolId, DEMO_SHIFT.day, DEMO_SHIFT.label],
   );
-  if (found.rows.length) return Number(found.rows[0].id);
+  if (found.rows.length) {
+    const id = Number(found.rows[0].id);
+    await client.query(
+      `update pool_shift_slots
+       set start_time=$2::time, end_time=$3::time, active=true, updated_at=now()
+       where id=$1`,
+      [id, DEMO_SHIFT.start, DEMO_SHIFT.end],
+    );
+    return id;
+  }
   const ins = await client.query(
     `insert into pool_shift_slots (pool_id, day_of_week, start_time, end_time, label, max_motorcycles, active, created_at, updated_at)
-     values ($1,$2,'10:00'::time,'23:59'::time,'Turno tarde',12,true,now(),now()) returning id`,
-    [poolId, day],
+     values ($1,$2,$3::time,$4::time,$5,12,true,now(),now()) returning id`,
+    [poolId, DEMO_SHIFT.day, DEMO_SHIFT.start, DEMO_SHIFT.end, DEMO_SHIFT.label],
   );
   return Number(ins.rows[0].id);
 }
 
 async function reserveRiderShift(client, riderId, slotId, now) {
+  const serviceDate = demoMondayServiceDate(now);
   const existing = await client.query(
     `select id from shift_reservations where rider_id=$1 and slot_id=$2`,
     [riderId, slotId],
   );
   if (existing.rows.length) {
     await client.query(
-      `update shift_reservations set service_date=$2::date, scheduled_start_time='10:00'::time,
-         scheduled_end_time='23:59'::time, scheduled_label='Turno tarde', status='RESERVED',
+      `update shift_reservations set service_date=$2::date, scheduled_start_time=$3::time,
+         scheduled_end_time=$4::time, scheduled_label=$5, status='RESERVED',
          checked_in_at=null, checked_out_at=null, updated_at=now() where id=$1`,
-      [Number(existing.rows[0].id), sqlDate(now)],
+      [
+        Number(existing.rows[0].id),
+        serviceDate,
+        DEMO_SHIFT.start,
+        DEMO_SHIFT.end,
+        DEMO_SHIFT.label,
+      ],
     );
     return;
   }
   await client.query(
     `insert into shift_reservations (rider_id, slot_id, service_date, scheduled_start_time, scheduled_end_time,
        scheduled_label, status, checked_in_at, created_at, updated_at)
-     values ($1,$2,$3::date,'10:00'::time,'23:59'::time,'Turno tarde','RESERVED',null,now(),now())`,
-    [riderId, slotId, sqlDate(now)],
+     values ($1,$2,$3::date,$4::time,$5::time,$6,'RESERVED',null,now(),now())`,
+    [riderId, slotId, serviceDate, DEMO_SHIFT.start, DEMO_SHIFT.end, DEMO_SHIFT.label],
   );
 }
 
@@ -476,7 +522,7 @@ async function insertDemoOrders(client, businessIds, now) {
         businessIds[o.business],
         o.amount,
         sqlTs(createdAt),
-        orderNotes(o.key),
+        null,
         o.clientPhone,
         sqlTsUtc(readyAtUtc),
         o.payment,
@@ -494,17 +540,97 @@ async function insertDemoOrders(client, businessIds, now) {
 async function verifyOrders(client, businessIds) {
   const bizIdList = Object.values(businessIds);
   const rows = await client.query(
-    `select o.notes, o.status from orders o where o.business_id = any($1::bigint[]) order by o.id`,
+    `select o.description, o.status from orders o where o.business_id = any($1::bigint[]) order by o.id`,
     [bizIdList],
   );
-  const sushi = rows.rows.find((r) => r.notes?.includes(':sushi'));
-  const donJulio = rows.rows.find((r) => r.notes?.includes(':don-julio'));
+  const sushiSpec = ORDERS.find((x) => x.key === 'sushi');
+  const sushi = rows.rows.find((r) => r.description === sushiSpec.description);
   if (!sushi || sushi.status !== 'READY') {
     throw new Error(`Pedido Sushi debería estar READY, está ${sushi?.status ?? 'ausente'}`);
   }
-  if (!donJulio || donJulio.status !== 'PENDING') {
-    throw new Error(`Pedido Don Julio debería estar PENDING, está ${donJulio?.status ?? 'ausente'}`);
+  if (rows.rows.length !== 1) {
+    throw new Error(`Esperado 1 pedido seed (Sushi), hay ${rows.rows.length}`);
   }
+}
+
+async function assertRichPoolNameSafe(client) {
+  const miniEmail = EMAIL(2);
+  const rows = await client.query(
+    `select p.id from pools p join businesses b on b.pool_id = p.id
+     where p.name = $1 and b.email = $2`,
+    [RICH_POOL.name, miniEmail],
+  );
+  if (rows.rows.length) {
+    throw new Error(
+      `El pool "${RICH_POOL.name}" (#${rows.rows[0].id}) todavía tiene el comercio mini (${miniEmail}). ` +
+        `Corré primero: npm run migrate-mini-pool`,
+    );
+  }
+}
+
+async function detachStrayRidersFromRichPool(client, richPoolId, richRiderNs) {
+  const allowed = new Set(richRiderNs.map((n) => EMAIL(n)));
+  allowed.delete(EMAIL(PRIMARY_RIDER_N));
+
+  const miniDetached = await client.query(
+    `update riders set pool_id = null, active = false
+     where pool_id = $1 and email = $2`,
+    [richPoolId, EMAIL(PRIMARY_RIDER_N)],
+  );
+
+  const stray = await client.query(
+    `select id, email from riders where pool_id = $1`,
+    [richPoolId],
+  );
+  let detached = miniDetached.rowCount;
+  for (const row of stray.rows) {
+    if (allowed.has(row.email)) continue;
+    const delRes = await client.query(
+      `delete from shift_reservations where rider_id = $1`,
+      [Number(row.id)],
+    );
+    void delRes;
+    const upd = await client.query(
+      `update riders set pool_id = null, active = false where id = $1`,
+      [Number(row.id)],
+    );
+    detached += upd.rowCount;
+  }
+  return detached;
+}
+
+async function logPoolSummary(client, { miniPoolId, richPoolId }) {
+  for (const [label, id] of [
+    ['Mini', miniPoolId],
+    ['Rico', richPoolId],
+  ]) {
+    const pool = await client.query(`select name from pools where id=$1`, [id]);
+    const biz = await client.query(
+      `select count(*)::int as n from businesses where pool_id=$1`,
+      [id],
+    );
+    const riders = await client.query(
+      `select count(*)::int as n from riders where pool_id=$1`,
+      [id],
+    );
+    const orders = await client.query(
+      `select count(*)::int as n from orders o
+       join businesses b on b.id = o.business_id where b.pool_id=$1`,
+      [id],
+    );
+    console.log(
+      `\n${label} #${id} ${pool.rows[0].name}: ${biz.rows[0].n} comercios, ${riders.rows[0].n} riders, ${orders.rows[0].n} pedidos`,
+    );
+  }
+  const liq = await client.query(
+    `select count(*)::int as n from liquidations where pool_id=$1`,
+    [richPoolId],
+  );
+  const cycles = await client.query(
+    `select count(*)::int as n from cash_compensation_cycles where pool_id=$1`,
+    [richPoolId],
+  );
+  console.log(`  rico liquidaciones=${liq.rows[0].n} ciclos=${cycles.rows[0].n}`);
 }
 
 async function verifyRoster(client, poolId) {
@@ -570,7 +696,7 @@ async function main() {
     });
     await upsertAdmin(client, adminAuthId);
 
-    const poolId = await upsertPool(client, adminAuthId);
+    const poolId = await upsertPool(client, adminAuthId, POOL);
     console.log(`→ Pool #${poolId} (${POOL.name})`);
 
     const businessIds = {};
@@ -615,7 +741,7 @@ async function main() {
 
     await resetPrimaryRider(client, riderIds[primaryRider.n], primaryRider);
 
-    const slotId = await ensureDemoShiftSlot(client, poolId, now);
+    const slotId = await ensureDemoShiftSlot(client, poolId);
     await reserveRiderShift(client, riderIds[primaryRider.n], slotId, now);
 
     const orders = await insertDemoOrders(client, businessIds, now);
@@ -628,17 +754,78 @@ async function main() {
     await verifyRoster(client, poolId);
     await verifyOrders(client, businessIds);
 
+    await assertRichPoolNameSafe(client);
+
+    const richPoolId = await upsertPool(client, adminAuthId, RICH_POOL);
+    console.log(`→ Pool rico #${richPoolId} (${RICH_POOL.name})`);
+
+    const detachedRich = await detachStrayRidersFromRichPool(
+      client,
+      richPoolId,
+      RICH_RIDERS.map((r) => r.n),
+    );
+    if (detachedRich) {
+      console.log(`  desvinculados del pool rico: ${detachedRich} riders (incl. mini +${PRIMARY_RIDER_N})`);
+    }
+
+    const richBusinessRows = [];
+    for (const b of RICH_BUSINESSES) {
+      const authId = await ensureAuthUser(client, {
+        email: EMAIL(b.n),
+        password: PASSWORD,
+        appRole: 'business',
+        fullName: b.name,
+      });
+      const id = await upsertBusiness(client, b, richPoolId, authId);
+      richBusinessRows.push({ ...b, id, authUserId: authId });
+      console.log(`  comercio rico +${b.n} ${b.name} → #${id}`);
+    }
+
+    const richRiderRows = [];
+    for (const r of RICH_RIDERS) {
+      const authId = await ensureAuthUser(client, {
+        email: EMAIL(r.n),
+        password: PASSWORD,
+        appRole: 'rider',
+        fullName: `${r.firstName} ${r.surname}`,
+      });
+      const id = await upsertRider(
+        client,
+        r,
+        richPoolId,
+        authId,
+        RICH_POOL.cashLimitDefault,
+      );
+      richRiderRows.push({ ...r, id, authUserId: authId });
+      console.log(`  rider rico +${r.n} ${r.firstName} → #${id}`);
+    }
+
+    await seedRichDomain(client, {
+      poolId: richPoolId,
+      poolDef: RICH_POOL,
+      businesses: richBusinessRows,
+      riders: richRiderRows,
+      adminAuthUserId: adminAuthId,
+      now,
+    });
+
+    await logPoolSummary(client, { miniPoolId: poolId, richPoolId });
+
     await client.query('commit');
     console.log('\n✅ Demo de presentación lista.');
+    console.log('\nPools admin:');
+    console.log(`  ${POOL.name} (demo live) + ${RICH_POOL.name} (histórico admin)`);
+    console.log('  Si el mini aún se llama Palermo–Belgrano: npm run migrate-mini-pool');
     console.log('\nCredenciales (password: juancruz)');
     console.log(`  Admin:     ${EMAIL(ADMIN.n)}`);
-    console.log(`  Don Julio: ${EMAIL(2)}  ← login web en vivo`);
+    console.log(`  Don Julio: ${EMAIL(2)}  ← login web (cargar pedido manual a La Boca)`);
     console.log(`  Sushi:     ${EMAIL(3)}  (background, no login)`);
     console.log(`  Rider:     ${EMAIL(4)}  ← app mobile`);
+    console.log(`  Rico:      comercios +12..+14, riders +110..+115 (panel admin)`);
     console.log('\nGuión:');
     console.log('  1. Rider +4 check-in en Nuñez → asigna Sushi (P1 Belgrano → E1 San Telmo)');
-    console.log('  2. Web +2 marca Don Julio PENDING → READY → ruta pasa por P2 (Palermo) camino a E1');
-    console.log('  3. Botonera: ⌂ Nuñez · P1/E1 Sushi · P2/E2 Don Julio (La Boca)');
+    console.log('  2. Web +2 crea pedido Don Julio → READY → ruta pasa por P2 (Palermo) camino a E1');
+    console.log('  3. Botonera: ⌂ Nuñez · → Saavedra · P1/E1 Sushi · P2/E2 Don Julio (La Boca)');
     console.log(`\n  Dock: cd scripts/optimizer-demo-seed/dock && npm start`);
   } catch (err) {
     await client.query('rollback');

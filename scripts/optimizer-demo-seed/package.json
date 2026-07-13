@@ -4,7 +4,8 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "seed": "node seed.mjs"
+    "seed": "node seed.mjs",
+    "migrate-mini-pool": "node migrate-mini-pool-name.mjs"
   },
   "dependencies": {
     "pg": "^8.22.0"

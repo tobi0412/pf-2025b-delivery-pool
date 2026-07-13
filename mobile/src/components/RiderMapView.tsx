@@ -268,7 +268,7 @@ function navLegReducer(state: NavLegState, action: NavLegAction): NavLegState {
     case 'clear':
       return { navLeg: null, navLoading: false };
     case 'loading':
-      return { navLeg: null, navLoading: true };
+      return { ...state, navLoading: true };
     case 'loaded':
       return { navLeg: action.leg, navLoading: false };
     case 'done':
@@ -296,6 +296,7 @@ function useRiderMapViewContent({
   const lastPlanSigRef = useRef<string | null>(null);
   const resolvedRef = useRef<Map<number, ResolvedOrderCoords>>(new Map());
   const stopsOrderRef = useRef('');
+  const hasDisplayedRoutesRef = useRef(false);
   const locationRef = useRef(repartidorLocation);
   locationRef.current = repartidorLocation;
   const [loading, setLoading] = useState(true);
@@ -339,7 +340,7 @@ function useRiderMapViewContent({
     let cancelled = false;
 
     const load = async () => {
-      setLoading(true);
+      if (!hasDisplayedRoutesRef.current) setLoading(true);
       try {
         const resolved = await resolveActiveOrderCoordinates(pedidosActivos);
         if (cancelled) return;
@@ -357,7 +358,11 @@ function useRiderMapViewContent({
 
         const segments = await computeRouteSegments(built.orderedStops, loc);
 
-        if (!cancelled) setPolylines(segments);
+        if (!cancelled) {
+          setPolylines(segments);
+          hasDisplayedRoutesRef.current =
+            segments.length > 0 || built.orderedStops.length === 0;
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -370,7 +375,8 @@ function useRiderMapViewContent({
       cancelled = true;
       clearTimeout(debounce);
     };
-  }, [loadKey, pedidosActivos]);
+  // Solo recalcular cuando cambian id/estado de pedidos, no en cada refresh con la misma lista.
+  }, [loadKey]);
 
   // GPS / botonera: recalcular rutas con debounce sin remontar marcadores (estable en simulador).
   useEffect(() => {
@@ -599,7 +605,7 @@ function useRiderMapViewContent({
         rotateEnabled={navMode !== 'navigating'}
         pitchEnabled={navMode === 'navigating'}
       >
-        {showMapChildren && !loading && plan ? (
+        {showMapChildren && plan ? (
           <RiderMapMarkers
             navMode={navMode}
             repartidorLocation={repartidorLocation}

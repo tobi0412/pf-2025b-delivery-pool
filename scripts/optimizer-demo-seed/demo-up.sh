@@ -11,6 +11,11 @@
 #   ./scripts/optimizer-demo-seed/demo-up.sh ios    # solo reinicia Expo + simulador
 #   ./scripts/optimizer-demo-seed/demo-up.sh status
 #
+# Variables opcionales (iOS):
+#   EXPO_PORT         default: 8081
+#   SIM_DEVICE        UDID del simulador (default: booted / auto)
+#   SIM_DEVICE_NAME   nombre preferido si hay que bootear (default: iPhone 16e)
+#
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -145,14 +150,75 @@ ensure_mobile_env() {
 }
 
 EXPO_PORT="${EXPO_PORT:-8081}"
+SIM_DEVICE_NAME="${SIM_DEVICE_NAME:-iPhone 16e}"
+
+port_pids() {
+  lsof -ti:"$1" 2>/dev/null || true
+}
 
 kill_port() {
   local port="$1"
   local pids
-  pids="$(lsof -ti:"$port" 2>/dev/null || true)"
+  pids="$(port_pids "$port")"
   [[ -n "$pids" ]] || return 0
   kill -9 $pids 2>/dev/null || true
   sleep 1
+}
+
+# Espera a que el puerto quede libre (evita "Skipping dev server" en modo no interactivo).
+wait_port_free() {
+  local port="$1" max="${2:-25}" i=0 pids
+  while (( i < max )); do
+    pids="$(port_pids "$port")"
+    [[ -z "$pids" ]] && return 0
+    kill -9 $pids 2>/dev/null || true
+    sleep 1
+    (( i += 1 )) || true
+  done
+  pids="$(port_pids "$port")"
+  [[ -z "$pids" ]] || die "Puerto $port ocupado (pids: $pids). Cerrá otras ventanas de Expo/Metro."
+}
+
+simulator_booted() {
+  xcrun simctl list devices booted 2>/dev/null | grep -q '(Booted)'
+}
+
+boot_default_simulator() {
+  simulator_booted && return 0
+
+  open -a Simulator >/dev/null 2>&1 || true
+
+  local udid=""
+  if [[ -n "${SIM_DEVICE:-}" && "$SIM_DEVICE" != "booted" ]]; then
+    xcrun simctl boot "$SIM_DEVICE" 2>/dev/null || true
+    simulator_booted && return 0
+  fi
+
+  udid="$(xcrun simctl list devices available 2>/dev/null \
+    | grep -F "$SIM_DEVICE_NAME" | head -1 | grep -oE '[A-F0-9-]{36}' | head -1 || true)"
+  if [[ -z "$udid" ]]; then
+    udid="$(xcrun simctl list devices available 2>/dev/null \
+      | grep -E 'iPhone' | head -1 | grep -oE '[A-F0-9-]{36}' | head -1 || true)"
+  fi
+  if [[ -n "$udid" ]]; then
+    xcrun simctl boot "$udid" 2>/dev/null || true
+  fi
+  open -a Simulator >/dev/null 2>&1 || true
+}
+
+wait_simulator_booted() {
+  local max="${1:-60}" i=0
+  boot_default_simulator
+  while (( i < max )); do
+    if simulator_booted; then
+      log "Simulador iOS listo"
+      return 0
+    fi
+    sleep 2
+    (( i += 2 )) || true
+  done
+  warn "Simulador no booted tras ${max}s; Expo puede fallar al abrir la app"
+  return 1
 }
 
 stop_dock() {
@@ -182,18 +248,41 @@ stop_mobile_stack() {
   local pid
   pid="$(read_pid mobile 2>/dev/null || true)"
   if [[ -n "$pid" ]] && is_alive "$pid"; then
-    kill -9 "$pid" 2>/dev/null || true
+    kill "$pid" 2>/dev/null || true
+    sleep 1
+    is_alive "$pid" && kill -9 "$pid" 2>/dev/null || true
     printf '  detenido mobile (pid %s)\n' "$pid"
   fi
   pkill -f "expo start" 2>/dev/null || true
-  pkill -f "metro.*8081" 2>/dev/null || true
-  if kill_port "$EXPO_PORT"; then
+  pkill -f "metro.*${EXPO_PORT}" 2>/dev/null || true
+  pkill -f "@expo/cli.*start" 2>/dev/null || true
+  if wait_port_free "$EXPO_PORT" 25; then
     printf '  liberado puerto %s (Metro/Expo)\n' "$EXPO_PORT"
   fi
   if [[ -f "$PID_FILE" ]]; then
     grep -v '^mobile=' "$PID_FILE" >"$PID_FILE.tmp" 2>/dev/null || true
     mv "$PID_FILE.tmp" "$PID_FILE"
   fi
+}
+
+wait_metro() {
+  local mobile_pid="$1" max="${2:-120}" i=0
+  while (( i < max )); do
+    if curl -sf "http://127.0.0.1:${EXPO_PORT}/status" >/dev/null 2>&1 \
+      || curl -sf "http://127.0.0.1:${EXPO_PORT}" >/dev/null 2>&1; then
+      log "Metro listo (puerto $EXPO_PORT)"
+      return 0
+    fi
+    if ! is_alive "$mobile_pid"; then
+      warn "Expo terminó antes de levantar Metro. Últimas líneas del log:"
+      tail -15 "$LOG_DIR/mobile.log" >&2 || true
+      return 1
+    fi
+    sleep 2
+    (( i += 2 )) || true
+  done
+  warn "Metro no respondió en ${max}s (puede estar instalando Expo Go). Ver $LOG_DIR/mobile.log"
+  return 1
 }
 
 start_ios() {
@@ -203,18 +292,23 @@ start_ios() {
   fi
   ensure_deps "$ROOT/mobile"
   stop_mobile_stack
-  open -a Simulator >/dev/null 2>&1 || true
+  wait_simulator_booted 60 || true
+
+  printf '\n=== demo-up ios %s ===\n' "$(date '+%Y-%m-%d %H:%M:%S')" >>"$LOG_DIR/mobile.log"
   log "Expo → Simulador iOS (puerto $EXPO_PORT)"
   (
     cd "$ROOT/mobile"
+    unset CI
     export EXPO_NO_TELEMETRY=1
     export EXPO_PUBLIC_API_URL="${EXPO_PUBLIC_API_URL:-http://127.0.0.1:8080}"
-    # Sin CI=1: en CI Expo no abre el simulador.
-    npx expo start --ios --port "$EXPO_PORT" </dev/null
+    # stdin cerrado: el puerto debe estar libre (wait_port_free) para no pedir confirmación.
+    exec npx expo start --ios --port "$EXPO_PORT"
   ) >>"$LOG_DIR/mobile.log" 2>&1 &
-  save_pid mobile $!
-  warn "Expo tarda ~1–2 min. Log: $LOG_DIR/mobile.log"
-  warn "Si no abre: ./scripts/optimizer-demo-seed/demo-up.sh ios"
+  local mobile_pid=$!
+  save_pid mobile "$mobile_pid"
+  wait_metro "$mobile_pid" 120 || true
+  warn "Si la app no abrió en el simulador: ./scripts/optimizer-demo-seed/demo-up.sh ios"
+  warn "Log: $LOG_DIR/mobile.log"
 }
 
 cmd_stop() {
@@ -241,7 +335,10 @@ cmd_status() {
   printf '  API:  %s\n' "$(curl -sf "$API_URL/health" >/dev/null && echo OK || echo caída)"
   printf '  Web:  %s\n' "$(curl -sf "$WEB_URL" >/dev/null && echo OK || echo caída)"
   printf '  Dock: %s\n' "$(curl -sf "$DOCK_URL/api/status" >/dev/null && echo OK || echo caída)"
-  printf '  Metro: %s\n' "$(lsof -ti:"$EXPO_PORT" >/dev/null 2>&1 && echo "puerto $EXPO_PORT en uso" || echo libre)"
+  printf '  Metro: %s\n' "$([[ -n "$(port_pids "$EXPO_PORT")" ]] && echo "puerto $EXPO_PORT en uso" || echo libre)"
+  if [[ "$(uname -s)" == "Darwin" ]]; then
+    printf '  Sim:   %s\n' "$(simulator_booted && xcrun simctl list devices booted 2>/dev/null | grep Booted | head -1 | sed 's/^[[:space:]]*//' || echo apagado)"
+  fi
   if [[ -f "$PID_FILE" ]]; then
     while IFS='=' read -r name pid; do
       printf '  %-8s pid %-6s %s\n' "$name" "$pid" "$(is_alive "$pid" && echo running || echo stopped)"
@@ -304,18 +401,23 @@ cmd_start() {
 
   Panel web   : $WEB_URL
                 Login comercio: tveslosada+2@itba.edu.ar / juancruz
-                (Don Julio — pedido PENDING, marcar listo en vivo)
+                (Don Julio — crear pedido manual a La Boca en vivo)
 
   Botonera GPS: $DOCK_URL/layout
-                ⌂ Inicio = rider en Nuñez (norte de Sushi)
-                P1 Sushi Belgrano → E1 San Telmo (sur de Don Julio)
-                P2 Don Julio Palermo → E2 La Boca
+                ⌂ Nuñez = check-in rider (asigna Sushi)
+                → Saavedra = punto intermedio camino a Sushi Belgrano
+                📦 P1 Sushi Belgrano → ✅ E1 San Telmo
+                📦 P2 Don Julio Palermo → ✅ E2 La Boca
 
   Rider iOS   : tveslosada+4@itba.edu.ar / juancruz
                 1) Check-in (Nuñez) → asigna Sushi
-                2) Don Julio marca listo → ruta pasa por P2 camino a E1
+                2) Don Julio crea pedido y marca listo → ruta pasa por P2 camino a E1
 
   Admin       : tveslosada+1@itba.edu.ar / juancruz
+                Pools: Pool Norte CABA (demo live) + Pool Palermo–Belgrano (histórico)
+
+  Migración   : si el mini aún se llama Palermo–Belgrano (DB legacy):
+                cd scripts/optimizer-demo-seed && npm run migrate-mini-pool
 
   Re-seed     : $0 seed
   Logs        : $LOG_DIR/

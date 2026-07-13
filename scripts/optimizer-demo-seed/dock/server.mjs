@@ -3,7 +3,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildWaypoints, EMAIL, FEATURED_ROUTES, PRIMARY_RIDER_N, RIDERS } from '../catalog.mjs';
+import { buildWaypoints, EMAIL, FEATURED_ROUTES, PRIMARY_RIDER_N, RIDERS, TRANSIT_WAYPOINTS } from '../catalog.mjs';
 import { moveSimulator, setSimulatorLocation } from './simctl.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -83,6 +83,7 @@ const server = http.createServer(async (req, res) => {
       device: DEVICE,
       riders: RIDERS,
       routes: FEATURED_ROUTES,
+      transits: TRANSIT_WAYPOINTS,
       waypoints: WAYPOINTS,
     });
   }

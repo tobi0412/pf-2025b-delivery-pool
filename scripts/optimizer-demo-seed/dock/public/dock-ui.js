@@ -2,12 +2,16 @@
 export function mountDock(rootEl, { statusEl, posEl } = {}) {
   let busy = false;
 
-  function btn(cls, label, id, title) {
+  function btn(cls, main, sub, id, title) {
     const b = document.createElement('button');
     b.className = cls;
-    b.textContent = label;
-    b.title = title || label;
+    b.title = title || main;
     b.dataset.id = id;
+    if (sub) {
+      b.innerHTML = `<span class="btn-main">${main}</span><span class="btn-sub">${sub}</span>`;
+    } else {
+      b.textContent = main;
+    }
     b.addEventListener('click', () => goto(id));
     return b;
   }
@@ -75,17 +79,43 @@ export function mountDock(rootEl, { statusEl, posEl } = {}) {
 
       const homeBtn = document.createElement('button');
       homeBtn.className = 'rider';
-      homeBtn.textContent = '⌂ Nuñez';
-      homeBtn.title = 'Ubicación inicial del rider en Nuñez';
+      homeBtn.innerHTML =
+        '<span class="btn-main">⌂ Nuñez</span><span class="btn-sub">Check-in · asigna Sushi</span>';
+      homeBtn.title = 'Ubicación inicial del rider en Nuñez — check-in y el optimizer asigna Sushi Club';
       homeBtn.addEventListener('click', () => initHome());
-
       rootEl.appendChild(group([homeBtn]));
+
+      for (const t of data.transits || []) {
+        rootEl.appendChild(
+          group([
+            btn(
+              'transit',
+              `→ ${t.short}`,
+              'En ruta al pickup',
+              t.id,
+              t.hint || t.label,
+            ),
+          ]),
+        );
+      }
 
       data.routes.forEach((route) => {
         rootEl.appendChild(
           group([
-            btn('pickup', `P${route.label}`, route.pickupId, `Retiro en ${route.business}`),
-            btn('deliver', `E${route.label}`, route.deliverId, `Entrega en ${route.destination}`),
+            btn(
+              'pickup',
+              `📦 P${route.label}`,
+              route.businessShort,
+              route.pickupId,
+              route.pickupHint,
+            ),
+            btn(
+              'deliver',
+              `✅ E${route.label}`,
+              route.deliverArea,
+              route.deliverId,
+              route.deliverHint,
+            ),
           ]),
         );
       });

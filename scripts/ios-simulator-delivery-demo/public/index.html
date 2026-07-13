@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Demo entregas — Simulador iOS</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #111318;
+      --panel: #1a1f28;
+      --border: #2a3344;
+      --text: #e8edf7;
+      --muted: #8b97ad;
+      --pickup: #3b82f6;
+      --deliver: #22c55e;
+      --rider: #a855f7;
+      --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 16px;
+    }
+    .wrap { max-width: 420px; margin: 0 auto; }
+    h1 { font-size: 1.1rem; margin: 0 0 4px; }
+    .sub { color: var(--muted); font-size: 0.85rem; margin-bottom: 14px; }
+    .status {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 14px;
+      font-size: 0.9rem;
+    }
+    .status strong { display: block; margin-bottom: 4px; }
+    .coords { color: var(--muted); font-family: ui-monospace, monospace; font-size: 0.78rem; }
+    .moving { color: var(--warn); }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+    .card h2 {
+      margin: 0 0 8px;
+      font-size: 0.95rem;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .badge {
+      font-size: 0.7rem;
+      background: #243044;
+      color: var(--muted);
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+    .route {
+      color: var(--muted);
+      font-size: 0.8rem;
+      margin-bottom: 10px;
+      line-height: 1.35;
+    }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 12px 10px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      color: white;
+      transition: transform 0.08s, opacity 0.15s;
+    }
+    button:active { transform: scale(0.98); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-pickup { background: var(--pickup); }
+    .btn-deliver { background: var(--deliver); }
+    .btn-rider {
+      width: 100%;
+      margin-bottom: 12px;
+      background: var(--rider);
+      padding: 14px;
+    }
+    .hint {
+      margin-top: 8px;
+      font-size: 0.75rem;
+      color: var(--muted);
+      min-height: 2.4em;
+    }
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+    .err { color: #f87171; margin-top: 6px; font-size: 0.8rem; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Botonera demo — rider iOS</h1>
+    <p class="sub">Pool Palermo–Belgrano · Tomás (+110)</p>
+
+    <div class="status" id="status">
+      <strong id="statusLabel">Conectando…</strong>
+      <div class="coords" id="statusCoords"></div>
+      <div class="err" id="statusErr"></div>
+    </div>
+
+    <div class="toolbar">
+      <label><input type="checkbox" id="smooth" checked /> Recorrido suave</label>
+      <span id="deviceLabel"></span>
+    </div>
+
+    <button class="btn-rider" id="btnRider" data-id="rider">🏁 Posición inicial del rider</button>
+
+    <div id="deliveries"></div>
+  </div>
+
+  <script>
+    const deliveriesEl = document.getElementById('deliveries');
+    const statusLabel = document.getElementById('statusLabel');
+    const statusCoords = document.getElementById('statusCoords');
+    const statusErr = document.getElementById('statusErr');
+    const deviceLabel = document.getElementById('deviceLabel');
+    const smoothEl = document.getElementById('smooth');
+    const btnRider = document.getElementById('btnRider');
+
+    let pollTimer = null;
+
+    function setButtonsDisabled(disabled) {
+      document.querySelectorAll('button[data-id]').forEach((b) => {
+        b.disabled = disabled;
+      });
+    }
+
+    async function goto(waypointId) {
+      setButtonsDisabled(true);
+      statusErr.textContent = '';
+      try {
+        const res = await fetch('/api/goto', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ waypointId, smooth: smoothEl.checked }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      } catch (e) {
+        statusErr.textContent = e.message;
+        setButtonsDisabled(false);
+      }
+    }
+
+    function renderDeliveries(deliveries) {
+      deliveriesEl.innerHTML = deliveries.map((d) => `
+        <section class="card" data-order="${d.order}">
+          <h2>Pedido ${d.order} <span class="badge">${d.business}</span></h2>
+          <div class="route">${d.business} → ${d.destination}</div>
+          <div class="row">
+            <button class="btn-pickup" data-id="pickup${d.order}" title="${d.riderActionPickup}">
+              📦 Pickup
+            </button>
+            <button class="btn-deliver" data-id="deliver${d.order}" title="${d.riderActionDeliver}">
+              ✅ Entrega
+            </button>
+          </div>
+          <div class="hint" id="hint-${d.order}"></div>
+        </section>
+      `).join('');
+
+      document.querySelectorAll('button[data-id]').forEach((btn) => {
+        btn.addEventListener('click', () => goto(btn.dataset.id));
+      });
+    }
+
+    function updateHints(waypointId) {
+      document.querySelectorAll('.hint').forEach((el) => { el.textContent = ''; });
+      const map = {
+        pickup1: ['hint-1', 'En el local: retirá y pasá a IN_TRAVEL'],
+        deliver1: ['hint-1', 'En Santa Fe 3200: marcá ENTREGADO'],
+        pickup2: ['hint-2', 'Retirá en Café Martínez'],
+        deliver2: ['hint-2', 'En Thames 1600: marcá ENTREGADO'],
+        pickup3: ['hint-3', 'Retirá en El Sanjuanino'],
+        deliver3: ['hint-3', 'En Arenales 2400: marcá ENTREGADO'],
+        rider: [null, 'Listo para aceptar pedidos'],
+      };
+      const entry = map[waypointId];
+      if (!entry || !entry[0]) return;
+      const el = document.getElementById(entry[0]);
+      if (el) el.textContent = entry[1];
+    }
+
+    async function poll() {
+      try {
+        const res = await fetch('/api/status');
+        const data = await res.json();
+        statusLabel.innerHTML = data.moving
+          ? `<span class="moving">⏳ ${data.label}</span>`
+          : data.label;
+        statusCoords.textContent = `${data.lat.toFixed(5)}, ${data.lng.toFixed(5)} · ${data.device}`;
+        deviceLabel.textContent = data.device;
+        statusErr.textContent = data.error || '';
+        setButtonsDisabled(!!data.moving);
+        if (data.deliveries?.length && !deliveriesEl.childElementCount) {
+          renderDeliveries(data.deliveries);
+        }
+        if (data.waypointId) updateHints(data.waypointId);
+      } catch (e) {
+        statusLabel.textContent = 'Sin conexión al servidor';
+        statusErr.textContent = e.message;
+      }
+    }
+
+    btnRider.addEventListener('click', () => goto('rider'));
+    poll();
+    pollTimer = setInterval(poll, 800);
+  </script>
+</body>
+</html>
