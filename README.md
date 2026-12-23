@@ -13,6 +13,16 @@ A courier collects 10,000 for Café A and 2,000 for Bar B, then hands 10,000 to 
 
 The remaining 2,000 is still with the courier. A pending handoff of 5,000 has no effect until confirmed.
 
+![Closed settlement showing Café A and Bar B with a 2,000 difference](docs/cash.png)
+
+The web app labels this example **No cuadra** because the confirmed transfers fall short of the collections. To inspect the same synthetic data, start the web app and open [the local settlement example](http://localhost:3000/e2e/liquidaciones). Choose **Balance de efectivo**. The [browser test](web/e2e/liquidacion-distribucion.spec.ts) exercises this view without a backend or login.
+
+```sh
+cd web
+npm ci --legacy-peer-deps
+npm run dev
+```
+
 ## What I worked on
 
 I worked on courier maps, settlement calculations, and [concurrent assignment](api/src/main/java/ar/edu/itba/backend/service/PoolAssignmentLock.java). On PostgreSQL, the planner tries to acquire a transaction advisory lock for one pool. A busy pool skips that planning attempt, leaving other pools independent.

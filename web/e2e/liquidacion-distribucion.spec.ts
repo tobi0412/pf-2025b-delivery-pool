@@ -12,16 +12,21 @@ test.describe("REQ 7.2 distribución al cierre", () => {
     await expect(page.getByTestId("liquidation-preview-banner")).toHaveCount(0)
 
     const businessCosts = page.getByTestId("liquidation-business-costs")
-    await expect(businessCosts).toContainText("Comercio A")
-    await expect(businessCosts).toContainText("Comercio B")
-    await expect(businessCosts).toContainText("2 entregas")
-    await expect(businessCosts).toContainText("total")
+    await expect(businessCosts.getByRole("columnheader", { name: "Entregas" })).toBeVisible()
+    await expect(businessCosts.getByRole("columnheader", { name: "Total" })).toBeVisible()
+    const costsA = businessCosts.getByRole("row", { name: /Comercio A/ }).getByRole("cell")
+    const costsB = businessCosts.getByRole("row", { name: /Comercio B/ }).getByRole("cell")
+    await expect(costsA.nth(1)).toHaveText("2")
+    await expect(costsA.last()).toHaveText("$ 12.000,00")
+    await expect(costsB.nth(1)).toHaveText("1")
+    await expect(costsB.last()).toHaveText("$ 10.000,00")
 
     const riderHonorarios = page.getByTestId("liquidation-rider-honorarios")
-    await expect(riderHonorarios).toContainText("Juan Moto")
-    await expect(riderHonorarios).toContainText("neto")
+    await expect(riderHonorarios.getByRole("columnheader", { name: "Neto" })).toBeVisible()
+    const rider = riderHonorarios.getByRole("row", { name: /Juan Moto/ })
+    await expect(rider.getByRole("cell").last()).toHaveText("$ 16.000,00")
 
-    await expect(page.getByText("CLOSED")).toBeVisible()
+    await expect(page.getByText("Cerrada", { exact: true })).toBeVisible()
     await expect(page.getByText("Costo total pool")).toContainText("cuadra")
   })
 
