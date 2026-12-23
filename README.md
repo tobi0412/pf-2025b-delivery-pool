@@ -2,6 +2,29 @@
 
 DeliveryPool is an ITBA capstone project that lets local businesses share a pool of couriers. Businesses create and track orders in the web dashboard. Couriers use the mobile app to join pools, book shifts, and track cash settlements. Pool administrators manage membership and monitor delivery operations.
 
+## How shared cash works
+
+A courier collects 10,000 for Café A and 2,000 for Bar B, then hands 10,000 to Bar B. Where the money was collected and where it was handed in differ. The [settlement test](api/src/test/java/ar/edu/itba/backend/integration/LiquidationCashBalanceIntegrationTest.java) tracks both sides.
+
+| Business | Collected for it | Confirmed handoff to it | Action |
+| --- | ---: | ---: | --- |
+| Café A | 10,000 | 0 | Receive 10,000 from the administrator |
+| Bar B | 2,000 | 10,000 | Pay 8,000 to the administrator |
+
+The remaining 2,000 is still with the courier. A pending handoff of 5,000 has no effect until confirmed.
+
+## What I worked on
+
+I worked on courier maps, settlement calculations, and [concurrent assignment](api/src/main/java/ar/edu/itba/backend/service/PoolAssignmentLock.java). On PostgreSQL, the planner tries to acquire a transaction advisory lock for one pool. A busy pool skips that planning attempt, leaving other pools independent.
+
+Run the following from the repository root with JDK 21 and Maven.
+
+```sh
+mvn -f api/pom.xml test -Dtest=PoolAssignmentLockIntegrationTest,LiquidationCashBalanceIntegrationTest,CashSettlementBilateralIntegrationTest
+```
+
+The test profile uses H2. The [lock tests](api/src/test/java/ar/edu/itba/backend/service/PoolAssignmentLockIntegrationTest.java) cover local serialization and recovery after a planner fails. Verifying coordination between servers requires PostgreSQL.
+
 ## Architecture
 
 ```mermaid

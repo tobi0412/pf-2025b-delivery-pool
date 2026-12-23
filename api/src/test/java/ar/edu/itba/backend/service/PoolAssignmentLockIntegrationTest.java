@@ -13,6 +13,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @ActiveProfiles("test")
@@ -20,6 +21,22 @@ class PoolAssignmentLockIntegrationTest {
 
     @Autowired
     private PoolAssignmentLock poolAssignmentLock;
+
+    @Test
+    void failedPlanningReleasesTheLocalLockForAnotherThread() throws Exception {
+        long poolId = 82L;
+        assertThrows(IllegalStateException.class, () ->
+                poolAssignmentLock.runExclusive(poolId, () -> {
+                    throw new IllegalStateException("Planning failed");
+                }));
+
+        // Re-entering on the same thread would hide a leaked ReentrantLock.
+        CountDownLatch entered = new CountDownLatch(1);
+        Thread worker = Thread.ofPlatform().daemon().start(() ->
+                poolAssignmentLock.runExclusive(poolId, entered::countDown));
+        assertTrue(entered.await(5, TimeUnit.SECONDS), "Next planner could not enter");
+        worker.join(1000);
+    }
 
     @Test
     void runExclusive_allowsOnlyOneConcurrentRunnerPerPool() throws Exception {
