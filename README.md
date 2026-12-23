@@ -1,38 +1,27 @@
-# DeliveryPool — Sistema de delivery colaborativo
+# DeliveryPool
 
-Plataforma para que varios comercios compartan un **pool** de repartidores: creación y seguimiento de pedidos, asignación, manejo de efectivo y actualizaciones en tiempo real. Incluye **API Spring Boot**, **panel web (Next.js)** y **app móvil (Expo)**.
+DeliveryPool is an ITBA capstone project that lets local businesses share a pool of couriers. Businesses create and track orders in the web dashboard. Couriers use the mobile app to join pools, book shifts, and track cash settlements. Pool administrators manage membership and monitor delivery operations.
 
-La base de datos vive en **PostgreSQL (Supabase)**. Los clientes usan **Supabase Realtime** para refrescos en vivo. El **WebSocket STOMP** del backend está **deprecado** (solo legacy en web hasta migración completa).
+## Architecture
 
----
+```mermaid
+flowchart LR
+    Web["Next.js operations dashboard"] --> API["Spring Boot REST API"]
+    Mobile["Expo courier app"] --> API
+    API --> DB["Supabase PostgreSQL"]
+    DB --> Realtime["Supabase Realtime"]
+    Realtime --> Web
+    Realtime --> Mobile
+```
 
-## Qué incluye esta versión
+The API owns order assignment, status changes, routing, and cash settlement. Assignment strategies include FIFO, local matching, and Geoapify route planning. Supabase provides PostgreSQL, Auth, and Realtime. The clients subscribe to database changes to keep their views current.
 
-- **Pools de entrega**: agrupar comercios y repartidores con límites operativos (radio, tope de efectivo por defecto).
-- **Comercios y repartidores**: CRUD REST, disponibilidad del repartidor, ubicación y saldo de efectivo.
-- **Pedidos (órdenes)**: alta, listado con filtros, pendientes, detalle, cambio de estado y asignación explícita a repartidor.
-- **Pagos**: listado de pagos y liquidación de efectivo (`cash settlement`) vía API.
-- **Seguridad**: Spring Security con **JWT HS256 de Supabase** cuando configurás el secret; si no hay JWT, `/api/**` queda abierto para desarrollo local.
-- **Datos semilla**: `api/src/main/resources/data.sql` crea un pool demo, tres comercios, dos repartidores y un pedido de ejemplo (tras el esquema JPA).
-- **Infraestructura opcional**: carpeta `infra/` con **Terraform** (ECS Fargate, ALB, ECR) para desplegar **API + panel web** en AWS; **no es necesaria** para desarrollo local.
-
-Especificación detallada del dominio y decisiones: [SPEC.md](SPEC.md).
-
-**Diseño de producto:** [documentacion/guide.md](documentacion/guide.md) · **Implementación por pasos:** [specs/README.md](specs/README.md) (001–016).
-
----
-
-## Stack
-
-| Capa | Tecnología |
-|------|------------|
-| API | Spring Boot 3.5, Java 21, JPA/Hibernate, PostgreSQL (JDBC) |
-| Web | Next.js 16, React 19, TypeScript, Leaflet, `@supabase/supabase-js` (STOMP legacy) |
-| Mobile | Expo 54, React Native, TypeScript, Supabase Realtime, Expo Push |
-| BD / auth / realtime | Supabase (Postgres + JWT + Realtime) |
-| Contenedores | Docker (API en `api/docker-compose.yml`; mobile opcional con `mobile/docker-compose.yml`) |
-
----
+| Component | Stack and responsibility |
+| --- | --- |
+| [API](api/) | Java 21, Spring Boot 3.5, Spring Security, and JPA with Hibernate. Hosts the REST API and delivery rules. |
+| [Web dashboard](web/) | Next.js 16, React 19, TypeScript, and Leaflet. Supports business and pool operations. |
+| [Courier app](mobile/) | Expo 54, React Native, and TypeScript. Uses device location and Expo push notifications. |
+| [Infrastructure](infra/) | Docker and Terraform. The AWS configuration runs the API and web dashboard on ECS Fargate with ECR and an Application Load Balancer. |
 
 ## Requisitos
 
@@ -58,7 +47,7 @@ No hace falta el Learner Lab ni aplicar Terraform: ignorá `infra/` hasta que qu
 
    - `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` — Supabase → *Settings → Database* (URL JDBC con `sslmode=require`).
    - `SPRING_JPA_HIBERNATE_DDL_AUTO` — suele ser `update` si el esquema ya existe en Supabase.
-   - `APP_SECURITY_SUPABASE_JWT_SECRET` — JWT secret del proyecto (Supabase → *Settings → API* / JWT). Si lo dejás vacío, la API no exige JWT en `/api/**`.
+   - Con `APP_SECURITY_REQUIRE_AUTH=true`, configurá `APP_SECURITY_SUPABASE_URL` para validar JWT de Supabase. `APP_SECURITY_SUPABASE_JWT_SECRET` admite proyectos que usan firma simétrica.
 
 2. **Web**: Next no carga el `.env` de la raíz. Creá `web/.env.local` con al menos:
 
@@ -136,7 +125,7 @@ Todas bajo el mismo host (`NEXT_PUBLIC_API_URL` / `EXPO_PUBLIC_API_URL`), puerto
 | Pagos | `/api/payments` | `GET` (query `riderId` opcional), `POST /cash-settlement` |
 | Sistema | `/`, `/health` | Estado del servicio |
 
-Con JWT activo, las rutas `/api/**` requieren Bearer token emitido por Supabase.
+Con autenticación activa, las rutas protegidas requieren un token Bearer emitido por Supabase.
 
 ---
 
@@ -152,7 +141,6 @@ Con JWT activo, las rutas `/api/**` requieren Bearer token emitido por Supabase.
 ```
 pf-2025b-delivery-pool/
 ├── .env.example          # Plantilla raíz (BD + claves públicas compartidas)
-├── SPEC.md               # Especificación funcional y de arquitectura
 ├── api/                  # Spring Boot + Dockerfile + docker-compose
 ├── web/                  # Next.js (usar web/.env.local)
 ├── mobile/               # Expo (usar mobile/.env)
@@ -161,12 +149,9 @@ pf-2025b-delivery-pool/
 
 ---
 
-## Documentación y tareas
+## Migraciones de base de datos
 
-- [SPEC.md](SPEC.md) — contrato conceptual, reglas de negocio y arquitectura objetivo.
-- [documentacion/arquitectura-produccion.md](documentacion/arquitectura-produccion.md) — arquitectura en prod, escalado N instancias y ElastiCache.
 - **Migraciones SQL (prod):** con `ddl-auto=validate`, el backend aplica V002+ al arrancar (`SchemaMigrationRunner`, tabla `schema_migrations`). Variable `DB_SCHEMA_MIGRATIONS_ENABLED=true` (default). Ver `api/src/main/resources/db/migration/`.
-- [TASK.md](TASK.md) — seguimiento de tareas del proyecto (si está en uso en tu fork).
 
 ---
 
